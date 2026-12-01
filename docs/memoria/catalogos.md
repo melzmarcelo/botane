@@ -1032,10 +1032,19 @@ uma aba Pré-visualização com as funcionalidades de teste.
   Vivo, volta tudo.
 - **Pré-visualização** (`aba-previa.tsx`): Vivo → `/c/previa/{id}` (já existia); simples →
   `/portal?previa={id}` no iframe. O site em modo prévia (`PREVIA`) lê `GET /catalogos/{id}/previa-site`
-  (login + `X-Unidade` do localStorage — mesmo endereço; qualquer situação) e o "Enviar" chama
+  (o login do sistema + `X-Unidade` — mesmo endereço; qualquer situação) e o "Enviar" chama
   `POST /catalogos/{id}/pedido-teste` (`pedidos.testar`: as MESMAS `montar_linhas`, sem gravar).
   Carrinho próprio (`botane.carrinho.previa`) e faixa "Pré-visualização" no topo.
-- Cobertura: `smoke_catalogo_previa.py` (17) e `web/scripts/verificar-catalogo-previa.mjs` (11, na
+- 🔑 **O login da prévia (1.3.32, 01/12/2026)**, queixa do dono: *"em outros computadores ou
+  celular, aparece como não autorizado"*. Ela só lia o `localStorage` (sem "manter conectado" o
+  login mora no `sessionStorage`) e não renovava o access, que vence em 60 min. Agora
+  `guardaDoSistema` lê os dois e `renovarNoSistema` renova onde o login já estava; a prévia nunca
+  apaga a sessão nem regrava uma que a pessoa encerrou. ⚠️ **"Abrir em outra aba" usa o login da
+  aba que abriu (`rel="opener"`), e a cópia do `sessionStorage` sai da aba nova:** o refresh é
+  rotativo, e duas cópias derrubariam uma à outra. O Vivo segue com `noreferrer`, porque usa o
+  `lib/api`: sem "manter conectado", a aba nova dele ainda pede login. Sem login, a prévia do site
+  continua fechada, com a frase do que fazer e o link "Entrar no sistema".
+- Cobertura: `smoke_catalogo_previa.py` (17) e `web/scripts/verificar-catalogo-previa.mjs` (23, na
   bateria do navegador).
 
 ## Vários WhatsApps por loja, o número do catálogo e o "entre em contato" (migração 143, 1.1.156, 30/10/2026)

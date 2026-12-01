@@ -9,7 +9,8 @@
  * - Catálogo **simples** → o SITE (`/portal?previa={id}`): a mesma página do cliente, aberta pela
  *   rota de dentro (rascunho e fora do período também), com o carrinho e a cesta funcionando e o
  *   "enviar" virando TESTE — o servidor confere e responde o total, sem gravar pedido.
- * ⚠️ O iframe é do MESMO endereço do sistema: o login (localStorage) vale lá dentro.
+ * ⚠️ O iframe é do MESMO endereço do sistema: o login vale lá dentro, more ele no `localStorage`
+ * ("manter conectado") ou no `sessionStorage` da aba. O site também o renova quando vence.
  */
 
 import { useState } from "react";
@@ -41,7 +42,10 @@ export default function AbaPrevia({ capa }: { capa: Catalogo }) {
           ))}
         </span>
         <button type="button" className="link-acao" onClick={() => setVersao((v) => v + 1)}>recarregar</button>
-        <a href={endereco} target="_blank" rel="noreferrer" className="link-acao">abrir em outra aba ↗</a>
+        {/* ⚠️ O site precisa da aba que o abriu (`opener`): sem "manter conectado", o login mora só
+            nela. É o nosso endereço, então não há risco. O Vivo segue sem: ele usa o `lib/api`,
+            que renovaria a CÓPIA do login e derrubaria esta aba (o refresh é rotativo). */}
+        <a href={endereco} target="_blank" rel={vivo ? "noreferrer" : "opener"} className="link-acao">abrir em outra aba ↗</a>
       </div>
       <div className="overflow-x-auto rounded-lg border border-linha bg-superficie2 p-3">
         <iframe key={`${tela}-${versao}`} src={endereco} title="pré-visualização do catálogo" id="previa-catalogo"

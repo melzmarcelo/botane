@@ -124,6 +124,94 @@ try {
   const { dados: depois } = await api("GET", "/pedidos/painel", undefined, token);
   const conta = (pn) => ["novos", "sem_pdv", "mesas"].reduce((s, k) => s + ((pn?.[k] ?? []).length), 0);
   checar("e o painel de pedidos não ganhou nada", conta(depois) === conta(antes), [conta(antes), conta(depois)]);
+
+  // 01/12/2026 (1.3.32), queixa do dono: "em outros computadores ou celular, aparece como não
+  // autorizado". Cada caso num contexto LIMPO (outro computador), com login próprio.
+  console.log("\n4. o login da prévia: sem 'manter conectado', vencido, em outra aba e sem login");
+  const entrar = async (onde, { vencido = false } = {}) => {
+    const ctx = await navegador.createBrowserContext();
+    const pg = await ctx.newPage();
+    let sessao = null;
+    await pg.goto(WEB + "/login");
+    if (onde) {
+      sessao = (await api("POST", "/auth/login", { email: "admin@botane.com.br", senha: "botane123",
+                                                   manter_conectado: onde === "localStorage" })).dados;
+      await pg.evaluate((g, a, r) => {
+        window[g].setItem("botane.access", a);
+        window[g].setItem("botane.refresh", r);
+        localStorage.setItem("botane.unidade", "1");
+      }, onde, vencido ? "vencido" : sessao.access_token, sessao.refresh_token);
+    }
+    return { ctx, pg, sessao };
+  };
+  const pronta = (alvo) => alvo.waitForFunction((n) => document.querySelector("#t-cardapio")?.textContent === n
+    && !!document.querySelector(".acessar"), { timeout: 20000 }, `Simples ${MARCA}`).then(() => true, () => false);
+  const guardado = (pg) => pg.evaluate(() => ({
+    s: [sessionStorage.getItem("botane.access"), sessionStorage.getItem("botane.refresh")],
+    l: [localStorage.getItem("botane.access"), localStorage.getItem("botane.refresh")] }));
+  const naFicha = async (pg) => {
+    await pg.goto(`${WEB}/catalogos/${cat.id}?aba=previa`, { waitUntil: "networkidle2" });
+    await pg.waitForSelector("#previa-catalogo", { timeout: 20000 });
+    return (await pg.$("#previa-catalogo")).contentFrame();
+  };
+
+  {
+    const { ctx, pg } = await entrar("sessionStorage");
+    checar("sem 'manter conectado' (login só na aba), a moldura abre o cardápio", await pronta(await naFicha(pg)));
+
+    // A aba nova, com a da ficha viva: vence o access e recarrega a prévia.
+    const abriu = new Promise((res) => ctx.once("targetcreated", res));
+    await pg.evaluate(() => [...document.querySelectorAll("a")]
+      .find((a) => a.textContent.includes("abrir em outra aba"))?.click());
+    const aba = await (await Promise.race([abriu, esperar(10000)]))?.page();
+    checar("'abrir em outra aba' também abre, sem 'manter conectado'", !!aba && await pronta(aba));
+    const copia = aba ? await guardado(aba) : null;
+    checar("e a aba nova não fica com cópia do login", !!copia && [...copia.s, ...copia.l].every((x) => !x));
+    const antesDaAba = await guardado(pg);
+    await pg.evaluate(() => sessionStorage.setItem("botane.access", "vencido"));
+    if (aba) await aba.reload({ waitUntil: "networkidle2" });
+    checar("vencido o login, a aba nova renova e abre", !!aba && await pronta(aba));
+    const depoisDaAba = await guardado(pg);
+    checar("a renovação da aba nova vale na aba da ficha (um login só)",
+      depoisDaAba.s[0] !== "vencido" && !!depoisDaAba.s[1] && depoisDaAba.s[1] !== antesDaAba.s[1]
+        && depoisDaAba.l.every((x) => !x));
+    // ⚠️ O que não pode acontecer: a aba da ficha cair no login depois disso.
+    await pg.evaluate(() => sessionStorage.setItem("botane.access", "vencido"));
+    const quadro = await naFicha(pg);
+    checar("e a aba da ficha continua logada, mesmo vencendo de novo",
+      !pg.url().includes("/login") && await pronta(quadro));
+    await ctx.close();
+  }
+  for (const onde of ["sessionStorage", "localStorage"]) {
+    const { ctx, pg, sessao } = await entrar(onde, { vencido: true });
+    await pg.goto(`${WEB}/portal?previa=${cat.id}`, { waitUntil: "networkidle2" });
+    checar(`login vencido no ${onde}: renova sozinho e abre`, await pronta(pg));
+    const g = await guardado(pg);
+    const [aqui, la] = onde === "sessionStorage" ? [g.s, g.l] : [g.l, g.s];
+    checar("  e o login novo fica onde estava, sem cópia no outro",
+      aqui[0] !== "vencido" && !!aqui[1] && aqui[1] !== sessao.refresh_token && la.every((x) => !x));
+    await ctx.close();
+  }
+  {
+    const { ctx, pg } = await entrar(null);
+    await pg.goto(`${WEB}/portal?previa=${cat.id}`, { waitUntil: "networkidle2" });
+    await pg.waitForSelector("#entrar-no-sistema", { timeout: 10000 }).catch(() => {});
+    const t = await pg.evaluate(() => ({
+      texto: document.querySelector("#secoes-do-cardapio")?.innerText ?? "",
+      link: document.querySelector("#entrar-no-sistema")?.getAttribute("href") ?? "" }));
+    checar("sem login nenhum: segue fechada, diz o que fazer e tem o link de entrar",
+      /entre no sistema/i.test(t.texto) && !/Não autenticado|Doces/.test(t.texto) && t.link === "/login", t);
+    await ctx.close();
+  }
+  {
+    // A sessão encerrada de verdade (sair) não volta pela prévia.
+    const { ctx, pg, sessao } = await entrar("sessionStorage", { vencido: true });
+    await api("POST", "/auth/logout", { refresh_token: sessao.refresh_token }, sessao.access_token);
+    await pg.goto(`${WEB}/portal?previa=${cat.id}`, { waitUntil: "networkidle2" });
+    checar("login encerrado (sair) não é renovado: pede para entrar",
+      !!(await pg.waitForSelector("#entrar-no-sistema", { timeout: 10000 }).catch(() => null)));
+    await ctx.close();
+  }
 } finally {
   await navegador.close();
   await api("PUT", `/catalogos/${cat.id}`, { situacao: "INATIVO" }, token);

@@ -2453,7 +2453,9 @@ async function mostrarCardapio(nome, buscar) {
     pintarContato(cardapio);
   } catch (e) {
     caixa.innerHTML = `<p class="vazio">${esc(e.mensagem
-      || "Não conseguimos abrir o cardápio agora.")}</p>`;
+      || "Não conseguimos abrir o cardápio agora.")}</p>`
+      // Só a prévia chega aqui sem login. `_top`: ela costuma estar numa moldura.
+      + (e.semLogin ? `<p class="vazio"><a id="entrar-no-sistema" href="/login" target="_top">Entrar no sistema</a></p>` : "");
     return;
   }
   if (!cardapio.categorias.length) {
@@ -4230,25 +4232,94 @@ function carregarLoja() {
  * para `#cardapio` pelo endereço SEM carregar cardápio nenhum — o F5 mostrava a
  * tela vazia do HTML, ou a da categoria com o título "Categoria".
  */
+/**
+ * Onde está o login do sistema (só na prévia), ou `null`.
+ *
+ * 🔑 **Nos DOIS lugares, como o `lerSessao` de `web/lib/api.ts`** (01/12/2026, queixa do dono:
+ * *"em outros computadores ou celular, aparece como não autorizado"*). Sem "manter conectado", o
+ * login mora no `sessionStorage`, e a prévia só olhava o `localStorage`.
+ * ⚠️ **A aba nova usa o login da aba que a ABRIU, e não a cópia dela.** O navegador copia o
+ * `sessionStorage` para a aba aberta por link, e o refresh é ROTATIVO: com duas cópias, a
+ * renovação de uma aba derrubaria a outra. Por isso a cópia idêntica sai daqui.
+ */
+function guardaDoSistema() {
+  const tem = (g) => g.getItem("botane.access") || g.getItem("botane.refresh");
+  const guardas = [];
+  try {
+    if (window.top === window && window.opener) {
+      const daOutra = window.opener.sessionStorage; // de outro endereço, o navegador recusa
+      if (tem(daOutra) && ["botane.access", "botane.refresh"]
+        .every((k) => sessionStorage.getItem(k) === daOutra.getItem(k))) {
+        sessionStorage.removeItem("botane.access");
+        sessionStorage.removeItem("botane.refresh");
+      }
+      guardas.push(daOutra);
+    }
+  } catch { /* a outra aba fechou, ou está em outro endereço */ }
+  try { guardas.push(sessionStorage); } catch { /* sem armazenamento */ }
+  try { guardas.push(localStorage); } catch { /* sem armazenamento */ }
+  return guardas.find(tem) || null;
+}
+
+/**
+ * O access vence em minutos: renova e devolve o novo, ou `null` se o login acabou.
+ * ⚠️ Nunca APAGA o login: quem encerra a sessão são as telas do sistema, não a prévia.
+ */
+async function renovarNoSistema(guarda, usado) {
+  const outro = () => {
+    const agora = guarda.getItem("botane.access");
+    return agora && agora !== usado ? agora : null;
+  };
+  if (outro()) return outro(); // a tela em volta já renovou
+  const refresh = guarda.getItem("botane.refresh");
+  if (!refresh) return null;
+  const r = await fetch(`${API}/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: refresh }),
+  });
+  if (r.status === 401 || r.status === 403) return outro();
+  if (!r.ok) {
+    const e = new Error(String(r.status));
+    e.mensagem = "O sistema não respondeu agora. Tente de novo em instantes.";
+    throw e;
+  }
+  const nova = await r.json();
+  // ⚠️ Mudou enquanto esperava: ou a tela renovou (vale o dela), ou a pessoa SAIU — e gravar
+  // aqui traria de volta um login encerrado.
+  if (guarda.getItem("botane.refresh") !== refresh) return outro();
+  guarda.setItem("botane.access", nova.access_token);
+  guarda.setItem("botane.refresh", nova.refresh_token);
+  return nova.access_token;
+}
+
 /** A rota de DENTRO do sistema, com o login guardado neste endereço (só na prévia). */
 async function doSistema(metodo, rota, corpo) {
-  let token = null, unidade = null;
-  try {
-    token = localStorage.getItem("botane.access");
-    unidade = localStorage.getItem("botane.unidade");
-  } catch { /* sem armazenamento */ }
-  const r = await fetch(`${API}${rota}`, {
+  const guarda = guardaDoSistema();
+  let unidade = null;
+  try { unidade = localStorage.getItem("botane.unidade"); } catch { /* sem armazenamento */ }
+  const chamar = (token) => fetch(`${API}${rota}`, {
     method: metodo,
     // A loja escolhida no sistema (`X-Unidade`), como as telas de dentro mandam.
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}),
                ...(unidade ? { "X-Unidade": unidade } : {}) },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    cache: "no-store",
   });
+  const token = guarda && guarda.getItem("botane.access");
+  let r = await chamar(token);
+  if (r.status === 401 && guarda) {
+    const novo = await renovarNoSistema(guarda, token);
+    if (novo) r = await chamar(novo);
+  }
   const dados = await r.json().catch(() => null);
   if (!r.ok) {
     const e = new Error(String(r.status));
-    e.mensagem = (dados && typeof dados.detail === "string" && dados.detail)
-      || (r.status === 401 ? "Entre no sistema para ver a pré-visualização." : "");
+    // ⚠️ No 401 vale a NOSSA frase: o "Não autenticado" do servidor não diz o que fazer.
+    e.semLogin = r.status === 401;
+    e.mensagem = e.semLogin
+      ? "Para ver a pré-visualização, entre no sistema e abra-a de novo pelo cadastro do catálogo."
+      : (dados && typeof dados.detail === "string" && dados.detail) || "";
     throw e;
   }
   return dados;
