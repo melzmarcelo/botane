@@ -93,6 +93,7 @@ from routers import (
     tokens_api,
     usuarios,
     vales,
+    vales_emissao,
     vendas,
 )
 from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
@@ -567,6 +568,8 @@ app.include_router(recebimentos.router)
 app.include_router(contas_pagar.router)
 # 🔑 Vales (170, 01/12/2026), no Portal de Clientes. Parte 1: o cadastro.
 app.include_router(vales.router)
+# Parte 2 (171): a emissão, com o pagamento confirmado antes do código.
+app.include_router(vales_emissao.router)
 
 
 @app.get("/saude", tags=["infra"])

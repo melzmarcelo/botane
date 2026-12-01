@@ -61,11 +61,12 @@ def situacao(m: dict, hoje=None) -> str:
 
 
 def _saida(m: dict) -> dict:
-    return {**m, "largura_mm": float(m["largura_mm"]), "situacao": situacao(m)}
+    return {**m, "largura_mm": float(m["largura_mm"]),
+            "valores": [float(x) for x in m["valores"]], "situacao": situacao(m)}
 
 
 _COLUNAS = """id, id_unidade, nome, vigencia_de, vigencia_ate, ativo, imagem_url, imagem_largura,
-              imagem_altura, largura_mm, campos, criado_em, atualizado_em"""
+              imagem_altura, largura_mm, campos, valores, validade_meses, criado_em, atualizado_em"""
 
 
 def listar(cur, id_unidade: int) -> list[dict]:
@@ -98,10 +99,10 @@ def criar(cur, id_unidade: int, d: dict, id_usuario: int) -> dict:
     _nome_livre(cur, id_unidade, d["nome"])
     cur.execute(
         """INSERT INTO vale_modelos (id_unidade, nome, vigencia_de, vigencia_ate, ativo,
-                                     largura_mm, campos, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                     largura_mm, campos, valores, validade_meses, criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s::numeric[], %s, %s) RETURNING id""",
         (id_unidade, d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"],
-         d["largura_mm"], Json(d["campos"]), id_usuario))
+         d["largura_mm"], Json(d["campos"]), d["valores"], d["validade_meses"], id_usuario))
     return obter(cur, id_unidade, cur.fetchone()["id"])
 
 
@@ -110,16 +111,21 @@ def atualizar(cur, id_unidade: int, id_modelo: int, d: dict) -> dict:
     _nome_livre(cur, id_unidade, d["nome"], fora=id_modelo)
     cur.execute(
         """UPDATE vale_modelos SET nome = %s, vigencia_de = %s, vigencia_ate = %s, ativo = %s,
-                                   largura_mm = %s, campos = %s, atualizado_em = now()
+                                   largura_mm = %s, campos = %s, valores = %s::numeric[],
+                                   validade_meses = %s, atualizado_em = now()
             WHERE id = %s""",
         (d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"], d["largura_mm"],
-         Json(d["campos"]), id_modelo))
+         Json(d["campos"]), d["valores"], d["validade_meses"], id_modelo))
     return obter(cur, id_unidade, id_modelo)
 
 
 def remover(cur, id_unidade: int, id_modelo: int) -> dict:
-    """⚠️ Quando existir vale EMITIDO, o modelo usado não poderá ser apagado, só inativado."""
+    """⚠️ Modelo com vale emitido (171) não se apaga, só se inativa: o vale precisa da arte."""
     m = obter(cur, id_unidade, id_modelo, travar=True)
+    cur.execute("SELECT 1 FROM vales WHERE id_modelo = %s LIMIT 1", (id_modelo,))
+    if cur.fetchone():
+        raise HTTPException(status_code=409,
+                            detail="Este modelo já tem vales emitidos. Desmarque “Ativo” para parar de usá-lo.")
     cur.execute("DELETE FROM vale_modelos WHERE id = %s", (id_modelo,))
     arquivos.remover(m["imagem_url"], cur)
     return {"message": f"Vale “{m['nome']}” excluído."}

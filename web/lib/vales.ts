@@ -31,6 +31,10 @@ export type ValeModeloDados = {
   ativo: boolean;
   largura_mm: number;
   campos: CampoNaArte[];
+  /** 171: os valores que se pode emitir, em ordem. */
+  valores: number[];
+  /** Quantos meses cada vale dura depois do pagamento confirmado. */
+  validade_meses: number;
 };
 
 export type ValeModelo = ValeModeloDados & {
@@ -52,6 +56,8 @@ export const ROTULO_SITUACAO: Record<Situacao, string> = {
 };
 
 export const LARGURA_PADRAO_MM = 148;
+export const VALIDADE_PADRAO_MESES = 6;
+export const MAXIMO_DE_VALORES = 12;
 
 export const listar = () => api.get<ValeModelo[]>("/vales/modelos");
 export const opcoesDeCampo = () => api.get<OpcaoDeCampo[]>("/vales/modelos/campos");

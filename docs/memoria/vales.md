@@ -33,15 +33,38 @@ Nome e Quem irá receber — informações adicionadas depois)."*
 - ⚠️ **Foto de celular tem marca de rotação (EXIF):** o navegador gira e o PDF não. `medir` e `pdf`
   giram também; sem isso, as proporções ficam trocadas.
 - Permissões `vales.ver` e `vales.editar` (Administrador e Gerente); quem edita também vê.
-- `vale_modelos` está em `PRESERVADAS` do `limpar_dados.py`. Os vales emitidos irão para `OPERACAO`.
+- `vale_modelos` está em `PRESERVADAS` do `limpar_dados.py`; `vales` (171), em `OPERACAO`.
 - Cobertura: `api/tests/smoke_vales_cadastro.py` (só pela API, sem abrir o banco) e
   `web/scripts/verificar-vales.mjs`.
 
+## Parte 2: a emissão (migração 171, 01/12/2026)
+
+🔑 **Escolhas do dono:** valor **só da lista** do modelo; validade em **meses, por modelo** (padrão 6);
+emitem Administrador, Gerente e **Salão**; o vale só vale **depois do pagamento confirmado**.
+
+- `vales`: AGUARDANDO → ATIVO (confirmado) ou CANCELADO (só antes do pagamento). 🔑 O BANCO garante:
+  `ck_vale_ativo` exige código, validade e pagamento no ATIVO, e proíbe código nos outros.
+- 🔑 **`valor` e `valor_pago` são dois números:** o vale de R$ 100 vendido por R$ 90. Pago maior, não.
+- **A validade conta da CONFIRMAÇÃO** (escolha nossa, dita ao dono): antes dela o vale não servia. Os
+  meses são copiados do modelo no pedido; mudar o modelo não muda o vale.
+- ⚠️ **O código vale dinheiro:** `secrets`, 12 letras sem as que se confundem, índice único. Não vai
+  para a lista (só os 4 últimos), nem para a auditoria, nem para `/arquivos`. Sai no PDF, com
+  `no-store`, e cada impressão fica na auditoria.
+- ⚠️ **Só se emite de modelo com imagem e o Código na arte:** senão o cliente paga por um papel que
+  o caixa não consegue conferir. A reimpressão usa a arte ATUAL do modelo.
+- Toque duplo: `chave` por janela (igual = o mesmo vale; com outros dados = 409). Confirmar trava a
+  linha: quatro juntas dão um código.
+- `vales.confirmar` é separada de `vales.emitir`. O Salão nasce com as duas; a casa tira a de
+  confirmar se quiser que uma pessoa emita e outra confira o dinheiro.
+- Modelo com vale emitido não se apaga (409, e RESTRICT no banco): só se inativa.
+- ⚠️ **Nada vai para vendas, caixa ou financeiro, e não há saldo nem baixa.** Cancelar vale pago
+  (reembolso) também não existe. Falta o relatório da emissão.
+- Cobertura: `smoke_vales_emissao.py`. ⚠️ Vale emitido não se apaga pelo sistema: a limpeza da suíte
+  é por SQL e casa com a marca da rodada. Falta o roteiro de navegador.
+
 ## O que falta decidir (antes das próximas partes)
 
-- **Excluir modelo:** hoje pode, porque não há vale emitido. Quando houver, só inativar.
-- Emissão (valor, validade, quem compra e quem recebe), código aleatório e difícil de adivinhar, e
-  saldo por lançamentos, com estorno em vez de apagar; a baixa exige login e trava o saldo.
+- Saldo por lançamentos, com estorno em vez de apagar; a baixa exige login e trava o saldo.
 - ⚠️ **O PDV não diz qual vale foi usado**, só a forma e o valor: a baixa é pelo código, no Botané,
   e o total do dia se confere com o PDV.
 - ⚠️ **A receita pode contar em dobro** (a venda do vale e depois o consumo): existe o produto

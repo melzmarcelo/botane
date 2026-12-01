@@ -338,11 +338,20 @@ export const MENU: GrupoMenu[] = [
       },
       {
         // 🔑 **Vales** (pedido do dono, 01/12/2026: *"em Portal de Clientes, vamos criar o
-        // Menu Vales. Dentro dele, Cadastro"*). A emissão e a baixa entram aqui depois.
+        // Menu Vales. Dentro dele, Cadastro"*). A baixa entra aqui depois.
         href: "/vales",
         nome: "Cadastro",
         icone: "presente",
         chave: ["vales.ver", "vales.editar"],
+        soComReservas: true,
+        subgrupo: "Vales",
+      },
+      {
+        // 171: o pedido, o pagamento confirmado (só então nasce o código) e a impressão.
+        href: "/vales/emissao",
+        nome: "Emissão",
+        icone: "etiqueta",
+        chave: ["vales.emitir", "vales.confirmar"],
         soComReservas: true,
         subgrupo: "Vales",
       },

@@ -1,8 +1,8 @@
-"""Modelos dos vales (Portal de Clientes) — parte 1, o cadastro (migração 170)."""
+"""Modelos dos vales (Portal de Clientes) — o cadastro (170) e a emissão (171)."""
 
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -39,6 +39,17 @@ class ValeModeloGravar(BaseModel):
     ativo: bool = True
     largura_mm: Decimal = Field(default=Decimal("148"), ge=40, le=400, decimal_places=2)
     campos: list[CampoNaArte] = Field(default_factory=list, max_length=5)
+    # 171: os valores que se pode emitir, e quantos meses cada vale dura.
+    valores: list[Annotated[Decimal, Field(gt=0, le=100000, decimal_places=2)]] = Field(
+        default_factory=list, max_length=12)
+    validade_meses: int = Field(default=6, ge=1, le=60)
+
+    @field_validator("valores")
+    @classmethod
+    def _valores(cls, v):
+        if len(v) != len(set(v)):
+            raise ValueError("Há valores repetidos na lista.")
+        return sorted(v)
 
     @field_validator("nome", mode="before")
     @classmethod
@@ -53,3 +64,36 @@ class ValeModeloGravar(BaseModel):
         if len(nomes) != len(set(nomes)):
             raise ValueError("Cada informação aparece uma vez só na arte.")
         return self
+
+
+def _limpo(v):
+    """Espaços de sobra fora; só espaços vira vazio (e vazio opcional vira nulo, na classe)."""
+    return " ".join(v.split()) if isinstance(v, str) else v
+
+
+class ValeEmitir(BaseModel):
+    """O pedido do vale. ⚠️ `chave` é uma por janela aberta: o toque duplo não cria outro."""
+    id_modelo: int
+    valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
+    presenteia: str = Field(min_length=2, max_length=80)
+    recebe: str | None = Field(default=None, max_length=80)
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+
+    _p = field_validator("presenteia", mode="before")(_limpo)
+
+    @field_validator("recebe", mode="before")
+    @classmethod
+    def _recebe(cls, v):
+        return _limpo(v) or None
+
+
+class ValeConfirmar(BaseModel):
+    forma_pagamento: Literal["PIX", "DINHEIRO", "CREDITO", "DEBITO"]
+    # Nulo = pagou o valor do vale. Menor, na promoção; maior, nunca.
+    valor_pago: Decimal | None = Field(default=None, gt=0, le=100000, decimal_places=2)
+
+
+class ValeCancelar(BaseModel):
+    motivo: str = Field(min_length=3, max_length=300)
+
+    _m = field_validator("motivo", mode="before")(_limpo)
