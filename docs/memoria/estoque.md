@@ -30,6 +30,11 @@
     soma permissão nele.
   - ⚠️ Pedir compra não usa `/ordens-compra/lote`, que soma sozinho. Aqui quem decide é a pessoa.
   - Cobertura: `smoke_tarefas.py` e `verificar-tarefas.mjs`.
+  - 🔴 **Não editar a 172 (nem a 169) depois de publicada**: o arquivo mudado é aplicado de novo. A
+    172 recria os papéis "Equipe: …" que a casa apagou; a 169 devolve `producao.registrar`.
+  - ⚠️ **Fora da `main` até o teste com duas pessoas da equipe** (decisão do dono, 01/12/2026). O
+    roteiro do teste, o que não foi testado, os riscos da 172 e como juntar estão em
+    [`docs/operacional-passagem.md`](../operacional-passagem.md).
 
 - 🔴 **O que a tela mostra é o que ela envia** (migração 169, 01/12/2026). Em Ajustes, o local
   nascia no principal da loja. Com o produto em dois OUTROS locais, a lista passava a oferecer só
