@@ -37,6 +37,7 @@ const item = (nome, preco, foto = null, extra = {}) => ({
   id: proximo++, nome, preco, foto, descricao: `Descrição de ${nome}`, adicionais: [],
   destaque: false, esgotado: false, escolhas: null, nao_cobrar: false, ...extra });
 const sub = (id, nome, itens, foto = null) => ({ id, nome, descricao: null, foto, itens });
+const comTexto = (s, descricao) => ({ ...s, descricao });
 const varios = (prefixo, n, foto = null) =>
   Array.from({ length: n }, (_, i) => item(`${prefixo} ${i + 1}`, 10 + i, i % 2 ? foto : null));
 
@@ -48,7 +49,7 @@ const CARDAPIO = {
       subcategorias: [
         sub(11, "Pra Dividir", [item("Moela", 29, "/arquivos/moela.jpg"), item("Pão e manteiga", 12),
           item("Batata esgotada", 22, null, { esgotado: true })], "/arquivos/dividir.jpg"),
-        sub(12, "Brunch", varios("Ovos", 6, "/arquivos/ovos.jpg")),
+        comTexto(sub(12, "Brunch", varios("Ovos", 6, "/arquivos/ovos.jpg")), "a partir das 11:00"),
         sub(13, "Saladas", [item("Salada da casa", 35)]),
       ] },
     { id: 2, nome: "Bebidas", descricao: null, foto: null, itens: [],
@@ -150,6 +151,8 @@ try {
   checar("no alto da página a barra fica por cima da capa, sem fundo", secao.solida === false);
   checar("abre nas fotos grandes, de ponta a ponta da tela", secao.ver === "foto" && secao.larguraFoto === 390, secao);
   checar("o esgotado continua marcado", secao.esgotado);
+  const textos = await p.$$eval("#pratos .grupo", (gs) => gs.map((g) => g.querySelector(".texto-grupo")?.textContent ?? ""));
+  checar("a parte com texto mostra o texto; a sem texto, nada", textos.join("|") === "|a partir das 11:00|", textos);
   checar("nada rola para o lado na seção", await semRolar(p));
   await captura(p, "2-secao");
 

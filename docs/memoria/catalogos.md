@@ -1109,8 +1109,12 @@ copiado do LeadsFood).
 - ⚠️ As partes da barra fixa são `position: absolute`: se ocupassem altura, a página pularia ao
   rolar. E a faixa rola por `scrollTo` nela mesma: `scrollIntoView` rolaria a página junto.
 - **Não copiado, de propósito**: o nome da parte repetido em cima de cada prato.
-- Conteúdo do Cardápio Botané (id 6 no ar, INATIVO em 30/11): 15 seções, só Vinhos com partes.
-  ⏳ O reagrupamento espera o dono aprovar a lista. `PUT /catalogos/itens/{id}/lugar` move o prato
-  mantendo o id (e o destaque e o esgotado).
-- Cobertura: `web/scripts/verificar-cardapio-layout.mjs` (45, na bateria), sem servidor nenhum: o
+- **O texto da parte aparece sob o nome dela** (`.texto-grupo`). ⚠️ O site nunca o mostrava: ao
+  virar parte, Clássicos Botané perderia o "a partir das 11:00" na tela.
+- **Cardápio Botané (id 6 no ar, ainda INATIVO) reagrupado em 30/11/2026**, aprovado pelo dono:
+  Menu Principal (id 22, 33 pratos), Bebidas (id 23, 57) e Carta de Vinhos (id 21, 22; era "Vinhos e
+  Espumantes"). Os pratos foram MOVIDOS (`PUT /catalogos/itens/{id}/lugar`), com os mesmos ids,
+  preços, ordem e textos; as 14 seções vazias foram apagadas (aprovado). Os sucos ficaram em
+  "Soft": o LeadsFood tem "Sucos" à parte, e o dono não pediu para criar.
+- Cobertura: `web/scripts/verificar-cardapio-layout.mjs` (46, na bateria), sem servidor nenhum: o
   HTML e a API saem por interceptação. `--capturas pasta` grava as telas.

@@ -184,6 +184,8 @@ trecho(".tira .bolha { border-color: var(--linha); }\n", ".pedir .adicionar {\n"
   display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 0;
   font: 700 16px/1.25 var(--sans); color: var(--tinta);
 }
+/* O texto da parte ("a partir das 11:00"): com as seções reagrupadas, é aqui que ele aparece. */
+.texto-grupo { margin: 0; padding-bottom: 10px; font-size: 14px; line-height: 1.5; color: var(--tinta-suave); white-space: pre-line; }
 .rot-grupo img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; }
 .prato {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr);
@@ -568,7 +570,8 @@ trecho("  // 🔑 **A tira de subcategorias**, como no segundo print",
     grupo.className = "grupo";
     grupo.id = `grupo-${i}`;
     const foto = fotoDaParte(sc);
-    grupo.innerHTML = `<h3 class="rot-grupo">${foto ? imagem(foto, 320) : ""}<span>${esc(sc.nome)}</span></h3>`;
+    grupo.innerHTML = `<h3 class="rot-grupo">${foto ? imagem(foto, 320) : ""}<span>${esc(sc.nome)}</span></h3>
+      ${sc.descricao ? `<p class="texto-grupo">${esc(sc.descricao)}</p>` : ""}`;
     desenharLista(grupo, sc.itens, c.id, sc.id, sc.nome);
     pratos.appendChild(grupo);
   });
