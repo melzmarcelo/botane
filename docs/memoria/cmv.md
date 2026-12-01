@@ -372,6 +372,13 @@
   termina antes de hoje. No mês inteiro fecha, porque o retroativo e o que ele contamina caem os
   dois dentro da janela — foi por isso que passou anos despercebido, com o mês sendo o único
   período possível. A tela nomeia a causa; o conserto está em `docs/o-que-falta.md`.
+  ⚠️ **No começo do mês o mês inteiro TAMBÉM abre** (01/12/2026): a entrada é de hoje, e a saída
+  lançada depois leva a data de ontem, no mês anterior. A foto dela vira o saldo inicial já com a
+  entrada de hoje, que conta duas vezes. Nas baterias do começo do mês, as suítes que lançam saída
+  de 1 ou 2 dias atrás (prêmio, motivos, sem baixa) deixam isso para a PRÓXIMA rodada:
+  `smoke_ajustes` e `smoke_cmv` falham juntas, com a mesma diferença (R$ 348,00 por rodada). Achar
+  os produtos com `cmv.movimentacao_por_produto` e, se forem só de teste, **reprocessar** cada um
+  (prévia antes) na base local. Pode acontecer no ar; não foi conferido lá.
   ⚠️ Toda suíte que confere essa identidade tem de **garantir o ritmo MENSAL** antes, não supô-lo.
 
 - 🔑 **A semente que sumia era a limpeza, e ela só repunha UMA das três.** A armadilha acima

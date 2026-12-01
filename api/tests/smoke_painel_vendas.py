@@ -90,9 +90,12 @@ def painel(q):
 # ⚠️ **E a semana tem de estar VAZIA** (23/10/2026): a suíte não apaga as vendas que
 # lança, então cada rodada deixa uma semana ocupada entre 500 — e com dezenas de
 # rodadas a colisão virou certeza (duas baterias vermelhas no mesmo dia, "o trecho
-# escolhido não tem venda nenhuma"). Anda de semana em semana até achar um trecho limpo.
+# escolhido não tem venda nenhuma"). Anda de 5 em 5 semanas até achar um trecho limpo.
+# ⚠️ **200 passos, e não 60** (01/12/2026): os anos 80 encheram (11 de 500 semanas livres), e
+# 60 passos (300 semanas) podiam nem sair deles: 1 sorteio em 4 falhava sem defeito. 200
+# alcançam pelo menos 1999. A checagem de "trecho vazio" logo abaixo continua valendo.
 d1 = date(1980, 1, 7) + timedelta(weeks=int(marca) % 500)
-for _ in range(60):
+for _ in range(200):
     _st, _v = painel(f"inicio={d1 - timedelta(days=14)}&fim={d1 + timedelta(days=8)}")
     if (_v or {}).get("totais", {}).get("cupons") == 0:
         break
