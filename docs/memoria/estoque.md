@@ -5,6 +5,33 @@
 
 ## O que já existe
 
+- 🔴 **O que a tela mostra é o que ela envia** (migração 169, 01/12/2026). Em Ajustes, o local
+  nascia no principal da loja. Com o produto em dois OUTROS locais, a lista passava a oferecer só
+  esses, o navegador mostrava o primeiro (valor fora das opções) e o formulário enviava o
+  principal. Provado na base local: mostrava CÂMARA FRIA e enviava ESTOQUE SECO, onde não havia
+  saldo. Nada dava erro: negativo num local, sobra no outro.
+  - 🔑 O valor do `<select>` é calculado (`localEscolhido`): fora das opções, é vazio e
+    obrigatório. **O local só vem preenchido sem dúvida**: um local com saldo, ou um só na loja.
+    Só a ENTRADA começa no principal. Trocar o produto zera o local, e as prévias de saldo e de
+    custo esperam por ele.
+  - ⚠️ As opções saem de "onde tem", e não de um filtro nos locais ativos: com o saldo só num
+    local desativado, a lista ficava vazia e o campo obrigatório travaria a pessoa.
+  - ⚠️ **Lançar sem saldo continua permitido**, de propósito: a tela avisa antes e a
+    transferência avisa depois (`origem_negativa`).
+  - ⚠️ Só aparece comparando a tela com o corpo do POST: `verificar-operacional.mjs` intercepta.
+
+- 🔑 **A chave da tarefa basta para a tarefa, e sem custo** (169). `Contexto.ve_custo` (uma de
+  `fichas.custos`, `estoque.saldos`, `estoque.ajuste` ou `estoque.custo`) e `sem_custo()`, em
+  `seguranca.py`, zeram todo campo `custo…` da resposta. Valem na produção, na conta da receita,
+  na saída e na perda, na contagem (com a diferença em reais) e na folha impressa.
+  - **`GET /estoque/lancamentos-manuais`** no lugar de seis chamadas ao razão, que exige
+    `estoque.saldos`. Sem essa chave, só os próprios lançamentos.
+  - Onde o produto está e quanto tem: `/produtos/{id}/locais`, que já vinha sem custo.
+  - Alertas e Início usam o mesmo filtro (`services/alertas.visiveis`), e cada número de "A casa"
+    vem nulo para quem não abre a tela dele.
+  - 403: "Seu acesso não permite fazer isto. Fale com o gestor (permissão: …)".
+  - ⚠️ Ao fechar a contagem, a tela lia `valor`, e o servidor responde `diferenca_valor`.
+
 - 🔑 **Alertas: vencidos e a vencer em quadros separados** (1.1.151, auditoria de 29/10/2026):
   "Vencidos — dar baixa" (só aparece se houver) e "Vencem nos próximos dias". O quadro único
   abria com lotes vencidos há 292 dias por cima do que vence amanhã. A rota é a mesma
@@ -645,6 +672,8 @@
   contagem da matriz, e fechar grava ajuste no razão. `_conferir_loja_do_inventario` responde
   404. O mesmo em `PUT /unidades/{id}` e `/parametros`, que conferiam a loja só na LEITURA.
   Cobertura: `smoke_lojas_do_usuario` §2b.
+  ⚠️ A FOLHA impressa (`/exportar/inventario/{id}`) ficou de fora e abria a contagem de outra
+  loja; fechada em 01/12/2026.
 
 - 🔑 **O seletor de local oferecia TODOS os locais da casa — 93 numa base real.** O produto
   costuma estar em UM. Escolher o errado não dava erro na hora: numa saída, o razão registrava

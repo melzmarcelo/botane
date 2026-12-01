@@ -115,8 +115,11 @@ export default function BuscaCadastro({
     setResolvendo(true);
     try {
       const { itens } = await fonte.buscar(termo, POR_PAGINA);
-      if (itens.length === 1) {
-        aoEscolher(itens[0]);
+      // 🔑 O código EXATO resolve mesmo com outros resultados (169): quem digitou "123" quer o
+      // 123, e não a janela com tudo o que contém 123. Dois com o mesmo código: pergunta.
+      const exatos = itens.filter((i) => i.codigo?.toLowerCase() === termo.toLowerCase());
+      if (itens.length === 1 || exatos.length === 1) {
+        aoEscolher(exatos.length === 1 ? exatos[0] : itens[0]);
       } else if (!(peloBlur && sugerirAoDigitar)) {
         setAberto(true);
       }

@@ -2000,7 +2000,7 @@ FERRAMENTAS: list[Ferramenta] = [
         metodo="POST"),
 
     # 🔑 **Produzir pelo conector** (pedido do dono, 08/10/2026). É a mesma rota da
-    # tela: exige ficha homologada e a permissão `estoque.saidas`.
+    # tela: exige ficha homologada e a permissão `producao.registrar`.
     Ferramenta(
         "produzir", "Lançar uma produção",
         "Produz pela ficha técnica HOMOLOGADA do produto: baixa os insumos do estoque e dá "

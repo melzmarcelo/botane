@@ -6,6 +6,7 @@ Nenhum endpoint aqui escreve em `estoque_movimentos` na mão — todos passam po
 
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
@@ -25,7 +26,9 @@ from models.estoque import (
     TransferenciaRequest,
 )
 from paginacao import com_total, pagina
-from seguranca import Contexto, contexto_atual, requer_permissao, unidade_atual
+from seguranca import (
+    Contexto, contexto_atual, frase_sem_permissao, requer_permissao, sem_custo, unidade_atual,
+)
 import relogio
 from services import estoque as motor
 from services import painel_estoque
@@ -149,12 +152,11 @@ def saldos(
                AND (NOT %s OR (p.estoque_minimo IS NOT NULL AND s.quantidade < p.estoque_minimo))
                AND (NOT %s OR s.quantidade < 0)
                AND (%s::varchar IS NULL
-                    OR lower(p.nome) LIKE lower('%%' || %s || '%%')
-                    OR lower(p.codigo) LIKE lower('%%' || %s || '%%'))
+                    OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%s)))
              ORDER BY lower(p.nome), l.nome
             """,
             (id_unidade, incluir_inativos, id_produto, id_produto, id_local, id_local,
-             apenas_com_saldo, abaixo_do_minimo, negativos, busca, busca, busca),
+             apenas_com_saldo, abaixo_do_minimo, negativos, busca, busca),
             limite=limite, offset=offset, resposta=resposta,
         )
         # ⚠️ **Uma consulta só, casada em memória** — e não uma subconsulta por
@@ -253,8 +255,7 @@ def saldos_agrupados(
                AND (%s::int IS NULL OR s.id_produto = %s)
                AND (%s::int IS NULL OR l.id_setor = %s)
                AND (%s::varchar IS NULL
-                    OR lower(p.nome) LIKE lower('%%' || %s || '%%')
-                    OR lower(p.codigo) LIKE lower('%%' || %s || '%%'))
+                    OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%s)))
              GROUP BY s.id_produto, p.codigo, p.nome, p.um_estoque, p.estoque_minimo
             HAVING (NOT %s OR sum(s.quantidade) <> 0)
                AND (NOT %s OR (p.estoque_minimo IS NOT NULL
@@ -263,7 +264,7 @@ def saldos_agrupados(
              ORDER BY lower(p.nome)
         """
         params = (id_unidade, incluir_inativos, id_produto, id_produto,
-                  id_setor, id_setor, busca, busca, busca,
+                  id_setor, id_setor, busca, busca,
                   apenas_com_saldo, abaixo_do_minimo, negativos)
         linhas = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
 
@@ -409,8 +410,7 @@ def saldos_rede(
                AND (%s OR p.ativo)
                AND (%s::int IS NULL OR s.id_produto = %s)
                AND (%s::varchar IS NULL
-                    OR lower(p.nome) LIKE lower('%%' || %s || '%%')
-                    OR lower(p.codigo) LIKE lower('%%' || %s || '%%'))
+                    OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%s)))
              GROUP BY s.id_produto, p.codigo, p.nome, p.um_estoque, p.estoque_minimo
             HAVING (NOT %s OR sum(s.quantidade) <> 0)
                AND (NOT %s OR (p.estoque_minimo IS NOT NULL
@@ -418,7 +418,7 @@ def saldos_rede(
              ORDER BY lower(p.nome)
         """
         params = (ids, incluir_inativos, id_produto, id_produto,
-                  busca, busca, busca, apenas_com_saldo, abaixo_do_minimo)
+                  busca, busca, apenas_com_saldo, abaixo_do_minimo)
         linhas = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
 
         # ⚠️ **Uma consulta a mais para a PÁGINA, não uma por linha.** Só os
@@ -483,12 +483,11 @@ def saldos_rede_inativos(
                           AND NOT p.ativo
                           AND (%s::int IS NULL OR s.id_produto = %s)
                           AND (%s::varchar IS NULL
-                               OR lower(p.nome) LIKE lower('%%' || %s || '%%')
-                               OR lower(p.codigo) LIKE lower('%%' || %s || '%%'))
+                               OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%s)))
                         GROUP BY s.id_produto
                        HAVING (NOT %s OR sum(s.quantidade) <> 0)) AS _fora""",
             ([l["id"] for l in lojas], id_produto, id_produto,
-             busca, busca, busca, apenas_com_saldo))
+             busca, busca, apenas_com_saldo))
         r = cur.fetchone()
     return {"produtos": int(r["produtos"]), "valor": float(r["valor"] or 0)}
 
@@ -557,18 +556,60 @@ def movimentos(
                -- do próprio dia, porque a coluna guarda data e hora.
                AND (%s::date IS NULL OR m.data_movimento < %s::date + 1)
                AND (%s::varchar IS NULL
-                    OR lower(p.nome) LIKE lower('%%' || %s || '%%')
-                    OR lower(p.codigo) LIKE lower('%%' || %s || '%%'))
+                    OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%s)))
                AND (NOT %s OR m.custo_provisorio)
              ORDER BY m.id DESC
             """,
             (id_unidade, id_produto, id_produto, id_local, id_local, tipo, tipo,
-             inicio, inicio, fim, fim, busca, busca, busca, apenas_provisorios),
+             inicio, inicio, fim, fim, busca, busca, apenas_provisorios),
             limite=limite, offset=offset, resposta=resposta,
         )
     for l in linhas:
         l["rotulo"] = motor.ROTULOS.get(l["tipo"], l["tipo"])
     return linhas
+
+
+# O que nasce À MÃO na tela de Ajustes. Nota, produção, venda e contagem têm tela própria.
+TIPOS_DA_MAO = ["ENTRADA_MANUAL", "SAIDA_CONSUMO_INTERNO", "SAIDA_PERDA",
+                "TRANSFERENCIA_SAIDA", "TRANSFERENCIA_ENTRADA", "AJUSTE_CUSTO"]
+
+
+@router.get("/lancamentos-manuais")
+def lancamentos_manuais(
+    limite: int = Query(default=12, ge=1, le=50),
+    ctx: Contexto = Depends(requer_permissao(
+        "estoque.saldos", "estoque.entradas", "estoque.saidas", "estoque.perdas",
+        "estoque.transferencias", "estoque.ajuste", "estoque.custo")),
+) -> list[dict]:
+    """Os últimos lançamentos à mão, para conferir e não lançar em dobro.
+
+    🔑 (169) A tela de Ajustes pedia o RAZÃO seis vezes, e o razão exige `estoque.saldos`: quem
+    só transfere via um erro vermelho e um "Carregando…" sem fim. Quem tem `estoque.saldos` vê
+    os de todos, como antes; quem tem só a tarefa vê os PRÓPRIOS, e sem custo.
+    """
+    so_meus = None if ctx.pode("estoque.saldos") else ctx.id_usuario
+    with get_cursor() as cur:
+        cur.execute(
+            """SELECT m.id, m.data_movimento, m.tipo, m.id_produto, p.nome AS produto,
+                      l.nome AS local, m.quantidade, m.custo_unitario, m.custo_total,
+                      pm.nome AS motivo, m.observacao, u.nome AS usuario,
+                      EXISTS (SELECT 1 FROM estoque_movimentos e
+                               WHERE e.id_estorno_de = m.id) AS estornado
+                 FROM estoque_movimentos m
+                 JOIN produtos p ON p.id = m.id_produto
+                 JOIN locais_estoque l ON l.id = m.id_local
+                 LEFT JOIN perda_motivos pm ON pm.id = m.id_motivo_perda
+                 LEFT JOIN usuarios u ON u.id = m.id_usuario
+                WHERE m.id_unidade = %s AND m.tipo = ANY(%s)
+                  AND (%s::int IS NULL OR m.id_usuario = %s)
+                ORDER BY m.id DESC LIMIT %s""",
+            (unidade_atual(cur, ctx), TIPOS_DA_MAO, so_meus, so_meus, limite))
+        linhas = [dict(r) for r in cur.fetchall()]
+    for linha in linhas:
+        linha["rotulo"] = motor.ROTULOS.get(linha["tipo"], linha["tipo"])
+        for campo in ("quantidade", "custo_unitario", "custo_total"):
+            linha[campo] = float(linha[campo])
+    return sem_custo(ctx, linhas)
 
 
 @router.get("/tipos-movimento")
@@ -700,7 +741,7 @@ def saida(body: SaidaRequest, ctx: Contexto = Depends(contexto_atual)) -> dict:
     # necessariamente pode dar baixa de venda.
     chave = {"SAIDA_PERDA": "estoque.perdas"}.get(body.tipo, "estoque.saidas")
     if not ctx.pode(chave):
-        raise HTTPException(status_code=403, detail=f"Sem permissão para esta ação ({chave})")
+        raise HTTPException(status_code=403, detail=frase_sem_permissao(chave))
     if body.tipo not in motor.SAIDAS or body.tipo.startswith(("TRANSFERENCIA", "ESTORNO", "AJUSTE")):
         raise HTTPException(status_code=400, detail="Tipo de saída inválido para este endpoint.")
     # 🔑 **A perda diz o que aconteceu** (pedido do dono, 20/10/2026: "colocar o campo
@@ -727,7 +768,8 @@ def saida(body: SaidaRequest, ctx: Contexto = Depends(contexto_atual)) -> dict:
                             depois={"produto": body.id_produto, "qtd": body.quantidade},
                             id_unidade=id_unidade)
     return {"id": r["id"], "saldo": float(r["saldo_apos"]),
-            "custo_unitario": float(r["custo_unitario"]),
+            # (169) Quem só aponta a perda não recebe quanto ela custa.
+            "custo_unitario": float(r["custo_unitario"]) if ctx.ve_custo else None,
             "custo_provisorio": r["custo_provisorio"],
             # De quais lotes saiu: quem deu baixa precisa poder conferir na
             # prateleira que pegou o pote certo.
@@ -790,9 +832,14 @@ def transferencia(body: TransferenciaRequest,
                                     "de": body.id_local_origem, "para": body.id_local_destino,
                                     "entre_lojas": r["entre_lojas"]},
                             id_unidade=id_unidade)
+    # ⚠️ Avisa, não bloqueia: lançar sem saldo é permitido de propósito (a entrada pode estar
+    # atrasada). Mas a origem negativa quase sempre é local ou quantidade errada.
+    ficou = float(r["saida"]["saldo_apos"])
+    aviso = ("" if ficou >= 0 else
+             " Atenção: o local de origem ficou com saldo negativo. Confira o local e a quantidade.")
     return {"saida": r["saida"]["id"], "entrada": r["entrada"]["id"],
-            "entre_lojas": False, "em_transito": False,
-            "message": "Transferência lançada"}
+            "entre_lojas": False, "em_transito": False, "origem_negativa": ficou < 0,
+            "message": f"Transferência lançada.{aviso}"}
 
 
 @router.post("/movimentos/{id_movimento}/estornar", status_code=201)
@@ -839,7 +886,7 @@ def reprocessar(body: ReprocessarRequest,
 
 @router.post("/producoes", status_code=201)
 def produzir(body: ProducaoRequest,
-             ctx: Contexto = Depends(requer_permissao("estoque.saidas"))) -> dict:
+             ctx: Contexto = Depends(requer_permissao("producao.registrar"))) -> dict:
     """Consome a ficha homologada e devolve o produzido ao estoque."""
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
@@ -859,7 +906,7 @@ def produzir(body: ProducaoRequest,
                                     "modo": r["modo"], "custo": r["custo_total"],
                                     "consumo_ajustado": r["consumo_ajustado"]},
                             id_unidade=id_unidade)
-    return r
+    return sem_custo(ctx, r)
 
 
 @router.post("/producoes/{id_producao}/estornar", status_code=201)
@@ -868,7 +915,7 @@ def estornar_producao(id_producao: int, body: EstornoRequest,
     """Desfaz a produção inteira — ver `services.estoque.estornar_producao`.
 
     ⚠️ `estoque.ajuste`, a mesma chave do estorno de um movimento: é a mesma
-    operação, feita de uma vez. Quem produz (`estoque.saidas`) não desfaz.
+    operação, feita de uma vez. Quem produz (`producao.registrar`) não desfaz.
     """
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
@@ -885,13 +932,21 @@ def estornar_producao(id_producao: int, body: EstornoRequest,
 @router.get("/producoes")
 def listar_producoes(limite: int = Query(default=50, ge=1, le=200),
                      offset: int = Query(default=0, ge=0),
+                     # (169) EQUIPE = lançadas por gente; VENDAS = as automáticas do produto
+                     # feito na hora, que no ar enchiam a primeira página inteira.
+                     origem: Literal["EQUIPE", "VENDAS"] | None = None,
                      resposta: Response = None,
-                     ctx: Contexto = Depends(requer_permissao("estoque.saldos"))) -> list[dict]:
+                     ctx: Contexto = Depends(requer_permissao(
+                         "estoque.saldos", "producao.registrar"))) -> list[dict]:
+    # ⚠️ Sem `estoque.saldos`, só as PRÓPRIAS produções (nunca as das vendas), e sem custo.
+    so_meus = None if ctx.pode("estoque.saldos") else ctx.id_usuario
+    if so_meus is not None:
+        origem = "EQUIPE"
     with get_cursor() as cur:
         # ⚠️ A loja entra na busca: sem ela a lista somava as produções de todas
         # as lojas — o mesmo buraco que a listagem de vendas já teve.
         id_unidade = unidade_atual(cur, ctx)
-        return pagina(
+        linhas = pagina(
             cur,
             # 🔑 **O local é o de onde o produzido ENTROU, não o de onde a produção
             # foi lançada** (achado do dono em produção, 08/10/2026). `producoes.
@@ -928,7 +983,10 @@ def listar_producoes(limite: int = Query(default=50, ge=1, le=200),
                  JOIN locais_estoque l ON l.id = coalesce(entrada.id_local, pr.id_local)
                  LEFT JOIN usuarios u ON u.id = pr.id_usuario
                 WHERE pr.id_unidade = %s
+                  AND (%s::int IS NULL OR pr.id_usuario = %s)
+                  AND (%s::varchar IS NULL OR (pr.id_venda IS NULL) = (%s = 'EQUIPE'))
                 ORDER BY pr.data DESC""",
-            (id_unidade,),
+            (id_unidade, so_meus, so_meus, origem, origem),
             limite=limite, offset=offset, resposta=resposta,
         )
+    return sem_custo(ctx, linhas)

@@ -307,12 +307,13 @@ def listar(
                     OR (p.integrado_pdv OR p.codigo_pdv IS NOT NULL) = %s)
                AND (%s::boolean IS NULL OR (p.tipo NOT IN ('PRODUZIDO', 'KIT')) = %s)
                AND (%s::varchar IS NULL
-                    OR lower(p.nome) LIKE lower('%%' || %s || '%%')
-                    -- 🔑 Quem lança a venda digita o nome do PDV (22/10/2026).
-                    OR lower(coalesce(p.nome_curto, '')) LIKE lower('%%' || %s || '%%')
-                    OR lower(p.codigo) LIKE lower('%%' || %s || '%%')
-                    OR coalesce(p.codigo_barras, '') LIKE '%%' || %s || '%%')
-             ORDER BY p.ativo DESC, __ORDEM__ lower(p.nome)
+                    -- 🔑 Sem acento e com as palavras em qualquer ordem (169). O nome curto
+                    -- entra porque quem lança a venda digita o nome do PDV (22/10/2026).
+                    OR busca_norm(concat_ws(' ', p.nome, p.nome_curto, p.codigo,
+                                            p.codigo_barras)) LIKE ALL (busca_padroes(%s)))
+             -- O código EXATO na frente: quem digitou "123" quer o 123.
+             ORDER BY p.ativo DESC, __ORDEM__
+                      (lower(p.codigo) = lower(btrim(coalesce(%s, '')))) DESC, lower(p.nome)
             """.replace("__EM_USO__", produtos_em_uso.EM_USO.format(u="%s"))
                .replace("__ORDEM__", _ordem(ordem, direcao)),
             # ⚠️ A loja vai PRIMEIRO: o `%s` dela está na lista do SELECT, que
@@ -329,7 +330,7 @@ def listar(
              em_uso, id_unidade, id_unidade, id_unidade, em_uso,
              no_pdv, no_pdv,
              comprado, comprado,
-             busca, busca, busca, busca, busca),
+             busca, busca, busca),
             limite=limite, offset=offset, resposta=resposta,
         )
     return linhas

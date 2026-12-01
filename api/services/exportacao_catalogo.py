@@ -551,8 +551,7 @@ def _movimentos(cur, id_unidade: int, f: dict) -> Saida:
               AND (%(locais)s::int[] IS NULL OR m.id_local = ANY(%(locais)s))
               AND (%(produtos)s::int[] IS NULL OR m.id_produto = ANY(%(produtos)s))
               AND (%(busca)s::varchar IS NULL
-                   OR lower(p.nome) LIKE lower('%%' || %(busca)s || '%%')
-                   OR lower(p.codigo) LIKE lower('%%' || %(busca)s || '%%'))
+                   OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%(busca)s)))
               AND (NOT %(provisorio)s OR m.custo_provisorio)
             ORDER BY m.id""",
         # ⚠️ `fim` é dia CHEIO: `<= fim` cortaria o que foi lançado às 14h do
@@ -3307,8 +3306,7 @@ def _fichas(cur, id_unidade: int, f: dict) -> Saida:
               AND (%(setores)s::int[] IS NULL OR p.id_setor = ANY(%(setores)s))
               AND (%(categorias)s::int[] IS NULL OR p.id_categoria = ANY(%(categorias)s))
               AND (%(busca)s::varchar IS NULL
-                   OR lower(p.nome) LIKE lower('%%' || %(busca)s || '%%')
-                   OR lower(p.codigo) LIKE lower('%%' || %(busca)s || '%%'))"""
+                   OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%(busca)s)))"""
     cur.execute(
         f"""WITH todas AS (
               SELECT f.id, f.id_produto, f.versao, f.status, f.vigente_ate,

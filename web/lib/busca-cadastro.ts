@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { casaBusca } from "@/lib/texto";
 
 /**
  * As fontes de busca de cadastro.
@@ -218,13 +219,7 @@ export function fonteDaLista(
     placeholder,
     singular,
     async buscar(termo, limite, offset = 0) {
-      const alvo = termo.trim().toLowerCase();
-      const casam = itens.filter(
-        (i) =>
-          !alvo ||
-          i.nome.toLowerCase().includes(alvo) ||
-          (i.codigo ?? "").toLowerCase().includes(alvo),
-      );
+      const casam = itens.filter((i) => casaBusca(`${i.nome} ${i.codigo ?? ""}`, termo));
       // ⚠️ Esta fonte ja tem a lista INTEIRA na memoria (sao poucas por
       // natureza), entao aqui o corte e mesmo no navegador -- e o `total`
       // continua sendo o do filtro, nao o da pagina.

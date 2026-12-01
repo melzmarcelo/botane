@@ -178,7 +178,7 @@ def _locais_da_contagem(cur, inv: dict) -> list[dict]:
     return [dict(r) for r in cur.fetchall()]
 
 
-def _montar(cur, id_inventario: int) -> dict:
+def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
     cur.execute(
         """SELECT i.*, l.nome AS local_unico FROM inventarios i
              LEFT JOIN locais_estoque l ON l.id = i.id_local
@@ -246,6 +246,12 @@ def _montar(cur, id_inventario: int) -> dict:
         for i in itens:
             i["qtd_sistema"] = None
             i["diferenca"] = None
+            i["custo_medio"] = None
+        inv["diferenca_valor"] = None
+    # 🔑 (169) Quem só conta vê QUANTIDADE, não dinheiro: o custo médio e a diferença em reais
+    # iam para qualquer um com `estoque.inventario`. No servidor, como o sigilo da cega.
+    if not ctx.ve_custo:
+        for i in itens:
             i["custo_medio"] = None
         inv["diferenca_valor"] = None
     return inv
@@ -333,7 +339,7 @@ def previa(
 def obter(id_inventario: int, ctx: Contexto = Depends(_perm)) -> dict:
     _conferir_loja_do_inventario(ctx, id_inventario)
     with get_cursor() as cur:
-        return _montar(cur, id_inventario)
+        return _montar(cur, id_inventario, ctx)
 
 
 @router.post("", status_code=201)
@@ -445,7 +451,7 @@ def abrir(body: InventarioCreate, ctx: Contexto = Depends(_perm_criar)) -> dict:
                                     "locais": locais, "setores": body.setores,
                                     "categorias": body.categorias, "tipos": body.tipos,
                                     "contadores": body.contadores})
-        return _montar(cur, novo)
+        return _montar(cur, novo, ctx)
 
 
 @router.put("/{id_inventario}/nome")
@@ -564,7 +570,7 @@ def contar(id_inventario: int, body: ContagemRequest, ctx: Contexto = Depends(_p
                 (id_inventario, item.id_produto, id_local, convertida, informada,
                  um_informada, Json(parcelas) if parcelas else None, item.observacao, ctx.id_usuario, item.id_produto, id_local),
             )
-        return _montar(cur, id_inventario)
+        return _montar(cur, id_inventario, ctx)
 
 
 @router.post("/{id_inventario}/incluir", response_model=InventarioResponse)
@@ -627,7 +633,7 @@ def incluir(id_inventario: int, body: IncluirItemRequest,
                 detail=f"{p['nome']} já está nesta contagem, em {permitidos[id_local]}.")
         auditoria.registrar(cur, ctx.id_usuario, "inventario", id_inventario, "incluir_item",
                             depois={"id_produto": body.id_produto, "id_local": id_local})
-        return _montar(cur, id_inventario)
+        return _montar(cur, id_inventario, ctx)
 
 
 @router.post("/{id_inventario}/fechar")

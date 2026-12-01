@@ -13,14 +13,18 @@ from pydantic import BaseModel, Field
 
 import auditoria
 from database import get_cursor
-from seguranca import Contexto, requer_permissao, unidade_atual
+from seguranca import Contexto, requer_permissao, sem_custo, unidade_atual
 from services import estoque
 from services import producao_agenda as motor
 
 router = APIRouter(prefix="/producao-agenda", tags=["produção"])
 
 _ver = requer_permissao("producao.agenda")
-_produzir = requer_permissao("estoque.saidas")
+# 🔑 Produzir tem chave própria desde a 169: era `estoque.saidas`, que também dá saída avulsa.
+_produzir = requer_permissao("producao.registrar")
+# ⚠️ Planejar e registrar precisam das mesmas leituras (as receitas e a conta). Exigir a chave
+# da AGENDA para ler a conta escondia, sem aviso, o "2 receitas = 130 UN" de quem produz.
+_planeja_ou_produz = requer_permissao("producao.agenda", "producao.registrar")
 
 
 class AgendarRequest(BaseModel):
@@ -94,13 +98,37 @@ def listar(inicio: date | None = None, fim: date | None = None, status: str | No
         }
 
 
+@router.get("/receitas")
+def receitas(ctx: Contexto = Depends(_planeja_ou_produz)) -> list[dict]:
+    """O que dá para produzir: uma linha por produto ativo com ficha homologada, SEM custo.
+
+    🔑 (169) A tela lia `/fichas`, que pede `fichas.visualizar`: quem só produz ficava sem a
+    lista, e com ela sem produzir. ⚠️ E `/fichas` corta em 500: a receita depois disso sumia.
+    ⚠️ Declarada ANTES de `/{id_agenda}`, senão "receitas" seria lida como um número.
+    """
+    with get_cursor() as cur:
+        cur.execute(
+            """SELECT * FROM (
+                 SELECT DISTINCT ON (f.id_produto)
+                        f.id, f.id_produto, p.nome AS produto, f.versao, f.status,
+                        f.rendimento_qtd::float AS rendimento_qtd, f.rendimento_um
+                   FROM fichas_tecnicas f
+                   JOIN produtos p ON p.id = f.id_produto
+                  -- ⚠️ A VIGENTE, a mesma que a produção usa: oferecer a vencida era
+                  -- oferecer uma receita que o botão Produzir recusa.
+                  WHERE f.status = 'HOMOLOGADA' AND f.vigente_ate IS NULL AND p.ativo
+                  ORDER BY f.id_produto, f.versao DESC) r
+                ORDER BY lower(produto)""")
+        return [dict(r) for r in cur.fetchall()]
+
+
 @router.get("/necessario")
 def necessario(id_produto: int, quantidade: float, id_local: int | None = None,
                # ⚠️ Era `str` solto: `RENDIMENTO` (que o conector já anunciava) caía
                # calado no ramo de porções e a folha saía para outra quantidade.
                medida: Literal["PORCOES", "RECEITAS", "RENDIMENTO"] = "PORCOES",
                id_modo: int | None = None,
-               ctx: Contexto = Depends(_ver)) -> dict:
+               ctx: Contexto = Depends(_planeja_ou_produz)) -> dict:
     """O que vai ser preciso para produzir tanto — sem produzir nada.
 
     A folha que se leva para a bancada: quanto de cada insumo, quanto disso
@@ -109,8 +137,8 @@ def necessario(id_produto: int, quantidade: float, id_local: int | None = None,
     """
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
-        return estoque.previsao_producao(cur, id_unidade, id_produto, quantidade, id_local,
-                                         medida, id_modo)
+        return sem_custo(ctx, estoque.previsao_producao(
+            cur, id_unidade, id_produto, quantidade, id_local, medida, id_modo))
 
 
 @router.get("/{id_agenda}")
@@ -138,7 +166,7 @@ def obter(id_agenda: int, ctx: Contexto = Depends(_ver)) -> dict:
             cur, linha["id_unidade"], linha["id_produto"], linha["quantidade"],
             linha["id_local"], None, linha.get("id_modo"),
         )
-        return linha
+        return sem_custo(ctx, linha)
 
 
 @router.post("", status_code=201)
@@ -174,7 +202,8 @@ def produzir(id_agenda: int, body: ProduzirLinhaRequest,
                             depois={"produzido": r["produzido"],
                                     "planejado": r["planejado"],
                                     "custo": r["custo_total"]})
-    return r | {"message": f"{r['produzido']} produzido(s) — a linha saiu da agenda"}
+    return sem_custo(ctx, r) | {
+        "message": f"{r['produzido']} produzido(s) — a linha saiu da agenda"}
 
 
 @router.delete("/{id_agenda}")

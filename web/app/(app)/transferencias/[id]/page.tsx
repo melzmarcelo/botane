@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, definirUnidade } from "@/lib/api";
 import { useSessao } from "@/lib/sessao";
 import { qtd } from "@/lib/numeros";
 
@@ -69,7 +69,7 @@ export default function PaginaRemessa() {
   // ⚠️ A loja vem da SESSÃO, não do localStorage cru: ele fica vazio até alguém
   // mexer no seletor, e a comparação contra zero escondia os DOIS botões —
   // quem abrisse a remessa não tinha o que fazer com ela.
-  const { pode, unidade: minhaLoja } = useSessao();
+  const { pode, eu, unidade: minhaLoja } = useSessao();
 
   const [r, setR] = useState<Remessa | null>(null);
   const [erro, setErro] = useState("");
@@ -103,6 +103,11 @@ export default function PaginaRemessa() {
   // oferecer um botão que vai levar 403.
   const podeReceber = aberta && pode("estoque.transferencia_receber")
     && minhaLoja === r.id_unidade_destino;
+  // 🔑 Com a outra loja selecionada o botão sumia sem explicação (169). Só para quem pode
+  // receber E enxerga o destino; a troca é a mesma do seletor do topo.
+  const recebeNaOutraLoja = aberta && pode("estoque.transferencia_receber")
+    && minhaLoja !== r.id_unidade_destino
+    && !!eu?.unidades.some((u) => u.id === r.id_unidade_destino);
   const podeCancelar = aberta && pode("estoque.transferencias")
     && minhaLoja === r.id_unidade_origem;
 
@@ -301,6 +306,19 @@ export default function PaginaRemessa() {
           </div>
         )}
       </Cartao>
+
+      {recebeNaOutraLoja && (
+        <Cartao>
+          <h2 className="text-[17px] font-semibold">Quem recebe é {r.loja_destino}</h2>
+          <p className="mt-1 text-suave">
+            Você está em outra loja. Troque para {r.loja_destino} se a mercadoria chegou lá.
+          </p>
+          <button type="button" className="btn btn-primario mt-4" id="remessa-trocar-loja"
+                  onClick={() => { definirUnidade(r.id_unidade_destino); window.location.reload(); }}>
+            Trocar para {r.loja_destino}
+          </button>
+        </Cartao>
+      )}
 
       {podeReceber && (
         <Cartao>

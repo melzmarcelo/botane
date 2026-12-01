@@ -372,6 +372,7 @@ fichas.custos                                    -- ver dinheiro na ficha
 estoque.saldos            estoque.entradas         estoque.saidas
 estoque.perdas            estoque.transferencias   estoque.inventario
 estoque.ajuste            estoque.retroativo       -- lançar em data passada
+producao.agenda           producao.registrar       -- planejar x registrar o que foi feito
 
 compras.notas             compras.conciliar        compras.lancar
 

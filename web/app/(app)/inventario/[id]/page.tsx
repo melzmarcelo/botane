@@ -13,6 +13,7 @@ import IncluirProduto from "./incluir-produto";
 import Voltar from "@/components/voltar";
 
 import { concorda, plural, qtd } from "@/lib/numeros";
+import { casaBusca } from "@/lib/texto";
 /**
  * A contagem — tela própria, feita para o celular na mão de quem conta.
  *
@@ -54,7 +55,8 @@ type Item = {
   um_informada: string | null;
   /** Contagem em mais de uma unidade (135): "3 UN + 948 ML". Nulo com uma só. */
   parcelas: { qtd: number; um: string }[] | null;
-  custo_medio: number;
+  /** Nulo na contagem cega e para quem só conta. */
+  custo_medio: number | null;
   diferenca: number | null;
   contado_por: string | null;
   observacao: string | null;
@@ -268,11 +270,12 @@ export default function PaginaContagem() {
   async function fechar() {
     setFechando(true);
     try {
-      const r = await api.post<{ ajustes: number; valor: number; message: string }>(
+      // ⚠️ O servidor responde `diferenca_valor`: a tela lia `valor`, que não existe.
+      const r = await api.post<{ ajustes: number; diferenca_valor: number; message: string }>(
         `/inventarios/${id}/fechar`,
       );
       aviso.sucesso(
-        `${r.message} — ${plural(r.ajustes, "ajuste", "ajustes")}, ${reais(Number(r.valor))} de diferença.`,
+        `${r.message} — ${plural(r.ajustes, "ajuste", "ajustes")}, ${reais(Number(r.diferenca_valor))} de diferença.`,
         { texto: "voltar para os inventários", ao: () => router.push("/inventario") },
       );
       await carregar();
@@ -285,14 +288,9 @@ export default function PaginaContagem() {
 
   const itens = useMemo(() => {
     if (!inv) return [];
-    const alvo = busca.trim().toLowerCase();
     return inv.itens.filter((i) => {
       if (soPendentes && i.qtd_contada !== null) return false;
-      if (!alvo) return true;
-      return (
-        i.produto.toLowerCase().includes(alvo) ||
-        (i.codigo ?? "").toLowerCase().includes(alvo)
-      );
+      return casaBusca(`${i.produto} ${i.codigo ?? ""}`, busca);
     });
   }, [inv, busca, soPendentes]);
 

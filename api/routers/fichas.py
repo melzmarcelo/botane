@@ -124,7 +124,7 @@ def listar(
                    WHERE (%(idp)s::int IS NULL OR f.id_produto = %(idp)s)
                      AND (%(st)s::varchar IS NULL OR f.status = %(st)s)
                      AND (%(b)s::varchar IS NULL
-                          OR lower(p.nome) LIKE lower('%%' || %(b)s || '%%'))
+                          OR busca_norm(p.nome) LIKE ALL (busca_padroes(%(b)s)))
                 ), escolhidas AS (
                   SELECT DISTINCT ON (id_produto) *
                     FROM filtradas
@@ -152,7 +152,7 @@ def listar(
                   JOIN produtos p ON p.id = f.id_produto
                  WHERE (%s::int IS NULL OR f.id_produto = %s)
                    AND (%s::varchar IS NULL OR f.status = %s)
-                   AND (%s::varchar IS NULL OR lower(p.nome) LIKE lower('%%' || %s || '%%'))
+                   AND (%s::varchar IS NULL OR busca_norm(p.nome) LIKE ALL (busca_padroes(%s)))
                  ORDER BY lower(p.nome), f.versao DESC
                  LIMIT %s OFFSET %s
                 """,

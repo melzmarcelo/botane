@@ -223,6 +223,17 @@ class Contexto:
     def pode(self, chave: str) -> bool:
         return chave in self.permissoes
 
+    @property
+    def ve_custo(self) -> bool:
+        """Pode receber custo numa tela de TAREFA (produzir, dar saída, contar)?
+
+        🔑 Operação simples (169): quem tem só a chave da tarefa faz a tarefa inteira e não
+        recebe custo — nem na tela, nem no JSON. Qualquer uma destas chaves já mostra custo
+        noutro lugar, então quem as tem continua vendo como antes.
+        """
+        return any(self.pode(c) for c in
+                   ("fichas.custos", "estoque.saldos", "estoque.ajuste", "estoque.custo"))
+
     def ve_unidade(self, id_unidade: int | None) -> bool:
         if id_unidade is None or self.todas_unidades:
             return True
@@ -352,6 +363,28 @@ def contexto_atual(request: Request) -> Contexto:
     return ctx
 
 
+def frase_sem_permissao(*chaves: str) -> str:
+    """O que a pessoa lê num 403. ⚠️ A chave fica no fim: é o que o gestor libera em Papéis."""
+    return ("Seu acesso não permite fazer isto. Fale com o gestor "
+            f"(permissão: {' ou '.join(chaves)}).")
+
+
+def sem_custo(ctx: "Contexto", dados):
+    """Os mesmos dados, com todo campo `custo…` nulo para quem não vê custo.
+
+    Desce em listas e dicionários: a previsão e a produção trazem custo por insumo também.
+    ⚠️ `custo_provisorio` fica: é um sim/não sobre o saldo, não um valor.
+    """
+    if ctx.ve_custo:
+        return dados
+    if isinstance(dados, list):
+        return [sem_custo(ctx, d) for d in dados]
+    if isinstance(dados, dict):
+        return {k: (None if k.startswith("custo") and k != "custo_provisorio"
+                    else sem_custo(ctx, v)) for k, v in dados.items()}
+    return dados
+
+
 def requer_permissao(*chaves: str):
     """Exige QUALQUER uma das chaves. Use no router ou no endpoint.
 
@@ -362,7 +395,7 @@ def requer_permissao(*chaves: str):
         if not any(ctx.pode(c) for c in chaves):
             raise HTTPException(
                 status_code=403,
-                detail=f"Sem permissão para esta ação ({' ou '.join(chaves)})",
+                detail=frase_sem_permissao(*chaves),
             )
         return ctx
 

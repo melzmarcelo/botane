@@ -337,6 +337,15 @@ def painel(ctx: Contexto = Depends(contexto_atual)) -> dict:
             (id_unidade, id_unidade, id_unidade, id_unidade, id_unidade, inicio),
         )
         operacao = dict(cur.fetchone())
+        # 🔑 (169) Cada número é a porta de uma tela: sem a chave dela vem NULO e a caixa some.
+        # `movimentos_mes` fica: só diz se a casa já começou a usar o sistema.
+        for campo, chave in (("produtos", "cadastros.produtos"), ("fichas", "fichas.visualizar"),
+                             ("notas_abertas", "compras.notas"),
+                             ("itens_a_vincular", "compras.notas"),
+                             ("vencendo", "estoque.saldos"),
+                             ("abaixo_minimo", "estoque.saldos")):
+            if not ctx.pode(chave):
+                operacao[campo] = None
 
         resposta = {
             "periodo": {
@@ -350,7 +359,8 @@ def painel(ctx: Contexto = Depends(contexto_atual)) -> dict:
                 "termos": periodos.termos(ciclo["ciclo"]),
             },
             "operacao": operacao,
-            "alertas": alertas_motor.levantar(cur, id_unidade),
+            # ⚠️ O mesmo filtro da tela de Alertas (169).
+            "alertas": alertas_motor.visiveis(ctx, alertas_motor.levantar(cur, id_unidade)),
             # 🔑 **Vem ANTES do corte do dinheiro, de propósito**: é a parte
             # do painel que serve a quem NÃO vê valor — a cozinha. Deixá-lo
             # depois do `return` daria à cozinha um painel só de contagens, que

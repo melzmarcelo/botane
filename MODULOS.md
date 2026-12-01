@@ -17,7 +17,7 @@ entregue.
 | Módulo | Memória | Suítes |
 |---|---|---|
 | [Cadastros](#cadastros) | `docs/memoria/cadastros.md` | `cadastros`, `pessoas`, `produto_do_omie`, `vinculo`, `conversao`, `acucar_500g`, `utensilios`, `troca_de_unidade`, `openfoodfacts`, `kits`, `descricoes`, `produtos_pdv` |
-| [Produção](#produção) | `docs/memoria/producao.md` | `fichas`, `fila_e_rascunhos`, `relatorio_fichas`, `producao`, `rendimento`, `rendimento_por_local`, `setor_que_produz` |
+| [Produção](#produção) | `docs/memoria/producao.md` | `fichas`, `fila_e_rascunhos`, `relatorio_fichas`, `producao`, `rendimento`, `rendimento_por_local`, `setor_que_produz`, `operacional` |
 | [Compras](#compras) | `docs/memoria/compras.md` | `notas`, `notas_lote`, `ean_das_notas`, `ordens_compra` |
 | [Custos](#custos) | `docs/memoria/custos.md` | `memoria`, `lotes`, `preco_custo`, `custo_referencia` |
 | [Estoque](#estoque) | `docs/memoria/estoque.md` | `estoque`, `ajustes`, `reprocessar`, `inventario_filtros`, `contagem_parcelas`, `transferencias`, `duas_lojas`, `alertas`, `lotes` |
@@ -56,8 +56,8 @@ mínimo, máximo e as embalagens, e é recusada em produto que já tem razão.
 
 - **Rotas:** `fichas.py`, `producao_agenda.py`
 - **Serviços:** `producao_agenda.py`, e o custo da ficha vive em `custos.py`
-- **Telas:** `fichas/`, `producao/` (roteiro `verificar-setor-produz.mjs`)
-- **Permissões:** `fichas.visualizar`, `fichas.editar`, `fichas.homologar`, `fichas.custos`, `producao.agenda`
+- **Telas:** `fichas/`, `producao/` (roteiros `verificar-setor-produz.mjs` e `verificar-operacional.mjs`, que cobre também Ajustes e os acessos de uma tarefa só)
+- **Permissões:** `fichas.visualizar`, `fichas.editar`, `fichas.homologar`, `fichas.custos`, `producao.agenda`, `producao.registrar` (produzir; migração 169)
 
 ⚠️ **A ficha é versionada e o custo é congelado no uso** — recalcular depois
 faria a produção de ontem mudar de valor sozinha.

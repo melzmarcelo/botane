@@ -11187,7 +11187,7 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-codigos-do-produto.mjs", "verificar-mover-codigos.mjs",
                        "verificar-opcoes-notas-omie.mjs",
                        "verificar-reclassificar.mjs", "verificar-motivos.mjs",
-                       "verificar-parcelas.mjs", "verificar-setor-produz.mjs",
+                       "verificar-parcelas.mjs", "verificar-setor-produz.mjs", "verificar-operacional.mjs",
                        "verificar-precificacao-config.mjs", "verificar-patrimonio.mjs",
                        "verificar-auditoria-medias.mjs", "verificar-item-de-escolha.mjs",
                        "verificar-catalogo-previa.mjs", "verificar-whatsapps.mjs", "verificar-sessao-sem-conexao.mjs",
