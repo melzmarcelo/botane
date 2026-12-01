@@ -10,6 +10,8 @@
   `producao.agenda`, `fichas.visualizar`, `estoque.saldos`), e a última mostra custo: quem só
   produzia não produzia. A migração a deu a todo papel que tinha `estoque.saidas`, que agora é
   só a saída avulsa.
+    ⚠️ **Não editar a 169 depois de publicada.** Com o arquivo mudado (checksum), o `db_updater` a
+    aplica de novo, e ela devolve `producao.registrar` a um papel do qual a casa a tirou.
   - **`GET /producao-agenda/receitas`**: uma linha por produto ativo com ficha homologada, sem
     custo. A tela lia `/fichas?limite=500`, e a receita depois da 500ª sumia.
   - **`/necessario`** abre para quem planeja OU produz: fechada, escondia sem aviso o
