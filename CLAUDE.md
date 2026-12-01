@@ -142,6 +142,7 @@ arquivo por módulo**. **Antes de mexer num módulo, leia o arquivo dele.**
 | CMV | [`cmv.md`](docs/memoria/cmv.md) | o painel do CMV |
 | Catálogos | [`catalogos.md`](docs/memoria/catalogos.md) | o que o site do cliente apresenta, e os pedidos pelo cardápio (dentro do Portal de Clientes) |
 | Portal de Clientes (ex-Reservas) | [`reservas.md`](docs/memoria/reservas.md) | site do cliente, cadastro, reserva de mesa: parâmetro da loja, configuração, salões e mesas |
+| Vales (Portal de Clientes) | [`vales.md`](docs/memoria/vales.md) | o cadastro do vale: vigência, arte com as informações posicionadas e a prova; emissão e saldo são as próximas partes |
 | Etiquetas | [`etiquetas.md`](docs/memoria/etiquetas.md) | etiquetas de validade de produzidos, abertos e descongelados; QR, baixa e descarte |
 | Precificação | [`precificacao.md`](docs/memoria/precificacao.md) | configuração por loja (impostos, taxas, margem), análise e aplicação de preços, preço × custo |
 | Financeiro | [`financeiro.md`](docs/memoria/financeiro.md) | painel (pela frente × o mês) e contas a pagar (lançar, agendar, baixa automática, comprovante, equipe do dia, contas fixas e parcelas) e fluxo de caixa; no menu, junto das contas a receber |

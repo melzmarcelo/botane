@@ -1,0 +1,208 @@
+"""Vales do Portal de Clientes — parte 1: o cadastro (o MODELO do vale, migração 170).
+
+🔑 **Pedido do dono (01/12/2026):** *"o usuário vai cadastrar o nome, o período de vigência,
+colocar a imagem de fundo que será impressa, sobre a imagem configurar variáveis que vão aparecer
+conforme seleção (Valor, Código, Validade, Nome e Quem irá receber)"*.
+
+🔑 **O modelo não tem código, saldo nem dinheiro.** Os dados de cada vale entram na emissão, que
+é a próxima parte. Aqui, a arte e a prova usam dados de EXEMPLO, marcados como exemplo.
+⚠️ **A arte fica na rota pública `/arquivos`, como as outras imagens, e só pode ser o FUNDO.** O
+vale pronto, com código, nunca vai para lá.
+"""
+
+from io import BytesIO
+
+from fastapi import HTTPException
+from PIL import Image, ImageOps
+from psycopg2.extras import Json
+from reportlab.lib.colors import HexColor
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfgen import canvas
+
+import arquivos
+import relogio
+
+# As variáveis, na ordem da tela, com o exemplo que a arte e a prova mostram. ⚠️ O código de
+# exemplo se parece com um de verdade só no tamanho: a palavra EXEMPLO impede a confusão.
+CAMPOS = [
+    {"campo": "VALOR", "rotulo": "Valor", "exemplo": "R$ 100,00"},
+    {"campo": "CODIGO", "rotulo": "Código", "exemplo": "EXEMPLO-0000"},
+    {"campo": "VALIDADE", "rotulo": "Validade", "exemplo": "31/12/2099"},
+    # 🔑 "Nome" no pedido do dono é quem COMPRA o presente (01/12/2026).
+    {"campo": "NOME", "rotulo": "Quem presenteia", "exemplo": "Quem presenteia (exemplo)"},
+    {"campo": "PARA", "rotulo": "Quem irá receber", "exemplo": "Quem recebe (exemplo)"},
+]
+EXEMPLOS = {c["campo"]: c["exemplo"] for c in CAMPOS}
+
+# 8 MB: a arte vai para o papel, e os 2 MB das fotos de tela são pouco para isso.
+LIMITE_BYTES = 8 * 1024 * 1024
+# ⚠️ Arquivo pequeno pode abrir enorme na memória ao gerar o PDF.
+LIMITE_PIXELS = 40_000_000
+
+# As fontes padrão do PDF e as da tela (Times/Arial) têm as mesmas larguras de letra.
+_FONTES = {("SERIFA", False): "Times-Roman", ("SERIFA", True): "Times-Bold",
+           ("SEM_SERIFA", False): "Helvetica", ("SEM_SERIFA", True): "Helvetica-Bold"}
+# Onde fica a linha de base na caixa (altura de linha 1,3), em vezes o tamanho da letra.
+_BASE = 0.99
+
+
+def situacao(m: dict, hoje=None) -> str:
+    """INATIVO | FUTURO | ENCERRADO | VIGENTE — quem decide é o servidor, pelo dia da CASA."""
+    hoje = hoje or relogio.hoje_da_casa()
+    if not m["ativo"]:
+        return "INATIVO"
+    if hoje < m["vigencia_de"]:
+        return "FUTURO"
+    if m["vigencia_ate"] and hoje > m["vigencia_ate"]:
+        return "ENCERRADO"
+    return "VIGENTE"
+
+
+def _saida(m: dict) -> dict:
+    return {**m, "largura_mm": float(m["largura_mm"]), "situacao": situacao(m)}
+
+
+_COLUNAS = """id, id_unidade, nome, vigencia_de, vigencia_ate, ativo, imagem_url, imagem_largura,
+              imagem_altura, largura_mm, campos, criado_em, atualizado_em"""
+
+
+def listar(cur, id_unidade: int) -> list[dict]:
+    cur.execute(f"SELECT {_COLUNAS} FROM vale_modelos WHERE id_unidade = %s "
+                "ORDER BY ativo DESC, vigencia_de DESC, lower(nome)", (id_unidade,))
+    return [_saida(dict(r)) for r in cur.fetchall()]
+
+
+def obter(cur, id_unidade: int, id_modelo: int, travar: bool = False) -> dict:
+    """⚠️ Vale de outra loja responde 404, como se não existisse."""
+    cur.execute(f"SELECT {_COLUNAS} FROM vale_modelos WHERE id = %s AND id_unidade = %s"
+                + (" FOR UPDATE" if travar else ""), (id_modelo, id_unidade))
+    m = cur.fetchone()
+    if not m:
+        raise HTTPException(status_code=404, detail="Vale não encontrado nesta loja.")
+    return _saida(dict(m))
+
+
+def _nome_livre(cur, id_unidade: int, nome: str, fora: int | None = None) -> None:
+    # ⚠️ A trava serializa duas gravações do mesmo nome; o índice único continua sendo a garantia.
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext('vale_modelos'), %s)", (id_unidade,))
+    cur.execute("""SELECT 1 FROM vale_modelos
+                    WHERE id_unidade = %s AND lower(nome) = lower(%s) AND id IS DISTINCT FROM %s""",
+                (id_unidade, nome, fora))
+    if cur.fetchone():
+        raise HTTPException(status_code=409, detail=f"Já existe um vale chamado “{nome}” nesta loja.")
+
+
+def criar(cur, id_unidade: int, d: dict, id_usuario: int) -> dict:
+    _nome_livre(cur, id_unidade, d["nome"])
+    cur.execute(
+        """INSERT INTO vale_modelos (id_unidade, nome, vigencia_de, vigencia_ate, ativo,
+                                     largura_mm, campos, criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (id_unidade, d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"],
+         d["largura_mm"], Json(d["campos"]), id_usuario))
+    return obter(cur, id_unidade, cur.fetchone()["id"])
+
+
+def atualizar(cur, id_unidade: int, id_modelo: int, d: dict) -> dict:
+    obter(cur, id_unidade, id_modelo, travar=True)
+    _nome_livre(cur, id_unidade, d["nome"], fora=id_modelo)
+    cur.execute(
+        """UPDATE vale_modelos SET nome = %s, vigencia_de = %s, vigencia_ate = %s, ativo = %s,
+                                   largura_mm = %s, campos = %s, atualizado_em = now()
+            WHERE id = %s""",
+        (d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"], d["largura_mm"],
+         Json(d["campos"]), id_modelo))
+    return obter(cur, id_unidade, id_modelo)
+
+
+def remover(cur, id_unidade: int, id_modelo: int) -> dict:
+    """⚠️ Quando existir vale EMITIDO, o modelo usado não poderá ser apagado, só inativado."""
+    m = obter(cur, id_unidade, id_modelo, travar=True)
+    cur.execute("DELETE FROM vale_modelos WHERE id = %s", (id_modelo,))
+    arquivos.remover(m["imagem_url"], cur)
+    return {"message": f"Vale “{m['nome']}” excluído."}
+
+
+def medir(conteudo: bytes) -> tuple[int, int]:
+    """Largura e altura da arte como o NAVEGADOR a mostra.
+
+    ⚠️ Foto de celular vem deitada com uma marca de rotação (EXIF). O navegador gira e o PDF não:
+    sem isto, a tela e o papel teriam proporções trocadas.
+    """
+    try:
+        with Image.open(BytesIO(conteudo)) as img:
+            largura, altura = img.size
+            girada = img.getexif().get(0x0112) in (5, 6, 7, 8)
+    except Image.DecompressionBombError:
+        largura, altura, girada = LIMITE_PIXELS, 2, False
+    if largura * altura > LIMITE_PIXELS:
+        raise HTTPException(status_code=400,
+                            detail="A imagem tem pixels demais (máximo de 40 milhões). Reduza-a e envie de novo.")
+    return (altura, largura) if girada else (largura, altura)
+
+
+def guardar_imagem(cur, id_unidade: int, id_modelo: int, conteudo: bytes, tipo: str,
+                   extensao: str, medidas: tuple[int, int]) -> dict:
+    """Troca a arte. Gravar a nova, apontar para ela e apagar a velha: uma transação só."""
+    antes = obter(cur, id_unidade, id_modelo, travar=True)
+    url = arquivos.gravar(cur, conteudo, tipo, extensao, f"vale-{id_modelo}")
+    cur.execute("""UPDATE vale_modelos SET imagem_url = %s, imagem_largura = %s,
+                                           imagem_altura = %s, atualizado_em = now()
+                    WHERE id = %s""", (url, *medidas, id_modelo))
+    arquivos.remover(antes["imagem_url"], cur)
+    return obter(cur, id_unidade, id_modelo)
+
+
+def pdf(m: dict, conteudo: bytes, valores: dict[str, str], prova: bool) -> bytes:
+    """O vale no tamanho do papel: a arte inteira e as variáveis nas posições do cadastro.
+
+    🔑 A emissão vai usar ESTA função, com os dados do vale: a prova só serve se for igual ao
+    impresso. ⚠️ `prova=True` carimba a folha, para ela não circular como vale de verdade.
+    """
+    largura = m["largura_mm"] * mm
+    altura = largura * m["imagem_altura"] / m["imagem_largura"]
+    with Image.open(BytesIO(conteudo)) as crua:
+        img = ImageOps.exif_transpose(crua).convert("RGBA")
+    # A transparência vira branco, que é a cor do papel.
+    fundo = Image.new("RGB", img.size, "white")
+    fundo.paste(img, mask=img.getchannel("A"))
+
+    saida = BytesIO()
+    c = canvas.Canvas(saida, pagesize=(largura, altura))
+    c.setTitle(f"{'Prova — ' if prova else ''}{m['nome']}")
+    c.drawImage(ImageReader(fundo), 0, 0, width=largura, height=altura)
+    for campo in m["campos"]:
+        texto = valores.get(campo["campo"]) or ""
+        if not texto:
+            continue
+        fonte = _FONTES[(campo["fonte"], bool(campo["negrito"]))]
+        tamanho = campo["tamanho"] / 100 * altura
+        caixa = campo["largura"] / 100 * largura
+        base = altura - campo["y"] / 100 * altura - _BASE * tamanho
+        ocupa = stringWidth(texto, fonte, tamanho)
+        if ocupa > caixa:  # nome comprido encolhe em vez de sair da caixa
+            tamanho, ocupa = tamanho * caixa / ocupa, caixa
+        x = campo["x"] / 100 * largura
+        if campo["alinhamento"] == "CENTRO":
+            x += (caixa - ocupa) / 2
+        elif campo["alinhamento"] == "DIREITA":
+            x += caixa - ocupa
+        c.setFont(fonte, tamanho)
+        c.setFillColor(HexColor(campo["cor"]))
+        c.drawString(x, base, texto)
+    if prova:
+        carimbo = "PROVA — SEM VALOR"
+        c.saveState()
+        c.setFillColor(HexColor("#B3261E"), alpha=0.28)
+        tamanho = 0.8 * largura / stringWidth(carimbo, "Helvetica-Bold", 1)
+        tamanho = min(tamanho, altura * 0.3)
+        c.translate(largura / 2, altura / 2)
+        c.rotate(12)
+        c.setFont("Helvetica-Bold", tamanho)
+        c.drawCentredString(0, -tamanho / 3, carimbo)
+        c.restoreState()
+    c.showPage()
+    c.save()
+    return saida.getvalue()
