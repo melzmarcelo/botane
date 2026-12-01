@@ -1080,3 +1080,37 @@ e botão para retirar, não sendo necessário entrar no item"* — o espelho do 
 - Sem rota nova: um `DELETE /catalogos/itens/{id}` por prato, o mesmo da gaveta — a auditoria
   continua item por item, e falha parcial avisa quais não saíram.
 - Cobertura: `verificar-tirar-varios.mjs` (12), na lista do `verificar.mjs`.
+
+## O cardápio do site na estrutura do LeadsFood (30/11/2026, 1.3.31, sem migração)
+
+🔑 **Pedido do dono:** *"temos o catálogo botane aberto no sistema botane, e também o que vamos
+substituir, podemos fazer uma análise e deixar o layout parecido"* (o cardápio do LeadsFood).
+Perguntado, decidiu: **cores da casa** (confirma 22/09: o LeadsFood é preto, aqui vem só a
+ESTRUTURA), **reagrupar o Cardápio Botané em 3 seções** e **as fotos a equipe envia** (nada é
+copiado do LeadsFood).
+- **Vale para todo catálogo de produtos que não é Cardápio Vivo**, o Cestas inclusive: as telas
+  `cardapio` e `secao` são as mesmas. Só `site/index.html` (e a cópia em `web/public/portal`)
+  mudou; `apresentacao/site-novo/aplicar_cardapio.py` é o registro da troca e não roda de novo.
+- **Entrada**: capa com logo, casa e nome do catálogo; a foto é a da PRIMEIRA abertura com foto
+  (o cartão dela fica só com o texto), e sem foto a capa é verde. Cada seção é um cartão de foto
+  numerado. ⚠️ O botão guarda o TEXTO "Acessar ›" (`.so-leitor`), que os testes e o leitor de tela leem.
+- **Seção**: capa com foto; as pílulas das seções continuam (protótipo de 05/11); as partes em
+  círculos. Nenhuma parte com foto → `.tira.sem-fotos` (pílulas, e não círculos vazios).
+  A barra fixa mostra as partes (ou as seções, quando não há partes) e acende a que está na tela.
+- **Foto que falta**: a parte e a seção usam a do primeiro prato com foto (`fotoDaParte`,
+  `fotoDaSecao`). Tudo pede `?w=` (WebP na largura da tela).
+- **Três visualizações** (`data-ver` = grade, foto, lista; padrão foto; `sessionStorage`
+  `botane.visao`): é só CSS, o desenho do prato é um só. ⚠️ Na grade o LeadsFood esconde prato
+  sem foto; aqui ele aparece com nome e preço (107 dos 112 estavam sem foto).
+- **Busca** no cardápio inteiro, sem acento: nome, descrição e nome da seção/parte.
+- **Prato aberto** (`#prato-aberto`): entra no histórico, e o "voltar" do celular fecha só ele.
+  ⚠️ Fechar pelo X desfaz essa entrada com `history.back()`, e `fechandoPrato` impede o
+  `popstate` de chamar `ir()`, que jogaria a página para o topo.
+- ⚠️ As partes da barra fixa são `position: absolute`: se ocupassem altura, a página pularia ao
+  rolar. E a faixa rola por `scrollTo` nela mesma: `scrollIntoView` rolaria a página junto.
+- **Não copiado, de propósito**: o nome da parte repetido em cima de cada prato.
+- Conteúdo do Cardápio Botané (id 6 no ar, INATIVO em 30/11): 15 seções, só Vinhos com partes.
+  ⏳ O reagrupamento espera o dono aprovar a lista. `PUT /catalogos/itens/{id}/lugar` move o prato
+  mantendo o id (e o destaque e o esgotado).
+- Cobertura: `web/scripts/verificar-cardapio-layout.mjs` (45, na bateria), sem servidor nenhum: o
+  HTML e a API saem por interceptação. `--capturas pasta` grava as telas.
