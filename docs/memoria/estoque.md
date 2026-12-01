@@ -29,6 +29,18 @@
     Os quatro papéis "Equipe: …" nascem editáveis. Com o nome já usado pela casa, a migração não
     soma permissão nele.
   - ⚠️ Pedir compra não usa `/ordens-compra/lote`, que soma sozinho. Aqui quem decide é a pessoa.
+  - 🔑 **Perda** tem tela e rota próprias (`/tarefas/perda`): local, motivo e o que aconteceu são
+    obrigatórios, usa a chave de envio e se desfaz como as outras. **Nota** (`/tarefas/nota`) usa a
+    rota de recebimentos, sem chave de envio (a foto não cabe no rascunho): quem barra a segunda
+    é o 409 por número e fornecedor, e a tela pergunta se é outra entrega.
+  - **Pedir** sugere também o que a EQUIPE pede, nos setores da pessoa, para quem não tem
+    histórico. ⚠️ Vai só o produto: quanto e quem pediu continua restrito.
+  - **Quantidade fora do comum** (10 vezes o costume) em Produzir, Transferir, Pedir e Perda. Em
+    Transferir e Perda, o costume é a mediana de 90 dias, com pelo menos três lançamentos, e o
+    estornado não conta. 🔴 **Contar não avisa, de propósito**: qualquer comparação daria uma pista
+    do número esperado e quebraria a contagem cega.
+  - Os relatórios acompanham: "Usuários e acessos" diz a tela (simples ou completa), e o de
+    Produção abre no filtro da tela (equipe ou vendas).
   - Cobertura: `smoke_tarefas.py` e `verificar-tarefas.mjs`.
   - 🔴 **Não editar a 172 (nem a 169) depois de publicada**: o arquivo mudado é aplicado de novo. A
     172 recria os papéis "Equipe: …" que a casa apagou; a 169 devolve `producao.registrar`.

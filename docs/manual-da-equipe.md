@@ -46,21 +46,59 @@ cheia, com ícone próprio, e o ícone tem atalho direto para o inventário.
 Quem está num papel com **"Usar a tela simples"** (Administração → Papéis) abre o sistema direto
 nas tarefas: botões grandes, só com o que a pessoa faz.
 
-- **Produzir.** Toque na receita (o que está na agenda vem primeiro), diga quantas **receitas** fez
-  e confira a conta em letra grande (*"2 receitas = 130 UN"*) antes de tocar em **Produzir**.
-- **Transferir.** Escolha **para onde vai**, junte os produtos e confira. Se o produto estiver em
-  mais de um lugar, o sistema pergunta **de onde sai**. Para outra loja, só entra lá quando alguém
-  receber.
-- **Receber.** Chegou tudo? Um toque em **Chegou tudo**. Se não, **Faltou algo**, e diga quanto
-  chegou de cada produto.
-- **Pedir compra.** Junte tudo o que falta, diga para quando e envie uma vez. Não achou? **Não
-  achei: escrever o nome**. Em **Meus pedidos** você vê se foi aprovado, comprado ou recusado.
-- **Contar.** Um produto por vez: digite e toque em **Próximo**. Acabou? **Não tem**. Vai contar
-  depois? **Pular**. Sem internet, continue contando: a tela mostra *Esperando internet* e envia
-  sozinha depois. No fim, **Terminei**; quem fecha é o gestor.
+### Produzir
 
-**Errou?** Em **O que eu fiz hoje**, toque em **Desfazer**. Vale por 15 minutos, para produção e
-transferência, se nada foi usado e as etiquetas não foram impressas. Depois disso, fale com o gestor.
+1. Toque na receita. O que está na agenda vem primeiro.
+2. Diga quantas **receitas** fez.
+3. Confira a conta em letra grande (*"2 receitas = 130 UN"*) e toque em **Produzir**.
+
+### Transferir
+
+1. Escolha **para onde vai**.
+2. Junte os produtos e diga quanto vai de cada um. Se um deles estiver em mais de um lugar, o
+   sistema pergunta **de onde sai**.
+3. Toque em **Conferir** e depois em **Transferir**. Para outra loja, só entra lá quando alguém
+   receber.
+
+### Receber de outra loja
+
+1. Toque na remessa.
+2. Chegou tudo? **Chegou tudo**. Se não, **Faltou algo**: diga quanto chegou de cada produto e por
+   que faltou.
+
+### Pedir compra
+
+1. Toque no que você ou a equipe costuma pedir, no que está abaixo do mínimo, ou procure. Não
+   achou? **Não achei: escrever o nome**.
+2. Diga quanto e **para quando**, e envie tudo de uma vez.
+3. Em **Meus pedidos** você vê se foi aprovado, comprado ou recusado.
+
+### Contar
+
+1. Um produto por vez: digite e toque em **Próximo**. Acabou? **Não tem**. Vai contar depois?
+   **Pular**. A lista do que falta vem separada por local.
+2. Sem internet, continue contando: a tela mostra *Esperando internet* e envia sozinha depois.
+3. No fim, **Terminei**. Quem fecha é o gestor.
+
+### Registrar perda
+
+1. Procure o produto e diga **de onde saiu** e quanto.
+2. Escolha o motivo, conte **o que aconteceu** e toque em **Registrar perda**.
+
+### Receber nota
+
+1. Tire a foto, se quiser, e escreva o número e o fornecedor. Toque em **Registrar a nota**.
+2. Se ela já foi registrada, o sistema pergunta se é outra entrega. Isto só avisa que a nota
+   chegou: quem lança no estoque é o responsável pelas notas.
+
+### Errou, ou a internet caiu
+
+**O sistema pediu para conferir a quantidade?** Ela está muito acima do costume. Olhe a vírgula e a
+unidade; se estiver certa, marque a caixa.
+
+**Errou?** Em **O que eu fiz hoje**, toque em **Desfazer**. Vale por 15 minutos, para produção,
+transferência e perda. A produção e a transferência só voltam se nada foi usado, e a produção, se
+as etiquetas não foram impressas. Depois disso, fale com o gestor.
 
 **A internet caiu no envio?** Toque de novo no mesmo botão, **sem mudar nada**: se já tiver sido
 gravado, não duplica.

@@ -4,6 +4,12 @@
 > em [`operacional-estudo.md`](operacional-estudo.md); as armadilhas, em
 > [`memoria/estoque.md`](memoria/estoque.md) ("Tarefas da equipe").
 
+> **Atualização de 01/12/2026, à noite:** o dono mandou completar o que faltava e publicar **sem o
+> teste com duas pessoas** (versão 1.3.33: correções, cadastro de vales e tarefas). O roteiro abaixo
+> continua valendo para observar o uso. A tela Receber e a transferência entre lojas pela tela, que
+> este documento lista como não testadas, agora têm teste em `verificar-tarefas.mjs`. O que segue
+> sem teste: gente e aparelho de verdade, e iPhone.
+
 ## Onde está cada parte
 
 | Parte | Migração | Onde |

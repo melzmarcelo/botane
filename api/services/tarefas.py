@@ -19,9 +19,11 @@ from services.custos import dec
 
 # Quanto tempo a pessoa tem para desfazer o PRÓPRIO lançamento. Depois, é com quem ajusta.
 MINUTOS_PARA_DESFAZER = 15
-PRODUCAO, TRANSFERENCIA, PEDIDO = "PRODUCAO", "TRANSFERENCIA", "PEDIDO"
+PRODUCAO, TRANSFERENCIA, PEDIDO, PERDA = "PRODUCAO", "TRANSFERENCIA", "PEDIDO", "PERDA"
 # O pedido de compra não mexe no estoque e se cancela em "Meus pedidos".
-DESFAZIVEIS = (PRODUCAO, TRANSFERENCIA)
+DESFAZIVEIS = (PRODUCAO, TRANSFERENCIA, PERDA)
+# De onde sai a quantidade de costume de cada tarefa que mexe no estoque.
+_COSTUME_DE = {TRANSFERENCIA: "TRANSFERENCIA_SAIDA", PERDA: "SAIDA_PERDA"}
 
 
 def _num(valor) -> str:
@@ -84,6 +86,24 @@ def feitos_hoje(cur, id_unidade: int, id_usuario: int) -> list[dict]:
             ORDER BY criado_em DESC LIMIT 30""",
         (list(DESFAZIVEIS), MINUTOS_PARA_DESFAZER, id_usuario, id_unidade))
     return [dict(r) for r in cur.fetchall()]
+
+
+def costume(cur, id_unidade: int, id_produto: int, tipo: str) -> float | None:
+    """A quantidade de costume (a mediana de 90 dias), para avisar do que foge muito dela.
+
+    ⚠️ Pede três lançamentos: com um ou dois, o "costume" ainda pode ser o próprio erro. E o
+    estornado não conta, senão o engano desfeito viraria referência.
+    """
+    cur.execute(
+        """SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY abs(m.quantidade))::float AS meio,
+                  count(*) AS n
+             FROM estoque_movimentos m
+            WHERE m.id_unidade = %s AND m.id_produto = %s AND m.tipo = %s
+              AND m.data_movimento > now() - interval '90 days'
+              AND NOT EXISTS (SELECT 1 FROM estoque_movimentos e WHERE e.id_estorno_de = m.id)""",
+        (id_unidade, id_produto, _COSTUME_DE[tipo]))
+    r = cur.fetchone()
+    return r["meio"] if r["n"] >= 3 else None
 
 
 # ------------------------------------------------------------------ produzir
@@ -297,10 +317,54 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
                          "message": f"{resumo}.{aviso}"})
 
 
+# ------------------------------------------------------------------ perda
+
+def perder(cur, ctx, id_unidade: int, corpo: dict) -> dict:
+    """Uma perda, com o local que a pessoa escolheu, o motivo e o que aconteceu."""
+    id_envio, pronta = abrir_envio(cur, ctx, id_unidade, PERDA, corpo)
+    if pronta:
+        return pronta
+    observacao = corpo["observacao"].strip()
+    if not observacao:
+        raise HTTPException(status_code=400, detail="Conte o que aconteceu.")
+    local = _local(cur, ctx, corpo["id_local"])
+    if local["id_unidade"] != id_unidade:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{local['nome']} é de {local['loja']}. Troque de loja para registrar lá.")
+    cur.execute("SELECT nome, um_estoque, controla_estoque FROM produtos WHERE id = %s",
+                (corpo["id_produto"],))
+    p = cur.fetchone()
+    if not p or not p["controla_estoque"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{p['nome'] if p else 'Este produto'} não controla estoque.")
+    cur.execute("SELECT 1 FROM perda_motivos WHERE id = %s AND ativo", (corpo["id_motivo_perda"],))
+    if not cur.fetchone():
+        raise HTTPException(status_code=400, detail="Escolha o motivo da perda.")
+    r = estoque.lancar(
+        cur, id_unidade=id_unidade, id_produto=corpo["id_produto"], tipo="SAIDA_PERDA",
+        quantidade=corpo["quantidade"], id_local=local["id"], origem_tipo="MANUAL",
+        id_motivo_perda=corpo["id_motivo_perda"], observacao=observacao,
+        id_usuario=ctx.id_usuario)
+    resumo = " ".join(
+        f"Perda de {_num(corpo['quantidade'])} {p['um_estoque'] or ''} de {p['nome']}".split())
+    negativo = dec(r["saldo_apos"]) < 0
+    aviso = (" Atenção: o local ficou com saldo negativo. Confira o local e a quantidade."
+             if negativo else "")
+    return fechar_envio(cur, id_envio, resumo, {"movimento": r["id"]},
+                        {"movimento": r["id"], "negativo": negativo,
+                         "message": f"{resumo}. Saiu de {local['nome']}.{aviso}"})
+
+
 # ------------------------------------------------------------------ pedir compra
 
 def opcoes_de_pedido(cur, ctx, id_unidade: int) -> dict:
-    """O que a pessoa costuma pedir e o que está abaixo do mínimo, já com as unidades."""
+    """O que a pessoa costuma pedir, o que a equipe costuma pedir e o que está abaixo do mínimo.
+
+    🔑 **As da equipe são dos setores da pessoa**, e existem para quem ainda não tem histórico.
+    ⚠️ Delas vai só o PRODUTO: quanto e quem pediu continua restrito (`ordens_compra.so_de`).
+    """
     cur.execute(
         """SELECT p.id, p.nome, p.codigo, p.um_estoque, p.um_compra, p.fator_compra,
                   count(*) AS vezes,
@@ -328,7 +392,25 @@ def opcoes_de_pedido(cur, ctx, id_unidade: int) -> dict:
          "unidades": [u["um"] for u in s["unidades"]], "sugerida": float(s["sugerida"]),
          "saldo": float(s["saldo"]), "um_estoque": s["um_estoque"]}
         for s in ordens_compra.sugestoes(cur, id_unidade) if dec(s["sugerida"]) > 0]
-    return {"frequentes": frequentes, "minimo": minimo}
+    cur.execute(
+        """SELECT p.id, p.nome, p.codigo, p.id_setor, p.um_estoque, p.um_compra, p.fator_compra
+             FROM ordem_compra_itens i JOIN produtos p ON p.id = i.id_produto
+            WHERE i.id_unidade = %s AND i.criado_por <> %s AND i.status <> 'CANCELADO'
+              AND i.criado_em > now() - interval '120 days'
+              AND p.ativo AND p.status <> 'ARQUIVADO' AND p.tipo <> ALL(%s)
+              AND p.id <> ALL(%s)
+            GROUP BY p.id ORDER BY count(*) DESC, lower(p.nome) LIMIT 60""",
+        (id_unidade, ctx.id_usuario, list(ordens_compra.TIPOS_PRODUZIDOS),
+         [f["id_produto"] for f in frequentes]))
+    equipe = []
+    for p in [dict(r) for r in cur.fetchall()]:
+        if not ctx.ve_setor(p["id_setor"]) or len(equipe) == 10:
+            continue
+        unidades = ordens_compra._unidades_do_produto(cur, p)
+        equipe.append({"id_produto": p["id"], "nome": p["nome"], "codigo": p["codigo"],
+                       "um": unidades[0]["um"] if unidades else p["um_estoque"],
+                       "unidades": [u["um"] for u in unidades]})
+    return {"frequentes": frequentes, "equipe": equipe, "minimo": minimo}
 
 
 def pedir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
@@ -389,6 +471,9 @@ def desfazer(cur, ctx, id_unidade: int, id_envio: int) -> dict:
     extra = ""
     if envio["tipo"] == PRODUCAO:
         extra = _desfazer_producao(cur, ctx, id_unidade, ref, motivo)
+    elif envio["tipo"] == PERDA:
+        # A perda só tirou: desfazer devolve ao mesmo local e aos mesmos lotes.
+        estoque.estornar(cur, ref["movimento"], ctx.id_usuario, motivo)
     elif ref.get("remessas"):
         for id_remessa in sorted(ref["remessas"]):
             transferencias.cancelar(cur, id_transferencia=id_remessa, id_usuario=ctx.id_usuario)

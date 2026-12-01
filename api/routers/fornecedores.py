@@ -51,11 +51,11 @@ def listar(
                  WHERE (%s OR f.ativo)
                    AND (%s::bool IS NULL OR f.fornecedor = %s)
                    AND (%s::varchar IS NULL
-                        OR lower(f.nome) LIKE lower('%%' || %s || '%%')
-                        OR lower(coalesce(f.nome_fantasia, '')) LIKE lower('%%' || %s || '%%')
+                        OR busca_norm(concat_ws(' ', f.nome, f.nome_fantasia))
+                           LIKE ALL (busca_padroes(%s))
                         OR coalesce(f.cnpj, '') LIKE '%%' || %s || '%%')
                  ORDER BY f.ativo DESC, lower(f.nome)""",
-            (incluir_inativos, so_fornecedores, so_fornecedores, busca, busca, busca, busca),
+            (incluir_inativos, so_fornecedores, so_fornecedores, busca, busca, busca),
             limite=limite, offset=offset, resposta=resposta,
         )
     return linhas

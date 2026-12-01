@@ -459,6 +459,110 @@ checar("pedido não se desfaz por aqui: cancela-se em Meus pedidos", st == 404, 
 for m_ in meus:
     chamar("POST", f"/ordens-compra/{m_['id']}/cancelar", {}, token=leva)
 
+st, op = chamar("GET", "/tarefas/pedir", token=pedinte)
+# ⚠️ Os pedidos acima foram cancelados, e cancelado não é costume: nasce um que fica em aberto.
+st, vivo = chamar("POST", "/tarefas/pedir", {"chave": nova(), "itens": [
+    {"id_produto": acucar, "quantidade": "7", "um": "KG"}]}, token=leva)
+antes_, op = op, chamar("GET", "/tarefas/pedir", token=pedinte)[1]
+sug = next((e for e in op["equipe"] if e["id_produto"] == acucar), None)
+checar("quem nunca pediu recebe o que a equipe pede, e o cancelado não conta",
+       bool(sug) and sug["um"] == "KG" and op["frequentes"] == []
+       and farinha not in [e["id_produto"] for e in antes_["equipe"]], op["equipe"])
+checar("sem dizer quanto nem quem pediu",
+       bool(sug) and set(sug) == {"id_produto", "nome", "codigo", "um", "unidades"}, sug)
+checar("e o que a própria pessoa pede não se repete na lista da equipe",
+       acucar not in [e["id_produto"] for e in
+                      chamar("GET", "/tarefas/pedir", token=leva)[1]["equipe"]])
+st, s1 = chamar("POST", "/setores", {"nome": f"TAR S1 {marca}"}, token=adm)
+st, s2 = chamar("POST", "/setores", {"nome": f"TAR S2 {marca}"}, token=adm)
+chamar("PUT", f"/produtos/{acucar}", {"id_setor": s1["id"]}, token=adm)
+de_outro, id_de_outro = pessoa("deoutro", p_pedir)
+st, r = chamar("PUT", f"/usuarios/{id_de_outro}", {"setores": [s2["id"]]}, token=adm)
+st2, op = chamar("GET", "/tarefas/pedir", token=de_outro)
+checar("de outro setor, a sugestão não aparece",
+       st == 200 and st2 == 200 and acucar not in [e["id_produto"] for e in op["equipe"]],
+       (st, r, op["equipe"]))
+st, r = chamar("GET", f"/ordens-compra?status=AGUARDANDO&busca=açúcar {marca}", token=adm)
+checar("a busca da ordem de compra ignora o acento",
+       st == 200 and any(x["id"] == vivo["pedidos"][0]["id"] for x in r), (st, r))
+for p_ in vivo["pedidos"]:
+    chamar("POST", f"/ordens-compra/{p_['id']}/cancelar", {}, token=leva)
+chamar("PUT", f"/produtos/{acucar}", {"id_setor": None}, token=adm)
+chamar("PUT", f"/usuarios/{id_de_outro}", {"setores": []}, token=adm)
+for s_ in (s1, s2):
+    chamar("DELETE", f"/setores/{s_['id']}", token=adm)
+
+print("\n9b. perda")
+p_perder = papel("perder", ["estoque.perdas"])
+perde, id_perde = pessoa("perde", p_perder)
+motivo = chamar("GET", "/estoque/motivos-perda", token=perde)[1][0]["id"]
+a0, m0 = saldo(farinha, local["A"]), movimentos(farinha)
+corpo = {"chave": nova(), "id_produto": farinha, "id_local": local["A"], "quantidade": "2.5",
+         "id_motivo_perda": motivo, "observacao": "caiu"}
+st, pe = chamar("POST", "/tarefas/perda", corpo, token=perde)
+checar("a perda sai do local escolhido, sem custo na resposta",
+       st == 201 and saldo(farinha, local["A"]) == a0 - 2.5 and not custos_em(pe)
+       and "TAR A" in pe["message"], (st, pe))
+st, r = chamar("POST", "/tarefas/perda", corpo, token=perde)
+checar("repetir o envio não lança de novo", st == 201 and r["repetido"]
+       and movimentos(farinha) == m0 + 1, (st, r, movimentos(farinha)))
+st, r = chamar("POST", "/tarefas/perda", corpo | {"quantidade": "3"}, token=perde)
+checar("a mesma chave com outra quantidade é recusada (409)", st == 409, (st, r))
+for nome, muda, esperado in (
+        ("sem o local", {"id_local": None}, 422), ("sem o motivo", {"id_motivo_perda": None}, 422),
+        ("sem dizer o que aconteceu", {"observacao": "   "}, 400),
+        ("com motivo que não existe", {"id_motivo_perda": 99999999}, 400),
+        ("no local de outra loja", {"id_local": la}, 400),
+        ("com quantidade zero", {"quantidade": "0"}, 422)):
+    st, r = chamar("POST", "/tarefas/perda", corpo | {"chave": nova()} | muda, token=perde)
+    checar(f"{nome}, não registra", st == esperado and movimentos(farinha) == m0 + 1, (st, r))
+st, r = chamar("POST", f"/tarefas/{pe['id_envio']}/desfazer", {}, token=leva)
+checar("ninguém desfaz a perda de outra pessoa", st == 404, (st, r))
+st, r = chamar("POST", f"/tarefas/{pe['id_envio']}/desfazer", {}, token=perde)
+checar("quem lançou desfaz, e o saldo volta (com estorno no razão)",
+       st == 201 and saldo(farinha, local["A"]) == a0 and movimentos(farinha) == m0 + 2, (st, r))
+st, r = chamar("POST", f"/tarefas/{pe['id_envio']}/desfazer", {}, token=perde)
+checar("e não duas vezes", st == 409 and saldo(farinha, local["A"]) == a0, (st, r))
+costume = lambda: chamar("GET", f"/tarefas/perda/costume/{farinha}", token=perde)[1]["costume"]
+for q in ("1", "1"):
+    chamar("POST", "/tarefas/perda", corpo | {"chave": nova(), "quantidade": q}, token=perde)
+checar("com dois lançamentos (e um desfeito) ainda não há costume", costume() is None, costume())
+chamar("POST", "/tarefas/perda", corpo | {"chave": nova(), "quantidade": "2"}, token=perde)
+checar("com três, o costume é o do meio", costume() == 1, costume())
+checar("e o costume exige a chave da tarefa dele",
+       chamar("GET", f"/tarefas/transferir/costume/{farinha}", token=perde)[0] == 403
+       and chamar("GET", f"/tarefas/perda/costume/{farinha}", token=leva)[0] == 403)
+checar("quem não tem a chave não registra perda (403)",
+       chamar("POST", "/tarefas/perda", corpo | {"chave": nova()}, token=leva)[0] == 403)
+st, pe = chamar("POST", "/tarefas/perda", corpo | {"chave": nova()}, token=perde)
+chamar("PUT", f"/usuarios/{id_perde}", {"papeis": [{"id_papel": p_pedir}]}, token=adm)
+st, r = chamar("POST", f"/tarefas/{pe['id_envio']}/desfazer", {}, token=perde)
+checar("sem a chave da perda, não desfaz mais (403)", st == 403, (st, r))
+
+print("\n9c. o relatório de acessos diz quem usa a tela simples")
+
+
+def csv_de(caminho):
+    req = urllib.request.Request(BASE + caminho)
+    req.add_header("Authorization", f"Bearer {adm}")
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        return [x for x in resp.read().decode("utf-8-sig").splitlines() if marca in x]
+
+
+linhas = csv_de("/exportar/acessos.csv")
+checar("por usuário: a equipe na simples",
+       any("tarefa.perde." in x and "simples" in x for x in linhas), linhas[:4])
+p_comum = papel("comum do relatorio", ["estoque.perdas"], simples=False)
+chamar("PUT", f"/usuarios/{id_perde}", {"papeis": [{"id_papel": p_perder},
+                                                   {"id_papel": p_comum}]}, token=adm)
+linhas = csv_de("/exportar/acessos.csv")
+checar("com um papel comum junto, a tela é a completa",
+       any("tarefa.perde." in x and "completa" in x for x in linhas), linhas[:4])
+linhas = csv_de("/exportar/acessos.csv?detalhe_acessos=papeis")
+checar("por papel: cada um diz a sua",
+       any("TAREFA perder" in x and "simples" in x for x in linhas)
+       and any("comum do relatorio" in x and "completa" in x for x in linhas), linhas[:6])
+
 print("\n10. contar")
 st, inv = chamar("POST", "/inventarios", {"locais": [local["A"], local["B"]],
                  "produtos": [farinha, acucar]}, token=adm)

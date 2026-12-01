@@ -196,6 +196,13 @@ export default function PaginaContarProdutos() {
   if (vendoLista || !item) {
     const achados = c.itens.filter((i) => casaBusca(`${i.produto} ${i.codigo ?? ""}`, busca));
     const mostra = busca ? achados : faltam;
+    // Uma parte por local, na ordem em que aparecem: é a ordem de andar pelas prateleiras.
+    // ⚠️ O limite de 60 é da lista inteira, e não de cada local.
+    const porLocal = new Map<string, ItemDaContagem[]>();
+    for (const i of mostra.slice(0, 60)) {
+      const onde = varios ? (i.local ?? "Sem local") : "";
+      porLocal.set(onde, [...(porLocal.get(onde) ?? []), i]);
+    }
     return (
       <TelaTarefa titulo={c.nome || c.local} voltar="/tarefas/contar" rodape={
         <BotaoPrincipal id="contar-terminei" ocupado={ocupado}
@@ -219,11 +226,16 @@ export default function PaginaContarProdutos() {
         )}
         {!!mostra.length && (
           <Grupo titulo={busca ? "Encontrados" : `Falta contar ${plural(mostra.length, "produto", "produtos")}`}>
-            {mostra.slice(0, 60).map((i) => (
-              <Opcao key={chaveDoItem(i)} data-contar={chaveDoItem(i)} titulo={i.produto}
-                     detalhe={[varios ? i.local : null, contado(i) ? "já contado" : null,
-                       pulados.has(chaveDoItem(i)) ? "pulado" : null].filter(Boolean).join(" · ") || undefined}
-                     onClick={() => { abrir(i); setVendoLista(false); setBusca(""); }} />
+            {[...porLocal].map(([onde, itens]) => (
+              <div key={onde} className="flex flex-col gap-2" data-local-da-lista={onde || undefined}>
+                {onde && <h3 className="mt-2 text-[14px] font-bold text-erva">{onde}</h3>}
+                {itens.map((i) => (
+                  <Opcao key={chaveDoItem(i)} data-contar={chaveDoItem(i)} titulo={i.produto}
+                         detalhe={[contado(i) ? "já contado" : null,
+                           pulados.has(chaveDoItem(i)) ? "pulado" : null].filter(Boolean).join(" · ") || undefined}
+                         onClick={() => { abrir(i); setVendoLista(false); setBusca(""); }} />
+                ))}
+              </div>
             ))}
             {mostra.length > 60 && (
               <p className="text-[14px] text-suave">Há mais {mostra.length - 60}. Escreva o nome para achar.</p>

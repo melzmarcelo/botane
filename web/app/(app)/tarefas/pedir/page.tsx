@@ -45,7 +45,9 @@ export default function PaginaPedir() {
   const { pode } = useSessao();
   const aprova = pode("compras.ordem_aprovar");
   const fonte = useMemo(() => fonteProdutos(FILTRO_COMPRADOS), []);
-  const [opcoes, setOpcoes] = useState<{ frequentes: SugestaoDePedido[]; minimo: SugestaoDePedido[] } | null>(null);
+  const [opcoes, setOpcoes] = useState<{
+    frequentes: SugestaoDePedido[]; equipe: SugestaoDePedido[]; minimo: SugestaoDePedido[];
+  } | null>(null);
   const [erro, setErro] = useState("");
   const [siglas, setSiglas] = useState<string[]>([]);
   const { dados, setDados, limpar, enviar } = useRascunho<Rascunho>("pedir", VAZIO);
@@ -225,7 +227,9 @@ export default function PaginaPedir() {
       })}
 
       <BuscaDeToque id="pedir-busca" fonte={fonte} rotulo={itens.length ? "Mais alguma coisa?" : "Procurar"}
-                    aoEscolher={(x) => void juntar(x.id, x.nome)} />
+                    // O costume da pessoa vale também para o produto achado pela busca.
+                    aoEscolher={(x) => void juntar(x.id, x.nome,
+                      opcoes?.frequentes.find((s) => s.id_produto === x.id))} />
       {escrevendo === null ? (
         <button type="button" className="btn btn-secundario min-h-[52px]" id="pedir-escrever"
                 onClick={() => setEscrevendo("")}>
@@ -250,6 +254,9 @@ export default function PaginaPedir() {
         <>
           {!!opcoes.frequentes.length && (
             <Grupo titulo="Você costuma pedir">{sugestoes(opcoes.frequentes, (s) => s.codigo ?? undefined)}</Grupo>
+          )}
+          {!!opcoes.equipe.length && (
+            <Grupo titulo="A equipe costuma pedir">{sugestoes(opcoes.equipe, (s) => s.codigo ?? undefined)}</Grupo>
           )}
           {!!opcoes.minimo.length && (
             <Grupo titulo="Abaixo do mínimo">

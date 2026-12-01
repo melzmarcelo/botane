@@ -41,5 +41,15 @@ class TarefaTransferir(Envio):
     observacao: str | None = Field(default=None, max_length=240)
 
 
+class TarefaPerda(Envio):
+    id_produto: int
+    # 🔴 Obrigatório: o local da perda nunca é adivinhado.
+    id_local: int
+    quantidade: Decimal = Quantidade
+    id_motivo_perda: int
+    # A regra de 20/10/2026 vale aqui também: a perda diz o que aconteceu.
+    observacao: str = Field(min_length=1, max_length=240)
+
+
 class TarefaPedir(Envio):
     itens: list[OrdemItemCreate] = Field(min_length=1, max_length=60)

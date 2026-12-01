@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS tarefa_envios (
     chave        uuid NOT NULL,
     conteudo     char(64) NOT NULL,
     tipo         varchar(16) NOT NULL
-                 CHECK (tipo IN ('PRODUCAO', 'TRANSFERENCIA', 'PEDIDO')),
+                 CHECK (tipo IN ('PRODUCAO', 'TRANSFERENCIA', 'PEDIDO', 'PERDA')),
     resumo       varchar(300) NOT NULL DEFAULT '',
     -- O que nasceu: produção, movimentos, remessas ou pedidos. É por aqui que se desfaz.
     referencias  jsonb NOT NULL DEFAULT '{}'::jsonb,

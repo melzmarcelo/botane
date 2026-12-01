@@ -90,8 +90,8 @@ def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None
                coalesce(i.comprado_em, i.recusado_em, i.criado_em)::date >= %(de)s)
           AND (%(ate)s::date IS NULL OR
                coalesce(i.comprado_em, i.recusado_em, i.criado_em)::date <= %(ate)s)
-          AND (%(busca)s::text IS NULL OR coalesce(p.nome, i.descricao_livre) ILIKE
-               '%%' || %(busca)s || '%%' OR p.codigo ILIKE '%%' || %(busca)s || '%%')
+          AND (%(busca)s::text IS NULL OR busca_norm(concat_ws(' ', p.nome, i.descricao_livre,
+               p.codigo)) LIKE ALL (busca_padroes(%(busca)s)))
         ORDER BY (i.status NOT IN ('AGUARDANDO', 'A_COMPRAR')),
                  __GRUPO__
                  CASE WHEN i.status IN ('AGUARDANDO', 'A_COMPRAR') THEN

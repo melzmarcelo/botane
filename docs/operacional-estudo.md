@@ -5,9 +5,9 @@
 > produtos no inventário… onde precisamos deixar tudo mais simples e bem fácil e com menos
 > cliques e entraves."*
 >
-> **Etapa 1 escrita em 01/12/2026 (migração 169), ainda sem a bateria completa e fora do ar.**
-> Está na branch `operacional-correcoes`. **As etapas 2 e 3 (migração 172) foram escritas no mesmo
-> dia**, com as decisões recomendadas, e também falta testar tudo. A etapa 4 espera o uso da equipe.
+> **Etapas 1 (migração 169), 2 e 3 (172) escritas em 01/12/2026**, com as decisões recomendadas.
+> O dono mandou publicar sem o teste com duas pessoas (versão 1.3.33). A etapa 4 espera o uso da
+> equipe. Ficou de fora, de propósito, o aviso de quantidade na contagem (ver a memória de Estoque).
 
 ## Como foi analisado
 

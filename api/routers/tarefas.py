@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 
 import auditoria
 from database import get_cursor
-from models.tarefas import TarefaPedir, TarefaProduzir, TarefaTransferir
+from models.tarefas import TarefaPedir, TarefaPerda, TarefaProduzir, TarefaTransferir
 from paginacao import pagina
 from seguranca import Contexto, contexto_atual, requer_permissao, unidade_atual
 from services import ordens_compra, producao_agenda
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/tarefas", tags=["tarefas"])
 
 _produzir = requer_permissao("producao.registrar")
 _transferir = requer_permissao("estoque.transferencias")
+_perder = requer_permissao("estoque.perdas")
 _pedir = requer_permissao("compras.ordem_solicitar")
 
 
@@ -112,6 +113,33 @@ def transferir(body: TarefaTransferir, ctx: Contexto = Depends(_transferir)) -> 
     return r
 
 
+@router.get("/transferir/costume/{id_produto}")
+def costume_de_transferir(id_produto: int, ctx: Contexto = Depends(_transferir)) -> dict:
+    with get_cursor() as cur:
+        return {"costume": servico.costume(cur, unidade_atual(cur, ctx), id_produto,
+                                           servico.TRANSFERENCIA)}
+
+
+@router.get("/perda/costume/{id_produto}")
+def costume_de_perder(id_produto: int, ctx: Contexto = Depends(_perder)) -> dict:
+    with get_cursor() as cur:
+        return {"costume": servico.costume(cur, unidade_atual(cur, ctx), id_produto,
+                                           servico.PERDA)}
+
+
+@router.post("/perda", status_code=201)
+def perder(body: TarefaPerda, ctx: Contexto = Depends(_perder)) -> dict:
+    with get_cursor() as cur:
+        u = unidade_atual(cur, ctx)
+        r = servico.perder(cur, ctx, u, body.model_dump())
+        if not r["repetido"]:
+            auditoria.registrar(cur, ctx.id_usuario, "estoque", r["movimento"], "saida_perda",
+                                depois={"produto": body.id_produto, "qtd": str(body.quantidade),
+                                        "local": body.id_local, "origem": "tarefas"},
+                                id_unidade=u)
+    return r
+
+
 @router.get("/pedir")
 def opcoes_de_pedido(ctx: Contexto = Depends(_pedir)) -> dict:
     with get_cursor() as cur:
@@ -152,7 +180,8 @@ def desfazer(id_envio: int, ctx: Contexto = Depends(contexto_atual)) -> dict:
         linha = cur.fetchone()
         if linha:
             chave = {servico.PRODUCAO: "producao.registrar",
-                     servico.TRANSFERENCIA: "estoque.transferencias"}.get(linha["tipo"])
+                     servico.TRANSFERENCIA: "estoque.transferencias",
+                     servico.PERDA: "estoque.perdas"}.get(linha["tipo"])
             if chave:
                 requer_permissao(chave)(ctx)
         r = servico.desfazer(cur, ctx, u, id_envio)

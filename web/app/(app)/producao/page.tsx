@@ -328,7 +328,9 @@ export default function PaginaProducao() {
             <BotaoExportar relatorio="agenda-producao" rotulo="Agenda do dia"
                            formatoPadrao="pdf" />
           )}
-          <BotaoExportar relatorio="producao" rotulo="Relatório de produção" />
+          <BotaoExportar relatorio="producao" rotulo="Relatório de produção"
+                         // O relatório abre no que a tela mostra: da equipe ou das vendas.
+                         iniciais={{ origem_producao: [origem === "EQUIPE" ? "cozinha" : "na_hora"] }} />
         </div>
       </header>
 

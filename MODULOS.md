@@ -108,8 +108,8 @@ Saldos, movimentos, ajustes, inventário e transferências entre lojas.
 
 ## Tarefas da equipe (atravessa Estoque, Produção e Compras)
 
-A tela simples de quem opera: produzir, transferir, receber, pedir compra e contar em poucos
-toques (migração 172). Estudo em [`docs/operacional-estudo.md`](docs/operacional-estudo.md);
+A tela simples de quem opera: produzir, transferir, receber, pedir compra, contar, registrar
+perda e avisar que chegou uma nota, em poucos toques (migração 172). Estudo em [`docs/operacional-estudo.md`](docs/operacional-estudo.md);
 as decisões estão na memória de Estoque.
 
 - **Rotas:** `tarefas.py` · **Serviço:** `tarefas.py` (não tem regra de estoque própria: chama quem já faz)

@@ -17,8 +17,7 @@ export type Tarefa = {
   chave: string;
 };
 
-// ⚠️ A ORDEM é a da barra de baixo, que mostra as quatro primeiras da pessoa. As duas últimas
-// abrem as telas de sempre.
+// ⚠️ A ORDEM é a da barra de baixo, que mostra as quatro primeiras da pessoa.
 const TAREFAS: Tarefa[] = [
   { id: "produzir", nome: "Produzir", curto: "Produzir", href: "/tarefas/produzir", icone: "panela",
     chave: "producao.registrar" },
@@ -30,9 +29,9 @@ const TAREFAS: Tarefa[] = [
     chave: "estoque.inventario" },
   { id: "receber", nome: "Receber de outra loja", curto: "Receber", href: "/tarefas/receber", icone: "caixas",
     chave: "estoque.transferencia_receber" },
-  { id: "perda", nome: "Registrar perda", curto: "Perda", href: "/ajustes", icone: "ajustes",
+  { id: "perda", nome: "Registrar perda", curto: "Perda", href: "/tarefas/perda", icone: "ajustes",
     chave: "estoque.perdas" },
-  { id: "nota", nome: "Receber nota", curto: "Nota", href: "/compras/recebimentos", icone: "nota",
+  { id: "nota", nome: "Receber nota", curto: "Nota", href: "/tarefas/nota", icone: "nota",
     chave: "compras.receber" },
 ];
 
@@ -50,7 +49,7 @@ export function inicioDaEquipe(pode: (chave: string) => boolean): string {
 
 export type Feito = {
   id: number;
-  tipo: "PRODUCAO" | "TRANSFERENCIA" | "PEDIDO";
+  tipo: "PRODUCAO" | "TRANSFERENCIA" | "PEDIDO" | "PERDA";
   resumo: string;
   criado_em: string;
   desfeito_em: string | null;
@@ -134,8 +133,15 @@ export const ondeTem = (id: number) => api.get<LocalComSaldo[]>(`/produtos/${id}
 export const enviarTransferencia = (corpo: Record<string, unknown>) =>
   api.post<RespostaDeEnvio & { negativos: string[] }>("/tarefas/transferir", corpo);
 
+/** A quantidade de costume, ou nula sem histórico. ⚠️ É só um aviso: sem ela, a tela segue. */
+export const costumeDe = async (tarefa: "transferir" | "perda", id: number) =>
+  (await api.get<{ costume: number | null }>(`/tarefas/${tarefa}/costume/${id}`)).costume;
+export const locaisDaLoja = () => api.get<{ id: number; nome: string; id_unidade: number }[]>("/locais");
+export const enviarPerda = (corpo: Record<string, unknown>) =>
+  api.post<RespostaDeEnvio & { negativo: boolean }>("/tarefas/perda", corpo);
+
 export const opcoesDePedido = () =>
-  api.get<{ frequentes: SugestaoDePedido[]; minimo: SugestaoDePedido[] }>("/tarefas/pedir");
+  api.get<{ frequentes: SugestaoDePedido[]; equipe: SugestaoDePedido[]; minimo: SugestaoDePedido[] }>("/tarefas/pedir");
 export const enviarPedido = (corpo: { chave: string; itens: NovoItem[] }) =>
   api.post<RespostaDeEnvio>("/tarefas/pedir", corpo);
 export const meusPedidos = () => api.get<OrdemItem[]>("/tarefas/pedidos");

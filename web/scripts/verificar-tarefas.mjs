@@ -32,7 +32,7 @@ async function api(metodo, caminho, corpo, token) {
 
 const { dados: login } = await api("POST", "/auth/login", { email: "admin@botane.com.br", senha: "botane123" });
 const token = login.access_token;
-const criados = { produtos: [], locais: [], usuarios: [], papeis: [], agenda: [], inventarios: [], pedidos: [] };
+const criados = { produtos: [], locais: [], usuarios: [], papeis: [], agenda: [], inventarios: [], pedidos: [], unidades: [] };
 const criar = async (rota, corpo, lista) => {
   const { dados, status } = await api("POST", rota, corpo, token);
   if (dados?.id) criados[lista].push(dados.id);
@@ -80,7 +80,7 @@ try {
     await p.setRequestInterception(true);
     p.on("request", (r) => {
       const caminho = new URL(r.url()).pathname;
-      if (r.method() === "POST" && /\/tarefas\/(produzir|transferir|pedir)$/.test(caminho)) {
+      if (r.method() === "POST" && /\/tarefas\/(produzir|transferir|pedir|perda)$/.test(caminho)) {
         est.enviados.push(JSON.parse(r.postData() ?? "null"));
       }
       if (est.cair?.(r, caminho)) void r.abort("internetdisconnected");
@@ -105,10 +105,14 @@ try {
   };
   const digitar = async (p, s, v) => {
     await p.waitForSelector(s, { timeout: 15000 }).catch(() => {});
-    await p.click(s, { clickCount: 3 });
+    // ⚠️ Ctrl+A, e não clique triplo: ele deixou o "9" no campo, e "1" virou "19".
+    await p.focus(s);
+    await p.keyboard.down("Control"); await p.keyboard.press("a"); await p.keyboard.up("Control");
     await p.keyboard.press("Backspace");
     await p.type(s, v);
     await esperar(400);
+    const ficou = await p.$eval(s, (e) => e.value).catch(() => v);
+    if (ficou !== v) checar(`o campo ${s} ficou com o que foi digitado`, false, { v, ficou });
   };
   const ate = (p, f, ...a) => p.waitForFunction(f, { timeout: 15000 }, ...a).then(() => true).catch(() => false);
   const foto = (p, nome) => (fotos ? p.screenshot({ path: `${fotos}/${nome}.png` }) : null);
@@ -391,8 +395,10 @@ try {
       await tocar(p, "#contar-pular");
       if (await p.$("#contar-lista")) await tocar(p, "#contar-lista");
     }
-    checar("a lista do fim mostra o que falta",
-      /Falta contar|Tudo contado/.test(await texto(p)), await texto(p));
+    checar("a lista do fim mostra o que falta, uma parte por local",
+      /Falta contar|Tudo contado/.test(await texto(p)) && await p.evaluate(() =>
+        [...document.querySelectorAll("[data-contar]")].every((b) =>
+          b.closest("[data-local-da-lista]")?.querySelector("h3")?.textContent)), await texto(p));
     await tocar(p, "#contar-terminei");
     checar("“Terminei” avisa o gestor",
       await ate(p, () => /gestor/.test(document.querySelector("#tarefa-pronto")?.innerText ?? "")), await texto(p));
@@ -400,6 +406,136 @@ try {
     checar("e a contagem continua aberta", fim.status === "ABERTO" && fim.terminos.length === 1, fim.terminos);
     checar("nenhum erro na tela", !est.erros.length && !est.recusas.length, est);
     await ctx.close();
+  }
+
+  console.log("5b. registrar perda");
+  const perde = await pessoa("perde", ["estoque.perdas", "compras.receber"]);
+  {
+    const { p, est, ctx } = await abrir(perde, "/tarefas");
+    await p.waitForSelector("#tarefas-lista", { timeout: 15000 }).catch(() => {});
+    checar("perda e nota abrem as telas simples", await p.evaluate(() =>
+      ["perda", "nota"].every((t) => document.querySelector(`[data-tarefa="${t}"]`)
+        ?.getAttribute("href") === `/tarefas/${t}`)));
+    await tocar(p, '[data-tarefa="perda"]');
+    await digitar(p, "#perda-busca", `TEL DOIS ${MARCA}`);
+    await tocar(p, `[data-achado="${dois.id}"]`);
+    await p.waitForSelector("[data-local]", { timeout: 15000 }).catch(() => {});
+    checar("em dois locais, nenhum vem escolhido e o botão diz o que falta", await p.evaluate(() =>
+      document.querySelectorAll("[data-local]").length >= 2
+      && !document.querySelector('[data-local][aria-pressed="true"]')
+      && document.querySelector("#perda-enviar")?.disabled
+      && /de onde saiu/i.test(document.querySelector("#perda-enviar").textContent)), await texto(p));
+    await tocar(p, `[data-local="${loc.B.id}"]`);
+    await digitar(p, 'main input[inputmode="decimal"]', "0,5");
+    await tocar(p, "[data-motivo]");
+    checar("sem dizer o que aconteceu, não envia",
+      await p.$eval("#perda-enviar", (b) => b.disabled));
+    await digitar(p, "#perda-obs", "caiu no chão");
+    await bemNoCelular(p, "perda");
+    await foto(p, "perda");
+    await tocar(p, "#perda-enviar");
+    await p.waitForSelector("#tarefa-pronto", { timeout: 15000 }).catch(() => {});
+    const env = est.enviados[0];
+    checar("um envio só, do local que estava na tela", est.enviados.length === 1
+      && env?.id_local === loc.B.id && env.quantidade === 0.5 && env.observacao === "caiu no chão", est.enviados);
+    await tocar(p, "#tarefa-desfazer");
+    checar("e desfaz", await ate(p, () => /Desfeito:/.test(document.body.innerText)));
+    checar("nenhum erro na tela", !est.erros.length && !est.recusas.length, est);
+    await ctx.close();
+  }
+
+  console.log("5c. avisar que chegou uma nota");
+  {
+    const { p, est, ctx } = await abrir(perde, "/tarefas/nota");
+    const registrar = async () => {
+      await digitar(p, "#nota-numero", MARCA);
+      await tocar(p, "#nota-escrever");
+      await digitar(p, "#nota-fornecedor-texto", `Fornecedor ${MARCA}`);
+      await tocar(p, "#nota-usar-nome");
+      await tocar(p, "#nota-enviar");
+    };
+    const notas = async () =>
+      (await api("GET", `/recebimentos?busca=${MARCA}`, undefined, token)).dados;
+    await registrar();
+    checar("registra", await ate(p, () => !!document.querySelector("#tarefa-pronto")), await texto(p));
+    checar("uma nota só no servidor", (await notas()).length === 1);
+    await tocar(p, "#tarefa-pronto button");
+    await bemNoCelular(p, "nota");
+    await foto(p, "nota");
+    await registrar();
+    checar("a mesma nota de novo: pergunta, e não grava",
+      await ate(p, () => !!document.querySelector("#nota-repetida")) && (await notas()).length === 1, await texto(p));
+    await tocar(p, "#nota-mesmo-assim");
+    checar("sendo outra entrega, grava", await ate(p, () => !!document.querySelector("#tarefa-pronto"))
+      && (await notas()).length === 2);
+    for (const r of await notas()) await api("DELETE", `/recebimentos/${r.id}`, undefined, token);
+    // O 409 da repetida é esperado; erro de tela, não.
+    checar("nenhum erro na tela", !est.erros.length && !est.recusas.length, est);
+    await ctx.close();
+  }
+
+  console.log("5d. outra loja: enviar pela tela e receber pela tela");
+  {
+    const filial = await criar("/unidades", { nome: `Filial tela ${MARCA}`, apelido: `F${MARCA}` }, "unidades");
+    const daFilial = async (metodo, rota) => (await fetch(API + rota, { method: metodo,
+      headers: { Authorization: `Bearer ${token}`, "X-Unidade": String(filial.id) } })).json();
+    const la = (await daFilial("GET", "/locais")).find((l) => l.id_unidade === filial.id);
+    const la0 = async () => (await daFilial("GET", `/produtos/${dois.id}/locais`))
+      .filter((l) => l.id_local === la.id).reduce((s, l) => s + Number(l.quantidade), 0);
+    const leva = await pessoa("leva", ["estoque.transferencias", "estoque.transferencia_receber"]);
+    const mandar = async (quanto) => {
+      const { p, est, ctx } = await abrir(leva, "/tarefas/transferir");
+      await tocar(p, `[data-destino="${la.id}"]`);
+      await digitar(p, "#transferir-busca", `TEL DOIS ${MARCA}`);
+      await tocar(p, `[data-achado="${dois.id}"]`);
+      await tocar(p, `#transferir-origem [data-local="${loc.A.id}"]`);
+      await digitar(p, `[data-item="${dois.id}"] input`, quanto);
+      await tocar(p, "#transferir-conferir");
+      await tocar(p, "#transferir-enviar");
+      const pronto = await ate(p, () => /Só entra lá/.test(document.querySelector("#tarefa-pronto")?.innerText ?? ""));
+      checar(`enviar ${quanto} para outra loja vira remessa`, pronto && est.enviados.length === 1
+        && est.enviados[0].itens[0].id_local_origem === loc.A.id && !est.erros.length, await texto(p));
+      await ctx.close();
+    };
+    const receber = async () => {
+      const r = await abrir(leva, "/tarefas");
+      await r.p.evaluate((u) => localStorage.setItem("botane.unidade", String(u)), filial.id);
+      await r.p.goto(`${WEB}/tarefas/receber`, { waitUntil: "networkidle2" });
+      await tocar(r.p, "[data-remessa]");
+      await r.p.waitForSelector("[data-remessa-item]", { timeout: 15000 }).catch(() => {});
+      return r;
+    };
+    await mandar("2");
+    checar("antes de receber, não entrou lá", (await la0()) === 0);
+    {
+      const { p, est, ctx } = await receber();
+      await bemNoCelular(p, "receber");
+      await foto(p, "receber");
+      await tocar(p, "#receber-tudo");
+      checar("“Chegou tudo” faz entrar o que foi enviado",
+        await ate(p, () => !!document.querySelector("#tarefa-pronto")) && (await la0()) === 2, await texto(p));
+      checar("nenhum erro na tela", !est.erros.length && !est.recusas.length, est);
+      await ctx.close();
+    }
+    await mandar("3");
+    {
+      const { p, est, ctx } = await receber();
+      await tocar(p, "#receber-faltou");
+      checar("“Faltou algo” pede quanto chegou", await p.$eval("#receber-enviar", (b) => b.disabled));
+      await digitar(p, "[data-remessa-item] input", "9");
+      checar("mais do que foi enviado não passa", await p.$eval("#receber-enviar", (b) => b.disabled)
+        && /mais do que foi enviado/.test(await texto(p)));
+      await digitar(p, "[data-remessa-item] input", "1");
+      checar("com falta, pede o motivo", await p.$eval("#receber-enviar", (b) => b.disabled)
+        && /Por que faltou/.test(await texto(p)), await texto(p));
+      await p.evaluate(() => [...document.querySelectorAll("main section button[aria-pressed]")][0]?.click());
+      await esperar(400);
+      await tocar(p, "#receber-enviar");
+      checar("entra só o que chegou",
+        await ate(p, () => !!document.querySelector("#tarefa-pronto")) && (await la0()) === 3, await texto(p));
+      checar("nenhum erro na tela", !est.erros.length && !est.recusas.length, est);
+      await ctx.close();
+    }
   }
 
   console.log("6. Papéis: a marca da tela simples");
@@ -438,6 +574,8 @@ try {
   for (const i of criados.papeis) await api("DELETE", `/papeis/${i}`, undefined, token);
   for (const i of criados.produtos) await api("DELETE", `/produtos/${i}`, undefined, token);
   for (const i of criados.locais) await api("DELETE", `/locais/${i}`, undefined, token);
+  // ⚠️ Duas lojas ativas mudam a barra superior: a filial não pode sobrar ligada.
+  for (const i of criados.unidades) await api("PUT", `/unidades/${i}`, { ativo: false }, token);
 }
 
 console.log(`\n${ok} passaram, ${falhas.length} falharam`);

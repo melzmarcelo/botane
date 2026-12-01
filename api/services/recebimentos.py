@@ -55,9 +55,9 @@ def consulta(id_unidade: int, situacao: str | None = None, de: date | None = Non
                 WHERE r.id_unidade = %(u)s
                   AND (%(de)s::date IS NULL OR r.data_nota >= %(de)s)
                   AND (%(ate)s::date IS NULL OR r.data_nota <= %(ate)s)
-                  AND (%(busca)s::text IS NULL OR r.numero_nota ILIKE '%%' || %(busca)s || '%%'
-                       OR coalesce(f.nome_fantasia, f.nome, r.fornecedor_texto)
-                          ILIKE '%%' || %(busca)s || '%%')) x
+                  AND (%(busca)s::text IS NULL OR busca_norm(concat_ws(' ', r.numero_nota,
+                       f.nome_fantasia, f.nome, r.fornecedor_texto))
+                       LIKE ALL (busca_padroes(%(busca)s)))) x
              WHERE (%(sit)s::text IS NULL OR x.situacao = %(sit)s)
              ORDER BY x.data_nota DESC, x.id DESC"""
     return sql, {"u": id_unidade, "de": de, "ate": ate, "busca": termo, "sit": situacao}

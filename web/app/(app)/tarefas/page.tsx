@@ -115,7 +115,7 @@ export default function PaginaTarefas() {
             ))}
           </ul>
           <p className="mt-2 text-[13px] text-suave">
-            Dá para desfazer produções e transferências por até {r.minutos_para_desfazer} minutos, se
+            Dá para desfazer produções, transferências e perdas por até {r.minutos_para_desfazer} minutos, se
             nada foi usado. Depois disso, fale com o gestor.
           </p>
         </section>
