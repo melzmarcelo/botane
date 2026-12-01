@@ -57,7 +57,7 @@ def _nome_da_url(url: str | None) -> str | None:
     return nome
 
 
-async def ler_enviada(arquivo: UploadFile) -> tuple[bytes, str, str]:
+async def ler_enviada(arquivo: UploadFile, limite: int = LIMITE_BYTES) -> tuple[bytes, str, str]:
     """Confere o que chegou e devolve `(conteúdo, tipo, extensão)`. Não toca no banco.
 
     🔑 **Separado da gravação de propósito.** Ler o corpo da requisição pode
@@ -73,8 +73,9 @@ async def ler_enviada(arquivo: UploadFile) -> tuple[bytes, str, str]:
         )
 
     conteudo = await arquivo.read()
-    if len(conteudo) > LIMITE_BYTES:
-        raise HTTPException(status_code=413, detail="Imagem maior que 2 MB.")
+    # ⚠️ 2 MB para as fotos de tela; a arte do vale (170) vai para o papel e pede mais.
+    if len(conteudo) > limite:
+        raise HTTPException(status_code=413, detail=f"Imagem maior que {limite // (1024 * 1024)} MB.")
     if not conteudo:
         raise HTTPException(status_code=400, detail="Arquivo vazio.")
 

@@ -80,7 +80,7 @@ checar("o cenário nasce", !!(fria?.id && seca?.id && dois?.id && um?.id && bolo
 const navegador = await puppeteer.launch({ executablePath: CHROME, headless: true });
 try {
   /** Uma página com a sessão dada; guarda (e aborta) os lançamentos e anota as recusas. */
-  const abrir = async (sessao, rota, tamanho) => {
+  const abrir = async (sessao, rota, tamanho, { atrasarLocais = 0, atrasarOndeTem = 0 } = {}) => {
     const ctx = await navegador.createBrowserContext();
     const p = await ctx.newPage();
     await p.setViewport(tamanho);
@@ -91,7 +91,14 @@ try {
       if (r.method() === "POST" && /\/estoque\/(transferencias|saidas|entradas|producoes)$/.test(caminho)) {
         est.enviado = JSON.parse(r.postData() ?? "null");
         void r.abort();
-      } else void r.continue();
+      } else {
+        // ⚠️ Duas rotas terminam em "/locais": a lista da loja e onde ESTE produto tem saldo.
+        const atraso = r.method() !== "GET" ? 0
+          : caminho === "/locais" ? atrasarLocais
+            : /^\/produtos\/\d+\/locais$/.test(caminho) ? atrasarOndeTem : 0;
+        if (atraso) setTimeout(() => void r.continue().catch(() => {}), atraso);
+        else void r.continue();
+      }
     });
     p.on("response", (r) => { if (r.status() === 403) est.recusas.push(new URL(r.url()).pathname); });
     await p.goto(`${WEB}/login`);
@@ -100,8 +107,9 @@ try {
       localStorage.setItem("botane.refresh", b);
       localStorage.setItem("botane.unidade", "1");
     }, sessao.access_token, sessao.refresh_token);
-    await p.goto(WEB + rota, { waitUntil: "networkidle2", timeout: 120000 });
-    await esperar(1000);
+    // Com os locais atrasados, a espera da rede engoliria o atraso que se quer ver.
+    await p.goto(WEB + rota, { waitUntil: atrasarLocais ? "domcontentloaded" : "networkidle2", timeout: 120000 });
+    if (!atrasarLocais) await esperar(1000);
     return { p, est, ctx };
   };
   const grande = { width: 1366, height: 1000 };
@@ -122,9 +130,20 @@ try {
     return { valor: e?.value, mostra: e?.options[e.selectedIndex]?.textContent ?? "",
              opcoes: [...(e?.options ?? [])].map((o) => o.value).filter(Boolean) };
   }, id);
+  // ⚠️ "Transferência" nasce DESABILITADA até os locais chegarem: clicar antes não faz nada, e o
+  // roteiro seguia na Entrada, acusando o erro noutro lugar. Espera, clica e CONFERE que mudou.
   const tipo = async (p, nome) => {
+    const situacao = (n, quer) => {
+      const b = [...document.querySelectorAll("main button[aria-pressed]")]
+        .find((x) => x.querySelector("span")?.textContent?.trim() === n);
+      return !!b && (quer === "livre" ? !b.disabled : b.getAttribute("aria-pressed") === "true");
+    };
+    await p.waitForFunction(situacao, { timeout: 15000 }, nome, "livre").catch(() => {});
     await p.evaluate((n) => [...document.querySelectorAll("main button[aria-pressed]")]
       .find((b) => b.querySelector("span")?.textContent?.trim() === n)?.click(), nome);
+    const mudou = await p.waitForFunction(situacao, { timeout: 5000 }, nome, "escolhido")
+      .then(() => true).catch(() => false);
+    if (!mudou) checar(`o tipo mudou para ${nome}`, false, "o botão não ficou escolhido");
     await esperar(500);
   };
 
@@ -166,6 +185,62 @@ try {
     await tipo(p, "Entrada");
     s = await seletor(p, "#ajuste-local");
     checar("a entrada continua começando num local", s.valor !== "", s);
+    await ctx.close();
+  }
+
+  console.log("1b. com a lista de locais lenta, continua valendo");
+  {
+    const { p, est, ctx } = await abrir(login, "/ajustes", grande, { atrasarLocais: 3000 });
+    const botao = () => p.evaluate(() => {
+      const b = [...document.querySelectorAll("main button[aria-pressed]")]
+        .find((x) => x.querySelector("span")?.textContent?.trim() === "Transferência");
+      return b ? (b.disabled ? "bloqueado" : "livre") : "ausente";
+    });
+    await p.waitForFunction(() => [...document.querySelectorAll("main button[aria-pressed] span")]
+      .some((x) => x.textContent?.trim() === "Transferência"), { timeout: 60000 }).catch(() => {});
+    const antes = await botao();
+    checar("sem os locais, a transferência espera (bloqueada)", antes === "bloqueado", antes);
+    await tipo(p, "Transferência");
+    await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
+    const s = await seletor(p, "#ajuste-local");
+    checar("quando chegam, ela abre e pergunta o local",
+      s.valor === "" && s.opcoes.length === 2, s);
+    await p.type("main form input[type=number]", "1");
+    const destino = (await seletor(p, "#ajuste-destino")).opcoes
+      .find((v) => ![String(fria.id), String(seca.id)].includes(v));
+    await p.select("#ajuste-destino", destino);
+    await p.select("#ajuste-local", String(fria.id));
+    const mostrado = await seletor(p, "#ajuste-local");
+    await p.click("main form button[type=submit]");
+    await esperar(1200);
+    checar("e o enviado é o que está na tela",
+      est.enviado?.id_local_origem === Number(mostrado.valor) && Number(mostrado.valor) === fria.id,
+      { enviado: est.enviado, mostrado });
+    await ctx.close();
+  }
+
+  console.log("1c. escolher antes de saber onde o produto está");
+  {
+    const { p, est, ctx } = await abrir(login, "/ajustes", grande, { atrasarOndeTem: 5000 });
+    await tipo(p, "Transferência");
+    await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
+    const cedo = await seletor(p, "#ajuste-local");
+    const errado = cedo.opcoes.find((v) => ![String(fria.id), String(seca.id)].includes(v));
+    checar("antes da resposta, a lista ainda é a da loja e nada vem escolhido",
+      cedo.valor === "" && cedo.opcoes.length > 2 && !!errado, cedo);
+    await p.select("#ajuste-local", errado);
+    await p.waitForFunction(() => document.querySelectorAll("#ajuste-local option").length === 3,
+      { timeout: 15000 }).catch(() => {});
+    await esperar(300);
+    const tarde = await seletor(p, "#ajuste-local");
+    checar("quando a resposta chega, o local errado sai e a tela pergunta de novo",
+      tarde.valor === "" && tarde.opcoes.length === 2 && !tarde.opcoes.includes(errado), tarde);
+    await p.type("main form input[type=number]", "1");
+    await p.select("#ajuste-destino", (await seletor(p, "#ajuste-destino")).opcoes
+      .find((v) => ![String(fria.id), String(seca.id)].includes(v)));
+    await p.click("main form button[type=submit]");
+    await esperar(1000);
+    checar("e o errado não é enviado", est.enviado === null, est.enviado);
     await ctx.close();
   }
 
@@ -212,6 +287,9 @@ try {
   ]) {
     const { p, est, ctx } = await abrir(await pessoa(nome, chaves), rota, celular);
     await p.waitForSelector(pronto, { timeout: 15000 }).catch(() => {});
+    // ⚠️ "Preso" só se sabe esperando: o formulário aparece antes de o histórico chegar.
+    await p.waitForFunction(() => !/Carregando/.test(document.querySelector("main")?.innerText ?? ""),
+      { timeout: 15000 }).catch(() => {});
     const tela = await p.evaluate((s) => ({
       pronto: !!document.querySelector(s),
       texto: document.querySelector("main")?.innerText ?? "",

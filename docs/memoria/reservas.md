@@ -552,6 +552,21 @@ que ela supõe ser o certo.
 - ⚠️ A ordem é a das chaves estrangeiras: apaga-se de baixo para cima, repõe-se de cima para
   baixo — `reserva_mesas` nem tem `id_unidade`, pendura na reserva.
 
+🔴 **Devolver não basta com DUAS sessões na mesma base (01/12/2026).** As 184 reservas do
+LeadsFood sumiram da base local em 25/11 sem nenhuma suíte falhar. Às 08:15–08:18 uma sessão
+rodava `smoke_assistente_equipe` enquanto a bateria de outra (`rodar_tudo`, desde 08:13) estava
+em curso. Uma suíte fotografa a loja que a outra esvaziou, a dona devolve tudo, e a primeira,
+que acaba depois, devolve o vazio por cima. O rastro eram os cenários que sobraram ("Salao EQ …",
+"Paula Pendente"). Clientes, selos e prêmios não somem: nenhuma dessas suítes os esvazia.
+- 🔑 `travar_a_reserva` (`comum.py`): `preservar_reserva` pega `pg_try_advisory_lock(911, loja)`
+  ANTES da foto, numa conexão própria que só cai com o processo (o banco solta até se ele for
+  morto). Quem chega depois avisa e espera; em 15 min desiste sem tocar em nada.
+- ⚠️ Não se solta no `repor()` explícito: o `atexit` devolve a foto de novo, por cima de quem
+  tivesse entrado no meio.
+- ⚠️ Não cobre os roteiros do navegador (`verificar*.mjs`) nem a suíte MORTA no meio (o
+  `atexit` não roda e a foto só vai ao disco quando a devolução falha). Continua valendo não
+  rodar bateria com outra sessão testando: conferir os processos antes.
+
 ⚠️ **Arquivo descartável não se escreve dentro de `api/`.** O reloader do uvicorn observa a
 pasta: gravar um script temporário ali reinicia a API e derruba a conexão da chamada em curso
 — foi exatamente o que matou a rodada que começou tudo isto.

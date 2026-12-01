@@ -441,6 +441,9 @@ PRESERVADAS = [
     "catalogo_pedidos_config",
     # O modo do Cardápio Vivo e as exceções por salão/mesa (113) descrevem a casa.
     "cardapio_config", "cardapio_excecoes", "cardapio_vivos",
+    # O modelo do vale (170) é a arte da casa. ⚠️ Os vales EMITIDOS, quando existirem, vão
+    # para OPERACAO.
+    "vale_modelos",
 ]
 
 
