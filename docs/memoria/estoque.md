@@ -5,6 +5,32 @@
 
 ## O que já existe
 
+- 🔑 **Tarefas da equipe** (migração 172, 01/12/2026; etapas 2 e 3 de
+  `docs/operacional-estudo.md`). Decisões do dono ("pode realizar as melhorias propostas"):
+  celular de cada um, desfazer por 15 minutos, a equipe só pede compra, contagem cega por padrão.
+  - 🔑 **`tarefa_envios`: uma linha por envio, na MESMA transação do lançamento.** Impede o envio
+    em dobro, conta "O que eu fiz hoje" e guarda o que desfazer. Único por (pessoa, chave).
+    - A mesma chave devolve a resposta gravada. Com OUTRO conteúdo, é 409 dizendo o que já foi
+      gravado: devolver o resultado anterior mentiria. Envio recusado desfaz tudo e libera a chave.
+    - ⚠️ Na tela, a chave mora COM o rascunho, no aparelho, e só troca quando se SABE se gravou.
+      "Não se sabe" = sem resposta, 408, 5xx ou um 2xx ilegível (`envioIncerto`).
+  - 🔑 **Desfazer é a exceção ao `estoque.ajuste`**, com travas: é da própria pessoa, tem menos de
+    15 minutos, ela ainda tem a chave da tarefa, o que entrou continua lá e não há etiqueta
+    impressa. É estorno (ou cancelamento da remessa). A produção da agenda volta com a
+    quantidade PLANEJADA. Na transferência de vários, ou volta tudo ou nada.
+  - 🔴 **Na transferência, a origem faz parte do item** e nunca é adivinhada: com saldo em mais de
+    um local, a tela pergunta. Para outra loja, é uma remessa por local de origem.
+  - **Contagem:** o número vai para o aparelho antes do servidor (`useFilaDaContagem`).
+    `?enxuta=true` devolve só a linha gravada, e não a contagem inteira a cada número. Com
+    `conferir` e `visto`, se OUTRA pessoa contou nesse meio-tempo é 409 (a tela completa segue
+    trocando). "Terminei" (`inventario_terminos`) avisa quem tem `estoque.ajuste` e NÃO fecha.
+    "Não tem" grava zero; "Pular" não grava.
+  - **Tela simples:** só quando TODOS os papéis da pessoa têm a marca. ⚠️ Muda só o que se vê.
+    Os quatro papéis "Equipe: …" nascem editáveis. Com o nome já usado pela casa, a migração não
+    soma permissão nele.
+  - ⚠️ Pedir compra não usa `/ordens-compra/lote`, que soma sozinho. Aqui quem decide é a pessoa.
+  - Cobertura: `smoke_tarefas.py` e `verificar-tarefas.mjs`.
+
 - 🔴 **O que a tela mostra é o que ela envia** (migração 169, 01/12/2026). Em Ajustes, o local
   nascia no principal da loja. Com o produto em dois OUTROS locais, a lista passava a oferecer só
   esses, o navegador mostrava o primeiro (valor fora das opções) e o formulário enviava o

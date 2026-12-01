@@ -293,6 +293,10 @@ class ContagemItem(BaseModel):
     # Lista vazia é "não contei" (o mesmo que `qtd_contada` nulo).
     parcelas: list[ParcelaContagem] | None = Field(default=None, max_length=8)
     observacao: str | None = None
+    # 🔑 (172) O que a tela mostrava como contado quando a pessoa digitou. Com `conferir`, se
+    # OUTRA pessoa contou nesse meio-tempo, o servidor pergunta (409) em vez de trocar calado.
+    visto: float | None = None
+    conferir: bool = False
 
 
 class ContagemRequest(BaseModel):
@@ -332,6 +336,8 @@ class InventarioResponse(BaseModel):
     # ⚠️ Campo novo em resposta com `response_model` precisa estar AQUI, senão sai
     # recortado (a armadilha do `reservas_ligado` e do `porcao_qtd`).
     locais_da_contagem: list[dict] = []
+    # Quem avisou que terminou de contar (172).
+    terminos: list[dict] = []
 
 
 # ---------------------------------------------------------------------------

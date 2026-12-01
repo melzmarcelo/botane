@@ -58,6 +58,7 @@ from routers import (
     fidelidade,
     ordens_compra,
     patrimonio,
+    tarefas,
     recebimentos,
     pedidos,
     traducao,
@@ -564,6 +565,8 @@ app.include_router(caixa.router)
 app.include_router(recebimentos.router)
 # 🔑 Módulo Financeiro, contas a pagar (163, 24/11/2026).
 app.include_router(contas_pagar.router)
+# As tarefas da equipe, na tela simples (172).
+app.include_router(tarefas.router)
 
 
 @app.get("/saude", tags=["infra"])

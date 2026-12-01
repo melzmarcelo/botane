@@ -114,6 +114,35 @@ def _local_do_item(item, mapa: dict[int, list[int]], local_do_cabecalho: int | N
     )
 
 
+def _conferir_outra_contagem(cur, id_inventario: int, item, id_local: int, nova, ctx) -> None:
+    """Outra pessoa contou este item depois que a tela foi carregada? Pergunta (409).
+
+    ⚠️ Só com `conferir` (172): a tela completa segue trocando, como sempre. ⚠️ `FOR UPDATE`:
+    sem ele, duas pessoas gravando juntas passariam as duas pela conferência.
+    ⚠️ O mesmo número não é conflito: as duas contagens concordam.
+    """
+    cur.execute(
+        """SELECT ii.qtd_contada, ii.contado_por, u.nome, p.nome AS produto, p.um_estoque
+             FROM inventario_itens ii
+             JOIN produtos p ON p.id = ii.id_produto
+             LEFT JOIN usuarios u ON u.id = ii.contado_por
+            WHERE ii.id_inventario = %s AND ii.id_produto = %s AND ii.id_local = %s
+              FOR UPDATE OF ii""",
+        (id_inventario, item.id_produto, id_local))
+    r = cur.fetchone()
+    if not r or r["qtd_contada"] is None or r["contado_por"] in (None, ctx.id_usuario):
+        return
+    atual = dec(r["qtd_contada"])
+    if item.visto is not None and dec(item.visto) == atual:
+        return
+    if nova is not None and dec(nova) == atual:
+        return
+    raise HTTPException(
+        status_code=409,
+        detail=f"{r['nome']} já contou {r['produto']}: {float(atual):g} {r['um_estoque'] or ''}."
+               .replace(" .", "."))
+
+
 def _rotulo_do_recorte(inv: dict) -> str:
     """Como a contagem se chama quando não é de um local só.
 
@@ -206,6 +235,14 @@ def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
     inv["contadores"] = [dict(r) for r in cur.fetchall()]
 
     cur.execute(
+        """SELECT t.id_usuario, u.nome, t.terminado_em FROM inventario_terminos t
+             JOIN usuarios u ON u.id = t.id_usuario
+            WHERE t.id_inventario = %s ORDER BY t.terminado_em""",
+        (id_inventario,),
+    )
+    inv["terminos"] = [dict(r) for r in cur.fetchall()]
+
+    cur.execute(
         """SELECT ii.id, ii.id_produto, p.codigo, p.nome AS produto, p.um_estoque,
                   ii.qtd_sistema, ii.qtd_contada, ii.custo_medio, ii.observacao,
                   ii.qtd_informada, ii.um_informada, ii.parcelas, ii.contado_em, u.nome AS contado_por,
@@ -260,6 +297,8 @@ def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
 @router.get("", response_model=list[InventarioResponse])
 def listar(limite: int = Query(default=100, ge=1, le=500),
            offset: int = Query(default=0, ge=0),
+           # (172) A tela de tarefas mostra só as abertas.
+           abertas: bool = False,
            resposta: Response = None,
            ctx: Contexto = Depends(_perm)) -> list[dict]:
     with get_cursor() as cur:
@@ -283,16 +322,18 @@ def listar(limite: int = Query(default=100, ge=1, le=500),
                 -- uma aparecia na tela da outra. Mesma correção que a de vendas
                 -- já tinha precisado.
                 WHERE i.id_unidade = %(u)s
+                  AND (NOT %(abertas)s OR i.status = 'ABERTO')
                   AND (NOT %(so_minhas)s OR NOT EXISTS (
                         SELECT 1 FROM inventario_contadores c
                          WHERE c.id_inventario = i.id)
                        OR EXISTS (
                         SELECT 1 FROM inventario_contadores c
                          WHERE c.id_inventario = i.id AND c.id_usuario = %(eu)s))
-                ORDER BY i.data DESC, i.id DESC
+                -- A aberta é a que se trabalha: as encerradas e canceladas vêm depois (172).
+                ORDER BY (i.status = 'ABERTO') DESC, i.data DESC, i.id DESC
                 LIMIT %(limite)s OFFSET %(offset)s""",
             {"u": id_unidade, "so_minhas": so_as_minhas, "eu": ctx.id_usuario,
-             "limite": limite, "offset": offset},
+             "limite": limite, "offset": offset, "abertas": abertas},
         )
         linhas = []
         for r in cur.fetchall():
@@ -475,8 +516,36 @@ def renomear(id_inventario: int, body: InventarioRenomear,
     return {"message": "Nome atualizado"}
 
 
+@router.post("/{id_inventario}/terminei")
+def terminei(id_inventario: int, ctx: Contexto = Depends(_perm)) -> dict:
+    """Quem conta avisa que acabou (172). ⚠️ NÃO fecha: fechar é de quem tem `estoque.ajuste`."""
+    _conferir_loja_do_inventario(ctx, id_inventario)
+    with get_cursor() as cur:
+        _exigir_contador(cur, id_inventario, ctx)
+        cur.execute("SELECT status FROM inventarios WHERE id = %s FOR UPDATE", (id_inventario,))
+        if cur.fetchone()["status"] != "ABERTO":
+            raise HTTPException(status_code=400, detail="Esta contagem já foi encerrada.")
+        cur.execute(
+            """SELECT count(*) AS total, count(qtd_contada) AS contados
+                 FROM inventario_itens WHERE id_inventario = %s""", (id_inventario,))
+        n = cur.fetchone()
+        if not n["contados"]:
+            raise HTTPException(status_code=400, detail="Nenhum produto foi contado ainda.")
+        cur.execute(
+            """INSERT INTO inventario_terminos (id_inventario, id_usuario) VALUES (%s, %s)
+               ON CONFLICT (id_inventario, id_usuario) DO UPDATE SET terminado_em = now()""",
+            (id_inventario, ctx.id_usuario))
+        faltam = n["total"] - n["contados"]
+        auditoria.registrar(cur, ctx.id_usuario, "inventario", id_inventario, "terminei",
+                            depois={"contados": n["contados"], "faltam": faltam})
+    return {"faltam": faltam, "message": "Pronto! O gestor vê que você terminou e fecha a contagem."}
+
+
 @router.put("/{id_inventario}/contagem")
-def contar(id_inventario: int, body: ContagemRequest, ctx: Contexto = Depends(_perm)) -> dict:
+def contar(id_inventario: int, body: ContagemRequest,
+           # 🔑 (172) `enxuta`: devolve só as linhas gravadas e o andamento. A resposta inteira
+           # tem cerca de 400 bytes por produto da contagem, A CADA número digitado.
+           enxuta: bool = False, ctx: Contexto = Depends(_perm)) -> dict:
     """Grava a contagem. Ainda não mexe no razão — isso é no fechamento."""
     _conferir_loja_do_inventario(ctx, id_inventario)
     with get_cursor() as cur:
@@ -490,6 +559,7 @@ def contar(id_inventario: int, body: ContagemRequest, ctx: Contexto = Depends(_p
 
         ums = custos._carregar_ums(cur)
         locais_do_item = _locais_por_produto(cur, id_inventario)
+        gravados: set[tuple[int, int]] = set()
         for item in body.itens:
             # A pessoa conta na embalagem que está na mão; o sistema guarda na
             # unidade de estoque. A conversão é a MESMA da ficha e da nota.
@@ -548,6 +618,9 @@ def contar(id_inventario: int, body: ContagemRequest, ctx: Contexto = Depends(_p
             # tiver uma linha só, é aquela; com duas, o servidor recusa em vez
             # de escolher.
             id_local = _local_do_item(item, locais_do_item, inv["id_local"])
+            gravados.add((item.id_produto, id_local))
+            if item.conferir:
+                _conferir_outra_contagem(cur, id_inventario, item, id_local, convertida, ctx)
 
             cur.execute(
                 """INSERT INTO inventario_itens (id_inventario, id_produto, id_local,
@@ -570,7 +643,11 @@ def contar(id_inventario: int, body: ContagemRequest, ctx: Contexto = Depends(_p
                 (id_inventario, item.id_produto, id_local, convertida, informada,
                  um_informada, Json(parcelas) if parcelas else None, item.observacao, ctx.id_usuario, item.id_produto, id_local),
             )
-        return _montar(cur, id_inventario, ctx)
+        tudo = _montar(cur, id_inventario, ctx)
+    if not enxuta:
+        return tudo
+    return {"contados": tudo["contados"], "total_itens": tudo["total_itens"],
+            "itens": [i for i in tudo["itens"] if (i["id_produto"], i["id_local"]) in gravados]}
 
 
 @router.post("/{id_inventario}/incluir", response_model=InventarioResponse)

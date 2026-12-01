@@ -41,6 +41,32 @@ cheia, com ícone próprio, e o ícone tem atalho direto para o inventário.
 
 ---
 
+## A tela simples da equipe
+
+Quem está num papel com **"Usar a tela simples"** (Administração → Papéis) abre o sistema direto
+nas tarefas: botões grandes, só com o que a pessoa faz.
+
+- **Produzir.** Toque na receita (o que está na agenda vem primeiro), diga quantas **receitas** fez
+  e confira a conta em letra grande (*"2 receitas = 130 UN"*) antes de tocar em **Produzir**.
+- **Transferir.** Escolha **para onde vai**, junte os produtos e confira. Se o produto estiver em
+  mais de um lugar, o sistema pergunta **de onde sai**. Para outra loja, só entra lá quando alguém
+  receber.
+- **Receber.** Chegou tudo? Um toque em **Chegou tudo**. Se não, **Faltou algo**, e diga quanto
+  chegou de cada produto.
+- **Pedir compra.** Junte tudo o que falta, diga para quando e envie uma vez. Não achou? **Não
+  achei: escrever o nome**. Em **Meus pedidos** você vê se foi aprovado, comprado ou recusado.
+- **Contar.** Um produto por vez: digite e toque em **Próximo**. Acabou? **Não tem**. Vai contar
+  depois? **Pular**. Sem internet, continue contando: a tela mostra *Esperando internet* e envia
+  sozinha depois. No fim, **Terminei**; quem fecha é o gestor.
+
+**Errou?** Em **O que eu fiz hoje**, toque em **Desfazer**. Vale por 15 minutos, para produção e
+transferência, se nada foi usado e as etiquetas não foram impressas. Depois disso, fale com o gestor.
+
+**A internet caiu no envio?** Toque de novo no mesmo botão, **sem mudar nada**: se já tiver sido
+gravado, não duplica.
+
+---
+
 ## Conferente / estoque
 
 ### Quando a mercadoria chega

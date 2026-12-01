@@ -43,6 +43,8 @@ CHAVES = {
     "patrimonio.preventiva_30": "patrimonio.ver",
     "patrimonio.a_cadastrar": "patrimonio.ver",
     # (169) Caíam no padrão (`estoque.saldos`): apareciam para quem não podia agir.
+    # "Terminei" (172): vê quem pode FECHAR a contagem.
+    "inventario.terminado": "estoque.ajuste",
     "producao.agendar": "producao.agenda",
     "producao.atrasada": "producao.agenda",
     "etiquetas.vencidas": "etiquetas.imprimir",
@@ -207,6 +209,15 @@ def levantar(cur, id_unidade: int) -> list[dict]:
     juntar("compras.ordem_aguardando", ATENCAO, "Pedido de compra aguardando aprovação",
            r.get("n"), "Só vai para a lista de quem compra depois de aprovado.",
            "aprovar ou recusar", "/compras/ordens?aba=AGUARDANDO")
+
+    r = _um(cur, """
+        SELECT count(*) AS n FROM inventarios i
+         WHERE i.id_unidade = %s AND i.status = 'ABERTO'
+           AND EXISTS (SELECT 1 FROM inventario_terminos t WHERE t.id_inventario = i.id)""",
+            (id_unidade,))
+    juntar("inventario.terminado", ATENCAO, "Contagem terminada, esperando fechar", r.get("n"),
+           "Quem contou avisou que terminou. O saldo só é acertado quando a contagem fecha.",
+           "conferir e fechar", "/inventario")
 
     r = _um(cur, """
         SELECT count(*) AS n FROM estoque_movimentos

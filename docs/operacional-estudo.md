@@ -6,7 +6,8 @@
 > cliques e entraves."*
 >
 > **Etapa 1 escrita em 01/12/2026 (migração 169), ainda sem a bateria completa e fora do ar.**
-> Está na branch `operacional-correcoes`. As outras etapas esperam as decisões do fim deste arquivo.
+> Está na branch `operacional-correcoes`. **As etapas 2 e 3 (migração 172) foram escritas no mesmo
+> dia**, com as decisões recomendadas, e também falta testar tudo. A etapa 4 espera o uso da equipe.
 
 ## Como foi analisado
 
@@ -284,6 +285,8 @@ lançamentos foram desfeitos: isso mostra se ficou mais fácil. O manual da equi
 por tarefa.
 
 ## Decisões do dono
+
+> Em 01/12/2026 o dono pediu para realizar o proposto; vale o recomendado em cada uma.
 
 1. **Aparelho:** celular de cada um ou tablet compartilhado? *Recomendo o celular de cada um*,
    porque o registro já sai no nome certo. O tablet pede uma troca rápida de pessoa, com PIN.

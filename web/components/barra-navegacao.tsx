@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useSessao } from "@/lib/sessao";
+import { tarefasDe } from "@/lib/tarefas";
 import Icone from "@/components/icone";
 import type { NomeIcone } from "@/lib/icones";
 
@@ -58,9 +59,15 @@ export default function BarraNavegacao() {
 
   // 🔑 Reservas só entra com o módulo ligado NESTA loja — a mesma condição do
   // menu lateral, lida do mesmo lugar (`/auth/me`).
-  const destinos = [...DESTINOS, ...(eu?.reservas_ligado ? [RESERVAS] : [])].filter(
-    (d) => !d.chave || d.chave.some(pode),
-  );
+  // 🔑 Na tela simples (172), a barra são as TAREFAS da pessoa, em todo tamanho de tela: ali
+  // não há menu lateral. ⚠️ Início e mais quatro: cinco alvos de 78px no celular de 390.
+  const simples = !!eu?.tela_simples;
+  const destinos: Destino[] = simples
+    ? [{ href: "/tarefas", nome: "Tarefas", icone: "casa" },
+       ...tarefasDe(pode).slice(0, 4).map((t) => ({ href: t.href, nome: t.curto, icone: t.icone }))]
+    : [...DESTINOS, ...(eu?.reservas_ligado ? [RESERVAS] : [])].filter(
+        (d) => !d.chave || d.chave.some(pode),
+      );
   if (destinos.length < 2) return null;
 
   return (
@@ -74,14 +81,16 @@ export default function BarraNavegacao() {
       // ⚠️ `pb-[env(safe-area-inset-bottom)]`: no iPhone com barra de gestos, o
       // último pixel da tela não é tocável, e sem isto o item do meio fica
       // parcialmente embaixo dela.
-      className="fixed inset-x-0 bottom-8 z-30 grid border-t border-linha2 bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
+      className={`fixed inset-x-0 bottom-8 z-30 grid border-t border-linha2 bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm${simples ? "" : " lg:hidden"}`}
       style={{ gridTemplateColumns: `repeat(${destinos.length}, minmax(0, 1fr))` }}
     >
       {destinos.map((d) => {
         // ⚠️ O Início só está ativo na raiz EXATA: com `startsWith`, ele ficaria
         // aceso em toda tela do sistema, e um indicador que nunca apaga não
         // indica nada.
-        const ativo = d.href === "/" ? caminho === "/" : caminho.startsWith(d.href);
+        // O mesmo vale para "Tarefas", que é o começo do endereço de todas elas.
+        const ativo = d.href === "/" || d.href === "/tarefas"
+          ? caminho === d.href : caminho.startsWith(d.href);
         return (
           <Link
             key={d.href}

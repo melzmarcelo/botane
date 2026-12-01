@@ -79,6 +79,8 @@ export type Eu = {
    *  ⚠️ É da loja atual, como o `enviar_ao_pdv`: uma casa pode aceitar reserva
    *  e a outra não, e quem troca no seletor tem de ver o menu de onde está. */
   reservas_ligado: boolean;
+  /** Todos os papéis da pessoa pedem a tela de tarefas (172). Dica de interface, não permissão. */
+  tela_simples: boolean;
 };
 
 export class ErroApi extends Error {

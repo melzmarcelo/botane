@@ -47,7 +47,7 @@ def listar(ctx: Contexto = Depends(contexto_atual)) -> list[dict]:
     """Lido também pela tela de usuários — por isso só exige autenticação."""
     with get_cursor() as cur:
         cur.execute(
-            """SELECT p.id, p.nome, p.descricao, p.sistema,
+            """SELECT p.id, p.nome, p.descricao, p.sistema, p.tela_simples,
                       COALESCE(array_agg(pp.chave) FILTER (WHERE pp.chave IS NOT NULL), '{}') AS permissoes,
                       (SELECT count(DISTINCT up.id_usuario) FROM usuario_papeis up
                         WHERE up.id_papel = p.id) AS usuarios
@@ -67,8 +67,9 @@ def criar(body: PapelCreate, request: Request,
         if cur.fetchone():
             raise HTTPException(status_code=409, detail="Já existe um papel com este nome")
         cur.execute(
-            "INSERT INTO papeis (nome, descricao, sistema) VALUES (%s, %s, false) RETURNING id",
-            (body.nome.strip(), body.descricao),
+            """INSERT INTO papeis (nome, descricao, sistema, tela_simples)
+               VALUES (%s, %s, false, %s) RETURNING id""",
+            (body.nome.strip(), body.descricao, body.tela_simples),
         )
         novo = cur.fetchone()["id"]
         for chave in body.permissoes:
@@ -78,7 +79,8 @@ def criar(body: PapelCreate, request: Request,
             )
         auditoria.registrar(
             cur, ctx.id_usuario, "papel", novo, "criar",
-            depois={"nome": body.nome, "permissoes": body.permissoes},
+            depois={"nome": body.nome, "permissoes": body.permissoes,
+                    "tela_simples": body.tela_simples},
         )
     return {"id": novo, "message": "Papel criado"}
 
@@ -87,7 +89,7 @@ def criar(body: PapelCreate, request: Request,
 def atualizar(id_papel: int, body: PapelUpdate, request: Request,
               ctx: Contexto = Depends(requer_permissao("admin.papeis"))) -> dict:
     with get_cursor() as cur:
-        cur.execute("SELECT id, nome, descricao, sistema FROM papeis WHERE id = %s", (id_papel,))
+        cur.execute("SELECT id, nome, descricao, sistema, tela_simples FROM papeis WHERE id = %s", (id_papel,))
         antes = cur.fetchone()
         if not antes:
             raise HTTPException(status_code=404, detail="Papel não encontrado")
@@ -103,6 +105,9 @@ def atualizar(id_papel: int, body: PapelUpdate, request: Request,
                 "UPDATE papeis SET nome = COALESCE(%s, nome), descricao = COALESCE(%s, descricao) WHERE id = %s",
                 (body.nome, body.descricao, id_papel),
             )
+        if body.tela_simples is not None:
+            cur.execute("UPDATE papeis SET tela_simples = %s WHERE id = %s",
+                        (body.tela_simples, id_papel))
         if body.permissoes is not None:
             cur.execute("DELETE FROM papel_permissoes WHERE id_papel = %s", (id_papel,))
             for chave in body.permissoes:

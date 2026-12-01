@@ -77,7 +77,9 @@ OPERACAO = [
     # ⚠️ `inventario_contadores` aponta para `inventarios`: sem ela aqui, o
     # TRUNCATE falha no meio e quem rodou acha que limpou. Foi a guarda do
     # próprio script que avisou — a mensagem do Postgres passa longe disso.
-    "inventario_contadores", "inventario_itens", "inventarios",
+    "inventario_contadores", "inventario_terminos", "inventario_itens", "inventarios",
+    # Os envios da equipe (172) apontam para produções, movimentos e pedidos pelo número.
+    "tarefa_envios",
     "producao_agenda", "producoes",
     # remessa entre lojas: os itens apontam para movimentos do razão, e a
     # cabeça aponta para locais e usuários

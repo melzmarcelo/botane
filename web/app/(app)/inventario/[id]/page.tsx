@@ -13,6 +13,7 @@ import IncluirProduto from "./incluir-produto";
 import Voltar from "@/components/voltar";
 
 import { concorda, plural, qtd } from "@/lib/numeros";
+import { type Parcela, type UnidadeDeContar as Unidade, unidadesDeContar } from "@/lib/contagem";
 import { casaBusca } from "@/lib/texto";
 /**
  * A contagem — tela própria, feita para o celular na mão de quem conta.
@@ -33,11 +34,6 @@ import { casaBusca } from "@/lib/texto";
  * * **O que falta contar fica à mão**, porque a pergunta do fim da contagem é
  *   sempre "o que ainda não contei?".
  */
-
-type Unidade = { um: string; fator: number };
-
-/** Um pedaço da contagem, como digitado: as 3 UN fechadas, ou os 948 ML da aberta. */
-type Parcela = { qtd: string; um: string };
 
 type Item = {
   id_produto: number;
@@ -160,48 +156,6 @@ export default function PaginaContagem() {
         um: i.um_informada ?? i.um_estoque ?? "",
       },
     ];
-  };
-
-  /**
-   * Em que unidades este produto pode ser contado.
-   *
-   * Três origens, e todas convertem de verdade:
-   *
-   * 1. a unidade de ESTOQUE, que é o padrão;
-   * 2. as embalagens do cadastro do produto (a caixa desta água tem 12);
-   * 3. as unidades da MESMA GRANDEZA — quem estoca em KG pode contar em G, e
-   *    isso não depende de cadastro nenhum.
-   *
-   * O que fica de fora é embalagem que ninguém cadastrou: oferecer CX para um
-   * produto sem caixa definida seria oferecer um erro.
-   */
-  const opcoesDe = (i: Item) => {
-    const estoque = (i.um_estoque ?? "").toUpperCase();
-    const grandeza = ums.find((u) => u.sigla === estoque)?.grandeza;
-    const base = ums.find((u) => u.sigla === estoque)?.fator_base;
-
-    const vistas = new Set<string>();
-    const lista: Unidade[] = [];
-    const juntar = (sigla: string, fator: number) => {
-      const s = (sigla ?? "").toUpperCase();
-      if (!s || vistas.has(s) || !Number.isFinite(fator) || fator <= 0) return;
-      vistas.add(s);
-      lista.push({ um: s, fator });
-    };
-
-    juntar(estoque, 1);
-    for (const u of i.unidades ?? []) juntar(u.um, Number(u.fator));
-    if (grandeza && base) {
-      for (const u of ums) {
-        if (u.grandeza !== grandeza) continue;
-        // Dentro de UNIDADE, caixa/fardo/pacote têm o mesmo fator base e NÃO
-        // se convertem entre si: quantas cabem depende do produto. Dúzia entra
-        // porque doze é doze em qualquer um.
-        if (grandeza === "UNIDADE" && Number(u.fator_base) === Number(base)) continue;
-        juntar(u.sigla, Number(u.fator_base) / Number(base));
-      }
-    }
-    return lista;
   };
 
   async function salvarNome() {
@@ -519,7 +473,7 @@ export default function PaginaContagem() {
               podeCadastrar={pode("cadastros.produtos")}
               gravando={gravando === chaveDe(i)}
               parcelas={parcelasDe(i)}
-              opcoes={opcoesDe(i)}
+              opcoes={unidadesDeContar(i, ums)}
               aoDigitar={(ps) => setRascunho((a) => ({ ...a, [chaveDe(i)]: ps }))}
               aoGravar={(ps) => void gravarItem(i, ps)}
             />
