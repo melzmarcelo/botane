@@ -1114,7 +1114,7 @@ copiado do LeadsFood).
 - **Cardápio Botané (id 6 no ar, ainda INATIVO) reagrupado em 30/11/2026**, aprovado pelo dono:
   Menu Principal (id 22, 33 pratos), Bebidas (id 23, 57) e Carta de Vinhos (id 21, 22; era "Vinhos e
   Espumantes"). Os pratos foram MOVIDOS (`PUT /catalogos/itens/{id}/lugar`), com os mesmos ids,
-  preços, ordem e textos; as 14 seções vazias foram apagadas (aprovado). Os sucos ficaram em
-  "Soft": o LeadsFood tem "Sucos" à parte, e o dono não pediu para criar.
+  preços, ordem e textos; as 14 seções vazias foram apagadas (aprovado). Depois, a pedido do dono, os
+  quatro sucos saíram de "Soft" para a subseção nova "Sucos" (id 29), dentro de Bebidas.
 - Cobertura: `web/scripts/verificar-cardapio-layout.mjs` (46, na bateria), sem servidor nenhum: o
   HTML e a API saem por interceptação. `--capturas pasta` grava as telas.
