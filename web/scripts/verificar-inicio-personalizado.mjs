@@ -71,6 +71,10 @@ try {
 
   console.log("\n2. a prévia na janela de Imprimir (Estoque)");
   await p.goto(WEB + "/estoque", { waitUntil: "networkidle2" });
+  // ⚠️ Esperar o BOTÃO, e não a rede (01/12/2026): o `networkidle2` aceita até 2 respostas
+  // pendentes. Com o `/auth/me` lento, a tela ainda não existe e o roteiro estourava aqui.
+  await p.waitForFunction(() => [...document.querySelectorAll("button")]
+    .some((x) => x.textContent.trim() === "Imprimir"), { timeout: 20000 }).catch(() => {});
   const abriu = await p.evaluate(() => {
     const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Imprimir");
     b?.click();
