@@ -2917,7 +2917,18 @@ try {
     await p.waitForFunction(
       () => !document.body.innerText.includes("Carregando"), { timeout: 12000 },
     ).catch(() => {});
-    await assentar(1400);
+    // ⚠️ Esperar a lista NOVA, e não um tempo fixo (01/12/2026): a antiga fica na tela, sem
+    // "Carregando", até a resposta chegar. Com a máquina ocupada, 1,4 s não bastava. Se o
+    // filtro falhar de verdade, a espera esgota e a checagem abaixo acusa do mesmo jeito.
+    await p.waitForFunction(() => {
+      const razao = [...document.querySelectorAll("main table")]
+        .find((t) => /O qu[êe]/i.test(t.querySelector("thead")?.textContent ?? ""));
+      const linhas = [...(razao?.querySelectorAll("tbody tr") ?? [])];
+      return linhas.length
+        ? linhas.every((tr) => /custo provis[óo]rio/i.test(tr.innerText))
+        : /n[ãa]o h[áa] entrada faltando/i.test(document.body.innerText);
+    }, { timeout: 12000 }).catch(() => {});
+    await assentar(400);
     const soProvisorios = await p.evaluate(() => {
       // ⚠️ Só a tabela do RAZÃO (a que tem a coluna "O quê"): a tela tem outras
       // tabelas no DOM, e somá-las dava 104 linhas numa página de 100 — com as
@@ -11200,7 +11211,8 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-assistente-whatsapp.mjs", "verificar-inicio-personalizado.mjs",
                        "verificar-ordens-compra.mjs", "verificar-venda-itens-pagamentos.mjs",
                        "verificar-recebimentos.mjs", "verificar-contas-pagar.mjs",
-                       "verificar-entradas-nota.mjs", "verificar-cardapio-layout.mjs"]) {
+                       "verificar-entradas-nota.mjs", "verificar-cardapio-layout.mjs",
+                       "verificar-vales.mjs"]) {
   console.log(`\n== ${roteiro}`);
   let saida;
   try {

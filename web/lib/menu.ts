@@ -338,6 +338,16 @@ export const MENU: GrupoMenu[] = [
         subgrupo: "Fidelidade",
       },
       {
+        // 🔑 **Vales** (pedido do dono, 01/12/2026: *"em Portal de Clientes, vamos criar o
+        // Menu Vales. Dentro dele, Cadastro"*). A emissão e a baixa entram aqui depois.
+        href: "/vales",
+        nome: "Cadastro",
+        icone: "presente",
+        chave: ["vales.ver", "vales.editar"],
+        soComReservas: true,
+        subgrupo: "Vales",
+      },
+      {
         // 🔑 Catálogos no MESMO nível de Reservas (pedido do dono): é o que o
         // site apresenta, não uma parte da agenda.
         href: "/catalogos",
