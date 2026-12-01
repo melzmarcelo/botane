@@ -219,8 +219,59 @@ def preservar_credenciais(servico: str = "OMIE"):
     return repor
 
 
+# As conexões que seguram a trava de cada loja, vivas até o processo terminar.
+_travas_da_reserva: dict = {}
+TRAVA_DA_RESERVA = 911  # 910 é a da fidelidade; aqui o par é (911, loja)
+
+
+def travar_a_reserva(unidade: int, conectar, espera_maxima: int = 900) -> None:
+    """Uma suíte de cada vez entre a foto e a devolução da reserva da loja.
+
+    🔴 **Duas sessões testando na MESMA base apagaram as 184 reservas importadas do
+    LeadsFood** (25/11/2026, descoberto em 01/12). A suíte A apaga as reservas da loja; a B,
+    da bateria de outra sessão, fotografa a loja VAZIA; A devolve tudo; B termina depois e
+    devolve o vazio por cima. Nenhuma falhou, nada ficou em disco, e as duas "devolveram o
+    que encontraram".
+    🔑 **Trava de SESSÃO do Postgres, numa conexão só dela**: o banco a solta quando o
+    processo termina, inclusive se for morto no meio. Arquivo de trava ficaria para trás.
+    ⚠️ Tem de vir ANTES da foto, e só cai com o processo, DEPOIS da devolução do `atexit`:
+    soltar quando a suíte chama `repor()` deixaria a devolução repetida do `atexit` passar
+    por cima da foto de quem entrou no meio.
+    ⚠️ Esgotada a espera, a suíte PARA sem ter tocado em nada.
+    ⚠️ Não cobre os roteiros do navegador (`verificar*.mjs`), que não fotografam a loja.
+    """
+    import time
+
+    if unidade in _travas_da_reserva:
+        return
+    conn = conectar()
+    # Sem transação aberta enquanto segura a trava: "idle in transaction" atrapalha o vacuum.
+    conn.autocommit = True
+    limite = time.monotonic() + espera_maxima
+    avisou = False
+    with conn.cursor() as cur:
+        while True:
+            cur.execute("SELECT pg_try_advisory_lock(%s, %s)", (TRAVA_DA_RESERVA, unidade))
+            if cur.fetchone()[0]:
+                break
+            if time.monotonic() >= limite:
+                conn.close()
+                raise SystemExit(
+                    f"Outra suíte está usando a reserva da loja {unidade} há mais de "
+                    f"{espera_maxima} s. Nada foi tocado: espere ela terminar e rode de novo.")
+            if not avisou:
+                print(f"  .. outra suíte está usando a reserva da loja {unidade}; "
+                      "esperando ela terminar", flush=True)
+                avisou = True
+            time.sleep(1)
+    _travas_da_reserva[unidade] = conn
+
+
 def preservar_reserva(unidade: int):
     """Fotografa a reserva da loja AGORA e a devolve quando a suíte terminar.
+
+    🔑 **A foto só é tirada com a trava da loja na mão** (`travar_a_reserva`): com duas
+    sessões testando juntas, uma fotografava a loja vazia da outra e a devolvia assim.
 
     🔑 **As três suítes de reserva DESMONTAM a casa para testar.** Elas desligam
     o módulo, apagam a semana, apagam salões e mesas e montam o cenário delas —
@@ -294,6 +345,8 @@ def preservar_reserva(unidade: int):
         ("pedido_itens", "id_pedido IN (SELECT id FROM pedidos WHERE id_unidade = %s)"),
         ("pedido_historico", "id_pedido IN (SELECT id FROM pedidos WHERE id_unidade = %s)"),
     ]
+
+    travar_a_reserva(unidade, conectar)  # ⚠️ ANTES da foto, nunca depois
 
     with conectar() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute("SELECT reservas_ligado FROM parametros WHERE id_unidade = %s", (unidade,))
