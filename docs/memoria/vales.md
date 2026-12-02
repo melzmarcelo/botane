@@ -59,8 +59,11 @@ emitem Administrador, Gerente e **Salão**; o vale só vale **depois do pagament
 - Modelo com vale emitido não se apaga (409, e RESTRICT no banco): só se inativa.
 - ⚠️ **Nada vai para vendas, caixa ou financeiro, e não há saldo nem baixa.** Cancelar vale pago
   (reembolso) também não existe. Falta o relatório da emissão.
-- Cobertura: `smoke_vales_emissao.py`. ⚠️ Vale emitido não se apaga pelo sistema: a limpeza da suíte
-  é por SQL e casa com a marca da rodada. Falta o roteiro de navegador.
+- Cobertura: `smoke_vales_emissao.py` (40) e `web/scripts/verificar-vales-emissao.mjs` (26), os dois
+  verdes em 02/12/2026 sobre a cópia `botane_vales` com dado; a 171 rodou duas vezes sem erro.
+  ⚠️ Vale emitido não se apaga pelo sistema: a limpeza das duas é por SQL e casa com a marca da rodada.
+- ⚠️ No roteiro, o CampoMoeda não se limpa selecionando tudo (o cursor fica preso no fim): apaga-se
+  com Backspace, um algarismo por vez. E `/vales/emissoes` devolve a lista pura, com o total em `X-Total`.
 
 ## O que falta decidir (antes das próximas partes)
 
