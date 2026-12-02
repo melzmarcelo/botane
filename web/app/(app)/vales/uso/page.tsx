@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
+import BotaoExportar from "@/components/exportar";
 import { Aviso, Campo, CampoMoeda, Carregando, Etiqueta, Modal } from "@/components/ui";
 import { moedaParaNumero, numeroParaMoeda, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
@@ -187,6 +188,7 @@ export default function UsarVale() {
         titulo={<>Usar vale</>}
         explica={<>Digite o código que o cliente apresentou. Confira o saldo, receba no PDV com a forma VALE e
           registre aqui a baixa, com o número do cupom.</>}
+        acoes={<BotaoExportar relatorio="vales" rotulo="Relatório" />}
       />
 
       <form onSubmit={consultar} className="cartao flex flex-wrap items-end gap-3 p-5" aria-label="consultar código">

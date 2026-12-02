@@ -215,7 +215,7 @@ Configuração) · Vales (Cadastro, Emissão, Usar vale, Venda pelo site) · Cat
 - **Telas:** `reservas/agenda/`, `reservas/salao/`, `reservas/configuracoes/`,
   `reservas/clientes/` (o grid dos cadastrados), `reservas/plano-de-acao/`, `reservas/painel/`, `reservas/clientes/painel/`, `reservas/clientes/importar/`, `fidelidade/`, `vales/`, `catalogos/`, `pedidos/`
 - **Permissões:** `reservas.ver`, `reservas.editar`, `reservas.configurar`,
-  `vales.ver`, `vales.editar`, `vales.emitir`, `vales.confirmar`, `vales.ver_codigo`, `vales.site`, `vales.baixar`, `vales.estornar`, `vales.prorrogar`, `catalogos.ver`, `catalogos.editar`, `pedidos.ver`, `pedidos.operar`
+  `vales.ver`, `vales.editar`, `vales.emitir`, `vales.confirmar`, `vales.ver_codigo`, `vales.site`, `vales.baixar`, `vales.estornar`, `vales.prorrogar`, `vales.relatorio`, `catalogos.ver`, `catalogos.editar`, `pedidos.ver`, `pedidos.operar`
 
 🔑 **É o primeiro módulo LIGADO POR LOJA** (`parametros.reservas_ligado`,
 migração 068). Desligado, ele não existe: sem grupo no menu, com as rotas

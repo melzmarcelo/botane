@@ -176,3 +176,16 @@ SELECT p.id, 'vales.prorrogar'
   FROM papeis p
  WHERE p.sistema AND p.nome IN ('Administrador', 'Gerente')
 ON CONFLICT DO NOTHING;
+
+-- 🔑 O relatório dos vales emitidos e usados (pedido do dono, 02/12/2026): tem o vendido, o recebido e o
+-- saldo com os clientes. Administrador e Gerente.
+INSERT INTO permissoes (chave, modulo, descricao, ordem) VALUES
+    ('vales.relatorio', 'Portal de Clientes', 'Relatório dos vales emitidos e usados', 705)
+ON CONFLICT (chave) DO UPDATE
+    SET modulo = EXCLUDED.modulo, descricao = EXCLUDED.descricao, ordem = EXCLUDED.ordem;
+
+INSERT INTO papel_permissoes (id_papel, chave)
+SELECT p.id, 'vales.relatorio'
+  FROM papeis p
+ WHERE p.sistema AND p.nome IN ('Administrador', 'Gerente')
+ON CONFLICT DO NOTHING;

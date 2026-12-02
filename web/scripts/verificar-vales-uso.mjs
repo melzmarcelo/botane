@@ -156,6 +156,14 @@ try {
   await p.waitForFunction(() => /Nenhum vale com este código/.test(document.body.innerText), { timeout: 10000 }).catch(() => {});
   checar("código que não existe: avisa", /Nenhum vale com este código/.test(await p.evaluate(() => document.body.innerText)));
 
+  console.log("\n5. o relatório dos vales emitidos e usados");
+  await p.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Relatório"),
+                          { timeout: 10000 }).catch(() => {});
+  await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Relatório")?.click());
+  await p.waitForFunction(() => /Vales emitidos e usados/.test(document.body.innerText), { timeout: 10000 }).catch(() => {});
+  checar("o botão Relatório abre a janela do relatório dos vales",
+    /Vales emitidos e usados/.test(await p.evaluate(() => document.body.innerText)));
+
   checar("nenhum erro de JavaScript na tela", !erros.length, erros);
 } finally {
   await navegador.close();

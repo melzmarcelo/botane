@@ -168,6 +168,20 @@ do cupom. Uma tela para informar o código, que apresenta o saldo, permite baixa
   Auditoria `baixar` e `estornar_baixa` (sem o código). ⚠️ O código vai no corpo (POST), nunca na URL.
 - Cobertura: seções 11 e 12 da `smoke_vales_emissao.py` (155 no total) e `web/scripts/verificar-vales-uso.mjs` (22).
 
+## O relatório dos vales emitidos e usados (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** *"cria o relatório dos vales emitidos e usados"*. Chave `vales` no catálogo de
+relatórios (`exportacao_catalogo._vales`, área Portal de Clientes), permissão própria `vales.relatorio`
+(Administrador e Gerente). Botão "Relatório" na Emissão (leva a situação filtrada) e no Usar vale.
+- Dois quadros num arquivo (PDF e planilha): os **emitidos na loja no período** (pela data do pedido: valor,
+  pago, forma, cupom da venda, de/para, usar até, usado, saldo, código só com o fim) e os **usados no período**
+  (baixas e estornos FEITOS nesta loja, com a loja que vendeu, quem e o motivo do estorno).
+- Resumo: emitidos, pagos, valor dos vales pagos, recebido, esperando pagamento, usado no período e o
+  **saldo com os clientes** (a vencer e vencido, hoje), que é o que a casa deve em consumo.
+- ⚠️ Filtro novo de exportação precisa entrar em `routers/exportacoes._Filtros` (senão some calado):
+  `situacao_vale` entrou lá.
+- Cobertura: seção 13 da `smoke_vales_emissao.py` (163 no total) e o botão no `verificar-vales-uso.mjs` (23).
+
 ## O que falta decidir (antes das próximas partes)
 
 - ⚠️ **O PDV não diz qual vale foi usado**, só a forma e o valor: a baixa é pelo código, no Botané,

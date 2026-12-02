@@ -725,6 +725,40 @@ with get_cursor() as cur:
     n_aj = cur.fetchone()["n"]
 checar("cada ajuste fica na auditoria", n_aj == 2, n_aj)
 
+# 173 (dono, 02/12/2026): "cria o relatório dos vales emitidos e usados".
+print("13. o relatório dos vales emitidos e usados")
+periodo = f"inicio={HOJE}&fim={HOJE}"
+st, cat = chamar("GET", "/exportar/catalogo", token=token)
+checar("o relatório está no catálogo, em Portal de Clientes",
+       st == 200 and any(r["chave"] == "vales" and r.get("grupo", "Portal de Clientes") == "Portal de Clientes"
+                         for r in cat), [r["chave"] for r in cat][:5])
+st, cat_c = chamar("GET", "/exportar/catalogo", token=cozinha)
+checar("sem a permissão, não aparece", all(r["chave"] != "vales" for r in cat_c))
+checar("e não exporta (403)", pedir("GET", f"/exportar/vales/dados?{periodo}", token=cozinha)[0] == 403)
+st, d = chamar("GET", f"/exportar/vales/dados?{periodo}", token=token)
+cols = [c["chave"] for c in d.get("colunas", [])]
+resumo = dict(d.get("resumo", []))
+checar("os emitidos do período, com valor, pago, usado e saldo, sem o código inteiro",
+       st == 200 and {"valor", "valor_pago", "usado", "saldo", "codigo"} <= set(cols) and d["total"] >= 2
+       and cod not in json.dumps(d) and f"…{cod[-4:]}" in json.dumps(d, ensure_ascii=False), (st, cols, d.get("total")))
+checar("o resumo traz vendido, recebido, usado e o saldo com os clientes",
+       {"Vales emitidos", "Valor dos vales pagos", "Recebido (pago pelos clientes)",
+        "Usado nesta loja no período (baixas − estornos)", "Saldo com os clientes, a vencer (hoje)",
+        "Saldo vencido (hoje)"} <= set(resumo), resumo)
+st, d2 = chamar("GET", f"/exportar/vales/dados?{periodo}&situacao_vale=AGUARDANDO", token=token)
+checar("o filtro de situação chega ao relatório (só os aguardando)",
+       st == 200 and d2["total"] >= 1 and d2["total"] < d["total"]
+       and all("aguardando" in str(l) for l in d2["linhas"]), (st, d2.get("total"), d.get("total")))
+st, b, h = pedir("GET", f"/exportar/vales.pdf?{periodo}", token=token)
+texto_rel = "".join(pg.get_text() for pg in fitz.open(stream=b, filetype="pdf")) if st == 200 else ""
+checar("o PDF sai com os dois quadros (emitidos e usados)",
+       st == 200 and "Vales emitidos e usados" in texto_rel and "Usados no período" in texto_rel
+       and "cupom errado" in texto_rel, (st, texto_rel[:300]))
+st, b, h = pedir("GET", f"/exportar/vales.csv?{periodo}", token=token)
+csv_rel = b.decode("utf-8-sig", errors="replace") if st == 200 else ""
+checar("a planilha também, com as baixas e o cupom", st == 200 and "1002" in csv_rel and "estorno" in csv_rel,
+       (st, csv_rel[:300]))
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)

@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
+import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Campo, CampoMoeda, Carregando, Etiqueta, Modal, Vazio } from "@/components/ui";
 import { moedaParaNumero, numeroParaMoeda, reais } from "@/lib/numeros";
@@ -537,8 +538,12 @@ export default function PaginaEmissao() {
         caminho="Portal de Clientes · Vales"
         titulo={<>Emissão de vales</>}
         explica={<>Emita o vale, confirme o pagamento e imprima. O código só é gerado depois da confirmação.</>}
-        acoes={podeEmitir ? (
+        acoes={(
           <div className="flex flex-wrap gap-2">
+            {/* 173: o relatório dos vales emitidos e usados (aparece só com `vales.relatorio`). */}
+            <BotaoExportar relatorio="vales" rotulo="Relatório"
+                           iniciais={situacao ? { situacao_vale: [situacao] } : {}} />
+            {podeEmitir && <>
             <button type="button" className="btn btn-secundario" id="imprimir-cartoes"
                     onClick={() => { setOk(""); setJanela({ qual: "cartoes" }); }}>
               Imprimir cartões
@@ -547,8 +552,9 @@ export default function PaginaEmissao() {
                     onClick={() => { setOk(""); setJanela({ qual: "novo" }); }}>
               Emitir vale
             </button>
+            </>}
           </div>
-        ) : undefined}
+        )}
       />
       <div className="grid gap-3 sm:grid-cols-[240px_160px_minmax(0,360px)]">
         <Campo rotulo="Situação">

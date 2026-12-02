@@ -218,6 +218,8 @@ class _Filtros:
         # 🔑 Entradas por nota (painel do estoque, 26/11/2026).
         situacao_entrada: list[str] | None = Query(default=None),
         busca_entrada: str | None = Query(default=None, max_length=80),
+        # 🔑 (173) Vales emitidos e usados.
+        situacao_vale: list[str] | None = Query(default=None),
     ):
         self.como_dict = {
             "situacao_ordem": situacao_ordem, "busca_ordem": busca_ordem,
@@ -225,6 +227,7 @@ class _Filtros:
             "situacao_recebimento": situacao_recebimento, "secoes_vendas": secoes_vendas,
             "pdv_produto": pdv_produto,
             "situacao_entrada": situacao_entrada, "busca_entrada": busca_entrada,
+            "situacao_vale": situacao_vale,
             "inicio": inicio, "fim": fim, "data": data, "aba": aba,
             "locais": locais, "setores": setores,
             "categorias": categorias, "tipos_produto": tipos_produto,
