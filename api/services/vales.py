@@ -10,6 +10,7 @@ conforme seleção (Valor, Código, Validade, Nome e Quem irá receber)"*.
 vale pronto, com código, nunca vai para lá.
 """
 
+from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 
 from fastapi import HTTPException
@@ -64,13 +65,33 @@ def situacao(m: dict, hoje=None) -> str:
     return "VIGENTE"
 
 
+def preco(m: dict, valor) -> Decimal | None:
+    """🔑 (177) Quanto o cliente PAGA por um vale deste valor, ou `None` sem desconto (paga o valor).
+
+    Pedido do dono (02/12/2026): "vale-presente de 100 reais, mas pague 90,00, ou percentual". Em % ou em
+    reais, para todos os valores do modelo; arredonda no centavo. ⚠️ Desconto em reais maior ou igual ao
+    valor não vira vale de graça: sem preço (o cadastro avisa).
+    """
+    tipo, desconto = m.get("desconto_tipo"), m.get("desconto")
+    if not tipo or not desconto:
+        return None
+    v = Decimal(str(valor))
+    p = (v * (100 - Decimal(str(desconto))) / 100) if tipo == "PERCENTUAL" else v - Decimal(str(desconto))
+    p = p.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return p if Decimal("0") < p < v else None
+
+
 def _saida(m: dict) -> dict:
     return {**m, "largura_mm": float(m["largura_mm"]),
-            "valores": [float(x) for x in m["valores"]], "situacao": situacao(m)}
+            "valores": [float(x) for x in m["valores"]], "situacao": situacao(m),
+            "desconto": float(m["desconto"]) if m.get("desconto") is not None else None,
+            # O preço de cada valor da lista, na mesma ordem (o valor de novo quando não há desconto).
+            "precos": [float(preco(m, x) or x) for x in m["valores"]]}
 
 
 _COLUNAS = """id, id_unidade, nome, vigencia_de, vigencia_ate, ativo, imagem_url, imagem_largura,
-              imagem_altura, largura_mm, campos, valores, validade_meses, no_site, criado_em, atualizado_em"""
+              imagem_altura, largura_mm, campos, valores, validade_meses, no_site, desconto_tipo, desconto,
+              criado_em, atualizado_em"""
 
 
 def listar(cur, id_unidade: int) -> list[dict]:
@@ -103,11 +124,12 @@ def criar(cur, id_unidade: int, d: dict, id_usuario: int) -> dict:
     _nome_livre(cur, id_unidade, d["nome"])
     cur.execute(
         """INSERT INTO vale_modelos (id_unidade, nome, vigencia_de, vigencia_ate, ativo,
-                                     largura_mm, campos, valores, validade_meses, no_site, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s::numeric[], %s, %s, %s) RETURNING id""",
+                                     largura_mm, campos, valores, validade_meses, no_site,
+                                     desconto_tipo, desconto, criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s::numeric[], %s, %s, %s, %s, %s) RETURNING id""",
         (id_unidade, d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"],
          d["largura_mm"], Json(d["campos"]), d["valores"], d["validade_meses"], d.get("no_site", False),
-         id_usuario))
+         *_desconto(d), id_usuario))
     return obter(cur, id_unidade, cur.fetchone()["id"])
 
 
@@ -117,11 +139,29 @@ def atualizar(cur, id_unidade: int, id_modelo: int, d: dict) -> dict:
     cur.execute(
         """UPDATE vale_modelos SET nome = %s, vigencia_de = %s, vigencia_ate = %s, ativo = %s,
                                    largura_mm = %s, campos = %s, valores = %s::numeric[],
-                                   validade_meses = %s, no_site = %s, atualizado_em = now()
+                                   validade_meses = %s, no_site = %s, desconto_tipo = %s, desconto = %s,
+                                   atualizado_em = now()
             WHERE id = %s""",
         (d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"], d["largura_mm"],
-         Json(d["campos"]), d["valores"], d["validade_meses"], d.get("no_site", False), id_modelo))
+         Json(d["campos"]), d["valores"], d["validade_meses"], d.get("no_site", False), *_desconto(d),
+         id_modelo))
     return obter(cur, id_unidade, id_modelo)
+
+
+def _desconto(d: dict) -> tuple[str | None, Decimal | None]:
+    """(tipo, desconto) para gravar. Sem tipo ou sem número, sem desconto.
+
+    ⚠️ Em reais, o desconto tem de ficar abaixo do MENOR valor da lista: senão algum vale sairia de graça.
+    """
+    tipo, desconto = d.get("desconto_tipo"), d.get("desconto")
+    if not tipo or not desconto:
+        return None, None
+    desconto = Decimal(str(desconto))
+    if tipo == "PERCENTUAL" and not (0 < desconto < 100):
+        raise HTTPException(status_code=422, detail="O desconto em % fica entre 0 e 100.")
+    if tipo == "VALOR" and d["valores"] and desconto >= min(Decimal(str(x)) for x in d["valores"]):
+        raise HTTPException(status_code=422, detail="O desconto em reais precisa ser menor que o menor valor do vale.")
+    return tipo, desconto
 
 
 def remover(cur, id_unidade: int, id_modelo: int) -> dict:

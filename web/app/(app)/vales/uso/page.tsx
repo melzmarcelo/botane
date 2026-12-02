@@ -197,7 +197,7 @@ export default function UsarVale() {
                  autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX" maxLength={14}
                  onChange={(e) => setCodigo(uso.formatarCodigo(e.target.value))} />
         </Campo>
-        <button className="btn btn-primario" id="uso-consultar" disabled={consultando || codigo.length < 14}>
+        <button className="btn btn-primario" id="uso-consultar" disabled={consultando || !uso.codigoCompleto(codigo)}>
           {consultando ? "Consultando…" : "Consultar"}
         </button>
         {ficha && <button type="button" className="btn btn-secundario" id="uso-outro" onClick={outroVale}>Outro vale</button>}
@@ -233,7 +233,7 @@ export default function UsarVale() {
               </dd>
               <dt className="text-suave">Para</dt><dd>{ficha.recebe ?? "—"}</dd>
               <dt className="text-suave">De</dt><dd>{ficha.presenteia ?? "—"}</dd>
-              <dt className="text-suave">Vendido na loja</dt><dd>{ficha.loja}{ficha.origem === "SITE" ? " (pelo site)" : ""}</dd>
+              <dt className="text-suave">Vendido na loja</dt><dd>{ficha.loja}{ficha.origem === "SITE" ? " (pelo site)" : ficha.origem === "ANTIGO" ? " (antes do sistema)" : ""}</dd>
             </dl>
             {!!ficha.ajustes_validade.length && (
               <div className="border-t border-linha pt-3" id="uso-ajustes">

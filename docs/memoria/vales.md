@@ -182,6 +182,35 @@ relatórios (`exportacao_catalogo._vales`, área Portal de Clientes), permissão
   `situacao_vale` entrou lá.
 - Cobertura: seção 13 da `smoke_vales_emissao.py` (163 no total) e o botão no `verificar-vales-uso.mjs` (23).
 
+## Desconto no modelo e os vales antigos (migração 177, 02/12/2026)
+
+🔑 **Pedido do dono:** *"por ter a opção com desconto, exemplo, vale-presente de 100 reais, mas pague 90,00, ou
+percentual. Opção para cadastrar os códigos já gerados anteriormente."* (A 177 era da botane-32, que a cedeu.)
+
+- **Desconto** (`vale_modelos.desconto_tipo` PERCENTUAL|VALOR + `desconto`, `ck_vale_modelo_desconto`): vale para
+  TODOS os valores do modelo. Escolha nossa: promoção com prazo é um modelo próprio, com a vigência dele.
+  `vales.preco(m, valor)` arredonda no centavo (33,33% de 50 = 33,34); a tela (`precoComDesconto`) faz a mesma
+  conta. ⚠️ Em reais, o desconto precisa ser MENOR que o menor valor da lista (422): senão algum vale sairia de graça.
+- 🔑 **`vales.preco` é copiado do modelo NO PEDIDO** (como a validade em meses): mudar o desconto depois não muda
+  o combinado. Nulo = sem desconto. A confirmação sem valor pago usa o preço; o Pix do site cobra o preço
+  (`vales_site._cobrar`); o site mostra "pague R$ 90" no botão e "Você paga" no recibo. A emissão mostra
+  "paga R$ 90" no valor e a confirmação já vem com R$ 90. O valor pago digitado continua mandando.
+- **Vale antigo** (`origem = 'ANTIGO'`, `forma_pagamento = 'ANTERIOR'`, `vendido_em`; `ck_vale_antigo` amarra os
+  três): Emissão ▸ "Cadastrar vale antigo", chave À PARTE `vales.antigos` (Administrador e Gerente: é crédito com o
+  cliente sem dinheiro entrando agora). Nasce ATIVO com o código de lá, o modelo (qualquer um da loja, até
+  encerrado), valor, pago (vazio = o valor), data da venda, "usar até" (sugerido: venda + meses do modelo) e o
+  **já usado**, que vira uma baixa com o cupom `ANTES DO SISTEMA` (o valor fica o verdadeiro e o saldo fecha).
+  "Gravar e cadastrar outro" mantém modelo e datas, para passar uma lista. Vencimento passado é aceito (é o do
+  papel); quem tem `vales.prorrogar` ajusta. A observação vai em `vales.motivo`.
+- 🔑 **O código antigo pode ter outro formato** (4 a 20 letras e números): `vales_uso.normalizar` guarda os de 12
+  como XXXX-XXXX-XXXX e os outros só com letras e números em maiúscula (traço, ponto e espaço não contam), na hora
+  de cadastrar E de procurar. A tela Usar vale aceita até 20 e consulta a partir de 4. ⚠️ Código antigo curto é
+  mais fácil de adivinhar: é o que o cliente tem, não há o que fazer além da auditoria.
+- **Relatório:** o antigo conta nos emitidos pelo `vendido_em` (origem "antes do sistema"), e a baixa `ANTES DO
+  SISTEMA` não entra como uso do período (aconteceu antes de o vale existir aqui).
+- Cobertura: `smoke_vales_desconto_antigos.py` (29) e `web/scripts/verificar-vales-desconto-antigos.mjs` (10);
+  as suítes antigas dos vales seguem verdes (163, 36, 20, 44, 23, 28).
+
 ## O que falta decidir (antes das próximas partes)
 
 - ⚠️ **O PDV não diz qual vale foi usado**, só a forma e o valor: a baixa é pelo código, no Botané,

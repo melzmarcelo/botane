@@ -86,6 +86,8 @@ def vitrine(cur, id_unidade: int) -> dict:
         "ligado": True,
         "instrucoes": c["instrucoes"],
         "modelos": [{"id": m["id"], "nome": m["nome"], "valores": m["valores"],
+                     # 177: quanto se paga por cada valor (com o desconto do modelo), na mesma ordem.
+                     "precos": m["precos"],
                      "validade_meses": m["validade_meses"],
                      # O fundo já é público (`/arquivos`); o vale pronto, com código, nunca.
                      "imagem_url": m["imagem_url"],
@@ -99,11 +101,17 @@ def _txid(id_vale: int) -> str:
     return f"VALE{id_vale}"
 
 
+def _cobrar(v: dict) -> Decimal:
+    """🔑 (177) O que o Pix cobra: o preço com desconto combinado no pedido, ou o valor do vale."""
+    return v["preco"] if v.get("preco") is not None else v["valor"]
+
+
 def para_o_site(cur, v: dict) -> dict:
     """A compra como o CLIENTE a vê. ⚠️ Sem o código, sem quem confirmou, sem id interno."""
     saida = {
         "token": v["token"], "situacao": v["situacao"], "modelo": v["modelo"],
         "valor": float(v["valor"]), "presenteia": v["presenteia"], "recebe": v["recebe"],
+        "preco": float(_cobrar(v)),
         "criado_em": v["criado_em"], "comprovante_enviado": bool(v["comprovante_url"]),
         "comprovante_em": v["comprovante_em"], "referencia": _txid(v["id"]),
         "validade": v["validade"] if v["situacao"] == "ATIVO" else None,
@@ -118,7 +126,7 @@ def para_o_site(cur, v: dict) -> dict:
         if c["chave_pix"]:
             saida["pix"] = {
                 "copia_e_cola": pix.copia_e_cola(c["chave_pix"], c["recebedor"] or "", c["cidade"] or "",
-                                                 v["valor"], _txid(v["id"])),
+                                                 _cobrar(v), _txid(v["id"])),
                 "chave": c["chave_pix"], "tipo": pix.TIPOS.get(c["tipo_chave"], ""),
                 "recebedor": c["recebedor"], "instrucoes": c["instrucoes"],
             }
@@ -161,11 +169,11 @@ def comprar(cur, id_unidade: int, cliente: dict, d: dict) -> tuple[dict, bool]:
                             detail=f"Você já tem {LIMITE_ABERTOS} vales esperando pagamento. Pague ou fale com "
                                    "a casa antes de pedir outro.")
     cur.execute(
-        """INSERT INTO vales (id_unidade, id_modelo, valor, validade_meses, presenteia, recebe, telefone,
+        """INSERT INTO vales (id_unidade, id_modelo, valor, preco, validade_meses, presenteia, recebe, telefone,
                               origem, comprador, token, chave)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, 'SITE', %s, %s, %s)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'SITE', %s, %s, %s)
            ON CONFLICT (id_unidade, chave) DO NOTHING RETURNING id""",
-        (id_unidade, m["id"], d["valor"], m["validade_meses"], d["presenteia"], d["recebe"],
+        (id_unidade, m["id"], d["valor"], vales.preco(m, d["valor"]), m["validade_meses"], d["presenteia"], d["recebe"],
          cliente["telefone"], cliente["nome"], secrets.token_urlsafe(24), d["chave"]))
     novo = cur.fetchone()
     if not novo:
@@ -191,7 +199,7 @@ def copia_e_cola(cur, v: dict) -> str:
     c = config(cur, v["id_unidade"])
     if not c["chave_pix"]:
         raise HTTPException(status_code=409, detail="A casa ainda não configurou a chave Pix.")
-    return pix.copia_e_cola(c["chave_pix"], c["recebedor"] or "", c["cidade"] or "", v["valor"], _txid(v["id"]))
+    return pix.copia_e_cola(c["chave_pix"], c["recebedor"] or "", c["cidade"] or "", _cobrar(v), _txid(v["id"]))
 
 
 def guardar_comprovante(cur, v: dict, url: str) -> str | None:

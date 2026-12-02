@@ -35,7 +35,7 @@ export type FichaDoVale = {
   vencido: boolean;
   presenteia: string | null;
   recebe: string | null;
-  origem: "BALCAO" | "SITE";
+  origem: "BALCAO" | "SITE" | "ANTIGO";
   codigo_final: string | null;
   pode_usar: boolean;
   /** Por que não pode usar agora (sem pagamento, cancelado, vencido, sem saldo). */
@@ -66,8 +66,15 @@ export const estornar = (idBaixa: number, motivo: string) =>
 export const ajustarValidade = (id: number, validade: string, motivo: string) =>
   api.post<FichaDoVale>(`/vales/uso/${id}/validade`, { validade, motivo });
 
-/** O código como se escreve no cartão: XXXX-XXXX-XXXX, enquanto a pessoa digita. */
+/**
+ * O código como se escreve no cartão: XXXX-XXXX-XXXX, enquanto a pessoa digita.
+ * 177: os vales ANTIGOS têm o código de antes do sistema (de 4 a 20 letras e números); o traço é só para
+ * ler, a API ignora.
+ */
 export function formatarCodigo(texto: string): string {
-  const c = texto.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 12);
+  const c = texto.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 20);
   return c.match(/.{1,4}/g)?.join("-") ?? "";
 }
+
+/** Já dá para consultar: os do sistema têm 12; os antigos, de 4 a 20. */
+export const codigoCompleto = (texto: string) => texto.replace(/[^0-9A-Z]/g, "").length >= 4;

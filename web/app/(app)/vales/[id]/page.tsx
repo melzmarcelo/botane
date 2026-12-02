@@ -21,7 +21,7 @@ import ArteDoVale, { dentro } from "./arte-do-vale";
 const soDados = (v: vales.ValeModelo): vales.ValeModeloDados => ({
   nome: v.nome, vigencia_de: v.vigencia_de, vigencia_ate: v.vigencia_ate, ativo: v.ativo,
   largura_mm: v.largura_mm, campos: v.campos, valores: v.valores, validade_meses: v.validade_meses,
-  no_site: v.no_site,
+  no_site: v.no_site, desconto_tipo: v.desconto_tipo, desconto: v.desconto,
 });
 
 export default function PaginaDoVale() {
@@ -39,12 +39,14 @@ export default function PaginaDoVale() {
   const [ocupado, setOcupado] = useState("");
   const [excluindo, setExcluindo] = useState(false);
   const [novoValor, setNovoValor] = useState("");
+  const [textoDesconto, setTextoDesconto] = useState("");
 
   const carregar = useCallback(async () => {
     try {
       const [v, o] = await Promise.all([vales.obter(id), vales.opcoesDeCampo()]);
       setVale(v);
       setDados(soDados(v));
+      setTextoDesconto(v.desconto ? String(v.desconto).replace(".", ",") : "");
       setOpcoes(o);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
@@ -231,6 +233,52 @@ export default function PaginaDoVale() {
                         onClick={incluirValor}>Incluir</button>
               </div>
             )}
+            {/* 🔑 177 (dono, 02/12/2026): "vale-presente de 100 reais, mas pague 90,00, ou percentual". */}
+            <div className="flex flex-col gap-2" id="desconto-do-vale">
+              <span className="rotulo-campo">Desconto na venda</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="seg-grade" role="group" aria-label="tipo de desconto">
+                  {([[null, "Sem desconto"], ["PERCENTUAL", "Em %"], ["VALOR", "Em reais"]] as const).map(([t, r]) => (
+                    <button key={r} type="button" data-desconto={t ?? "NENHUM"} aria-pressed={dados.desconto_tipo === t}
+                            disabled={parado}
+                            onClick={() => {
+                              if (!t) setTextoDesconto("");
+                              mudar({ desconto_tipo: t, desconto: t ? dados.desconto : null });
+                            }}>{r}</button>
+                  ))}
+                </div>
+                {dados.desconto_tipo && (
+                  <label className="flex items-center gap-1.5">
+                    {dados.desconto_tipo === "VALOR" && <span className="text-suave">R$</span>}
+                    <input className="campo mono w-[110px]" id="vale-desconto" inputMode="decimal" disabled={parado}
+                           value={textoDesconto} placeholder={dados.desconto_tipo === "PERCENTUAL" ? "10" : "10,00"}
+                           onChange={(e) => {
+                             // O texto fica como a pessoa digita ("7," no meio de "7,5"); o número vai para os dados.
+                             setTextoDesconto(e.target.value);
+                             const n = Number(e.target.value.trim().replace(",", "."));
+                             mudar({ desconto: e.target.value.trim() && !Number.isNaN(n) && n > 0 ? n : null });
+                           }} />
+                    {dados.desconto_tipo === "PERCENTUAL" && <span className="text-suave">%</span>}
+                  </label>
+                )}
+              </div>
+              {dados.desconto_tipo && !!dados.desconto && !!dados.valores.length && (
+                <ul className="flex flex-wrap gap-2 text-[13.5px]" id="precos-com-desconto">
+                  {dados.valores.map((v) => {
+                    const p = vales.precoComDesconto(v, dados.desconto_tipo, dados.desconto);
+                    return (
+                      <li key={v} className="rounded-md bg-erva-claro px-2.5 py-1 text-erva">
+                        vale {reais(v)} → paga <b>{reais(p)}</b>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <span className="text-[12.5px] text-suave">
+                Vale para todos os valores. O cliente recebe o vale cheio e paga menos; na confirmação, o valor
+                pago já vem com o desconto. Promoção com prazo: crie um modelo próprio, com a vigência dela.
+              </span>
+            </div>
             <Campo rotulo="Validade de cada vale (meses)" dica="Conta a partir da confirmação do pagamento. Mudar aqui não altera os vales já emitidos.">
               <input className="campo" id="vale-validade" type="number" min={1} max={60} step={1}
                      value={dados.validade_meses || ""} disabled={parado}

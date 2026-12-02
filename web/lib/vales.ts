@@ -37,10 +37,25 @@ export type ValeModeloDados = {
   validade_meses: number;
   /** 173: à venda no site (com a venda pelo site ligada em Vales ▸ Venda pelo site). */
   no_site: boolean;
+  /** 177: desconto para todos os valores ("vale de R$ 100, pague R$ 90"), em % ou em reais. */
+  desconto_tipo: TipoDesconto | null;
+  desconto: number | null;
 };
+
+export type TipoDesconto = "PERCENTUAL" | "VALOR";
+
+/** Quanto se paga por um vale deste valor com o desconto — a MESMA conta de `services/vales.preco`. */
+export function precoComDesconto(valor: number, tipo: TipoDesconto | null, desconto: number | null): number {
+  if (!tipo || !desconto) return valor;
+  const centavos = Math.round(valor * 100);
+  const p = tipo === "PERCENTUAL" ? Math.round((centavos * (100 - desconto)) / 100) : centavos - Math.round(desconto * 100);
+  return p > 0 && p < centavos ? p / 100 : valor;
+}
 
 export type ValeModelo = ValeModeloDados & {
   id: number;
+  /** 177: o preço de cada valor, na mesma ordem (o próprio valor sem desconto). */
+  precos: number[];
   imagem_url: string | null;
   imagem_largura: number | null;
   imagem_altura: number | null;

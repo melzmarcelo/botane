@@ -23,13 +23,14 @@ from services.contas_fixas import somar_meses
 # Sem 0/O, 1/I/L, que se confundem no papel e ao telefone. 31 letras ^ 12 ≈ 7,9 × 10^17 códigos.
 ALFABETO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 TAMANHO = 12
-FORMAS = {"PIX": "Pix", "DINHEIRO": "Dinheiro", "CREDITO": "Crédito", "DEBITO": "Débito", "PDV": "PDV"}
+FORMAS = {"PIX": "Pix", "DINHEIRO": "Dinheiro", "CREDITO": "Crédito", "DEBITO": "Débito", "PDV": "PDV",
+         "ANTERIOR": "Antes do sistema"}  # 177: o vale antigo, vendido antes do cadastro
 
 _SQL = """SELECT v.id, v.id_unidade, v.id_modelo, m.nome AS modelo, v.situacao, v.valor, v.validade_meses,
                  v.presenteia, v.recebe, v.codigo, v.validade, v.valor_pago, v.forma_pagamento, v.cupom,
                  v.confirmado_em, uc.nome AS confirmado_por, v.motivo, v.cancelado_em,
                  v.telefone, v.enviado_em, uv.nome AS enviado_por,
-                 v.origem, v.comprador, v.token, v.comprovante_url, v.comprovante_em,
+                 v.origem, v.comprador, v.token, v.comprovante_url, v.comprovante_em, v.preco, v.vendido_em,
                  (v.valor - coalesce((SELECT sum(CASE WHEN b.tipo = 'BAIXA' THEN b.valor ELSE -b.valor END)
                                         FROM vale_baixas b WHERE b.id_vale = v.id), 0)) AS saldo,
                  v.criado_em, coalesce(ue.nome, 'pelo site') AS criado_por
@@ -68,6 +69,8 @@ def saida(v: dict) -> dict:
             # 173: o que ainda se pode usar (valor − baixas + estornos).
             "saldo": float(v["saldo"]) if v.get("saldo") is not None else None,
             "valor_pago": float(v["valor_pago"]) if v["valor_pago"] is not None else None,
+            # 177: quanto se cobra (com o desconto do modelo); sem desconto, o próprio valor.
+            "preco": float(v["preco"] if v.get("preco") is not None else v["valor"]),
             "codigo_final": codigo[-4:] if codigo else None, "vencido": vencido}
 
 
@@ -133,7 +136,8 @@ def falta_no_modelo(m: dict) -> str | None:
 
 def modelos_para_emitir(cur, id_unidade: int) -> list[dict]:
     """Os modelos prontos, com os valores. O Salão emite sem precisar ver o cadastro."""
-    return [{"id": m["id"], "nome": m["nome"], "valores": m["valores"], "validade_meses": m["validade_meses"]}
+    return [{"id": m["id"], "nome": m["nome"], "valores": m["valores"], "precos": m["precos"],
+             "desconto_tipo": m["desconto_tipo"], "desconto": m["desconto"], "validade_meses": m["validade_meses"]}
             for m in vales.listar(cur, id_unidade) if not falta_no_modelo(m)]
 
 
@@ -166,12 +170,12 @@ def emitir(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[dict, bool]:
     if d["valor"] not in [Decimal(str(x)) for x in m["valores"]]:
         raise HTTPException(status_code=409, detail="Este valor não está na lista do modelo.")
     cur.execute(
-        """INSERT INTO vales (id_unidade, id_modelo, valor, validade_meses, presenteia, recebe,
+        """INSERT INTO vales (id_unidade, id_modelo, valor, preco, validade_meses, presenteia, recebe,
                               telefone, chave, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (id_unidade, chave) DO NOTHING RETURNING id""",
-        (id_unidade, m["id"], d["valor"], m["validade_meses"], d["presenteia"], d["recebe"],
-         d["telefone"], d["chave"], id_usuario))
+        (id_unidade, m["id"], d["valor"], vales.preco(m, d["valor"]), m["validade_meses"], d["presenteia"],
+         d["recebe"], d["telefone"], d["chave"], id_usuario))
     novo = cur.fetchone()
     if not novo:  # o outro toque gravou no meio do caminho
         return repetido(), False
@@ -182,7 +186,8 @@ def confirmar(cur, id_unidade: int, id_vale: int, valor_pago: Decimal | None, fo
               id_usuario: int, cupom: str | None = None) -> tuple[dict, bool]:
     """O pagamento conferido: gera o código e a validade. Devolve (vale, confirmou agora?)."""
     v = _travar(cur, id_unidade, id_vale)
-    pago = valor_pago if valor_pago is not None else v["valor"]
+    # 177: sem o valor pago, vale o preço combinado no pedido (com o desconto do modelo), ou o valor.
+    pago = valor_pago if valor_pago is not None else (v["preco"] or v["valor"])
     if pago > v["valor"]:
         raise HTTPException(status_code=422, detail="O valor pago não pode ser maior que o valor do vale.")
     if v["situacao"] == "ATIVO":
@@ -213,6 +218,63 @@ def confirmar(cur, id_unidade: int, id_vale: int, valor_pago: Decimal | None, fo
         cur.execute("RELEASE SAVEPOINT codigo_do_vale")
         return obter(cur, id_unidade, id_vale), True
     raise HTTPException(status_code=503, detail="Não foi possível gerar o código agora. Tente de novo.")
+
+
+# O cupom da baixa que fecha o que foi gasto antes do cadastro (a baixa exige um cupom).
+CUPOM_ANTES = "ANTES DO SISTEMA"
+
+
+def cadastrar_antigo(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[dict, bool]:
+    """🔑 (177) O vale vendido ANTES do sistema, com o código que o cliente já tem. Devolve (vale, novo?).
+
+    Pedido do dono (02/12/2026): "opção para cadastrar os códigos já gerados anteriormente". Nasce ATIVO,
+    com a forma ANTERIOR e a data em que foi vendido. O que já foi gasto vira uma baixa "antes do sistema"
+    (o valor do vale fica o de verdade e o saldo fecha). ⚠️ O código não vai para a auditoria.
+    Vencimento passado é aceito (é o que está no papel): o vale fica vencido, e quem tem `vales.prorrogar`
+    ajusta, como em qualquer outro.
+    """
+    from services import vales_uso  # o uso importa esta; aqui só na chamada
+
+    codigo = vales_uso.normalizar(d["codigo"])
+    pago = d["valor_pago"] if d.get("valor_pago") is not None else d["valor"]
+    usado = d.get("usado") or Decimal("0")
+    if d["vendido_em"] > relogio.hoje_da_casa():
+        raise HTTPException(status_code=422, detail="A data da venda não pode ser no futuro.")
+    cur.execute("SELECT id FROM vales WHERE id_unidade = %s AND chave = %s", (id_unidade, d["chave"]))
+    r = cur.fetchone()
+    if r:
+        v = obter(cur, id_unidade, r["id"])
+        if v["codigo"] != codigo or v["valor"] != d["valor"]:
+            raise HTTPException(status_code=409, detail="Este cadastro já foi gravado com outros dados. "
+                                                        "Feche a janela e confira a lista.")
+        return v, False
+    m = vales.obter(cur, id_unidade, d["id_modelo"])
+    cur.execute("SELECT 1 FROM vales WHERE codigo = %s", (codigo,))
+    if cur.fetchone():
+        raise HTTPException(status_code=409, detail="Já existe um vale com este código no sistema.")
+    cur.execute("SAVEPOINT vale_antigo")
+    try:
+        cur.execute(
+            """INSERT INTO vales (id_unidade, id_modelo, situacao, valor, validade_meses, presenteia, recebe,
+                                  telefone, codigo, validade, valor_pago, forma_pagamento, confirmado_em,
+                                  confirmado_por, origem, vendido_em, motivo, chave, criado_por)
+               VALUES (%s, %s, 'ATIVO', %s, %s, %s, %s, %s, %s, %s, %s, 'ANTERIOR', now(), %s, 'ANTIGO', %s, %s,
+                       %s, %s) RETURNING id""",
+            (id_unidade, m["id"], d["valor"], m["validade_meses"], d.get("presenteia"), d.get("recebe"),
+             _telefone(d.get("telefone")), codigo, d["validade"], pago, id_usuario, d["vendido_em"],
+             d.get("observacao"), d["chave"], id_usuario))
+        id_vale = cur.fetchone()["id"]
+    except Exception as e:
+        cur.execute("ROLLBACK TO SAVEPOINT vale_antigo")
+        if getattr(getattr(e, "diag", None), "constraint_name", None) == "ux_vale_codigo":
+            raise HTTPException(status_code=409, detail="Já existe um vale com este código no sistema.") from None
+        raise
+    cur.execute("RELEASE SAVEPOINT vale_antigo")
+    if usado > 0:
+        cur.execute("""INSERT INTO vale_baixas (id_vale, id_unidade, tipo, valor, cupom, motivo, criado_por)
+                       VALUES (%s, %s, 'BAIXA', %s, %s, %s, %s)""",
+                    (id_vale, id_unidade, usado, CUPOM_ANTES, "Usado antes do cadastro no sistema", id_usuario))
+    return obter(cur, id_unidade, id_vale), True
 
 
 def cancelar(cur, id_unidade: int, id_vale: int, motivo: str, id_usuario: int) -> dict:

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 import arquivos
 import auditoria
 from database import get_cursor
-from models.vales import CartoesImprimir, ValeCancelar, ValeConfirmar, ValeEmitir, ValeEnviado
+from models.vales import CartoesImprimir, ValeAntigo, ValeCancelar, ValeConfirmar, ValeEmitir, ValeEnviado
 from paginacao import pagina
 from routers.reservas import _unidade
 from seguranca import Contexto, requer_permissao
@@ -21,13 +21,15 @@ _EMITIR = requer_permissao("vales.emitir")
 _CONFIRMAR = requer_permissao("vales.confirmar")
 # 173: chave à parte, configurável em Permissões (pedido do dono, 02/12/2026).
 _VER_CODIGO = requer_permissao("vales.ver_codigo")
+# 177: cadastrar os vales vendidos antes do sistema (Administrador e Gerente).
+_ANTIGOS = requer_permissao("vales.antigos")
 
 
 @router.get("")
 def listar(resposta: Response,
            situacao: str | None = Query(None, pattern="^(AGUARDANDO|ATIVO|CANCELADO)$"),
            busca: str | None = Query(None, max_length=120),
-           origem: str | None = Query(None, pattern="^(BALCAO|SITE)$"),
+           origem: str | None = Query(None, pattern="^(BALCAO|SITE|ANTIGO)$"),
            limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
            ctx: Contexto = Depends(_VER)) -> list[dict]:
     with get_cursor() as cur:
@@ -51,6 +53,31 @@ def emitir(body: ValeEmitir, ctx: Contexto = Depends(_EMITIR)) -> dict:
         if novo:
             auditoria.registrar(cur, ctx.id_usuario, "vale", v["id"], "emitir",
                                 depois={"modelo": v["modelo"], "valor": float(v["valor"])},
+                                id_unidade=id_unidade)
+        return servico.saida(v)
+
+
+@router.get("/modelos-antigos")
+def modelos_para_antigos(ctx: Contexto = Depends(_ANTIGOS)) -> list[dict]:
+    """Todos os modelos da loja (o antigo pode ser de um modelo já encerrado ou sem a arte pronta)."""
+    with get_cursor() as cur:
+        return [{"id": m["id"], "nome": m["nome"], "validade_meses": m["validade_meses"], "situacao": m["situacao"]}
+                for m in vales.listar(cur, _unidade(cur, ctx))]
+
+
+@router.post("/antigos", status_code=201)
+def cadastrar_antigo(body: ValeAntigo, ctx: Contexto = Depends(_ANTIGOS)) -> dict:
+    """🔑 (177) O vale vendido antes do sistema, com o código que o cliente já tem. Nasce pago."""
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        v, novo = servico.cadastrar_antigo(cur, id_unidade, body.model_dump(), ctx.id_usuario)
+        if novo:
+            # ⚠️ Sem o código (só o fim): quem lê a auditoria não pode gastar o vale.
+            auditoria.registrar(cur, ctx.id_usuario, "vale", v["id"], "cadastrar_antigo",
+                                depois={"modelo": v["modelo"], "valor": float(v["valor"]),
+                                        "valor_pago": float(v["valor_pago"]), "usado": float(body.usado or 0),
+                                        "vendido_em": str(v["vendido_em"]), "validade": str(v["validade"]),
+                                        "codigo_final": v["codigo"][-4:]},
                                 id_unidade=id_unidade)
         return servico.saida(v)
 

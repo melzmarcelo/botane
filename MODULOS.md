@@ -208,7 +208,7 @@ Configuração) · Vales (Cadastro, Emissão, Usar vale, Venda pelo site) · Cat
   `reservas_painel.py` (o Painel: dia da semana, mês, objetivo, horário, grupos grandes, ano contra ano e sazonalidade),
   `clientes_painel.py` (o Painel de clientes: base, novos, idade × gênero, cidades, origem, aniversariantes),
   `importacao_leadsfood.py` (contatos, reservas, selos e prêmios do sistema anterior),
-  `vales.py` (o modelo do vale e o PDF dele), `vales_emissao.py` (pedido, pagamento e código),
+  `vales.py` (o modelo do vale, o desconto e o PDF dele), `vales_emissao.py` (pedido, pagamento, código e os vales antigos, 177),
   `vales_site.py` (a venda pelo site: vitrine, compra, comprovante), `pix.py` (o Pix copia e cola com valor), `vales_uso.py` (o uso: saldo, baixa com cupom, estorno),
   `catalogos.py` (a capa), `catalogo_conteudo.py` (o cardápio montado por produtos),
   `pedidos.py` (o pedido pelo cardápio — NÃO vira venda; a casa lança no PDV),

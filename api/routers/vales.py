@@ -26,7 +26,8 @@ def _resumo(m: dict) -> dict:
     return {"nome": m["nome"], "vigencia_de": str(m["vigencia_de"]),
             "vigencia_ate": str(m["vigencia_ate"]) if m["vigencia_ate"] else None,
             "ativo": m["ativo"], "largura_mm": float(m["largura_mm"]), "campos": m["campos"],
-            "valores": m["valores"], "validade_meses": m["validade_meses"], "no_site": m["no_site"]}
+            "valores": m["valores"], "validade_meses": m["validade_meses"], "no_site": m["no_site"],
+            "desconto_tipo": m.get("desconto_tipo"), "desconto": m.get("desconto")}
 
 
 @router.get("")

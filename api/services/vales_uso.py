@@ -31,13 +31,25 @@ SALDO_SQL = """(v.valor - coalesce((SELECT sum(CASE WHEN b.tipo = 'BAIXA' THEN b
                                      FROM vale_baixas b WHERE b.id_vale = v.id), 0))"""
 
 
+# 177: os vales ANTIGOS trazem o código de antes do sistema, de outro tamanho.
+ANTIGO_MIN, ANTIGO_MAX = 4, 20
+
+
 def normalizar(codigo: str) -> str:
-    """O código como o caixa digitar (minúscula, com espaço, sem traço) → XXXX-XXXX-XXXX, ou 422."""
+    """O código como o caixa digitar (minúscula, com espaço, com ou sem traço) → a forma guardada, ou 422.
+
+    Os do sistema têm 12 letras e números e se guardam XXXX-XXXX-XXXX. 🔑 (177) Os antigos, cadastrados com
+    o código que o cliente já tinha, se guardam só com letras e números, em maiúscula (traço, ponto e espaço
+    não contam): é a mesma regra na hora de cadastrar e na de procurar, então o caixa digita como estiver
+    no papel.
+    """
     c = _SO_LETRAS.sub("", (codigo or "").upper())
-    if len(c) != emissao.TAMANHO:
+    if len(c) == emissao.TAMANHO:
+        return "-".join(c[i:i + 4] for i in range(0, emissao.TAMANHO, 4))
+    if not ANTIGO_MIN <= len(c) <= ANTIGO_MAX:
         raise HTTPException(status_code=422, detail=f"O código tem {emissao.TAMANHO} letras e números "
                                                     "(XXXX-XXXX-XXXX). Confira o que foi digitado.")
-    return "-".join(c[i:i + 4] for i in range(0, emissao.TAMANHO, 4))
+    return c
 
 
 def _bloqueio(v: dict, saldo: Decimal) -> str | None:

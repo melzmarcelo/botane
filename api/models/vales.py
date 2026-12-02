@@ -51,6 +51,9 @@ class ValeModeloGravar(BaseModel):
     validade_meses: int = Field(default=6, ge=1, le=60)
     # 173: aparece para venda no site (com a venda pelo site ligada na loja).
     no_site: bool = False
+    # 177: desconto para todos os valores (pedido do dono: "100 reais, mas pague 90,00, ou percentual").
+    desconto_tipo: Literal["PERCENTUAL", "VALOR"] | None = None
+    desconto: Decimal | None = Field(default=None, gt=0, le=100000, decimal_places=2)
 
     @field_validator("valores")
     @classmethod
@@ -203,6 +206,41 @@ class ValeBaixar(BaseModel):
         if not v:
             raise ValueError("Informe o número do cupom do PDV.")
         return v
+
+
+class ValeAntigo(BaseModel):
+    """O vale vendido ANTES do sistema (177), com o código que o cliente já tem.
+
+    🔑 Pedido do dono (02/12/2026): "opção para cadastrar os códigos já gerados anteriormente". Nasce pago.
+    `usado` é quanto já foi gasto antes do cadastro (vira uma baixa "antes do sistema", e o saldo fecha).
+    """
+    id_modelo: int
+    codigo: str = Field(min_length=4, max_length=40)
+    valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
+    valor_pago: Decimal | None = Field(default=None, gt=0, le=100000, decimal_places=2)
+    usado: Decimal | None = Field(default=None, ge=0, le=100000, decimal_places=2)
+    vendido_em: date
+    validade: date
+    presenteia: str | None = Field(default=None, max_length=80)
+    recebe: str | None = Field(default=None, max_length=80)
+    telefone: str | None = Field(default=None, max_length=30)
+    observacao: str | None = Field(default=None, max_length=300)
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+
+    @field_validator("presenteia", "recebe", "telefone", "observacao", mode="before")
+    @classmethod
+    def _textos(cls, v):
+        return _limpo(v) or None
+
+    @model_validator(mode="after")
+    def _coerente(self):
+        if self.valor_pago is not None and self.valor_pago > self.valor:
+            raise ValueError("O valor pago não pode ser maior que o valor do vale.")
+        if self.usado is not None and self.usado > self.valor:
+            raise ValueError("O já usado não pode ser maior que o valor do vale.")
+        if self.validade < self.vendido_em:
+            raise ValueError("O vencimento não pode ser antes da venda.")
+        return self
 
 
 class ValeEstornar(BaseModel):

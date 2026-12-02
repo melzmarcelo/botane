@@ -17,6 +17,7 @@ import { Aviso, Campo, CampoMoeda, Carregando, Etiqueta, Modal, Vazio } from "@/
 import { moedaParaNumero, numeroParaMoeda, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import * as emissao from "@/lib/vales-emissao";
+import CadastrarValeAntigo from "./vale-antigo";
 
 const frase = (e: unknown) => (e instanceof Error ? e.message : "Não foi possível concluir.");
 const dia = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR");
@@ -98,16 +99,24 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
               <div role="group" aria-label="valor do vale">
                 <span className="rotulo-campo">Valor</span>
                 <div className="mt-1.5 flex flex-wrap gap-2">
-                  {modelo.valores.map((v) => (
-                    <button key={v} type="button" data-valor={v} aria-pressed={valor === v} onClick={() => setValor(v)}
-                            className={`btn ${valor === v ? "btn-primario" : "btn-secundario"}`}>
-                      {reais(v)}
-                    </button>
-                  ))}
+                  {modelo.valores.map((v, i) => {
+                    const p = modelo.precos?.[i] ?? v;
+                    return (
+                      <button key={v} type="button" data-valor={v} aria-pressed={valor === v} onClick={() => setValor(v)}
+                              className={`btn ${valor === v ? "btn-primario" : "btn-secundario"} flex-col !gap-0 leading-tight`}>
+                        {reais(v)}
+                        {p < v && <span className="text-[12px] font-normal opacity-90">paga {reais(p)}</span>}
+                      </button>
+                    );
+                  })}
                 </div>
                 <span className="dica-campo">
                   Vale por {modelo.validade_meses} {modelo.validade_meses === 1 ? "mês" : "meses"} depois da
                   confirmação do pagamento.
+                  {modelo.desconto_tipo && modelo.desconto && (
+                    <> Com desconto de {modelo.desconto_tipo === "PERCENTUAL"
+                      ? `${String(modelo.desconto).replace(".", ",")}%` : reais(modelo.desconto)} na venda.</>
+                  )}
                 </span>
               </div>
             )}
@@ -136,7 +145,8 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
 }) {
   // 173: o vale do site foi pago por Pix (é a única forma que o site oferece).
   const [forma, setForma] = useState<emissao.FormaDePagamento | "">(vale.origem === "SITE" ? "PIX" : "");
-  const [pago, setPago] = useState(() => numeroParaMoeda(vale.valor));
+  // 177: já vem com o preço combinado no pedido (o desconto do modelo).
+  const [pago, setPago] = useState(() => numeroParaMoeda(vale.preco ?? vale.valor));
   const [cupom, setCupom] = useState("");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -196,7 +206,11 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
         <div id="confirmar-pago">
           <span className="rotulo-campo">Valor pago</span>
           <div className="mt-1.5"><CampoMoeda valor={pago} aoMudar={setPago} /></div>
-          <span className="dica-campo">Em promoção, pode ser menor que o valor do vale. Maior, não.</span>
+          <span className="dica-campo">
+            {vale.preco < vale.valor
+              ? <>Com o desconto do modelo, o cliente paga {reais(vale.preco)} por um vale de {reais(vale.valor)}.</>
+              : "Em promoção, pode ser menor que o valor do vale. Maior, não."}
+          </span>
         </div>
         <Botoes aoFechar={aoFechar} ocupado={ocupado} rotulo="Confirmar pagamento" id="confirmar-gravar"
                 travado={!forma || !numero || numero > vale.valor} />
@@ -468,7 +482,7 @@ function EnviarPeloWhatsapp({ vale, aoFechar, aoGravar }: {
   );
 }
 
-type Janela = { qual: "novo" | "cartoes" }
+type Janela = { qual: "novo" | "cartoes" | "antigo" }
   | { qual: "confirmar" | "cancelar" | "codigo" | "whatsapp"; vale: emissao.Vale };
 
 export default function PaginaEmissao() {
@@ -543,6 +557,13 @@ export default function PaginaEmissao() {
             {/* 173: o relatório dos vales emitidos e usados (aparece só com `vales.relatorio`). */}
             <BotaoExportar relatorio="vales" rotulo="Relatório"
                            iniciais={situacao ? { situacao_vale: [situacao] } : {}} />
+            {/* 177: os vales vendidos antes do sistema (Administrador e Gerente). */}
+            {pode("vales.antigos") && (
+              <button type="button" className="btn btn-secundario" id="cadastrar-antigo"
+                      onClick={() => { setOk(""); setJanela({ qual: "antigo" }); }}>
+                Cadastrar vale antigo
+              </button>
+            )}
             {podeEmitir && <>
             <button type="button" className="btn btn-secundario" id="imprimir-cartoes"
                     onClick={() => { setOk(""); setJanela({ qual: "cartoes" }); }}>
@@ -570,6 +591,7 @@ export default function PaginaEmissao() {
             <option value="">Todas</option>
             <option value="BALCAO">Balcão</option>
             <option value="SITE">Pelo site</option>
+            <option value="ANTIGO">Antes do sistema</option>
           </select>
         </Campo>
         <Campo rotulo="Buscar">
@@ -591,6 +613,7 @@ export default function PaginaEmissao() {
                 <span className="text-[20px] font-bold tracking-tight">{reais(v.valor)}</span>
                 <span className="flex flex-wrap gap-1.5">
                 {v.origem === "SITE" && <Etiqueta cor="neutro">pelo site</Etiqueta>}
+                {v.origem === "ANTIGO" && <Etiqueta cor="neutro">antes do sistema</Etiqueta>}
                 <Etiqueta cor={v.situacao === "CANCELADO" ? "neutro" : v.situacao === "ATIVO" && !v.vencido ? "erva" : "alerta"}>
                   {v.vencido ? "vencido" : emissao.ROTULO_SITUACAO[v.situacao]}
                 </Etiqueta>
@@ -603,7 +626,10 @@ export default function PaginaEmissao() {
               <p className="text-[13.5px] text-suave">
                 {v.origem === "SITE"
                   ? <>{v.modelo} · pedido pelo site em {momento(v.criado_em)} por {v.comprador}</>
-                  : <>{v.modelo} · emitido em {momento(v.criado_em)} por {v.criado_por}</>}
+                  : v.origem === "ANTIGO"
+                    ? <>{v.modelo} · vendido em {dia(v.vendido_em!)}, antes do sistema · cadastrado em{" "}
+                      {momento(v.criado_em)} por {v.criado_por}</>
+                    : <>{v.modelo} · emitido em {momento(v.criado_em)} por {v.criado_por}</>}
               </p>
               {v.origem === "SITE" && v.situacao === "AGUARDANDO" && (
                 <p className="text-[13.5px]" data-comprovante={v.tem_comprovante ? "sim" : "nao"}>
@@ -627,8 +653,11 @@ export default function PaginaEmissao() {
                 <p className="text-[13.5px] text-suave">
                   Código terminado em <b className="mono">{v.codigo_final}</b> · usar até {dia(v.validade!)}
                   {v.saldo !== null && v.saldo !== v.valor && <> · <b data-saldo>saldo {reais(v.saldo)}</b></>} · pago{" "}
-                  {reais(v.valor_pago)} em {emissao.FORMAS.find((f) => f.v === v.forma_pagamento)?.r}
-                  {v.cupom && <> (cupom {v.cupom})</>}, confirmado por {v.confirmado_por}
+                  {reais(v.valor_pago)}{v.forma_pagamento === "ANTERIOR" ? " antes do sistema"
+                    : <> em {emissao.FORMAS.find((f) => f.v === v.forma_pagamento)?.r}</>}
+                  {v.cupom && <> (cupom {v.cupom})</>}
+                  {v.forma_pagamento !== "ANTERIOR" && <>, confirmado por {v.confirmado_por}</>}
+                  {v.origem === "ANTIGO" && v.motivo && <> · {v.motivo}</>}
                 </p>
               )}
               {v.situacao === "ATIVO" && (v.telefone || v.enviado_em) && (
@@ -685,6 +714,14 @@ export default function PaginaEmissao() {
                             aoGravar={() => gravou("Envio registrado.")} />
       )}
       {janela?.qual === "cartoes" && <ImprimirCartoes aoFechar={() => setJanela(null)} />}
+      {janela?.qual === "antigo" && (
+        <CadastrarValeAntigo aoFechar={() => setJanela(null)}
+                             aoGravar={(v, outro) => {
+                               setOk(`Vale antigo cadastrado (código terminado em ${v.codigo_final}).`);
+                               void carregar();
+                               if (!outro) setJanela(null);
+                             }} />
+      )}
       {janela?.qual === "cancelar" && (
         <CancelarVale vale={janela.vale} aoFechar={() => setJanela(null)} aoGravar={() => gravou("Vale cancelado.")} />
       )}

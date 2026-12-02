@@ -472,7 +472,8 @@ st, s, _h = publico("GET", "/vales")
 vitrine = next((m for m in s.get("modelos", []) if m["id"] == modelo), None)
 checar("a vitrine mostra o modelo, o valor e a arte (sem dado interno)",
        vitrine and vitrine["valores"] == [500] and vitrine["imagem_url"]
-       and set(vitrine) == {"id", "nome", "valores", "validade_meses", "imagem_url", "imagem_largura", "imagem_altura"},
+       and set(vitrine) == {"id", "nome", "valores", "precos", "validade_meses", "imagem_url", "imagem_largura",
+                            "imagem_altura"},
        s)
 checar("e a casa mostra o botão", publico("GET", "/casa")[1].get("vales_no_site") is True)
 

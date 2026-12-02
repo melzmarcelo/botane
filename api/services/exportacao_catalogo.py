@@ -2561,23 +2561,25 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
     inicio, fim = _periodo(f)
     situacoes = _lista(f.get("situacao_vale"))
     cem = lambda v: None if v is None else Decimal(str(v)).quantize(Decimal("0.01"))  # noqa: E731
-    sql = f"""SELECT v.id, v.criado_em, m.nome AS modelo, v.origem, v.situacao, v.valor, v.valor_pago,
+    # 🔑 (177) O vale ANTIGO conta no dia em que foi VENDIDO, não no dia em que foi cadastrado.
+    sql = f"""SELECT v.id, v.criado_em, v.vendido_em, m.nome AS modelo, v.origem, v.situacao, v.valor, v.valor_pago,
                      v.forma_pagamento, v.cupom, v.presenteia, v.recebe, v.comprador, v.confirmado_em,
                      v.validade, v.codigo, {SALDO_SQL} AS saldo
                 FROM vales v JOIN vale_modelos m ON m.id = v.id_modelo
-               WHERE v.id_unidade = %s AND v.criado_em::date BETWEEN %s AND %s"""
+               WHERE v.id_unidade = %s AND coalesce(v.vendido_em, v.criado_em::date) BETWEEN %s AND %s"""
     params: list = [id_unidade, inicio, fim]
     if situacoes:
         sql += " AND v.situacao = ANY(%s)"
         params.append(situacoes)
-    cur.execute(sql + " ORDER BY v.criado_em", params)
+    cur.execute(sql + " ORDER BY coalesce(v.vendido_em, v.criado_em::date), v.criado_em", params)
     hoje = relogio.hoje_da_casa()
     emitidos = []
     for r in cur.fetchall():
         pago = r["situacao"] == "ATIVO"
         emitidos.append({
-            "emitido": r["criado_em"].strftime("%d/%m/%Y %H:%M"), "modelo": r["modelo"],
-            "origem": "site" if r["origem"] == "SITE" else "balcão",
+            "emitido": (r["vendido_em"].strftime("%d/%m/%Y") if r["vendido_em"]
+                        else r["criado_em"].strftime("%d/%m/%Y %H:%M")), "modelo": r["modelo"],
+            "origem": {"SITE": "site", "ANTIGO": "antes do sistema"}.get(r["origem"], "balcão"),
             "situacao": ("vencido" if pago and r["validade"] < hoje else _SITUACAO_VALE[r["situacao"]]),
             "valor": cem(r["valor"]), "valor_pago": cem(r["valor_pago"]),
             "forma": emissao.FORMAS.get(r["forma_pagamento"] or "", ""), "cupom": r["cupom"],
@@ -2596,7 +2598,10 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
                      JOIN unidades uv ON uv.id = v.id_unidade
                      JOIN usuarios us ON us.id = b.criado_por
                     WHERE b.id_unidade = %s AND b.criado_em::date BETWEEN %s AND %s
-                    ORDER BY b.criado_em""", (id_unidade, inicio, fim))
+                      AND b.cupom IS DISTINCT FROM %s
+                    ORDER BY b.criado_em""", (id_unidade, inicio, fim, emissao.CUPOM_ANTES))
+    # ⚠️ (177) A baixa "antes do sistema" é o que o vale antigo já tinha gastado: fecha o saldo, mas não é
+    # uso do período (aconteceu antes de o vale existir aqui).
     usados = [{"quando": r["criado_em"].strftime("%d/%m/%Y %H:%M"), "codigo": f"…{r['codigo'][-4:]}",
                "modelo": r["modelo"], "tipo": "baixa" if r["tipo"] == "BAIXA" else "estorno",
                "valor": cem(r["valor"] if r["tipo"] == "BAIXA" else -r["valor"]), "cupom": r["cupom"],

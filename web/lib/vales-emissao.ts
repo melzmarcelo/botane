@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 
 export type SituacaoDoVale = "AGUARDANDO" | "ATIVO" | "CANCELADO";
 /** PDV = vendido no PDV como o produto VALE-PRESENTE (o balcão), com o cupom opcional. */
-export type FormaDePagamento = "PIX" | "DINHEIRO" | "CREDITO" | "DEBITO" | "PDV";
+export type FormaDePagamento = "PIX" | "DINHEIRO" | "CREDITO" | "DEBITO" | "PDV" | "ANTERIOR";
 
 export type Vale = {
   id: number;
@@ -33,7 +33,11 @@ export type Vale = {
   enviado_em: string | null;
   enviado_por: string | null;
   /** 173: BALCAO (emitido na loja) ou SITE (o cliente pediu pelo site e paga por Pix). */
-  origem: "BALCAO" | "SITE";
+  origem: "BALCAO" | "SITE" | "ANTIGO";
+  /** 177: quanto se cobra (com o desconto do modelo); sem desconto, o próprio valor. */
+  preco: number;
+  /** 177: o vale antigo diz quando foi vendido (antes do sistema). */
+  vendido_em: string | null;
   /** Quem pediu pelo site (o nome do cadastro). Nulo no balcão. */
   comprador: string | null;
   /** O cliente enviou o comprovante do Pix pelo site. Abre por `abrirComprovante`. */
@@ -47,7 +51,21 @@ export type Vale = {
 };
 
 /** Um modelo pronto para emitir, com os valores permitidos. */
-export type ModeloParaEmitir = { id: number; nome: string; valores: number[]; validade_meses: number };
+export type ModeloParaEmitir = {
+  id: number; nome: string; valores: number[]; validade_meses: number;
+  /** 177: o preço de cada valor (com o desconto), na mesma ordem. */
+  precos: number[]; desconto_tipo: "PERCENTUAL" | "VALOR" | null; desconto: number | null;
+};
+
+/** 177: o vale vendido antes do sistema, com o código que o cliente já tem. */
+export type DadosValeAntigo = {
+  id_modelo: number; codigo: string; valor: number; valor_pago: number | null; usado: number | null;
+  vendido_em: string; validade: string; presenteia: string | null; recebe: string | null;
+  telefone: string | null; observacao: string | null; chave: string;
+};
+export const modelosParaAntigos = () =>
+  api.get<{ id: number; nome: string; validade_meses: number; situacao: string }[]>("/vales/emissoes/modelos-antigos");
+export const cadastrarAntigo = (d: DadosValeAntigo) => api.post<Vale>("/vales/emissoes/antigos", d);
 
 export const ROTULO_SITUACAO: Record<SituacaoDoVale, string> = {
   AGUARDANDO: "aguardando pagamento",
@@ -62,6 +80,8 @@ export const FORMAS: { v: FormaDePagamento; r: string }[] = [
   { v: "DEBITO", r: "Débito" },
   { v: "PDV", r: "PDV" },
 ];
+/** 177: a forma do vale antigo (não se escolhe na confirmação). */
+export const ROTULO_ANTERIOR = "Antes do sistema";
 
 export function listar(parametros: Record<string, string>, filtros: { situacao: string; busca: string; origem?: string }) {
   const q = new URLSearchParams(parametros);
