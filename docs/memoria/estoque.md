@@ -802,7 +802,10 @@
     pergunta e o botão não deixa enviar; sem saldo em lugar nenhum, aparecem os locais da loja com o aviso. A linha
     só nasce depois da resposta de `/produtos/{id}/locais` (nada para escolher às cegas). Trocar o destino tira a
     origem da linha que saía dele.
-  - Escolha nossa: o mesmo produto entra uma vez só na lista (de dois locais, é raro: lança em duas vezes).
+  - 🔑 **O mesmo produto de dois locais** (dono, 02/12/2026: "pode liberar"): "+ tirar também de outro local" na
+    linha, ou buscar o produto de novo, cria outra linha. Cada linha só oferece os locais que as OUTRAS linhas do
+    produto não usam (a API recusa o par produto+origem repetido); com um local livre só, ele vem escolhido; sem
+    local livre, o botão some e a busca avisa. As linhas têm `linha` própria (a chave não é mais o produto).
   - Os outros tipos de Ajustes continuam um produto por vez.
   - Cobertura: seção 1/1b/1c de `verificar-operacional.mjs` (o enviado é o que está na tela, POST abortado) e
     `verificar-transferencia-lote.mjs` (8, de verdade: o saldo anda e sai de onde a tela dizia).

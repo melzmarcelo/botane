@@ -96,21 +96,37 @@ try {
   await p.click(`[data-tudo="${acucar}"]`);
   await p.type(`[data-qtd="${ovos}"]`, "12");
   checar("'tudo' põe o que tem no local escolhido (6)", await p.$eval(`[data-qtd="${acucar}"]`, (i) => i.value) === "6");
+
+  // 🔑 (02/12/2026) O mesmo produto de dois locais: o açúcar também sai da câmara.
+  await p.$eval(`[data-item="${acucar}"] [data-outro-local]`, (b) => { b.scrollIntoView({ block: "center" }); b.click(); });
+  await p.waitForFunction((id) => document.querySelectorAll(`[data-item="${id}"]`).length === 2, { timeout: 5000 }, acucar).catch(() => {});
+  const linhasAcucar = await p.$$eval(`[data-item="${acucar}"]`, (ls) => ls.map((l) => ({
+    linha: l.dataset.linha, origem: l.querySelector("select").value,
+    opcoes: [...l.querySelectorAll("select option")].map((o) => o.value).filter(Boolean) })));
+  checar("'tirar também de outro local' abre a segunda linha já na câmara (o único local que sobrou)",
+    linhasAcucar.length === 2 && linhasAcucar[1].origem === String(camara)
+    && !linhasAcucar[1].opcoes.includes(String(seco)) && !linhasAcucar[0].opcoes.includes(String(camara)), linhasAcucar);
+  await p.type(`[data-linha="${linhasAcucar[1].linha}"] [data-qtd]`, "3");
+  checar("sem local sobrando, o botão some", !(await p.$(`[data-item="${acucar}"] [data-outro-local]`)));
+  await incluir("Acucar");
+  await esperar(1500);
+  checar("buscar de novo, com os dois locais em uso, não cria terceira linha",
+    (await p.$$(`[data-item="${acucar}"]`)).length === 2);
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote.png"), fullPage: true });
   await p.$eval("#transf-enviar", (b) => b.scrollIntoView({ block: "center" }));
   await p.click("#transf-enviar");
   await p.waitForSelector("#transf-resumo", { timeout: 5000 });
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote-confirmar.png") });
   await p.evaluate(() => [...document.querySelectorAll("button")]
-    .filter((b) => b.textContent.trim() === "Transferir 3 produtos").pop()?.click());
+    .filter((b) => b.textContent.trim() === "Transferir 4 produtos").pop()?.click());
   await p.waitForFunction(() => !document.querySelector("#transf-itens"), { timeout: 15000 }).catch(() => {});
   await esperar(500);
-  checar("o saldo andou: cozinha com 2,5 de farinha, 6 de açúcar e 12 ovos",
-    saldo(farinha, cozinha) === "2.5" && saldo(acucar, cozinha) === "6.0" && saldo(ovos, cozinha) === "12.0",
+  checar("o saldo andou: cozinha com 2,5 de farinha, 9 de açúcar (6 + 3) e 12 ovos",
+    saldo(farinha, cozinha) === "2.5" && saldo(acucar, cozinha) === "9.0" && saldo(ovos, cozinha) === "12.0",
     [saldo(farinha, cozinha), saldo(acucar, cozinha), saldo(ovos, cozinha)]);
-  checar("e saiu de onde a tela dizia (câmara 7,5; seco 0 de açúcar, 18 ovos; câmara 4 de açúcar intacta)",
+  checar("e saiu de onde a tela dizia (câmara 7,5 de farinha e 1 de açúcar; seco 0 de açúcar e 18 ovos)",
     saldo(farinha, camara) === "7.5" && saldo(acucar, seco) === "0.0" && saldo(ovos, seco) === "18.0"
-    && saldo(acucar, camara) === "4.0");
+    && saldo(acucar, camara) === "1.0", [saldo(farinha, camara), saldo(acucar, seco), saldo(ovos, seco), saldo(acucar, camara)]);
   checar("a lista esvazia e o destino fica escolhido para a próxima",
     !(await p.$("#transf-itens")) && await p.$eval("#transf-destino", (s) => s.value) === String(cozinha));
 

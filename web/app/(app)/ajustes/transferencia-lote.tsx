@@ -14,7 +14,7 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import BuscaCadastro from "@/components/busca-cadastro";
@@ -27,6 +27,8 @@ import { novaChave } from "@/lib/vales-emissao";
 
 type OndeTem = { id_local: number; local: string; quantidade: number };
 type Item = {
+  /** A linha (o mesmo produto pode sair de dois locais: duas linhas). */
+  linha: number;
   id_produto: number; nome: string; um: string;
   /** Os locais que a linha oferece: onde tem saldo (ou os da loja, se não tem em lugar nenhum). */
   opcoes: OndeTem[];
@@ -48,6 +50,7 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
   const [observacao, setObservacao] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [incluidos, setIncluidos] = useState(0);
+  const proxima = useRef(1);
   const [confirmando, setConfirmando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   // 🔑 A mesma chave até dar certo: tentar de novo (rede, toque duplo) não transfere duas vezes.
@@ -65,11 +68,36 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
     setItens((l) => l.map((i) => (i.origem === v ? { ...i, origem: "" } : i)));
   }
 
+  /**
+   * 🔑 (02/12/2026, dono: "pode liberar o mesmo produto de dois locais") Cada linha do mesmo produto sai de um
+   * local diferente: a linha só oferece os locais que as OUTRAS linhas dele ainda não usam.
+   */
+  const livres = (lista: Item[], i: Pick<Item, "id_produto" | "opcoes">, fora?: number) => {
+    const usados = new Set(lista.filter((x) => x.id_produto === i.id_produto && x.linha !== fora && x.origem)
+      .map((x) => x.origem));
+    return i.opcoes.filter((o) => o.id_local !== idDestino && !usados.has(String(o.id_local)));
+  };
+
+  /** Mais uma linha do mesmo produto; com um local livre só, ele já vem escolhido. */
+  function acrescentar(base: Omit<Item, "linha" | "origem" | "quantidade">) {
+    const sobra = livres(itens, base);
+    if (!sobra.length) {
+      aviso.erro(`${base.nome} já está saindo de todos os locais onde tem saldo. Mude a quantidade.`);
+      return;
+    }
+    const linha = proxima.current++;
+    setItens((l) => [...l, { ...base, linha, quantidade: "",
+      // Um local livre só (com saldo, e que não é o destino): vem escolhido. Fora isso, pergunta.
+      origem: !base.semSaldo && sobra.length === 1 ? String(sobra[0].id_local) : "" }]);
+  }
+
   async function incluir(p: ItemBusca | null) {
     if (!p) return;
     setIncluidos((x) => x + 1);
-    if (itens.some((i) => i.id_produto === p.id)) {
-      aviso.erro(`${p.nome} já está na lista. Mude a quantidade dele.`);
+    const existente = itens.find((i) => i.id_produto === p.id);
+    if (existente) {
+      // Já está na lista: a busca de novo é "mais um local" (a lista de onde tem já veio com a primeira linha).
+      acrescentar(existente);
       return;
     }
     setBuscando(true);
@@ -84,12 +112,7 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
     }
     const semSaldo = !com.length;
     const opcoes = semSaldo ? locais.map((l) => ({ id_local: l.id, local: l.nome, quantidade: 0 })) : com;
-    const candidatas = opcoes.filter((o) => o.id_local !== idDestino);
-    setItens((l) => (l.some((i) => i.id_produto === p.id) ? l : [...l, {
-      id_produto: p.id, nome: p.nome, um: String(p.bruto?.um_estoque ?? ""), opcoes, semSaldo,
-      // Um local só (com saldo, e que não é o destino): vem escolhido. Fora isso, pergunta.
-      origem: !semSaldo && candidatas.length === 1 ? String(candidatas[0].id_local) : "", quantidade: "",
-    }]));
+    acrescentar({ id_produto: p.id, nome: p.nome, um: String(p.bruto?.um_estoque ?? ""), opcoes, semSaldo });
   }
 
   const faltaOrigem = itens.some((i) => !i.origem);
@@ -151,14 +174,20 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
         {!!itens.length && (
           <ul className="flex flex-col divide-y divide-linha rounded border border-linha" id="transf-itens">
             {itens.map((i) => {
-              const opcoes = i.opcoes.filter((o) => o.id_local !== idDestino);
+              const opcoes = livres(itens, i, i.linha);
               const pergunta = !i.origem;
+              // Ainda há local com saldo que nenhuma linha deste produto usa: dá para tirar de mais um.
+              const outroLocal = !i.semSaldo && !!i.origem && livres(itens, i).length > 0;
               return (
-                <li key={i.id_produto} data-item={i.id_produto}
+                <li key={i.linha} data-item={i.id_produto} data-linha={i.linha}
                     className="grid items-start gap-3 p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto]">
                   <div className="min-w-0 pt-1">
                     <p className="font-semibold leading-tight">{i.nome}</p>
                     {i.semSaldo && <p className="mt-0.5 text-[12.5px] text-alerta">sem saldo em nenhum local: diga de onde sai</p>}
+                    {outroLocal && (
+                      <button type="button" className="link-acao mt-1.5 text-[12.5px]" data-outro-local={i.linha}
+                              onClick={() => acrescentar(i)}>+ tirar também de outro local</button>
+                    )}
                   </div>
                   <label className="min-w-0">
                     <span className="text-[12.5px] text-suave">Sai de</span>
@@ -221,7 +250,7 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
           <p>Para <b>{nomeDestino}</b>:</p>
           <ul className="mt-2 flex flex-col divide-y divide-linha text-[14px]" id="transf-resumo">
             {itens.map((i) => (
-              <li key={i.id_produto} className="flex justify-between gap-3 py-1.5">
+              <li key={i.linha} className="flex justify-between gap-3 py-1.5">
                 <span className="min-w-0">{i.nome} <span className="text-suave">· sai de {i.opcoes.find((o) => String(o.id_local) === i.origem)?.local}</span></span>
                 <b className="mono shrink-0">{qtd(n(i))} {i.um}</b>
               </li>
