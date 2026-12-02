@@ -20,6 +20,12 @@ import * as emissao from "@/lib/vales-emissao";
 const frase = (e: unknown) => (e instanceof Error ? e.message : "Não foi possível concluir.");
 const dia = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR");
 const momento = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+/** "47999105033" → "(47) 99910-5033". */
+const telefoneNaTela = (t: string) => {
+  const d = t.replace(/\D/g, "");
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+    : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : t;
+};
 /** O título das janelas: modelo, valor e, se houver, quem presenteia (opcional desde 02/12/2026). */
 const resumo = (v: emissao.Vale) => [v.modelo, reais(v.valor), v.presenteia].filter(Boolean).join(" · ");
 
@@ -40,6 +46,7 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
   const [valor, setValor] = useState(0);
   const [presenteia, setPresenteia] = useState("");
   const [recebe, setRecebe] = useState("");
+  const [telefone, setTelefone] = useState("");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   // 🔑 A mesma chave enquanto a janela está aberta: tentar de novo não cria outro vale.
@@ -58,7 +65,8 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
     setOcupado(true);
     try {
       aoGravar(await emissao.emitir({
-        id_modelo: idModelo, valor, presenteia: presenteia.trim() || null, recebe: recebe.trim() || null, chave,
+        id_modelo: idModelo, valor, presenteia: presenteia.trim() || null, recebe: recebe.trim() || null,
+        telefone: telefone.trim() || null, chave,
       }));
     } catch (x) {
       setErro(frase(x));
@@ -109,6 +117,10 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
             <Campo rotulo="Quem irá receber" opcional>
               <input className="campo" id="emitir-recebe" value={recebe} maxLength={80} autoComplete="off"
                      onChange={(e) => setRecebe(e.target.value)} />
+            </Campo>
+            <Campo rotulo="WhatsApp do cliente" opcional dica="Para enviar o vale pelo WhatsApp, agora ou depois.">
+              <input className="campo" id="emitir-telefone" value={telefone} maxLength={20} inputMode="tel"
+                     autoComplete="off" placeholder="(47) 99999-9999" onChange={(e) => setTelefone(e.target.value)} />
             </Campo>
           </>
         )}
@@ -337,7 +349,111 @@ function ImprimirCartoes({ aoFechar }: { aoFechar: () => void }) {
   );
 }
 
-type Janela = { qual: "novo" | "cartoes" } | { qual: "confirmar" | "cancelar" | "codigo"; vale: emissao.Vale };
+/**
+ * O vale pelo WhatsApp do celular da loja (pedido do dono, 02/12/2026): a conversa é lá, e o sistema
+ * só entrega o PDF. No celular, o compartilhar já leva o arquivo ao WhatsApp Business. No computador,
+ * o PDF é salvo e a conversa abre, e a pessoa anexa e marca como enviado.
+ * ⚠️ O PDF é buscado ao abrir a janela: no iPhone, o compartilhar só abre se for chamado direto do toque.
+ */
+function EnviarPeloWhatsapp({ vale, aoFechar, aoGravar }: {
+  vale: emissao.Vale; aoFechar: () => void; aoGravar: (v: emissao.Vale) => void;
+}) {
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [telefone, setTelefone] = useState(vale.telefone ? telefoneNaTela(vale.telefone) : "");
+  const [texto, setTexto] = useState(() => emissao.mensagemDoVale(vale, dia));
+  const [aberto, setAberto] = useState(false);
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    emissao.pdfParaEnviar(vale.id).then(setArquivo).catch((e) => setErro(frase(e)));
+  }, [vale.id]);
+  const compartilha = emissao.podeCompartilharArquivo(arquivo);
+
+  async function registrar() {
+    setErro("");
+    setOcupado(true);
+    try {
+      aoGravar(await emissao.registrarEnvio(vale.id, telefone.trim() || null));
+    } catch (x) {
+      setErro(frase(x));
+      setOcupado(false);
+    }
+  }
+
+  async function compartilhar() {
+    if (!arquivo) return;
+    setErro("");
+    try {
+      await navigator.share({ files: [arquivo], text: texto });
+    } catch (x) {
+      // Fechar o compartilhar sem escolher ninguém não é erro, e não conta como enviado.
+      if (x instanceof DOMException && x.name === "AbortError") return;
+      setErro("O celular não conseguiu compartilhar. Use “Salvar o PDF e abrir a conversa”.");
+      return;
+    }
+    await registrar();
+  }
+
+  function salvarEAbrir() {
+    if (!arquivo) return;
+    // ⚠️ A conversa abre ANTES de qualquer espera: depois, o navegador a trata como popup.
+    window.open(emissao.linkDaConversa(telefone, texto), "_blank", "noopener");
+    const url = URL.createObjectURL(arquivo);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = arquivo.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setAberto(true);
+  }
+
+  return (
+    <Modal titulo="Enviar pelo WhatsApp" descricao={resumo(vale)} aoFechar={aoFechar} largura="560px">
+      <div className="flex flex-col gap-4">
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        <Campo rotulo="WhatsApp do cliente" opcional dica="Com DDD. Fica guardado no vale.">
+          <input className="campo" id="whatsapp-telefone" value={telefone} maxLength={20} inputMode="tel"
+                 autoComplete="off" placeholder="(47) 99999-9999" onChange={(e) => setTelefone(e.target.value)} />
+        </Campo>
+        <Campo rotulo="Mensagem">
+          <textarea className="campo min-h-[96px]" id="whatsapp-texto" value={texto} maxLength={600}
+                    onChange={(e) => setTexto(e.target.value)} />
+        </Campo>
+        <Aviso tipo="info">
+          O PDF leva o código do vale: quem o recebe pode usá-lo. Confira o contato antes de enviar.
+        </Aviso>
+        {!arquivo && !erro && <Carregando />}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn btn-secundario" onClick={aoFechar}>Voltar</button>
+          {aberto ? (
+            <button type="button" className="btn btn-primario" id="whatsapp-marcar" disabled={ocupado} onClick={() => void registrar()}>
+              {ocupado ? "Gravando…" : "Já enviei: marcar como enviado"}
+            </button>
+          ) : (
+            <>
+              <button type="button" className={`btn ${compartilha ? "btn-secundario" : "btn-primario"}`} id="whatsapp-abrir"
+                      disabled={!arquivo || ocupado} onClick={salvarEAbrir}>
+                Salvar o PDF e abrir a conversa
+              </button>
+              {compartilha && (
+                <button type="button" className="btn btn-primario" id="whatsapp-compartilhar" disabled={ocupado}
+                        onClick={() => void compartilhar()}>
+                  {ocupado ? "Gravando…" : "Compartilhar no WhatsApp"}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+type Janela = { qual: "novo" | "cartoes" }
+  | { qual: "confirmar" | "cancelar" | "codigo" | "whatsapp"; vale: emissao.Vale };
 
 export default function PaginaEmissao() {
   const { pode } = useSessao();
@@ -456,6 +572,15 @@ export default function PaginaEmissao() {
                   {v.cupom && <> (cupom {v.cupom})</>}, confirmado por {v.confirmado_por}
                 </p>
               )}
+              {v.situacao === "ATIVO" && (v.telefone || v.enviado_em) && (
+                <p className="text-[13.5px] text-suave" data-envio>
+                  {v.telefone && <>WhatsApp {telefoneNaTela(v.telefone)}</>}
+                  {v.telefone && " · "}
+                  {v.enviado_em
+                    ? <>enviado pelo WhatsApp em {momento(v.enviado_em)} por {v.enviado_por}</>
+                    : <span className="text-alerta">ainda não enviado</span>}
+                </p>
+              )}
               {v.situacao === "CANCELADO" && <p className="break-words text-[13.5px] text-suave">Motivo: {v.motivo}</p>}
               <div className="mt-auto flex flex-wrap justify-end gap-2">
                 {v.situacao === "AGUARDANDO" && podeEmitir && (
@@ -474,6 +599,12 @@ export default function PaginaEmissao() {
                   <button type="button" className="btn btn-secundario" data-acao="imprimir" disabled={imprimindo === v.id}
                           onClick={() => void imprimir(v)}>{imprimindo === v.id ? "Abrindo…" : "Imprimir"}</button>
                 )}
+                {v.situacao === "ATIVO" && podeEmitir && (
+                  <button type="button" className="btn btn-primario" data-acao="whatsapp"
+                          onClick={() => { setOk(""); setJanela({ qual: "whatsapp", vale: v }); }}>
+                    {v.enviado_em ? "Enviar de novo" : "Enviar pelo WhatsApp"}
+                  </button>
+                )}
               </div>
             </li>
           ))}
@@ -487,9 +618,13 @@ export default function PaginaEmissao() {
       )}
       {janela?.qual === "confirmar" && (
         <ConfirmarPagamento vale={janela.vale} aoFechar={() => setJanela(null)}
-                            aoGravar={() => gravou("Pagamento confirmado. O vale já pode ser impresso.")} />
+                            aoGravar={() => gravou("Pagamento confirmado. O vale já pode ser impresso ou enviado pelo WhatsApp.")} />
       )}
       {janela?.qual === "codigo" && <VerCodigo vale={janela.vale} aoFechar={() => setJanela(null)} />}
+      {janela?.qual === "whatsapp" && (
+        <EnviarPeloWhatsapp vale={janela.vale} aoFechar={() => setJanela(null)}
+                            aoGravar={() => gravou("Envio registrado.")} />
+      )}
       {janela?.qual === "cartoes" && <ImprimirCartoes aoFechar={() => setJanela(null)} />}
       {janela?.qual === "cancelar" && (
         <CancelarVale vale={janela.vale} aoFechar={() => setJanela(null)} aoGravar={() => gravou("Vale cancelado.")} />

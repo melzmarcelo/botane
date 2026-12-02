@@ -79,9 +79,11 @@ class ValeEmitir(BaseModel):
     # 173: opcional (pedido do dono, 02/12/2026); no balcão, nem sempre se pergunta.
     presenteia: str | None = Field(default=None, max_length=80)
     recebe: str | None = Field(default=None, max_length=80)
+    # 173: o WhatsApp do cliente, opcional (venda pelo WhatsApp; o envio pode ser depois).
+    telefone: str | None = Field(default=None, max_length=30)
     chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
 
-    @field_validator("presenteia", "recebe", mode="before")
+    @field_validator("presenteia", "recebe", "telefone", mode="before")
     @classmethod
     def _nomes(cls, v):
         return _limpo(v) or None
@@ -105,6 +107,16 @@ class ValeConfirmar(BaseModel):
         if self.forma_pagamento != "PDV":
             self.cupom = None
         return self
+
+
+class ValeEnviado(BaseModel):
+    """O vale compartilhado pelo WhatsApp do celular da loja. O telefone, se veio, fica no vale."""
+    telefone: str | None = Field(default=None, max_length=30)
+
+    @field_validator("telefone", mode="before")
+    @classmethod
+    def _telefone(cls, v):
+        return _limpo(v) or None
 
 
 class CartoesImprimir(BaseModel):

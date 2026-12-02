@@ -89,6 +89,17 @@ imprimir **com o valor, sem o código**.
   "Sem nome de quem presenteia". ⚠️ A limpeza do roteiro de navegador é pelo modelo da rodada, não pelo nome.
 - 🔑 **A validade sai como "Usar até: dd/mm/aaaa"** (dono, 02/12/2026; `ROTULO_VALIDADE`). No cartão em
   branco, "Usar até:" sai impresso e a linha vem depois dele, para escrever só a data.
+- 🔑 **Venda pelo WhatsApp** (dono, 02/12/2026): a conversa é no **celular da loja (99207-9897, WhatsApp
+  Business no aparelho, fora da API)**; alguém negocia, recebe, emite no Botané e o sistema só entrega o
+  PDF. O dono escolheu o celular da loja, e não o número de Avisos (2510-0971, que pediria modelo
+  aprovado na Meta e chegaria de outro número). Também quis **emitir agora e enviar depois**.
+  - `vales.telefone` (opcional, só números, regra `telefone_valido` das reservas), `enviado_em` e
+    `enviado_por`. "Enviar pelo WhatsApp" em todo vale pago (`vales.emitir`); a busca acha pelo telefone.
+  - No celular: `navigator.share` com o PDF (`api.arquivo`). ⚠️ O PDF é buscado AO ABRIR a janela: no
+    iPhone, o compartilhar só abre chamado direto do toque. Cancelar o compartilhar não conta como enviado.
+  - No computador: salva o PDF e abre o `wa.me` (antes de qualquer espera, senão vira popup barrado);
+    depois a pessoa marca "Já enviei". ⚠️ "Enviado" = a pessoa compartilhou; o sistema não vê a entrega.
+  - ⚠️ O PDF tem o código: nunca vai para link público, só para o compartilhar.
 - No cadastro, a posição também em número ("Da esquerda" e "Do topo", em %), além de arrastar.
   Tamanho da letra e largura do espaço já existiam.
 - Cobertura: seção 7 da `smoke_vales_emissao.py` (60 no total), `verificar-vales-emissao.mjs` (35) e

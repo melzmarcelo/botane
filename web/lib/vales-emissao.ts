@@ -25,6 +25,11 @@ export type Vale = {
   valor_pago: number | null;
   forma_pagamento: FormaDePagamento | null;
   cupom: string | null;
+  /** Só os números, com DDD. Opcional: a venda pelo WhatsApp pode enviar depois. */
+  telefone: string | null;
+  /** Quando a pessoa compartilhou pelo WhatsApp do celular da loja (o sistema não vê a entrega). */
+  enviado_em: string | null;
+  enviado_por: string | null;
   confirmado_em: string | null;
   confirmado_por: string | null;
   motivo: string | null;
@@ -58,7 +63,7 @@ export function listar(parametros: Record<string, string>, filtros: { situacao: 
 
 export const modelos = () => api.get<ModeloParaEmitir[]>("/vales/emissoes/modelos");
 
-export const emitir = (d: { id_modelo: number; valor: number; presenteia: string | null; recebe: string | null; chave: string }) =>
+export const emitir = (d: { id_modelo: number; valor: number; presenteia: string | null; recebe: string | null; telefone: string | null; chave: string }) =>
   api.post<Vale>("/vales/emissoes", d);
 
 export const confirmar = (id: number, d: { forma_pagamento: FormaDePagamento; valor_pago: number | null; cupom: string | null }) =>
@@ -71,6 +76,40 @@ export const imprimir = (id: number) => api.abrir(`/vales/emissoes/${id}/vale.pd
 
 /** O código inteiro, para escrever no cartão à mão. ⚠️ Cada consulta fica na auditoria. */
 export const verCodigo = (id: number) => api.post<{ codigo: string }>(`/vales/emissoes/${id}/codigo`, {});
+
+/**
+ * Venda pelo WhatsApp (pedido do dono, 02/12/2026): a conversa é no celular da loja, e o sistema só
+ * entrega o PDF. ⚠️ O PDF tem o código inteiro: nunca vai para link público, só para o compartilhar.
+ */
+export const NOME_DO_ARQUIVO = "vale-presente-botane.pdf";
+
+export async function pdfParaEnviar(id: number): Promise<File> {
+  const blob = await api.arquivo(`/vales/emissoes/${id}/vale.pdf`);
+  return new File([blob], NOME_DO_ARQUIVO, { type: "application/pdf" });
+}
+
+export const registrarEnvio = (id: number, telefone: string | null) =>
+  api.post<Vale>(`/vales/emissoes/${id}/whatsapp`, { telefone });
+
+/** O texto que vai junto do PDF. */
+export function mensagemDoVale(v: Vale, dia: (d: string) => string): string {
+  const valor = v.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const para = v.recebe ? `, para ${v.recebe}` : "";
+  return `Olá! Segue o vale-presente Botané de ${valor}${para}. Usar até ${dia(v.validade!)}. Apresente o código na loja.`;
+}
+
+/** wa.me com o número (55 + DDD + número) e o texto. Sem telefone, o WhatsApp pede o contato. */
+export function linkDaConversa(telefone: string | null, texto: string): string {
+  const d = (telefone ?? "").replace(/\D/g, "");
+  const numero = d.length === 10 || d.length === 11 ? `55${d}` : d;
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+}
+
+/** O celular sabe entregar um arquivo a outro app (o WhatsApp Business)? */
+export function podeCompartilharArquivo(arquivo: File | null): boolean {
+  return !!arquivo && typeof navigator !== "undefined" && "canShare" in navigator
+    && navigator.canShare({ files: [arquivo] });
+}
 
 export type FolhaDosCartoes = "CARTAO" | "A4";
 

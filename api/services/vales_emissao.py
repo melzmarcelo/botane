@@ -17,7 +17,7 @@ from decimal import Decimal
 from fastapi import HTTPException
 
 import relogio
-from services import vales
+from services import reserva_clientes as clientes, vales
 from services.contas_fixas import somar_meses
 
 # Sem 0/O, 1/I/L, que se confundem no papel e ao telefone. 31 letras ^ 12 ≈ 7,9 × 10^17 códigos.
@@ -28,11 +28,18 @@ FORMAS = {"PIX": "Pix", "DINHEIRO": "Dinheiro", "CREDITO": "Crédito", "DEBITO":
 _SQL = """SELECT v.id, v.id_unidade, v.id_modelo, m.nome AS modelo, v.situacao, v.valor, v.validade_meses,
                  v.presenteia, v.recebe, v.codigo, v.validade, v.valor_pago, v.forma_pagamento, v.cupom,
                  v.confirmado_em, uc.nome AS confirmado_por, v.motivo, v.cancelado_em,
+                 v.telefone, v.enviado_em, uv.nome AS enviado_por,
                  v.criado_em, ue.nome AS criado_por
             FROM vales v
             JOIN vale_modelos m ON m.id = v.id_modelo
             JOIN usuarios ue ON ue.id = v.criado_por
-            LEFT JOIN usuarios uc ON uc.id = v.confirmado_por"""
+            LEFT JOIN usuarios uc ON uc.id = v.confirmado_por
+            LEFT JOIN usuarios uv ON uv.id = v.enviado_por"""
+
+
+def _telefone(v: str | None) -> str | None:
+    """Só os números, com DDD (a regra das reservas). Vazio continua vazio: o telefone é opcional."""
+    return clientes.telefone_valido(v) if v else None
 
 
 def gerar_codigo() -> str:
@@ -63,9 +70,14 @@ def consulta(id_unidade: int, situacao: str | None, busca: str | None) -> tuple[
         params.append(situacao)
     if busca and busca.strip():
         termo = "%" + busca.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        # O cupom entra na busca: é como o caixa acha o vale vendido no PDV.
-        sql += " AND (v.presenteia ILIKE %s OR v.recebe ILIKE %s OR m.nome ILIKE %s OR v.cupom ILIKE %s)"
+        # O cupom entra na busca: é como o caixa acha o vale vendido no PDV. E o telefone, pelos números.
+        sql += " AND (v.presenteia ILIKE %s OR v.recebe ILIKE %s OR m.nome ILIKE %s OR v.cupom ILIKE %s"
         params += [termo, termo, termo, termo]
+        digitos = clientes.so_digitos(busca)
+        if len(digitos) >= 4:
+            sql += " OR v.telefone LIKE %s"
+            params.append(f"%{digitos}%")
+        sql += ")"
     return sql + " ORDER BY v.id DESC", params
 
 
@@ -109,6 +121,8 @@ def modelos_para_emitir(cur, id_unidade: int) -> list[dict]:
 
 def emitir(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[dict, bool]:
     """O pedido, aguardando pagamento. Devolve (vale, nasceu agora?)."""
+    d = {**d, "telefone": _telefone(d.get("telefone"))}
+
     def repetido():
         cur.execute("SELECT id FROM vales WHERE id_unidade = %s AND chave = %s", (id_unidade, d["chave"]))
         r = cur.fetchone()
@@ -117,8 +131,8 @@ def emitir(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[dict, bool]:
         v = obter(cur, id_unidade, r["id"])
         # ⚠️ A mesma chave com outros dados não é toque duplo: devolver o antigo calado faria a
         # pessoa achar que gravou o que digitou.
-        if (v["id_modelo"], v["valor"], v["presenteia"], v["recebe"]) != (
-                d["id_modelo"], d["valor"], d["presenteia"], d["recebe"]):
+        if (v["id_modelo"], v["valor"], v["presenteia"], v["recebe"], v["telefone"]) != (
+                d["id_modelo"], d["valor"], d["presenteia"], d["recebe"], d["telefone"]):
             raise HTTPException(status_code=409, detail="Este pedido já foi gravado com outros dados. "
                                                         "Feche a janela e confira a lista.")
         return v
@@ -135,11 +149,11 @@ def emitir(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[dict, bool]:
         raise HTTPException(status_code=409, detail="Este valor não está na lista do modelo.")
     cur.execute(
         """INSERT INTO vales (id_unidade, id_modelo, valor, validade_meses, presenteia, recebe,
-                              chave, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                              telefone, chave, criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (id_unidade, chave) DO NOTHING RETURNING id""",
         (id_unidade, m["id"], d["valor"], m["validade_meses"], d["presenteia"], d["recebe"],
-         d["chave"], id_usuario))
+         d["telefone"], d["chave"], id_usuario))
     novo = cur.fetchone()
     if not novo:  # o outro toque gravou no meio do caminho
         return repetido(), False
@@ -201,6 +215,21 @@ def valores_da_arte(v: dict) -> dict[str, str]:
     return {"VALOR": em_reais(v["valor"]), "CODIGO": v["codigo"],
             "VALIDADE": f"{vales.ROTULO_VALIDADE} {v['validade']:%d/%m/%Y}",
             "NOME": v["presenteia"] or "", "PARA": v["recebe"] or ""}
+
+
+def registrar_envio(cur, id_unidade: int, id_vale: int, telefone: str | None, id_usuario: int) -> dict:
+    """O vale compartilhado pelo WhatsApp do celular da loja (pedido do dono, 02/12/2026).
+
+    ⚠️ O sistema não manda a mensagem nem vê a entrega: registra que a pessoa compartilhou, quem e
+    quando. Pode ser logo depois da confirmação ou dias depois; enviar de novo atualiza o registro.
+    O telefone informado agora fica no vale; sem ele, o que já estava continua.
+    """
+    v = _travar(cur, id_unidade, id_vale)
+    if v["situacao"] != "ATIVO":
+        raise HTTPException(status_code=409, detail="Só se envia vale com o pagamento confirmado.")
+    cur.execute("""UPDATE vales SET telefone = coalesce(%s, telefone), enviado_em = now(), enviado_por = %s
+                    WHERE id = %s""", (_telefone(telefone), id_usuario, id_vale))
+    return obter(cur, id_unidade, id_vale)
 
 
 def codigo_completo(cur, id_unidade: int, id_vale: int) -> str:

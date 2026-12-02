@@ -21,7 +21,14 @@ ALTER TABLE vales ADD CONSTRAINT ck_vale_cupom CHECK (cupom IS NULL OR forma_pag
 -- Quem presenteia passa a ser opcional (pedido do dono, 02/12/2026): no balcão, nem sempre se pergunta.
 ALTER TABLE vales ALTER COLUMN presenteia DROP NOT NULL;
 
-UPDATE permissoes SET descricao = 'Emitir, imprimir (também os cartões em branco) e cancelar vales ainda não pagos'
+-- Venda pelo WhatsApp (pedido do dono, 02/12/2026): a conversa é no celular da loja, e o sistema só
+-- entrega o PDF ao compartilhar do aparelho. O telefone é opcional, e o envio fica registrado (quem e
+-- quando). ⚠️ "Enviado" quer dizer que a pessoa compartilhou: o sistema não vê a entrega.
+ALTER TABLE vales ADD COLUMN IF NOT EXISTS telefone varchar(20);
+ALTER TABLE vales ADD COLUMN IF NOT EXISTS enviado_em timestamptz;
+ALTER TABLE vales ADD COLUMN IF NOT EXISTS enviado_por integer REFERENCES usuarios(id);
+
+UPDATE permissoes SET descricao = 'Emitir, imprimir (também os cartões em branco), enviar pelo WhatsApp e cancelar vales ainda não pagos'
  WHERE chave = 'vales.emitir';
 
 -- 🔑 Ver o código inteiro na tela é chave À PARTE (pedido do dono, 02/12/2026): é o que o caixa

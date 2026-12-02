@@ -126,6 +126,7 @@ try {
   await p.click('[data-valor="100"]');
   await p.type("#emitir-presenteia", QUEM);
   await p.type("#emitir-recebe", "Beto");
+  await p.type("#emitir-telefone", "(47) 99910-5033");
   checar("com tudo preenchido, Emitir liga", !(await p.$eval("#emitir-gravar", (b) => b.disabled)));
   await p.click("#emitir-gravar");
   await p.waitForFunction(() => /Vale emitido/.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
@@ -190,6 +191,33 @@ try {
   await p.waitForFunction(() => !document.querySelector("#codigo-completo"), { timeout: 5000 }).catch(() => {});
   checar("fechado, o código sai da página", !(await p.$("#codigo-completo")));
 
+  console.log("\n4c. enviar pelo WhatsApp do celular da loja (aqui, o caminho do computador)");
+  checar("o cartão mostra o WhatsApp e que ainda não foi enviado",
+    await p.$eval(`${cartao("ATIVO")} [data-envio]`, (e) => /\(47\) 99910-5033/.test(e.innerText) && /ainda não enviado/.test(e.innerText))
+      .catch(() => false));
+  // ⚠️ A conversa abriria o wa.me de verdade: aqui o window.open só anota o endereço.
+  await p.evaluate(() => { window.__abriu = []; window.open = (u) => { window.__abriu.push(String(u)); return null; }; });
+  await p.click(`${cartao("ATIVO")} [data-acao="whatsapp"]`);
+  await p.waitForSelector("#whatsapp-texto", { timeout: 10000 });
+  checar("a janela já traz o telefone do vale e a mensagem com o valor e o 'Usar até'",
+    await p.$eval("#whatsapp-telefone", (e) => e.value) === "(47) 99910-5033"
+      && /R\$\s?100,00/.test(await p.$eval("#whatsapp-texto", (e) => e.value))
+      && /Usar até \d{2}\/\d{2}\/\d{4}/.test(await p.$eval("#whatsapp-texto", (e) => e.value)));
+  await p.waitForFunction(() => !document.querySelector("#whatsapp-abrir")?.disabled, { timeout: 15000 }).catch(() => {});
+  await p.click("#whatsapp-abrir");
+  await p.waitForSelector("#whatsapp-marcar", { timeout: 5000 }).catch(() => {});
+  const abriu = await p.evaluate(() => window.__abriu);
+  checar("abre a conversa do cliente com o texto", abriu.length === 1 && abriu[0].startsWith("https://wa.me/5547999105033?text=")
+    && decodeURIComponent(abriu[0]).includes("vale-presente Botané"), abriu);
+  checar("e pede para marcar como enviado depois de anexar", !!(await p.$("#whatsapp-marcar")));
+  await p.click("#whatsapp-marcar");
+  await p.waitForFunction(() => /Envio registrado/.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
+  await p.waitForFunction(() => /enviado pelo WhatsApp em/.test(document.querySelector('[data-situacao="ATIVO"] [data-envio]')?.innerText ?? ""),
+                          { timeout: 15000 }).catch(() => {});
+  checar("o cartão registra o envio e o botão vira 'Enviar de novo'",
+    await p.$eval(`${cartao("ATIVO")} [data-envio]`, (e) => /enviado pelo WhatsApp em/.test(e.innerText)).catch(() => false)
+      && await p.$eval(`${cartao("ATIVO")} [data-acao="whatsapp"]`, (b) => b.textContent.trim()) === "Enviar de novo");
+
   console.log("\n5. cancelar um segundo vale");
   await p.click("#emitir-vale");
   await p.waitForSelector("#emitir-modelo", { timeout: 15000 });
@@ -237,6 +265,24 @@ try {
   checar("o cartão do vale diz PDV e o cupom", await p.evaluate(temCupom, CUPOM));
   await buscar(CUPOM);
   checar("a busca acha pelo cupom", (await p.$$("[data-emitido]")).length === 1);
+
+  // O caminho do celular: o compartilhar do aparelho, simulado (o Chrome sem tela não tem).
+  await p.evaluate(() => {
+    window.__compartilhou = null;
+    navigator.canShare = (d) => !!d?.files?.length;
+    navigator.share = async (d) => { window.__compartilhou = { arquivo: d.files[0].name, tipo: d.files[0].type, texto: d.text }; };
+  });
+  await p.click(`${cartao("ATIVO")} [data-acao="whatsapp"]`);
+  await p.waitForSelector("#whatsapp-compartilhar", { timeout: 15000 }).catch(() => {});
+  checar("no celular, aparece 'Compartilhar no WhatsApp'", !!(await p.$("#whatsapp-compartilhar")));
+  await p.click("#whatsapp-compartilhar").catch(() => {});
+  await p.waitForFunction(() => /enviado pelo WhatsApp em/.test(document.querySelector('[data-situacao="ATIVO"] [data-envio]')?.innerText ?? ""),
+                          { timeout: 15000 }).catch(() => {});
+  const compartilhou = await p.evaluate(() => window.__compartilhou);
+  checar("entrega o PDF do vale ao compartilhar e registra o envio",
+    compartilhou?.arquivo === "vale-presente-botane.pdf" && compartilhou?.tipo === "application/pdf"
+      && await p.$eval(`${cartao("ATIVO")} [data-envio]`, (e) => /enviado pelo WhatsApp em/.test(e.innerText)).catch(() => false),
+    { compartilhou, janela: await p.evaluate(() => document.querySelector('[role="dialog"]')?.innerText ?? "(fechada)") });
   await buscar(QUEM);
 
   console.log("\n5c. imprimir cartões em branco");

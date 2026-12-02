@@ -365,6 +365,34 @@ st, b, _c = pedir("GET", f"/vales/modelos/{modelo}/prova.pdf", token=token)
 texto = fitz.open(stream=b, filetype="pdf")[0].get_text() if st == 200 else ""
 checar("a prova mostra o exemplo com 'Usar até:'", "Usar até: 31/12/2099" in texto, texto)
 
+# Venda pelo WhatsApp (dono, 02/12/2026): a conversa é no celular da loja; o sistema guarda o telefone
+# e registra o envio, que pode ser depois.
+print("9. o telefone e o envio pelo WhatsApp")
+nova = lambda **k: chamar("POST", "/vales/emissoes", {"id_modelo": modelo, "valor": 500, "presenteia": None,  # noqa: E731
+                                                      "recebe": None, "chave": PREFIXO + uuid.uuid4().hex[:8], **k}, token)
+st, r = nova(telefone="12345")
+checar("telefone sem DDD: 422", st == 422, (st, r))
+st, w1 = nova(telefone="(47) 99910-5033")
+checar("emite com o telefone, guardado só com os números", st == 201 and w1["telefone"] == "47999105033", (st, w1))
+st, r = chamar("POST", f"/vales/emissoes/{w1['id']}/whatsapp", {}, token)
+checar("antes do pagamento, não se envia (409)", st == 409, (st, r))
+confirmar(w1["id"], forma_pagamento="PIX")
+st, r = chamar("POST", f"/vales/emissoes/{w1['id']}/whatsapp", {}, token)
+checar("pago, registra o envio com quem e quando, e mantém o telefone",
+       st == 200 and r["enviado_em"] and r["enviado_por"] and r["telefone"] == "47999105033", (st, r))
+primeiro = r.get("enviado_em")
+st, r = chamar("POST", f"/vales/emissoes/{w1['id']}/whatsapp", {"telefone": "47 3333-4444"}, token)
+checar("enviar de novo troca o telefone e atualiza o registro",
+       st == 200 and r["telefone"] == "4733334444" and r["enviado_em"] >= primeiro, (st, r))
+st, b, _c = pedir("GET", "/vales/emissoes?busca=3333-4444&limite=100", token=token)
+checar("a lista acha pelo telefone, com ou sem máscara", st == 200 and [x["id"] for x in json.loads(b)] == [w1["id"]], b[:200])
+checar("sem a permissão: 403", chamar("POST", f"/vales/emissoes/{w1['id']}/whatsapp", {}, cozinha)[0] == 403)
+with get_cursor() as cur:
+    cur.execute("""SELECT count(*) AS n FROM auditoria WHERE entidade = 'vale' AND id_entidade::text = %s
+                     AND acao = 'enviar_whatsapp'""", (str(w1["id"]),))
+    n = cur.fetchone()["n"]
+checar("cada envio fica na auditoria", n == 2, n)
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)

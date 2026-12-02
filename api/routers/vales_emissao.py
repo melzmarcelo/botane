@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 import arquivos
 import auditoria
 from database import get_cursor
-from models.vales import CartoesImprimir, ValeCancelar, ValeConfirmar, ValeEmitir
+from models.vales import CartoesImprimir, ValeCancelar, ValeConfirmar, ValeEmitir, ValeEnviado
 from paginacao import pagina
 from routers.reservas import _unidade
 from seguranca import Contexto, requer_permissao
@@ -67,6 +67,17 @@ def confirmar(id_vale: int, body: ValeConfirmar, ctx: Contexto = Depends(_CONFIR
                                         "forma": v["forma_pagamento"], "cupom": v["cupom"],
                                         "validade": str(v["validade"])},
                                 id_unidade=id_unidade)
+        return servico.saida(v)
+
+
+@router.post("/{id_vale}/whatsapp")
+def enviado_pelo_whatsapp(id_vale: int, body: ValeEnviado, ctx: Contexto = Depends(_EMITIR)) -> dict:
+    """Registra o vale compartilhado pelo WhatsApp do celular da loja. O PDF sai por `vale.pdf`."""
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        v = servico.registrar_envio(cur, id_unidade, id_vale, body.telefone, ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "enviar_whatsapp",
+                            depois={"telefone": v["telefone"]}, id_unidade=id_unidade)
         return servico.saida(v)
 
 
