@@ -60,11 +60,19 @@ try {
 
   console.log("1. marcar a gôndola e montar o planograma");
   await p.goto(`${WEB}/gondolas`, { waitUntil: "networkidle2" });
-  await p.waitForSelector(`[data-exposicao="${gel}"]`, { timeout: 30000 });
+  await p.waitForSelector("#escolher-gondolas", { timeout: 30000 });
   checar("o menu tem Gôndolas e Reposição de gôndolas",
     !!(await p.$('a[href="/gondolas"]')) && !!(await p.$('a[href="/gondolas/reposicao"]')));
+  // Quais locais são gôndolas fica numa janela (a loja tem muitos locais), com busca.
+  await p.click("#escolher-gondolas");
+  await p.waitForSelector("#procurar-local-gondola", { timeout: 10000 });
+  await p.type("#procurar-local-gondola", `Geladeira tela ${MARCA}`);
+  checar("a busca da janela filtra os locais", (await p.$$("#lista-locais-gondola [data-local]")).length === 1);
   await p.click(`[data-exposicao="${gel}"]`);
+  await p.waitForFunction((id) => document.querySelector(`[data-exposicao="${id}"]`)?.checked, { timeout: 10000 }, gel);
+  await p.click("#fechar-escolher-gondolas");
   await p.waitForSelector(`[data-abastece="${gel}"]`, { timeout: 10000 });
+  checar("a gôndola marcada vira aba e já fica aberta", !!(await p.$(`[data-aba-gondola="${gel}"][aria-selected="true"]`)));
   await p.select(`[data-abastece="${gel}"]`, String(est));
   await esperar(1200);
   const cfg = sql("    cur.execute('SELECT exposicao, id_local_abastece FROM locais_estoque WHERE id = %s', (int(sys.argv[1]),)); r = cur.fetchone(); print(r['exposicao'], r['id_local_abastece'])", gel);
@@ -82,6 +90,10 @@ try {
   await p.waitForSelector("[data-item-gondola]", { timeout: 10000 }).catch(() => {});
   checar("o suco entra no planograma (todo dia, 12, repor no 3)",
     /12\s*UN/.test(await p.$eval('[data-secao-camada="FIXO"]', (e) => e.textContent).catch(() => "")));
+  await p.click("#ver-dia");
+  await p.waitForSelector("#planograma-do-dia", { timeout: 10000 }).catch(() => {});
+  checar("\"como fica num dia\" mostra o suco (todo dia vale em qualquer dia)",
+    (await p.$eval("#planograma-do-dia", (e) => e.textContent).catch(() => "")).toUpperCase().includes(`SUCO GONDOLA TELA ${MARCA}`));
 
   console.log("\n2. a reposição do dia");
   await p.goto(`${WEB}/gondolas/reposicao`, { waitUntil: "networkidle2" });
