@@ -1,0 +1,240 @@
+"use client";
+
+/**
+ * Ajustes ▸ Transferência: VÁRIOS produtos para UM destino, de uma vez.
+ *
+ * 🔑 Pedido do dono (02/12/2026): "hoje estamos fazendo item por item, podemos fazer de uma quantidade maior; quando
+ * colocamos o produto, já mostrar onde ele está disponível, e não listar todos os locais; e selecionar o local de
+ * destino uma vez, pois todos vão para o mesmo local." Usa o mesmo envio das Tarefas (`POST /tarefas/transferir`):
+ * entra tudo ou nada, a mesma chave no toque duplo, e para outra loja vira remessa (uma por local de origem).
+ *
+ * 🔴 **De onde sai nunca é adivinhado** (a regra de 169): com saldo num local só, ele vem escolhido; com mais de um,
+ * a linha pergunta, e a lista mostra SÓ onde o produto tem saldo, com quanto tem. Sem saldo em lugar nenhum, aí sim
+ * vêm os locais da loja, com o aviso. O que a linha mostra é o que vai no envio.
+ */
+
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+
+import { useAviso } from "@/components/aviso-flutuante";
+import BuscaCadastro from "@/components/busca-cadastro";
+import { Aviso, Campo, Cartao, Confirmacao } from "@/components/ui";
+import { api } from "@/lib/api";
+import { fonteProdutos, type ItemBusca } from "@/lib/busca-cadastro";
+import { type Local } from "@/lib/cadastros";
+import { plural, qtd, textoParaNumero } from "@/lib/numeros";
+import { novaChave } from "@/lib/vales-emissao";
+
+type OndeTem = { id_local: number; local: string; quantidade: number };
+type Item = {
+  id_produto: number; nome: string; um: string;
+  /** Os locais que a linha oferece: onde tem saldo (ou os da loja, se não tem em lugar nenhum). */
+  opcoes: OndeTem[];
+  semSaldo: boolean;
+  /** "" = ainda não escolhido. */
+  origem: string;
+  quantidade: string;
+};
+
+const PRODUTOS = fonteProdutos("controla_estoque=true");
+
+export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, aoLancar }: {
+  locais: Local[]; locaisTodos: Local[]; outraLoja: (l: Local) => boolean; aoLancar: () => void;
+}) {
+  const router = useRouter();
+  const aviso = useAviso();
+  const [destino, setDestino] = useState("");
+  const [itens, setItens] = useState<Item[]>([]);
+  const [observacao, setObservacao] = useState("");
+  const [buscando, setBuscando] = useState(false);
+  const [incluidos, setIncluidos] = useState(0);
+  const [confirmando, setConfirmando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  // 🔑 A mesma chave até dar certo: tentar de novo (rede, toque duplo) não transfere duas vezes.
+  const [chave, setChave] = useState(novaChave);
+  const destinos = locaisTodos.length ? locaisTodos : locais;
+  const idDestino = Number(destino) || null;
+
+  const n = (i: Item) => textoParaNumero(i.quantidade) ?? 0;
+  const tem = (i: Item) => Number(i.opcoes.find((o) => String(o.id_local) === i.origem)?.quantidade ?? 0);
+  const mudar = (alvo: Item, d: Partial<Item>) => setItens((l) => l.map((i) => (i === alvo ? { ...i, ...d } : i)));
+
+  /** Trocar o destino: a linha que saía DELE perde a origem (e a pergunta volta), em vez de mandar para si mesmo. */
+  function trocarDestino(v: string) {
+    setDestino(v);
+    setItens((l) => l.map((i) => (i.origem === v ? { ...i, origem: "" } : i)));
+  }
+
+  async function incluir(p: ItemBusca | null) {
+    if (!p) return;
+    setIncluidos((x) => x + 1);
+    if (itens.some((i) => i.id_produto === p.id)) {
+      aviso.erro(`${p.nome} já está na lista. Mude a quantidade dele.`);
+      return;
+    }
+    setBuscando(true);
+    let com: OndeTem[] = [];
+    try {
+      // A rota do cadastro diz onde está e quanto tem, sem custo (169): serve a quem só transfere.
+      com = (await api.get<OndeTem[]>(`/produtos/${p.id}/locais`)).filter((l) => Number(l.quantidade) > 0);
+    } catch {
+      com = []; // sem a resposta, cai para os locais da loja, com a pergunta
+    } finally {
+      setBuscando(false);
+    }
+    const semSaldo = !com.length;
+    const opcoes = semSaldo ? locais.map((l) => ({ id_local: l.id, local: l.nome, quantidade: 0 })) : com;
+    const candidatas = opcoes.filter((o) => o.id_local !== idDestino);
+    setItens((l) => (l.some((i) => i.id_produto === p.id) ? l : [...l, {
+      id_produto: p.id, nome: p.nome, um: String(p.bruto?.um_estoque ?? ""), opcoes, semSaldo,
+      // Um local só (com saldo, e que não é o destino): vem escolhido. Fora isso, pergunta.
+      origem: !semSaldo && candidatas.length === 1 ? String(candidatas[0].id_local) : "", quantidade: "",
+    }]));
+  }
+
+  const faltaOrigem = itens.some((i) => !i.origem);
+  const faltaQtd = itens.some((i) => n(i) <= 0);
+  const vaiFicarNegativo = itens.filter((i) => i.origem && n(i) > tem(i));
+  const pronto = !!idDestino && itens.length > 0 && !faltaOrigem && !faltaQtd;
+  const nomeDestino = useMemo(() => {
+    const d = destinos.find((l) => l.id === idDestino);
+    return d ? `${d.nome}${outraLoja(d) ? ` · ${d.loja}` : ""}` : "";
+  }, [destinos, idDestino, outraLoja]);
+
+  async function transferir() {
+    setConfirmando(false);
+    setEnviando(true);
+    try {
+      const r = await api.post<{ message: string; remessas?: number[] }>("/tarefas/transferir", {
+        chave, id_local_destino: idDestino, observacao: observacao.trim() || null,
+        itens: itens.map((i) => ({ id_produto: i.id_produto, id_local_origem: Number(i.origem), quantidade: n(i) })),
+      });
+      aviso.sucesso(r.message, r.remessas?.length
+        ? { texto: r.remessas.length === 1 ? "ver a remessa" : "ver as remessas",
+            ao: () => router.push(r.remessas!.length === 1 ? `/transferencias/${r.remessas![0]}` : "/transferencias") }
+        : undefined);
+      // O destino fica: quem leva para a cozinha costuma levar mais. A lista e a chave recomeçam.
+      setItens([]);
+      setObservacao("");
+      setChave(novaChave());
+      aoLancar();
+    } catch (e) {
+      aviso.erro(e instanceof Error ? e.message : "Não foi possível transferir");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Cartao titulo="Lançar transferência">
+      <div className="flex flex-col gap-4" id="transferencia-lote">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo rotulo="Para qual local" dica="Todos os produtos vão para ele.">
+            <select className="campo" id="transf-destino" value={destino} onChange={(e) => trocarDestino(e.target.value)}>
+              <option value="">— escolha —</option>
+              {destinos.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {/* ⚠️ O nome da loja entra quando há mais de uma: sem ele haveria dois "Estoque". */}
+                  {l.nome}{outraLoja(l) ? ` · ${l.loja}` : ""}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo rotulo={itens.length ? "Mais um produto" : "Produto"} dica="código ou nome, e Tab">
+            {/* A busca recomeça vazia depois de cada produto (o `key` novo), com o cursor nela: é o próximo. */}
+            <BuscaCadastro key={incluidos} fonte={PRODUTOS} selecionado={null} autoFocus={incluidos > 0}
+                           aoEscolher={(i) => void incluir(i)} />
+          </Campo>
+        </div>
+        {buscando && <p className="text-[13.5px] text-suave">Vendo onde o produto está…</p>}
+
+        {!!itens.length && (
+          <ul className="flex flex-col divide-y divide-linha rounded border border-linha" id="transf-itens">
+            {itens.map((i) => {
+              const opcoes = i.opcoes.filter((o) => o.id_local !== idDestino);
+              const pergunta = !i.origem;
+              return (
+                <li key={i.id_produto} data-item={i.id_produto}
+                    className="grid items-start gap-3 p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto]">
+                  <div className="min-w-0 pt-1">
+                    <p className="font-semibold leading-tight">{i.nome}</p>
+                    {i.semSaldo && <p className="mt-0.5 text-[12.5px] text-alerta">sem saldo em nenhum local: diga de onde sai</p>}
+                  </div>
+                  <label className="min-w-0">
+                    <span className="text-[12.5px] text-suave">Sai de</span>
+                    {/* 🔴 Só onde TEM saldo, com quanto tem; com mais de um, vem em branco e pergunta. */}
+                    <select className={`campo mt-0.5 ${pergunta ? "border-alerta" : ""}`} data-origem={i.id_produto}
+                            value={opcoes.some((o) => String(o.id_local) === i.origem) ? i.origem : ""}
+                            onChange={(e) => mudar(i, { origem: e.target.value })}>
+                      <option value="">{opcoes.length > 1 ? `— está em ${opcoes.length} locais, escolha —` : "— escolha —"}</option>
+                      {opcoes.map((o) => (
+                        <option key={o.id_local} value={o.id_local}>
+                          {o.local}{i.semSaldo ? "" : ` — ${qtd(o.quantidade)} ${i.um}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="min-w-0">
+                    <span className="text-[12.5px] text-suave">Quantidade{i.um ? ` (${i.um})` : ""}</span>
+                    <div className="mt-0.5 flex gap-1.5">
+                      <input className="campo mono min-w-0" inputMode="decimal" data-qtd={i.id_produto} value={i.quantidade}
+                             onChange={(e) => mudar(i, { quantidade: e.target.value })} />
+                      {tem(i) > 0 && (
+                        <button type="button" className="btn btn-secundario btn-pequeno shrink-0" data-tudo={i.id_produto}
+                                title="Levar tudo o que tem neste local"
+                                // ⚠️ O número exato, e não o formatado: `qtd` arredonda para a tela.
+                                onClick={() => mudar(i, { quantidade: String(tem(i)).replace(".", ",") })}>tudo</button>
+                      )}
+                    </div>
+                    {i.origem && n(i) > tem(i) && (
+                      <p className="mt-0.5 text-[12.5px] text-alerta">mais do que o sistema tem ali ({qtd(tem(i))})</p>
+                    )}
+                  </div>
+                  <button type="button" className="link-acao link-acao-erro justify-self-start sm:self-center sm:justify-self-auto" aria-label={`Tirar ${i.nome}`}
+                          onClick={() => setItens((l) => l.filter((x) => x !== i))}>tirar</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <Campo rotulo="Observação" dica="vale para todos os produtos">
+            <input className="campo" id="transf-observacao" value={observacao} maxLength={240} placeholder="o que aconteceu"
+                   onChange={(e) => setObservacao(e.target.value)} />
+          </Campo>
+          <button type="button" className="btn btn-primario" id="transf-enviar" disabled={!pronto || enviando}
+                  aria-busy={enviando} onClick={() => setConfirmando(true)}>
+            {enviando ? "Transferindo…"
+              : !itens.length ? "Inclua os produtos"
+                : !idDestino ? "Escolha para onde vai"
+                  : faltaOrigem ? "Falta dizer de onde sai"
+                    : faltaQtd ? "Falta a quantidade"
+                      : `Transferir ${plural(itens.length, "produto", "produtos")}`}
+          </button>
+        </div>
+      </div>
+
+      {confirmando && (
+        <Confirmacao titulo="Transferir" rotuloConfirmar={`Transferir ${plural(itens.length, "produto", "produtos")}`}
+                     ocupado={enviando} aoCancelar={() => setConfirmando(false)} aoConfirmar={() => void transferir()}>
+          <p>Para <b>{nomeDestino}</b>:</p>
+          <ul className="mt-2 flex flex-col divide-y divide-linha text-[14px]" id="transf-resumo">
+            {itens.map((i) => (
+              <li key={i.id_produto} className="flex justify-between gap-3 py-1.5">
+                <span className="min-w-0">{i.nome} <span className="text-suave">· sai de {i.opcoes.find((o) => String(o.id_local) === i.origem)?.local}</span></span>
+                <b className="mono shrink-0">{qtd(n(i))} {i.um}</b>
+              </li>
+            ))}
+          </ul>
+          {!!vaiFicarNegativo.length && (
+            <p className="mt-3 text-[13.5px] text-alerta">
+              O sistema tem menos do que sai de: {vaiFicarNegativo.map((i) => i.nome).join(", ")}. O saldo vai ficar
+              negativo; confira o local e a quantidade.
+            </p>
+          )}
+        </Confirmacao>
+      )}
+    </Cartao>
+  );
+}

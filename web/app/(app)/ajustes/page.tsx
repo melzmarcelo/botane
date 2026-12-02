@@ -1,7 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
@@ -17,6 +15,7 @@ import CustoReferencia from "./custo-referencia";
 import ExplicaTela from "@/components/explica-tela";
 import BotaoExportar from "@/components/exportar";
 import LinkProduto from "@/components/link-produto";
+import TransferenciaEmLote from "./transferencia-lote";
 
 /**
  * Ajuste de estoque — o lançamento feito À MÃO.
@@ -148,7 +147,6 @@ const VAZIO = {
   custo_novo: "",
   quantidade_certa: "",
   id_local: "",
-  id_local_destino: "",
   id_motivo_perda: "",
   documento: "",
   observacao: "",
@@ -158,7 +156,6 @@ const VAZIO = {
 
 
 export default function PaginaAjustes() {
-  const router = useRouter();
   const aviso = useAviso();
   const { pode } = useSessao();
 
@@ -265,7 +262,6 @@ export default function PaginaAjustes() {
   // ⚠️ **O que a tela mostra é o que ela envia.** Um valor que não está entre as opções faz o
   // navegador mostrar a primeira e o formulário guardar outra: fora da lista, é "escolha".
   const localEscolhido = locaisDoTipo.some((l) => String(l.id) === f.id_local) ? f.id_local : "";
-  const destinoEscolhido = f.id_local_destino === localEscolhido ? "" : f.id_local_destino;
 
   // Avisa e não bloqueia: lançar sem saldo é permitido (a entrada pode estar atrasada), mas
   // quase sempre é o local ou a quantidade errada.
@@ -433,26 +429,8 @@ export default function PaginaAjustes() {
           validade: f.validade || null,
         });
         aviso.sucesso(`Entrada lançada. Novo custo médio: ${custo(Number(r.custo_medio))}`);
-      } else if (tipo === "transferencia") {
-        const r = await api.post<{ message: string; em_transito?: boolean; remessa?: number }>(
-          "/estoque/transferencias", {
-            id_produto: base.id_produto,
-            quantidade: base.quantidade,
-            id_local_origem: Number(localEscolhido),
-            id_local_destino: Number(destinoEscolhido),
-            observacao: base.observacao,
-          });
-        // 🔑 **A frase vem do SERVIDOR** porque as duas transferências são
-        // coisas diferentes: dentro da loja o estoque já se mexeu; entre lojas
-        // nasceu uma remessa que ainda espera conferência do outro lado.
-        // Escrever a frase aqui exigiria repetir essa regra no navegador.
-        aviso.sucesso(
-          r.message,
-          r.remessa
-            ? { texto: "ver a remessa", ao: () => router.push(`/transferencias/${r.remessa}`) }
-            : undefined,
-        );
       } else {
+        // (A transferência tem formulário próprio, em lote: `transferencia-lote.tsx`.)
         const r = await api.post<{
           custo_unitario: number | null;
           custo_provisorio: boolean;
@@ -563,7 +541,13 @@ export default function PaginaAjustes() {
         </div>
       </Cartao>
 
-      {atual && (
+      {/* 🔑 (02/12/2026, pedido do dono) A transferência é em LOTE: um destino, vários produtos, cada um com o
+          local onde TEM saldo. Os outros tipos continuam um produto por vez. */}
+      {atual && tipo === "transferencia" && (
+        <TransferenciaEmLote locais={locais} locaisTodos={locaisTodos} outraLoja={outraLoja}
+                             aoLancar={() => void carregarRecentes()} />
+      )}
+      {atual && tipo !== "transferencia" && (
         <Cartao titulo={`Lançar ${atual.nome.toLowerCase()}`}>
           <form onSubmit={lancar} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Campo rotulo="Produto" className="sm:col-span-2" dica="código ou nome, e Tab">
@@ -645,7 +629,7 @@ export default function PaginaAjustes() {
               </Campo>
             )}
             <Campo
-              rotulo={tipo === "transferencia" ? "De qual local" : "Local"}
+              rotulo="Local"
               dica={
                 tipo !== "entrada" && ondeTem && ondeTem.length > 1
                   ? `Este produto está em ${ondeTem.length} locais. Escolha um.`
@@ -678,30 +662,6 @@ export default function PaginaAjustes() {
                 })}
               </select>
             </Campo>
-            {tipo === "transferencia" && (
-              <Campo rotulo="Para qual local">
-                <select
-                  className="campo"
-                  id="ajuste-destino"
-                  required
-                  value={destinoEscolhido}
-                  onChange={(e) => setF({ ...f, id_local_destino: e.target.value })}
-                >
-                  <option value="">— escolha —</option>
-                  {(locaisTodos.length ? locaisTodos : locais)
-                    .filter((l) => l.id.toString() !== localEscolhido)
-                    .map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {/* ⚠️ O nome da loja entra quando há mais de uma: sem
-                            ele a lista mostraria dois "Estoque" e quem escolhe
-                            não teria como saber qual é qual. */}
-                        {l.nome}
-                        {outraLoja(l) ? ` · ${l.loja}` : ""}
-                      </option>
-                    ))}
-                </select>
-              </Campo>
-            )}
             {tipo === "perda" && (
               <Campo rotulo="Motivo">
                 <select

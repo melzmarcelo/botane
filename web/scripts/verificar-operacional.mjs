@@ -88,7 +88,7 @@ try {
     await p.setRequestInterception(true);
     p.on("request", (r) => {
       const caminho = new URL(r.url()).pathname;
-      if (r.method() === "POST" && /\/estoque\/(transferencias|saidas|entradas|producoes)$/.test(caminho)) {
+      if (r.method() === "POST" && /\/(estoque\/(transferencias|saidas|entradas|producoes)|tarefas\/transferir)$/.test(caminho)) {
         est.enviado = JSON.parse(r.postData() ?? "null");
         void r.abort();
       } else {
@@ -147,37 +147,54 @@ try {
     await esperar(500);
   };
 
-  console.log("1. Ajustes: o local mostrado é o enviado");
+  console.log("1. Ajustes: transferência em lote, e o local mostrado é o enviado");
   {
     const { p, est, ctx } = await abrir(login, "/ajustes", grande);
     await tipo(p, "Transferência");
-    await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
-    let s = await seletor(p, "#ajuste-local");
-    checar("com o produto em dois locais, a tela pergunta", s.valor === "" && /escolha/.test(s.mostra), s);
-    checar("e só oferece os dois", s.opcoes.length === 2
-      && [fria.id, seca.id].every((i) => s.opcoes.includes(String(i))), s.opcoes);
-    await p.type("main form input[type=number]", "1");
-    const destino = (await seletor(p, "#ajuste-destino")).opcoes
+    await p.waitForSelector("#transf-destino", { timeout: 15000 }).catch(() => {});
+    // 🔑 (02/12/2026) Um destino só, escolhido uma vez, para todos os produtos.
+    const destino = (await seletor(p, "#transf-destino")).opcoes
       .find((v) => ![String(fria.id), String(seca.id)].includes(v));
-    await p.select("#ajuste-destino", destino);
-    await p.click("main form button[type=submit]");
-    await esperar(800);
-    checar("sem escolher o local, nada é enviado", est.enviado === null, est.enviado);
-    await p.select("#ajuste-local", String(seca.id));
-    await p.click("main form button[type=submit]");
+    await p.select("#transf-destino", destino);
+    await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
+    await p.waitForSelector(`[data-origem="${dois.id}"]`, { timeout: 15000 }).catch(() => {});
+    let s = await seletor(p, `[data-origem="${dois.id}"]`);
+    checar("com o produto em dois locais, a linha pergunta", s.valor === "" && /escolha/.test(s.mostra), s);
+    checar("e só oferece os dois onde ele tem saldo", s.opcoes.length === 2
+      && [fria.id, seca.id].every((i) => s.opcoes.includes(String(i))), s.opcoes);
+    const texto = await p.$eval(`[data-origem="${dois.id}"]`, (e) => e.textContent ?? "");
+    checar("com quanto tem em cada um", /5\s*KG/.test(texto), texto);
+    await buscar(p, "Buscar produto", `TELA EM UM ${MARCA}`);
+    await p.waitForSelector(`[data-origem="${um.id}"]`, { timeout: 15000 }).catch(() => {});
+    s = await seletor(p, `[data-origem="${um.id}"]`);
+    checar("num local só, ele vem escolhido", s.valor === String(seca.id), s);
+    checar("os dois produtos ficam na mesma lista", (await p.$$("#transf-itens [data-item]")).length === 2);
+    await p.type(`[data-qtd="${dois.id}"]`, "1");
+    await p.type(`[data-qtd="${um.id}"]`, "2");
+    const botao = await p.$eval("#transf-enviar", (b) => ({ desligado: b.disabled, texto: b.textContent }));
+    checar("sem escolher de onde sai, não deixa transferir", botao.desligado && /de onde sai/.test(botao.texto), botao);
+    await p.select(`[data-origem="${dois.id}"]`, String(fria.id));
+    await p.click("#transf-enviar");
+    await p.waitForFunction(() => /Transferir 2 produtos/.test(document.body.innerText), { timeout: 5000 }).catch(() => {});
+    checar("a confirmação mostra o resumo", /sai de TELA FRIA/.test(await p.$eval("#transf-resumo", (e) => e.textContent).catch(() => "")));
+    await p.evaluate(() => [...document.querySelectorAll("button")]
+      .filter((b) => b.textContent.trim() === "Transferir 2 produtos").pop()?.click());
     await esperar(1200);
-    checar("escolhido, o enviado é o que está na tela",
-      est.enviado?.id_local_origem === seca.id && est.enviado?.id_local_destino === Number(destino), est.enviado);
+    const itens = est.enviado?.itens ?? [];
+    checar("o enviado é o que está na tela: um destino e cada produto com a sua origem",
+      est.enviado?.id_local_destino === Number(destino) && itens.length === 2
+      && itens.some((i) => i.id_produto === dois.id && i.id_local_origem === fria.id && i.quantidade === 1)
+      && itens.some((i) => i.id_produto === um.id && i.id_local_origem === seca.id && i.quantidade === 2), est.enviado);
 
+    // O formulário de um produto por vez (Saída) continua com as regras de 169.
+    await tipo(p, "Saída");
     await buscar(p, "Buscar produto", `TELA EM UM ${MARCA}`);
     s = await seletor(p, "#ajuste-local");
-    checar("num local só, ele vem escolhido", s.valor === String(seca.id), s);
+    checar("saída: num local só, ele vem escolhido", s.valor === String(seca.id), s);
     await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
     s = await seletor(p, "#ajuste-local");
     checar("trocar o produto não guarda o local do anterior", s.valor === "", s);
-
     await p.select("#ajuste-local", String(fria.id));
-    await p.click("main form input[type=number]", { clickCount: 3 });
     await p.type("main form input[type=number]", "50");
     await esperar(400);
     checar("pedir mais do que há avisa antes", !!(await p.$("#ajuste-vai-faltar")));
@@ -190,7 +207,7 @@ try {
 
   console.log("1b. com a lista de locais lenta, continua valendo");
   {
-    const { p, est, ctx } = await abrir(login, "/ajustes", grande, { atrasarLocais: 3000 });
+    const { p, ctx } = await abrir(login, "/ajustes", grande, { atrasarLocais: 3000 });
     const botao = () => p.evaluate(() => {
       const b = [...document.querySelectorAll("main button[aria-pressed]")]
         .find((x) => x.querySelector("span")?.textContent?.trim() === "Transferência");
@@ -201,46 +218,26 @@ try {
     const antes = await botao();
     checar("sem os locais, a transferência espera (bloqueada)", antes === "bloqueado", antes);
     await tipo(p, "Transferência");
-    await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
-    const s = await seletor(p, "#ajuste-local");
-    checar("quando chegam, ela abre e pergunta o local",
-      s.valor === "" && s.opcoes.length === 2, s);
-    await p.type("main form input[type=number]", "1");
-    const destino = (await seletor(p, "#ajuste-destino")).opcoes
-      .find((v) => ![String(fria.id), String(seca.id)].includes(v));
-    await p.select("#ajuste-destino", destino);
-    await p.select("#ajuste-local", String(fria.id));
-    const mostrado = await seletor(p, "#ajuste-local");
-    await p.click("main form button[type=submit]");
-    await esperar(1200);
-    checar("e o enviado é o que está na tela",
-      est.enviado?.id_local_origem === Number(mostrado.valor) && Number(mostrado.valor) === fria.id,
-      { enviado: est.enviado, mostrado });
+    await p.waitForSelector("#transf-destino", { timeout: 15000 }).catch(() => {});
+    const d = await seletor(p, "#transf-destino");
+    checar("quando chegam, ela abre com os destinos e nada escolhido", d.valor === "" && d.opcoes.length > 2, d);
     await ctx.close();
   }
 
-  console.log("1c. escolher antes de saber onde o produto está");
+  console.log("1c. o produto só entra na lista depois de saber onde está");
   {
-    const { p, est, ctx } = await abrir(login, "/ajustes", grande, { atrasarOndeTem: 5000 });
+    const { p, ctx } = await abrir(login, "/ajustes", grande, { atrasarOndeTem: 5000 });
     await tipo(p, "Transferência");
-    await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
-    const cedo = await seletor(p, "#ajuste-local");
-    const errado = cedo.opcoes.find((v) => ![String(fria.id), String(seca.id)].includes(v));
-    checar("antes da resposta, a lista ainda é a da loja e nada vem escolhido",
-      cedo.valor === "" && cedo.opcoes.length > 2 && !!errado, cedo);
-    await p.select("#ajuste-local", errado);
-    await p.waitForFunction(() => document.querySelectorAll("#ajuste-local option").length === 3,
-      { timeout: 15000 }).catch(() => {});
-    await esperar(300);
-    const tarde = await seletor(p, "#ajuste-local");
-    checar("quando a resposta chega, o local errado sai e a tela pergunta de novo",
-      tarde.valor === "" && tarde.opcoes.length === 2 && !tarde.opcoes.includes(errado), tarde);
-    await p.type("main form input[type=number]", "1");
-    await p.select("#ajuste-destino", (await seletor(p, "#ajuste-destino")).opcoes
-      .find((v) => ![String(fria.id), String(seca.id)].includes(v)));
-    await p.click("main form button[type=submit]");
-    await esperar(1000);
-    checar("e o errado não é enviado", est.enviado === null, est.enviado);
+    await p.waitForSelector("#transf-destino", { timeout: 15000 }).catch(() => {});
+    const campo = 'input[aria-label="Buscar produto"]';
+    await p.type(campo, `TELA EM DOIS ${MARCA}`);
+    await p.keyboard.press("Tab");
+    await esperar(1500);
+    checar("antes da resposta, nenhuma linha (e nada para escolher às cegas)",
+      !(await p.$(`[data-origem="${dois.id}"]`)), "a linha apareceu antes");
+    await p.waitForSelector(`[data-origem="${dois.id}"]`, { timeout: 15000 }).catch(() => {});
+    const s = await seletor(p, `[data-origem="${dois.id}"]`);
+    checar("quando chega, a linha pergunta entre os dois locais com saldo", s.valor === "" && s.opcoes.length === 2, s);
     await ctx.close();
   }
 
@@ -282,7 +279,7 @@ try {
   console.log("4. no celular, cada tarefa abre sem erro só com a chave dela");
   for (const [nome, chaves, rota, pronto] of [
     ["produzir", ["producao.registrar"], "/producao", 'input[aria-label="Buscar receita"]'],
-    ["transferir", ["estoque.transferencias"], "/ajustes", "#ajuste-local"],
+    ["transferir", ["estoque.transferencias"], "/ajustes", "#transf-destino"],
     ["pedir", ["compras.ordem_solicitar"], "/compras/ordens", "#ordem-produto"],
   ]) {
     const { p, est, ctx } = await abrir(await pessoa(nome, chaves), rota, celular);
@@ -304,7 +301,8 @@ try {
     }
     if (nome === "transferir") {
       await buscar(p, "Buscar produto", `TELA EM DOIS ${MARCA}`);
-      const texto = await p.$eval("#ajuste-local", (e) => e.textContent ?? "");
+      await p.waitForSelector(`[data-origem="${dois.id}"]`, { timeout: 15000 }).catch(() => {});
+      const texto = await p.$eval(`[data-origem="${dois.id}"]`, (e) => e.textContent ?? "").catch(() => "");
       checar("transferir: vê quanto tem em cada local", /5\s*KG/.test(texto), texto);
     }
     await ctx.close();

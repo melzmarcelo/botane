@@ -792,6 +792,21 @@
       perdas do fim do dia; ⚠️ o razão grava saída com sinal: somar `abs`). Período de até 3 meses.
   - Cobertura: `smoke_gondolas.py` (46) e `verificar-gondolas.mjs` (14).
 
+- 🔑 **Ajustes ▸ Transferência em LOTE** (02/12/2026, pedido do dono: *"hoje item por item, podemos fazer de uma
+  quantidade maior; já mostrar onde ele está disponível, e não listar todos os locais; selecionar o destino uma
+  vez"*). `ajustes/transferencia-lote.tsx`: o destino no topo, uma vez; cada produto incluído vira uma linha com
+  "Sai de" listando SÓ onde tem saldo, com quanto tem, e a quantidade (com "tudo"). Confirmação com o resumo.
+  - Sem backend novo: usa o envio das Tarefas, `POST /tarefas/transferir` (172): tudo ou nada, a `chave` contra
+    o toque duplo, remessa por local de origem quando o destino é de outra loja, aviso de saldo negativo.
+  - 🔴 A regra de 169 continua: a origem nunca é adivinhada. Um local com saldo vem escolhido; mais de um, a linha
+    pergunta e o botão não deixa enviar; sem saldo em lugar nenhum, aparecem os locais da loja com o aviso. A linha
+    só nasce depois da resposta de `/produtos/{id}/locais` (nada para escolher às cegas). Trocar o destino tira a
+    origem da linha que saía dele.
+  - Escolha nossa: o mesmo produto entra uma vez só na lista (de dois locais, é raro: lança em duas vezes).
+  - Os outros tipos de Ajustes continuam um produto por vez.
+  - Cobertura: seção 1/1b/1c de `verificar-operacional.mjs` (o enviado é o que está na tela, POST abortado) e
+    `verificar-transferencia-lote.mjs` (8, de verdade: o saldo anda e sai de onde a tela dizia).
+
 ## Armadilhas já pagas
 
 - 🔴 **Inventário por número não conferia a loja** (validação de 29/09/2026): ver, contar,

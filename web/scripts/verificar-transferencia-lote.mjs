@@ -1,0 +1,140 @@
+/**
+ * Ajustes ▸ Transferência em lote (02/12/2026): vários produtos, um destino, de verdade (o saldo anda).
+ * O que a tela ENVIA está em `verificar-operacional.mjs` (seção 1); a regra do envio, em `smoke_tarefas.py`.
+ *
+ *    node scripts/verificar-transferencia-lote.mjs     (API na 9200 e o Next na 3100 de pé)
+ *    FOTOS=<pasta> guarda as telas.
+ */
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import puppeteer from "puppeteer-core";
+
+const CHROME = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const API = process.env.BOTANE_API ?? "http://127.0.0.1:9200";
+const WEB = process.env.BOTANE_WEB ?? "http://127.0.0.1:3100";
+const FOTOS = process.env.FOTOS;
+const MARCA = String(Date.now()).slice(-6);
+let ok = 0;
+const falhas = [];
+const checar = (nome, cond, detalhe = "") => {
+  if (cond) { ok++; console.log(`  ok   ${nome}`); }
+  else { falhas.push(nome); console.log(`  FALHA ${nome} ${typeof detalhe === "string" ? detalhe : JSON.stringify(detalhe)}`); }
+};
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(metodo, caminho, corpo, token) {
+  const r = await fetch(API + caminho, {
+    method: metodo,
+    headers: { "Content-Type": "application/json", "X-Unidade": "1", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  });
+  const t = await r.text();
+  return { status: r.status, dados: t ? JSON.parse(t) : null };
+}
+function sql(codigo, ...args) {
+  const pastaApi = path.join(import.meta.dirname, "..", "..", "api");
+  return execFileSync("python", ["-c", "import sys; from database import get_cursor\nwith get_cursor() as cur:\n" + codigo,
+                                 ...args.map(String)], { cwd: pastaApi, encoding: "utf8" }).trim();
+}
+const saldo = (p, l) => sql("    cur.execute('SELECT quantidade FROM estoque_saldos WHERE id_produto = %s AND id_local = %s', (int(sys.argv[1]), int(sys.argv[2]))); r = cur.fetchone(); print(float(r['quantidade']) if r else 0.0)", p, l);
+
+const { dados: login } = await api("POST", "/auth/login", { email: "admin@botane.com.br", senha: "botane123" });
+const token = login.access_token;
+const local = async (nome) => (await api("POST", "/locais", { nome: `${nome} ${MARCA}`, tipo: "SECO" }, token)).dados.id;
+const camara = await local("Camara lote");
+const seco = await local("Seco lote");
+const cozinha = await local("Cozinha lote");
+const novos = [camara, seco, cozinha];
+const produto = async (nome) => (await api("POST", "/produtos", { nome: `${nome} lote ${MARCA}`, tipo: "INSUMO", um_estoque: "KG", status: "ATIVO" }, token)).dados.id;
+const farinha = await produto("Farinha");
+const acucar = await produto("Acucar");
+const ovos = await produto("Ovos");
+for (const [p, l, q] of [[farinha, camara, 10], [acucar, camara, 4], [acucar, seco, 6], [ovos, seco, 30]]) {
+  await api("POST", "/estoque/entradas", { id_produto: p, quantidade: q, custo_unitario: 2, id_local: l }, token);
+}
+
+const navegador = await puppeteer.launch({ executablePath: CHROME, headless: "new", args: ["--no-sandbox"],
+                                           defaultViewport: { width: 1366, height: 950 } });
+try {
+  const p = await navegador.newPage();
+  const erros = [];
+  p.on("pageerror", (e) => erros.push(String(e)));
+  await p.goto(WEB + "/login");
+  await p.evaluate((a, r) => { localStorage.setItem("botane.access", a); localStorage.setItem("botane.refresh", r); localStorage.setItem("botane.unidade", "1"); },
+                   login.access_token, login.refresh_token);
+  await p.goto(`${WEB}/ajustes`, { waitUntil: "networkidle2" });
+  await p.waitForFunction(() => [...document.querySelectorAll("main button[aria-pressed]")]
+    .some((b) => b.textContent.includes("Transferência") && !b.disabled), { timeout: 30000 });
+  await p.evaluate(() => [...document.querySelectorAll("main button[aria-pressed]")]
+    .find((b) => b.querySelector("span")?.textContent.trim() === "Transferência").click());
+  await p.waitForSelector("#transf-destino", { timeout: 10000 });
+  await p.select("#transf-destino", String(cozinha));
+  const incluir = async (nome) => {
+    const campo = 'input[aria-label="Buscar produto"]';
+    await p.waitForSelector(campo);
+    await p.type(campo, `${nome} lote ${MARCA}`);
+    await p.keyboard.press("Tab");
+  };
+  console.log("1. três produtos para a cozinha");
+  await incluir("Farinha");
+  await p.waitForSelector(`[data-origem="${farinha}"]`, { timeout: 15000 });
+  await incluir("Acucar");
+  await p.waitForSelector(`[data-origem="${acucar}"]`, { timeout: 15000 });
+  await incluir("Ovos");
+  await p.waitForSelector(`[data-origem="${ovos}"]`, { timeout: 15000 });
+  checar("a busca recomeça vazia depois de cada produto",
+    await p.$eval('input[aria-label="Buscar produto"]', (i) => i.value) === "");
+  checar("farinha e ovos (um local cada) já vêm com a origem; o açúcar (dois) pergunta",
+    await p.$eval(`[data-origem="${farinha}"]`, (s) => s.value) === String(camara)
+    && await p.$eval(`[data-origem="${ovos}"]`, (s) => s.value) === String(seco)
+    && await p.$eval(`[data-origem="${acucar}"]`, (s) => s.value) === "");
+  await p.select(`[data-origem="${acucar}"]`, String(seco));
+  await p.type(`[data-qtd="${farinha}"]`, "2,5");
+  // ⚠️ A barra do topo é fixa: o botão vai ao meio da tela antes do clique.
+  await p.waitForSelector(`[data-tudo="${acucar}"]`, { timeout: 5000 });
+  await p.$eval(`[data-tudo="${acucar}"]`, (b) => b.scrollIntoView({ block: "center" }));
+  await p.click(`[data-tudo="${acucar}"]`);
+  await p.type(`[data-qtd="${ovos}"]`, "12");
+  checar("'tudo' põe o que tem no local escolhido (6)", await p.$eval(`[data-qtd="${acucar}"]`, (i) => i.value) === "6");
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote.png"), fullPage: true });
+  await p.$eval("#transf-enviar", (b) => b.scrollIntoView({ block: "center" }));
+  await p.click("#transf-enviar");
+  await p.waitForSelector("#transf-resumo", { timeout: 5000 });
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote-confirmar.png") });
+  await p.evaluate(() => [...document.querySelectorAll("button")]
+    .filter((b) => b.textContent.trim() === "Transferir 3 produtos").pop()?.click());
+  await p.waitForFunction(() => !document.querySelector("#transf-itens"), { timeout: 15000 }).catch(() => {});
+  await esperar(500);
+  checar("o saldo andou: cozinha com 2,5 de farinha, 6 de açúcar e 12 ovos",
+    saldo(farinha, cozinha) === "2.5" && saldo(acucar, cozinha) === "6.0" && saldo(ovos, cozinha) === "12.0",
+    [saldo(farinha, cozinha), saldo(acucar, cozinha), saldo(ovos, cozinha)]);
+  checar("e saiu de onde a tela dizia (câmara 7,5; seco 0 de açúcar, 18 ovos; câmara 4 de açúcar intacta)",
+    saldo(farinha, camara) === "7.5" && saldo(acucar, seco) === "0.0" && saldo(ovos, seco) === "18.0"
+    && saldo(acucar, camara) === "4.0");
+  checar("a lista esvazia e o destino fica escolhido para a próxima",
+    !(await p.$("#transf-itens")) && await p.$eval("#transf-destino", (s) => s.value) === String(cozinha));
+
+  console.log("\n2. no celular");
+  // ⚠️ Trocar para o modo celular recarrega a página: abre de novo e escolhe o tipo.
+  await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await p.goto(`${WEB}/ajustes`, { waitUntil: "networkidle2" });
+  await p.waitForFunction(() => [...document.querySelectorAll("main button[aria-pressed]")]
+    .some((b) => b.textContent.includes("Transferência") && !b.disabled), { timeout: 30000 });
+  await p.evaluate(() => [...document.querySelectorAll("main button[aria-pressed]")]
+    .find((b) => b.querySelector("span")?.textContent.trim() === "Transferência").click());
+  await p.waitForSelector("#transf-destino", { timeout: 10000 });
+  await p.select("#transf-destino", String(cozinha));
+  await incluir("Farinha");
+  await p.waitForSelector(`[data-origem="${farinha}"]`, { timeout: 15000 });
+  checar("não rola para o lado", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote-celular.png"), fullPage: true });
+  checar("nenhum erro de JavaScript", !erros.length, erros);
+} finally {
+  await navegador.close();
+  sql("    ids = [int(x) for x in sys.argv[1:]]\n    cur.execute('UPDATE locais_estoque SET ativo = false WHERE id = ANY(%s)', (ids,))", ...novos);
+  for (const id of [farinha, acucar, ovos]) await api("DELETE", `/produtos/${id}`, undefined, token);
+}
+
+console.log(`\n${ok} passaram, ${falhas.length} falharam`);
+falhas.forEach((x) => console.log(`  - ${x}`));
+process.exit(falhas.length ? 1 : 0);
