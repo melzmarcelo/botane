@@ -399,13 +399,17 @@ def opcoes_de_pedido(cur, ctx, id_unidade: int) -> dict:
               AND i.criado_em > now() - interval '120 days'
               AND p.ativo AND p.status <> 'ARQUIVADO' AND p.tipo <> ALL(%s)
               AND p.id <> ALL(%s)
-            GROUP BY p.id ORDER BY count(*) DESC, lower(p.nome) LIMIT 60""",
+              AND (%s OR p.id_setor IS NULL OR p.id_setor = ANY(%s))
+            GROUP BY p.id
+            ORDER BY coalesce(p.id_setor = ANY(%s), false) DESC, count(*) DESC, lower(p.nome) LIMIT 10""",
         (id_unidade, ctx.id_usuario, list(ordens_compra.TIPOS_PRODUZIDOS),
-         [f["id_produto"] for f in frequentes]))
+         [f["id_produto"] for f in frequentes],
+         ctx.todos_setores, list(ctx.setores), list(ctx.setores)))
+    # ⚠️ O setor vai NO SQL, antes do LIMIT (01/12/2026). Filtrado depois, numa casa com muito
+    # pedido de outros setores, os 60 primeiros podiam ser todos de fora, e a lista vinha vazia.
+    # 🔑 Os do setor da pessoa vêm antes dos sem setor (que são de todos, como em `ve_setor`).
     equipe = []
     for p in [dict(r) for r in cur.fetchall()]:
-        if not ctx.ve_setor(p["id_setor"]) or len(equipe) == 10:
-            continue
         unidades = ordens_compra._unidades_do_produto(cur, p)
         equipe.append({"id_produto": p["id"], "nome": p["nome"], "codigo": p["codigo"],
                        "um": unidades[0]["um"] if unidades else p["um_estoque"],

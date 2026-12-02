@@ -440,7 +440,7 @@ st2, meus = chamar("GET", "/tarefas/pedidos", token=leva)
 checar("escolhendo somar, soma naquela",
        st == 201 and len(meus) == 3
        and float(next(m["quantidade"] for m in meus if m["id"] == id_farinha)) == 5, (st, meus))
-pedinte, _ = pessoa("pedinte", p_pedir)
+pedinte, id_pedinte = pessoa("pedinte", p_pedir)
 st, r = chamar("POST", "/tarefas/pedir", {"chave": nova(), "itens": [
     {"id_produto": farinha, "quantidade": "9", "um": "KG", "somar_em": id_farinha}]},
     token=pedinte)
@@ -459,6 +459,14 @@ checar("pedido não se desfaz por aqui: cancela-se em Meus pedidos", st == 404, 
 for m_ in meus:
     chamar("POST", f"/ordens-compra/{m_['id']}/cancelar", {}, token=leva)
 
+# ⚠️ A sugestão da equipe é um TOP 10: numa base com muitos pedidos, um produto pedido uma vez
+# fica de fora. Com setor, o do setor da pessoa vem primeiro, e é isso que torna a conferência
+# independente do resto da base.
+st, s1 = chamar("POST", "/setores", {"nome": f"TAR S1 {marca}"}, token=adm)
+st, s2 = chamar("POST", "/setores", {"nome": f"TAR S2 {marca}"}, token=adm)
+chamar("PUT", f"/produtos/{acucar}", {"id_setor": s1["id"]}, token=adm)
+st, r = chamar("PUT", f"/usuarios/{id_pedinte}", {"setores": [s1["id"]]}, token=adm)
+checar("a pessoa que pede fica no setor do açúcar", st == 200, (st, r))
 st, op = chamar("GET", "/tarefas/pedir", token=pedinte)
 # ⚠️ Os pedidos acima foram cancelados, e cancelado não é costume: nasce um que fica em aberto.
 st, vivo = chamar("POST", "/tarefas/pedir", {"chave": nova(), "itens": [
@@ -473,9 +481,6 @@ checar("sem dizer quanto nem quem pediu",
 checar("e o que a própria pessoa pede não se repete na lista da equipe",
        acucar not in [e["id_produto"] for e in
                       chamar("GET", "/tarefas/pedir", token=leva)[1]["equipe"]])
-st, s1 = chamar("POST", "/setores", {"nome": f"TAR S1 {marca}"}, token=adm)
-st, s2 = chamar("POST", "/setores", {"nome": f"TAR S2 {marca}"}, token=adm)
-chamar("PUT", f"/produtos/{acucar}", {"id_setor": s1["id"]}, token=adm)
 de_outro, id_de_outro = pessoa("deoutro", p_pedir)
 st, r = chamar("PUT", f"/usuarios/{id_de_outro}", {"setores": [s2["id"]]}, token=adm)
 st2, op = chamar("GET", "/tarefas/pedir", token=de_outro)
