@@ -35,8 +35,9 @@ type Producao = {
   codigo: string;
   local: string;
   quantidade: number;
-  custo_total: number;
-  custo_unitario: number;
+  /** Nulos para quem não vê custo. */
+  custo_total: number | null;
+  custo_unitario: number | null;
   versao_ficha: number;
   usuario: string | null;
   /** Todos os movimentos desta produção já têm o seu estorno. Quem diz é o razão. */
@@ -58,10 +59,20 @@ type Resultado = {
 export default function PaginaProducao() {
   const aviso = useAviso();
   const { pode } = useSessao();
-  const podeProduzir = pode("estoque.saidas");
+  const podeProduzir = pode("producao.registrar");
+  const podeAgendar = pode("producao.agenda");
+  const veTodas = pode("estoque.saldos");
   const veCusto = pode("fichas.custos");
 
-  const [aba, setAba] = useState<"agenda" | "registrar">("agenda");
+  // 🔑 Só as abas que a pessoa pode usar (169): quem só produz abria na Agenda e via um erro.
+  const abas = [
+    ...(podeAgendar ? (["agenda"] as const) : []),
+    ...(podeProduzir || veTodas ? (["registrar"] as const) : []),
+  ];
+  const [abaEscolhida, setAba] = useState<"agenda" | "registrar">("agenda");
+  const aba = abas.includes(abaEscolhida) ? abaEscolhida : (abas[0] ?? "registrar");
+  /** 🔑 As produções automáticas das vendas enchiam a lista inteira; começa pela equipe. */
+  const [origem, setOrigem] = useState<"EQUIPE" | "VENDAS">("EQUIPE");
   const [fichas, setFichas] = useState<Ficha[]>([]);
   const [locais, setLocais] = useState<Local[]>([]);
   const [historico, setHistorico] = useState<Producao[] | null>(null);
@@ -142,8 +153,9 @@ export default function PaginaProducao() {
       : locais;
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [erro, setErro] = useState("");
+  const [erroHistorico, setErroHistorico] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const pag = usePaginacao("producoes");
+  const pag = usePaginacao("producoes", { filtros: [origem] });
 
   /**
    * 🔑 **Qual rendimento vale para ESTA prateleira** (migração 066, pedido do
@@ -201,30 +213,36 @@ export default function PaginaProducao() {
     };
   }, [f.id_produto, f.id_local, f.quantidade, f.medida, f.id_modo]);
 
+  // ⚠️ Cada parte carrega sozinha (169): num `Promise.all`, o histórico recusado levava junto
+  // as receitas e os locais, e quem podia produzir ficava sem o formulário.
+  useEffect(() => {
+    // Quem só consulta saldos vê o histórico, não as receitas: sem isto, veria um erro.
+    if (!podeProduzir && !podeAgendar) return;
+    api.get<Ficha[]>("/producao-agenda/receitas").then(setFichas)
+      .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar as receitas"));
+    api.get<Local[]>("/locais").then(setLocais).catch(() => {});
+  }, [podeProduzir, podeAgendar]);
+
   const carregar = useCallback(async () => {
+    if (!podeProduzir && !veTodas) return;
     // ⚠️ Espera a preferencia de "por pagina" ser resolvida: buscar antes
     // dispara a busca com o tamanho errado, e a resposta atrasada dela
     // sobrescreve a certa -- era o "seletor em 100, lista com 20".
     if (!pag.pronto) return;
     try {
-      const [fs, ls, h] = await Promise.all([
-        // A ficha alimenta a janela de busca, não um grid: vem inteira.
-        api.get<Ficha[]>("/fichas?status=HOMOLOGADA&limite=500"),
-        api.get<Local[]>("/locais"),
-        api.listar<Producao>(`/estoque/producoes?${new URLSearchParams(pag.parametros)}`),
-      ]);
-      setFichas(fs);
-      setLocais(ls);
+      const h = await api.listar<Producao>(
+        `/estoque/producoes?${new URLSearchParams({ ...pag.parametros, origem })}`);
+      setErroHistorico("");
       setHistorico(h.itens);
       pag.setTotal(h.total);
       // 🔑 **Sem local pré-escolhido** (137): vazio é "o local do produto" — o
       // servidor resolve. Pré-escolher o principal da casa fazia o produzido parecer
       // ir para lá, e o defeito do destino ficava escondido atrás do rótulo.
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao carregar");
+      setErroHistorico(e instanceof Error ? e.message : "Falha ao carregar");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, pag.offset, pag.porPagina]);
+  }, [pag.pronto, pag.offset, pag.porPagina, origem, podeProduzir, veTodas]);
 
   useEffect(() => {
     void carregar();
@@ -306,16 +324,20 @@ export default function PaginaProducao() {
         </div>
         {/* 🔑 A agenda do dia para a bancada e o que foi produzido (23/10/2026). */}
         <div className="flex flex-wrap gap-2">
-          <BotaoExportar relatorio="agenda-producao" rotulo="Agenda do dia"
-                         formatoPadrao="pdf" />
-          <BotaoExportar relatorio="producao" rotulo="Relatório de produção" />
+          {podeAgendar && (
+            <BotaoExportar relatorio="agenda-producao" rotulo="Agenda do dia"
+                           formatoPadrao="pdf" />
+          )}
+          <BotaoExportar relatorio="producao" rotulo="Relatório de produção"
+                         // O relatório abre no que a tela mostra: da equipe ou das vendas.
+                         iniciais={{ origem_producao: [origem === "EQUIPE" ? "cozinha" : "na_hora"] }} />
         </div>
       </header>
 
       {/* Planejar e registrar são momentos diferentes: um é a véspera, o outro
           é depois do fogão. A aba separa os dois sem virar duas telas. */}
       <nav className="flex gap-1 border-b border-linha">
-        {(["agenda", "registrar"] as const).map((a) => (
+        {abas.map((a) => (
           <button
             key={a}
             onClick={() => setAba(a)}
@@ -403,8 +425,11 @@ export default function PaginaProducao() {
                       ? { id: Number(f.id_produto), rotulo: escolhida?.produto ?? "" }
                       : null
                   }
+                  // 🔴 **Trocar a receita zera o destino e o modo** (169): eles ficavam da
+                  // receita anterior. Fora da lista da nova, a tela MOSTRAVA "o local do
+                  // produto" e ENVIAVA o local antigo; e o modo de outra ficha é recusado.
                   aoEscolher={(item: ItemBusca | null) =>
-                    setF({ ...f, id_produto: item ? String(item.id) : "" })
+                    setF({ ...f, id_produto: item ? String(item.id) : "", id_local: "", id_modo: "" })
                   }
                 />
                 {escolhida && (
@@ -591,8 +616,22 @@ export default function PaginaProducao() {
         </Cartao>
       )}
 
-      {aba === "registrar" && <Cartao titulo="Produções recentes">
-        {!historico ? (
+      {aba === "registrar" && <Cartao
+        titulo={veTodas ? "Produções recentes" : "O que eu produzi"}
+        acao={veTodas ? (
+          <div className="seg-grade" role="group" aria-label="Quais produções">
+            {(["EQUIPE", "VENDAS"] as const).map((o) => (
+              <button key={o} type="button" data-origem={o} aria-pressed={origem === o}
+                      onClick={() => { setHistorico(null); setOrigem(o); }}>
+                {o === "EQUIPE" ? "Da equipe" : "Automáticas das vendas"}
+              </button>
+            ))}
+          </div>
+        ) : undefined}
+      >
+        {erroHistorico ? (
+          <p className="text-[14px] text-suave">{erroHistorico}</p>
+        ) : !historico ? (
           <Carregando />
         ) : !historico.length ? (
           <Vazio>Nenhuma produção registrada ainda.</Vazio>

@@ -551,8 +551,7 @@ def _movimentos(cur, id_unidade: int, f: dict) -> Saida:
               AND (%(locais)s::int[] IS NULL OR m.id_local = ANY(%(locais)s))
               AND (%(produtos)s::int[] IS NULL OR m.id_produto = ANY(%(produtos)s))
               AND (%(busca)s::varchar IS NULL
-                   OR lower(p.nome) LIKE lower('%%' || %(busca)s || '%%')
-                   OR lower(p.codigo) LIKE lower('%%' || %(busca)s || '%%'))
+                   OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%(busca)s)))
               AND (NOT %(provisorio)s OR m.custo_provisorio)
             ORDER BY m.id""",
         # ⚠️ `fim` é dia CHEIO: `<= fim` cortaria o que foi lançado às 14h do
@@ -3007,7 +3006,7 @@ def _acessos(cur, _id_unidade: int, f: dict) -> Saida:
     if detalhe not in DETALHES_ACESSOS:
         detalhe = "usuarios"
     cur.execute(
-        """SELECT p.id, p.nome, p.descricao, p.sistema,
+        """SELECT p.id, p.nome, p.descricao, p.sistema, p.tela_simples,
                   (SELECT count(*) FROM papel_permissoes pp WHERE pp.id_papel = p.id) AS permissoes,
                   (SELECT count(DISTINCT up.id_usuario) FROM usuario_papeis up
                      JOIN usuarios u ON u.id = up.id_usuario AND u.ativo
@@ -3016,13 +3015,16 @@ def _acessos(cur, _id_unidade: int, f: dict) -> Saida:
     papeis = [dict(r) for r in cur.fetchall()]
     for p in papeis:
         p["de_sistema"] = "sim" if p["sistema"] else ""
-    quadro_papeis = (papeis, [("nome", "Papel"), ("de_sistema", "Do sistema"),
+        p["tela"] = "simples" if p["tela_simples"] else "completa"
+    quadro_papeis = (papeis, [("nome", "Papel"), ("de_sistema", "Do sistema"), ("tela", "Tela"),
                               ("usuarios", "Usuários ativos"), ("permissoes", "Permissões"),
                               ("descricao", "Descrição")], "Papéis", None)
 
     if detalhe == "papeis":
         cur.execute(
-            """SELECT pa.nome AS papel, pe.modulo, pe.descricao, pe.chave
+            """SELECT pa.nome AS papel,
+                      CASE WHEN pa.tela_simples THEN 'simples' ELSE 'completa' END AS tela,
+                      pe.modulo, pe.descricao, pe.chave
                  FROM papel_permissoes pp
                  JOIN papeis pa ON pa.id = pp.id_papel
                  JOIN permissoes pe ON pe.chave = pp.chave
@@ -3030,7 +3032,7 @@ def _acessos(cur, _id_unidade: int, f: dict) -> Saida:
         linhas = [dict(r) for r in cur.fetchall()]
         return Saida(
             linhas,
-            [("papel", "Papel"), ("modulo", "Módulo"), ("descricao", "O que pode"),
+            [("papel", "Papel"), ("tela", "Tela"), ("modulo", "Módulo"), ("descricao", "O que pode"),
              ("chave", "Chave")],
             "Acessos por papel", [("Papéis", len(papeis)), ("Permissões concedidas", len(linhas))],
             anexos=[quadro_papeis])
@@ -3039,6 +3041,8 @@ def _acessos(cur, _id_unidade: int, f: dict) -> Saida:
     cur.execute(
         """SELECT u.id, u.nome, u.email, u.ativo, u.ultimo_acesso, u.bloqueado_ate,
                   u.trocar_senha,
+                  -- A regra do `/auth/me`: só é simples com TODOS os papéis marcados.
+                  coalesce(bool_and(pa.tela_simples), false) AS tela_simples,
                   string_agg(pa.nome || coalesce(' (' || un.nome || ')', ''), ', '
                              ORDER BY pa.nome) AS papeis
              FROM usuarios u
@@ -3051,6 +3055,7 @@ def _acessos(cur, _id_unidade: int, f: dict) -> Saida:
     for r in cur.fetchall():
         d = dict(r)
         d["situacao"] = "ativo" if d["ativo"] else "inativo"
+        d["tela"] = "simples" if d["tela_simples"] else "completa"
         bloqueado = d["bloqueado_ate"] and d["bloqueado_ate"] > agora
         d["observacao"] = _junta("bloqueado por tentativas" if bloqueado else None,
                                  "vai trocar a senha" if d["trocar_senha"] else None,
@@ -3063,7 +3068,7 @@ def _acessos(cur, _id_unidade: int, f: dict) -> Saida:
     return Saida(
         linhas,
         [("nome", "Usuário"), ("email", "E-mail"), ("situacao", "Situação"),
-         ("papeis", "Papéis (loja)"), ("ultimo", "Último acesso"),
+         ("papeis", "Papéis (loja)"), ("tela", "Tela"), ("ultimo", "Último acesso"),
          ("observacao", "Observação")],
         "Usuários e acessos",
         [("Usuários ativos", len(ativos)), ("Inativos", len(linhas) - len(ativos)),
@@ -3307,8 +3312,7 @@ def _fichas(cur, id_unidade: int, f: dict) -> Saida:
               AND (%(setores)s::int[] IS NULL OR p.id_setor = ANY(%(setores)s))
               AND (%(categorias)s::int[] IS NULL OR p.id_categoria = ANY(%(categorias)s))
               AND (%(busca)s::varchar IS NULL
-                   OR lower(p.nome) LIKE lower('%%' || %(busca)s || '%%')
-                   OR lower(p.codigo) LIKE lower('%%' || %(busca)s || '%%'))"""
+                   OR busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%(busca)s)))"""
     cur.execute(
         f"""WITH todas AS (
               SELECT f.id, f.id_produto, f.versao, f.status, f.vigente_ate,

@@ -90,12 +90,13 @@ export type Reservas = {
 export type Painel = {
   periodo: Periodo;
   operacao: {
-    produtos: number;
-    fichas: number;
-    notas_abertas: number;
-    itens_a_vincular: number;
-    vencendo: number;
-    abaixo_minimo: number;
+    /** Cada número vem nulo para quem não abre a tela dele (169). */
+    produtos: number | null;
+    fichas: number | null;
+    notas_abertas: number | null;
+    itens_a_vincular: number | null;
+    vencendo: number | null;
+    abaixo_minimo: number | null;
     movimentos_mes: number;
   };
   alertas: Alerta[];

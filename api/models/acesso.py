@@ -65,6 +65,9 @@ class MeResponse(BaseModel):
     # ⚠️ O padrão é 3, o mesmo do banco — divergir aqui faria a tela mostrar uma
     # coisa antes da resposta e outra depois.
     casas_decimais_qtd: int = 3
+    # 🔑 Todos os papéis da pessoa pedem a tela simples (172). Dica de INTERFACE: as rotas
+    # continuam conferindo a permissão.
+    tela_simples: bool = False
     # 🔑 **A loja ATUAL tem o módulo de Reservas** (migração 068). É o que abre
     # o grupo Reservas no menu, e vem pela mesma porta dos dois acima: é da loja
     # do seletor, e uma casa pode aceitar reserva enquanto a outra não.
@@ -185,12 +188,16 @@ class PapelCreate(BaseModel):
     nome: str = Field(min_length=2, max_length=80)
     descricao: str | None = None
     permissoes: list[str] = []
+    # Quem só tem papéis assim entra na tela de tarefas (172). Não muda permissão.
+    tela_simples: bool = False
 
 
 class PapelUpdate(BaseModel):
     nome: str | None = Field(default=None, min_length=2, max_length=80)
     descricao: str | None = None
     permissoes: list[str] | None = None
+    # Nulo = não mexi: quem ainda não manda o campo não desliga a tela de ninguém.
+    tela_simples: bool | None = None
 
 
 class PapelResponse(BaseModel):
@@ -198,6 +205,7 @@ class PapelResponse(BaseModel):
     nome: str
     descricao: str | None = None
     sistema: bool
+    tela_simples: bool = False
     permissoes: list[str] = []
     usuarios: int = 0
 

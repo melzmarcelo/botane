@@ -5,6 +5,26 @@
 
 ## O que já existe
 
+- 🔑 **Produzir tem chave própria: `producao.registrar`** (migração 169, 01/12/2026, etapa 1 de
+  `docs/operacional-estudo.md`). Produzir pedia QUATRO chaves (`estoque.saidas`,
+  `producao.agenda`, `fichas.visualizar`, `estoque.saldos`), e a última mostra custo: quem só
+  produzia não produzia. A migração a deu a todo papel que tinha `estoque.saidas`, que agora é
+  só a saída avulsa.
+    ⚠️ **Não editar a 169 depois de publicada.** Com o arquivo mudado (checksum), o `db_updater` a
+    aplica de novo, e ela devolve `producao.registrar` a um papel do qual a casa a tirou.
+  - **`GET /producao-agenda/receitas`**: uma linha por produto ativo com ficha homologada, sem
+    custo. A tela lia `/fichas?limite=500`, e a receita depois da 500ª sumia.
+  - **`/necessario`** abre para quem planeja OU produz: fechada, escondia sem aviso o
+    "2 receitas = 130 UN".
+  - **`GET /estoque/producoes`**: `origem=EQUIPE|VENDAS` (no ar, as 30 últimas eram todas
+    automáticas de vendas). Sem `estoque.saldos`, só as próprias, sem custo.
+  - 🔴 **Trocar a receita guardava o destino e o modo da anterior**, na produção e na agenda: a
+    tela mostrava "o local do produto" e enviava a prateleira antiga. Zeram na troca. A regra
+    geral está em [`estoque.md`](estoque.md) ("o que a tela mostra é o que ela envia").
+  - ⚠️ Na tela, cada parte carrega sozinha: num `Promise.all`, o histórico recusado levava junto
+    o formulário. E "cancelar", ao lado de "Produzir", agora pergunta antes.
+  - Cobertura: `smoke_operacional.py` e `verificar-operacional.mjs`.
+
 - 🔑 **Produção nasce com lote e validade** (28/09/2026) quando o produto controla lote e tem
   validade conhecida — regra e armadilhas em [`etiquetas.md`](etiquetas.md). A tela de Produção
   oferece "Imprimir etiquetas" logo depois de produzir.

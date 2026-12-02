@@ -219,6 +219,9 @@ if id_prod_r and locais_m:
         checar("nem mexe nos itens dela", st in (403, 404), st)
         st, _r = chamar("GET", f"/inventarios/{id_inv_m}", token=tk)
         checar("NÃO abre a contagem da matriz (404)", st == 404, st)
+        for ext in ("csv", "pdf"):
+            st, _r = chamar("GET", f"/exportar/inventario/{id_inv_m}.{ext}", token=tk)
+            checar(f"nem a folha dela em {ext.upper()} (404)", st == 404, st)
         st, _r = chamar("POST", f"/inventarios/{id_inv_m}/fechar", token=tk)
         checar("nem a fecha — fechar grava no razão", st in (403, 404), st)
         st, _r = chamar("DELETE", f"/inventarios/{id_inv_m}", token=tk)

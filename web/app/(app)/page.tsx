@@ -134,7 +134,10 @@ export default function Inicio() {
       case "mesas": return p.reservas ? <ListaDeMesas r={p.reservas} /> : null;
       case "producao": return p.producao ? <ListaDeProducao p={p.producao} /> : null;
       case "custo": return d ? <OndeOCustoPesa pesos={p.pesos} periodo={p.periodo} compras={d.compras_mes} /> : null;
-      case "casa": return <ACasa o={o} etiquetasHoje={etiquetasHoje} />;
+      // ⚠️ Nulo em tudo = quem tem só a chave de uma tarefa: o quadro vazio não aparece.
+      case "casa": return etiquetasHoje !== null || [o.produtos, o.fichas, o.notas_abertas,
+        o.itens_a_vincular, o.vencendo, o.abaixo_minimo].some((v) => v !== null)
+        ? <ACasa o={o} etiquetasHoje={etiquetasHoje} /> : null;
     }
   };
   const conteudos = new Map<IdBloco, React.ReactNode>();

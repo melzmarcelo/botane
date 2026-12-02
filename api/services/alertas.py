@@ -17,6 +17,55 @@ from services.custos import dec
 CRITICO, ATENCAO, AVISO = "critico", "atencao", "aviso"
 
 
+# Cada alerta só aparece para quem pode fazer algo a respeito.
+CHAVES = {
+    "estoque.negativo": "estoque.saldos",
+    "estoque.minimo": "estoque.saldos",
+    "estoque.vencido": "estoque.saldos",
+    "estoque.vencendo": "estoque.saldos",
+    "estoque.provisorio": "estoque.saldos",
+    "compras.pendencias": "compras.notas",
+    "compras.nao_lancadas": "compras.notas",
+    # A ordem de compra esperando sim (165): só quem pode aprovar.
+    "compras.ordem_aguardando": "compras.ordem_aprovar",
+    "cadastro.rascunho": "cadastros.produtos",
+    "fichas.faltando": "fichas.visualizar",
+    "cmv.sem_vinculo": "cmv.painel",
+    "cmv.mes_aberto": "cmv.painel",
+    # ⚠️ A falha vai para quem mexe na integração; a venda parada, para quem lê
+    # o CMV — é o número dele que fica errado.
+    "integracao.pdv": "integracao.pdv",
+    "integracao.omie": "integracao.omie",
+    "vendas.paradas": "cmv.painel",
+    # O patrimônio (139): quem vê os bens vê o que está parado ou vencido.
+    "patrimonio.critico_parado": "patrimonio.ver",
+    "patrimonio.preventiva_vencida": "patrimonio.ver",
+    "patrimonio.preventiva_30": "patrimonio.ver",
+    "patrimonio.a_cadastrar": "patrimonio.ver",
+    # (169) Caíam no padrão (`estoque.saldos`): apareciam para quem não podia agir.
+    # "Terminei" (172): vê quem pode FECHAR a contagem.
+    "inventario.terminado": "estoque.ajuste",
+    "producao.agendar": "producao.agenda",
+    "producao.atrasada": "producao.agenda",
+    "etiquetas.vencidas": "etiquetas.imprimir",
+    "etiquetas.hoje": "etiquetas.imprimir",
+    "pedidos.parados": ("pedidos.ver", "pedidos.operar"),
+    "pedidos.sem_pdv": ("pedidos.ver", "pedidos.operar"),
+}
+
+
+def visiveis(ctx, alertas: list[dict]) -> list[dict]:
+    """Só os alertas sobre os quais ESTA pessoa pode agir.
+
+    🔑 (169) Uma regra para as duas portas: a tela de Alertas filtrava e o Início não — quem só
+    conta via nota a lançar e pedido do site.
+    """
+    def pode(chave: str) -> bool:
+        exige = CHAVES.get(chave, "estoque.saldos")
+        return any(ctx.pode(c) for c in ((exige,) if isinstance(exige, str) else exige))
+    return [a for a in alertas if pode(a["chave"])]
+
+
 def _um(cur, sql: str, params: tuple = ()) -> dict:
     cur.execute(sql, params)
     linha = cur.fetchone()
@@ -153,13 +202,22 @@ def levantar(cur, id_unidade: int) -> list[dict]:
            "ver os pedidos", "/pedidos?situacao=sem_pdv")
 
     # 🔑 A ORDEM DE COMPRA aguardando aprovação (165): enquanto ninguém aprova, quem compra
-    # não vê o pedido. Só para quem aprova (`routers/alertas.CHAVES`).
+    # não vê o pedido. Só para quem aprova (`CHAVES`, neste arquivo).
     r = _um(cur, """
         SELECT count(*) AS n FROM ordem_compra_itens
          WHERE id_unidade = %s AND status = 'AGUARDANDO'""", (id_unidade,))
     juntar("compras.ordem_aguardando", ATENCAO, "Pedido de compra aguardando aprovação",
            r.get("n"), "Só vai para a lista de quem compra depois de aprovado.",
            "aprovar ou recusar", "/compras/ordens?aba=AGUARDANDO")
+
+    r = _um(cur, """
+        SELECT count(*) AS n FROM inventarios i
+         WHERE i.id_unidade = %s AND i.status = 'ABERTO'
+           AND EXISTS (SELECT 1 FROM inventario_terminos t WHERE t.id_inventario = i.id)""",
+            (id_unidade,))
+    juntar("inventario.terminado", ATENCAO, "Contagem terminada, esperando fechar", r.get("n"),
+           "Quem contou avisou que terminou. O saldo só é acertado quando a contagem fecha.",
+           "conferir e fechar", "/inventario")
 
     r = _um(cur, """
         SELECT count(*) AS n FROM estoque_movimentos

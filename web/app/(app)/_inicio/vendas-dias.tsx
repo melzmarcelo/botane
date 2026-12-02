@@ -114,7 +114,7 @@ type Atalho = { href: string; rotulo: string; d: string; pode: boolean };
 export function Atalhos({ pode }: { pode: (k: string) => boolean }) {
   const lista: Atalho[] = ([
     { href: "/compras", rotulo: "Lançar nota", d: "M3 6h11v10H3z M14 10h4l3 3v3h-7 M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4", pode: pode("compras.notas") },
-    { href: "/producao", rotulo: "Registrar produção", d: "M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.7-2.5 1.5-3.3C10 9.5 11 8 12 3z M8 21h8", pode: pode("producao.agenda") || pode("estoque.saidas") },
+    { href: "/producao", rotulo: "Registrar produção", d: "M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.7-2.5 1.5-3.3C10 9.5 11 8 12 3z M8 21h8", pode: pode("producao.registrar") },
     { href: "/produtos/novo", rotulo: "Novo produto", d: "M4 5h16 M4 12h16 M4 19h10", pode: pode("cadastros.produtos") },
     { href: "/inventario", rotulo: "Inventário", d: "M21 8 12 3 3 8v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8", pode: pode("estoque.inventario") },
     { href: "/relatorios", rotulo: "Relatórios", d: "M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h6", pode: true },

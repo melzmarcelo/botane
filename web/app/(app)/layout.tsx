@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ProvedorSessao, useSessao } from "@/lib/sessao";
 import { api, definirUnidade, urlArquivo } from "@/lib/api";
 import { abrirBuscaDeTelas, EVENTO_EMPRESA } from "@/lib/eventos";
 import { NOME_SISTEMA } from "@/lib/marca";
 import { INICIO, blocosDoGrupo, montarMenu, telasDisponiveis, type ItemMenu, GRUPOS_SOLTOS, SECAO_DO_GRUPO } from "@/lib/menu";
+import { inicioDaEquipe } from "@/lib/tarefas";
 import { Carregando } from "@/components/ui";
 import { ConviteInstalar } from "@/components/pwa";
 import { ProvedorAvisos } from "@/components/aviso-flutuante";
@@ -63,6 +64,14 @@ function Marca({
 function Casca({ children }: { children: React.ReactNode }) {
   const { eu, carregando, semConexao, recarregar, pode, unidade } = useSessao();
   const caminho = usePathname();
+  const router = useRouter();
+  // 🔑 **A tela simples da equipe** (172): sem menu lateral nem busca, abre direto nas tarefas.
+  // ⚠️ Muda só o que se vê. O endereço de outra tela continua abrindo, e quem barra é a rota.
+  const simples = !!eu?.tela_simples;
+  const paraTarefas = simples && caminho === "/";
+  useEffect(() => {
+    if (paraTarefas) router.replace(inicioDaEquipe(pode));
+  }, [paraTarefas, pode, router]);
   const [aberto, setAberto] = useState(false);
   // Quais grupos do menu estão abertos. Fica no navegador porque é preferência
   // de quem usa: quem só mexe em estoque abre estoque uma vez e pronto.
@@ -208,7 +217,7 @@ function Casca({ children }: { children: React.ReactNode }) {
       <BarraSuperior
         marca={<Marca logo={marca.logo} nome={marca.nome} />}
         loja={daLoja}
-        aoAbrirMenu={() => {
+        aoAbrirMenu={simples ? undefined : () => {
           // No computador o ☰ recolhe/expande a lateral; no celular abre a gaveta.
           if (window.matchMedia("(min-width: 1024px)").matches) mudarRecolhido(!recolhido);
           else setAberto(true);
@@ -221,8 +230,8 @@ function Casca({ children }: { children: React.ReactNode }) {
           para o PDV" e "Papeis e permissoes" nao cabiam. Nome de tela cortado
           obriga a pessoa a adivinhar o destino, que e o contrario do que um
           menu faz. */}
-      <div className={`esqueleto lg:grid ${recolhido ? "lg:grid-cols-[76px_minmax(0,1fr)]" : "lg:grid-cols-[276px_minmax(0,1fr)]"}`}>
-      {aberto && (
+      <div className={simples ? "" : `esqueleto lg:grid ${recolhido ? "lg:grid-cols-[76px_minmax(0,1fr)]" : "lg:grid-cols-[276px_minmax(0,1fr)]"}`}>
+      {aberto && !simples && (
         <div
           className="fixed inset-0 z-40 bg-tinta/35 lg:hidden"
           onClick={() => setAberto(false)}
@@ -232,7 +241,7 @@ function Casca({ children }: { children: React.ReactNode }) {
 
       {/* ⚠️ `top-16` e `h-[calc(100vh-4rem)]`: a barra do topo tem 64px desde a 1.3.0, e sem
           descontá-los o menu ficava com o próprio topo escondido atrás dela. */}
-      <aside
+      {!simples && <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-[292px] flex-col overflow-y-auto border-r border-linha bg-lateral transition-transform duration-200 lg:sticky lg:top-16 lg:z-auto lg:h-[calc(100vh-4rem)] lg:w-auto lg:translate-x-0 ${recolhido ? "menu-recolhido" : ""} ${
           aberto ? "translate-x-0" : "-translate-x-full"
         }`}
@@ -254,7 +263,7 @@ function Casca({ children }: { children: React.ReactNode }) {
         {/* min-h-0 + overflow no meio: sem isso o flex comprime os grupos do menu
             quando ele cresce, e os rótulos se sobrepõem. */}
         <div className="min-h-0 flex-1 overflow-y-auto">{navegacao}</div>
-      </aside>
+      </aside>}
 
       {/* ⚠️ `pb-14`: o rodapé é FIXO, então ele não empurra nada — sem a folga,
           o último botão de um formulário fica atrás dele.
@@ -262,7 +271,7 @@ function Casca({ children }: { children: React.ReactNode }) {
           a de navegação sobre a da versão. Sem isto o último botão do
           formulário nasce embaixo da navegação — e o defeito só apareceria no
           telefone, que é onde ninguém testa primeiro. */}
-      <main className="min-w-0 px-4 py-6 pb-28 sm:px-6 lg:px-10 lg:py-9 lg:pb-14">
+      <main className={`min-w-0 px-4 py-6 pb-28 sm:px-6 lg:px-10 lg:py-9 ${simples ? "" : "lg:pb-14"}`}>
         <div className="mx-auto max-w-[1360px]">
           {/* 🔑 **A fronteira de Suspense que o `useSearchParams` exige.**
               As listas guardam filtro, página e "por página" na URL — é o que
@@ -276,7 +285,8 @@ function Casca({ children }: { children: React.ReactNode }) {
               cobre as catorze listas de uma vez — e o custo, a página deixar de
               ser pré-renderizada, é zero neste app: tudo já é cliente atrás do
               login. */}
-          <Suspense fallback={<Carregando />}>{children}</Suspense>
+          {/* ⚠️ A caminho das tarefas, o Início nem monta: ele buscaria o painel inteiro à toa. */}
+          <Suspense fallback={<Carregando />}>{paraTarefas ? <Carregando /> : children}</Suspense>
 
           {/* 🔑 **Depois do conteúdo, e não antes** (14/09/2026). Ele vinha no
               topo e aparecia TARDE — o `beforeinstallprompt` é disparado pelo
@@ -301,7 +311,7 @@ function Casca({ children }: { children: React.ReactNode }) {
       {/* 🔑 **A busca de telas** (`Ctrl+K`, 15/09/2026). Fica aqui em cima, e
           não dentro do menu: o atalho de teclado tem de valer com a gaveta
           fechada, que é o estado normal no computador. */}
-      <PaletaTelas />
+      {!simples && <PaletaTelas />}
       {/* Voltar devolve a tela onde a pessoa estava. ⚠️ Dentro de `Suspense`: o
           componente lê a query da URL, e sem a fronteira o Next recusa compilar
           as páginas estáticas da casca. */}

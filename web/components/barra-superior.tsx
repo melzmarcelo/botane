@@ -27,7 +27,8 @@ export default function BarraSuperior({
   marca: React.ReactNode;
   /** A loja atual, como etiqueta (ou o seletor, com mais de uma). */
   loja?: React.ReactNode;
-  aoAbrirMenu: () => void;
+  /** Sem ele não há menu nem busca de telas: é a tela simples da equipe (172). */
+  aoAbrirMenu?: () => void;
 }) {
   const { eu, sair } = useSessao();
   // 🔑 **"atualizado às"** (29/09/2026, pedido do dono): a hora em que a tela aberta buscou os
@@ -73,7 +74,7 @@ export default function BarraSuperior({
       id="barra-superior"
       className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-linha bg-superficie/95 px-4 backdrop-blur-sm sm:px-6"
     >
-      <button
+      {aoAbrirMenu && <button
         // 🔑 1.3.0: o ☰ do protótipo, em todo tamanho — no computador recolhe a lateral em ícones.
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] hover:bg-superficie2"
         onClick={aoAbrirMenu}
@@ -85,7 +86,7 @@ export default function BarraSuperior({
           <span className="block h-[2px] w-4 bg-tinta" />
           <span className="block h-[2px] w-4 bg-tinta" />
         </span>
-      </button>
+      </button>}
 
       <div className="min-w-0 flex-1 lg:w-[252px] lg:flex-none">{marca}</div>
 
@@ -93,11 +94,11 @@ export default function BarraSuperior({
           gaveta do menu). ⚠️ O `id="menu-busca"` mora aqui agora: é por ele que a bateria acha
           o botão que abre a mesma busca do Ctrl+K. */}
       <div className="hidden min-w-0 flex-1 lg:flex">
-        <button type="button" id="menu-busca" className="busca-topo" onClick={abrirBuscaDeTelas}>
+        {aoAbrirMenu && <button type="button" id="menu-busca" className="busca-topo" onClick={abrirBuscaDeTelas}>
           <Icone nome="lupa" tamanho={17} />
           <span className="min-w-0 flex-1 truncate">Buscar telas…</span>
           <span className="menu-tecla">Ctrl K</span>
-        </button>
+        </button>}
       </div>
 
       {/* ⚠️ Visível também no celular: com várias lojas, a etiqueta é o seletor — é o único

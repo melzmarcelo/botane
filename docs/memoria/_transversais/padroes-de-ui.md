@@ -608,6 +608,15 @@ protótipo navegável (artifact `https://claude.ai/artifact/Jvq2Pku1vEjUVy8DQxeQ
   antes do clique, e o blur resolveria o texto por conta própria. O Tab que escolhe pela lista
   marca `escolheuPelaLista` para o blur seguinte não resolver de novo com o texto velho.
 
+- 🔑 **No `BuscaCadastro`, o texto digitado EM SEQUÊNCIA decide quando as palavras soltas empatam**
+  (01/12/2026). A busca por palavras (169) fez "FREELA TELA A …" achar também a "… B …" (o "A" está
+  em "FREELA"), e o nome inteiro com Tab passou a abrir a janela: na base local, 1,2 mil produtos.
+  Ordem: código exato, resultado único, único com a frase.
+  ⚠️ **A frase só vale com menos de 25 resultados**: página cheia pode esconder outro igual, e aí a
+  janela abre. Conta também a razão social, o nome curto e o código de barras, que a linha não mostra.
+  ⚠️ As suítes da API passavam: quem pegou foi `verificar-contas-pagar`. Mudou a busca, rode os
+  roteiros que digitam e dão Tab.
+
 - 🔑 **Os atalhos fixados SAÍRAM do menu** (05/10/2026, pedido do dono: *"retira os meus
   atalhos do menu"* — confirmado: o recurso inteiro, para todos). Foram embora a seção "Seus
   atalhos", o alfinete de cada linha, `lib/atalhos.ts`, os estilos `.menu-fixar*`/`.menu-secao`

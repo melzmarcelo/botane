@@ -5,6 +5,17 @@
 
 ## O que já existe
 
+- 🔑 **A busca de produto ignora acento e a ordem das palavras** (migração 169, 01/12/2026). No
+  ar, "pão" achava 0 e "pao" achava 17: o cadastro está quase todo sem acento, e o corretor do
+  celular põe o acento sozinho. Uma regra só, no banco:
+  `busca_norm(concat_ws(' ', p.nome, p.codigo)) LIKE ALL (busca_padroes(%s))`. Vale em produtos,
+  fichas, saldos (todas as visões), razão e nos relatórios deles.
+  - ⚠️ `%`, `_` e a barra invertida digitados são texto, não curinga.
+  - ⚠️ `translate`, e não a extensão `unaccent`, que depende da permissão do banco do ar.
+  - O código EXATO vem primeiro, e a `BuscaCadastro` o escolhe mesmo com outros resultados.
+  - Na tela, a mesma regra é `casaBusca` (`web/lib/texto.ts`): receitas e contagem.
+  - ⚠️ Pessoas, notas, vendas e catálogos ainda buscam como antes.
+
 - 🔑 **Filtro "PDV" na lista de produtos** (1.3.13, pedido do dono, 10/11/2026): Todos / Vende
   no PDV / Não vende no PDV (`#produtos-pdv`, `?pdv=sim|nao` na URL). A regra é a da aba PDV
   da ficha — **marcado (`integrado_pdv`) OU com `codigo_pdv`** —, nunca só `integrado_pdv` (ver

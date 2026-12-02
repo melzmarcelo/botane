@@ -3,6 +3,7 @@
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { FonteBusca, ItemBusca } from "@/lib/busca-cadastro";
 import { Carregando, Modal, Vazio } from "@/components/ui";
+import { semAcento } from "@/lib/texto";
 
 /**
  * O campo de busca de cadastro — o padrão do sistema onde havia combobox.
@@ -24,6 +25,21 @@ import { Carregando, Modal, Vazio } from "@/components/ui";
  */
 
 const POR_PAGINA = 25;
+
+/**
+ * Os resultados que têm o texto digitado em sequência, e não só as palavras soltas.
+ *
+ * 🔑 A busca por palavras (169) acha mais gente: em "FREELA TELA A", o "A" também casa com
+ * "FREELA TELA B". Sem isto, o nome INTEIRO digitado deixava de resolver no Tab e abria a janela.
+ * ⚠️ Olha também os nomes que a linha não mostra (razão social, nome curto): outro cadastro com
+ * a mesma frase ali é dúvida, e dúvida abre a janela.
+ */
+function comAFrase(itens: ItemBusca[], termo: string): ItemBusca[] {
+  const frase = semAcento(termo);
+  return itens.filter((i) =>
+    [i.nome, i.codigo, i.bruto?.nome, i.bruto?.nome_fantasia, i.bruto?.nome_curto, i.bruto?.codigo_barras]
+      .some((t) => typeof t === "string" && semAcento(t).includes(frase)));
+}
 
 export default function BuscaCadastro({
   fonte,
@@ -115,8 +131,15 @@ export default function BuscaCadastro({
     setResolvendo(true);
     try {
       const { itens } = await fonte.buscar(termo, POR_PAGINA);
-      if (itens.length === 1) {
-        aoEscolher(itens[0]);
+      // 🔑 O código EXATO resolve mesmo com outros resultados (169): quem digitou "123" quer o
+      // 123, e não a janela com tudo o que contém 123. Dois com o mesmo código: pergunta.
+      const exatos = itens.filter((i) => i.codigo?.toLowerCase() === termo.toLowerCase());
+      // ⚠️ A frase só decide com a lista INTEIRA na mão: numa página cheia, pode haver outro
+      // cadastro com a mesma frase na página seguinte. Dois códigos iguais também perguntam.
+      const frase = !exatos.length && itens.length < POR_PAGINA ? comAFrase(itens, termo) : [];
+      const unico = [exatos, itens, frase].find((lista) => lista.length === 1)?.[0];
+      if (unico) {
+        aoEscolher(unico);
       } else if (!(peloBlur && sugerirAoDigitar)) {
         setAberto(true);
       }

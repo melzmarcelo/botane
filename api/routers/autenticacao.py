@@ -167,6 +167,14 @@ def me(ctx: Contexto = Depends(contexto_atual)):
             (ctx.id_usuario,),
         )
         papeis = [r["nome"] for r in cur.fetchall()]
+        # ⚠️ `bool_and`: um papel comum já traz a tela completa. Sem papel nenhum vem nulo.
+        cur.execute(
+            """SELECT coalesce(bool_and(p.tela_simples), false) AS simples
+                 FROM usuario_papeis up JOIN papeis p ON p.id = up.id_papel
+                WHERE up.id_usuario = %s""",
+            (ctx.id_usuario,),
+        )
+        tela_simples = cur.fetchone()["simples"]
 
         # Com uma loja só, a interface esconde o seletor — mas o dado já vem pronto.
         if ctx.todas_unidades:
@@ -228,6 +236,7 @@ def me(ctx: Contexto = Depends(contexto_atual)):
         "telefone": u["telefone"],
         "foto_url": u["foto_url"],
         "trocar_senha": u["trocar_senha"],
+        "tela_simples": tela_simples,
         "permissoes": sorted(ctx.permissoes),
         "papeis": papeis,
         "unidades": unidades,

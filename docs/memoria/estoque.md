@@ -5,6 +5,76 @@
 
 ## O que já existe
 
+- 🔑 **Tarefas da equipe** (migração 172, 01/12/2026; etapas 2 e 3 de
+  `docs/operacional-estudo.md`). Decisões do dono ("pode realizar as melhorias propostas"):
+  celular de cada um, desfazer por 15 minutos, a equipe só pede compra, contagem cega por padrão.
+  - 🔑 **`tarefa_envios`: uma linha por envio, na MESMA transação do lançamento.** Impede o envio
+    em dobro, conta "O que eu fiz hoje" e guarda o que desfazer. Único por (pessoa, chave).
+    - A mesma chave devolve a resposta gravada. Com OUTRO conteúdo, é 409 dizendo o que já foi
+      gravado: devolver o resultado anterior mentiria. Envio recusado desfaz tudo e libera a chave.
+    - ⚠️ Na tela, a chave mora COM o rascunho, no aparelho, e só troca quando se SABE se gravou.
+      "Não se sabe" = sem resposta, 408, 5xx ou um 2xx ilegível (`envioIncerto`).
+  - 🔑 **Desfazer é a exceção ao `estoque.ajuste`**, com travas: é da própria pessoa, tem menos de
+    15 minutos, ela ainda tem a chave da tarefa, o que entrou continua lá e não há etiqueta
+    impressa. É estorno (ou cancelamento da remessa). A produção da agenda volta com a
+    quantidade PLANEJADA. Na transferência de vários, ou volta tudo ou nada.
+  - 🔴 **Na transferência, a origem faz parte do item** e nunca é adivinhada: com saldo em mais de
+    um local, a tela pergunta. Para outra loja, é uma remessa por local de origem.
+  - **Contagem:** o número vai para o aparelho antes do servidor (`useFilaDaContagem`).
+    `?enxuta=true` devolve só a linha gravada, e não a contagem inteira a cada número. Com
+    `conferir` e `visto`, se OUTRA pessoa contou nesse meio-tempo é 409 (a tela completa segue
+    trocando). "Terminei" (`inventario_terminos`) avisa quem tem `estoque.ajuste` e NÃO fecha.
+    "Não tem" grava zero; "Pular" não grava.
+  - **Tela simples:** só quando TODOS os papéis da pessoa têm a marca. ⚠️ Muda só o que se vê.
+    Os quatro papéis "Equipe: …" nascem editáveis. Com o nome já usado pela casa, a migração não
+    soma permissão nele.
+  - ⚠️ Pedir compra não usa `/ordens-compra/lote`, que soma sozinho. Aqui quem decide é a pessoa.
+  - 🔑 **Perda** tem tela e rota próprias (`/tarefas/perda`): local, motivo e o que aconteceu são
+    obrigatórios, usa a chave de envio e se desfaz como as outras. **Nota** (`/tarefas/nota`) usa a
+    rota de recebimentos, sem chave de envio (a foto não cabe no rascunho): quem barra a segunda
+    é o 409 por número e fornecedor, e a tela pergunta se é outra entrega.
+  - **Pedir** sugere também o que a EQUIPE pede, nos setores da pessoa, para quem não tem
+    histórico. ⚠️ Vai só o produto: quanto e quem pediu continua restrito.
+  - **Quantidade fora do comum** (10 vezes o costume) em Produzir, Transferir, Pedir e Perda. Em
+    Transferir e Perda, o costume é a mediana de 90 dias, com pelo menos três lançamentos, e o
+    estornado não conta. 🔴 **Contar não avisa, de propósito**: qualquer comparação daria uma pista
+    do número esperado e quebraria a contagem cega.
+  - Os relatórios acompanham: "Usuários e acessos" diz a tela (simples ou completa), e o de
+    Produção abre no filtro da tela (equipe ou vendas).
+  - Cobertura: `smoke_tarefas.py` e `verificar-tarefas.mjs`.
+  - 🔴 **Não editar a 172 (nem a 169) depois de publicada**: o arquivo mudado é aplicado de novo. A
+    172 recria os papéis "Equipe: …" que a casa apagou; a 169 devolve `producao.registrar`.
+  - ⚠️ **Fora da `main` até o teste com duas pessoas da equipe** (decisão do dono, 01/12/2026). O
+    roteiro do teste, o que não foi testado, os riscos da 172 e como juntar estão em
+    [`docs/operacional-passagem.md`](../operacional-passagem.md).
+
+- 🔴 **O que a tela mostra é o que ela envia** (migração 169, 01/12/2026). Em Ajustes, o local
+  nascia no principal da loja. Com o produto em dois OUTROS locais, a lista passava a oferecer só
+  esses, o navegador mostrava o primeiro (valor fora das opções) e o formulário enviava o
+  principal. Provado na base local: mostrava CÂMARA FRIA e enviava ESTOQUE SECO, onde não havia
+  saldo. Nada dava erro: negativo num local, sobra no outro.
+  - 🔑 O valor do `<select>` é calculado (`localEscolhido`): fora das opções, é vazio e
+    obrigatório. **O local só vem preenchido sem dúvida**: um local com saldo, ou um só na loja.
+    Só a ENTRADA começa no principal. Trocar o produto zera o local, e as prévias de saldo e de
+    custo esperam por ele.
+  - ⚠️ As opções saem de "onde tem", e não de um filtro nos locais ativos: com o saldo só num
+    local desativado, a lista ficava vazia e o campo obrigatório travaria a pessoa.
+  - ⚠️ **Lançar sem saldo continua permitido**, de propósito: a tela avisa antes e a
+    transferência avisa depois (`origem_negativa`).
+  - ⚠️ Só aparece comparando a tela com o corpo do POST: `verificar-operacional.mjs` intercepta.
+
+- 🔑 **A chave da tarefa basta para a tarefa, e sem custo** (169). `Contexto.ve_custo` (uma de
+  `fichas.custos`, `estoque.saldos`, `estoque.ajuste` ou `estoque.custo`) e `sem_custo()`, em
+  `seguranca.py`, zeram todo campo `custo…` da resposta. Valem na produção, na conta da receita,
+  na saída e na perda, na contagem (com a diferença em reais) e na folha impressa.
+  - **`GET /estoque/lancamentos-manuais`** no lugar de seis chamadas ao razão, que exige
+    `estoque.saldos`. Sem essa chave, só os próprios lançamentos.
+  - Onde o produto está e quanto tem: `/produtos/{id}/locais`, que já vinha sem custo.
+  - Alertas e Início usam o mesmo filtro (`services/alertas.visiveis`), e cada número de "A casa"
+    vem nulo para quem não abre a tela dele.
+  - 403: "Seu acesso não permite fazer isto. Fale com o gestor (permissão: …)".
+  - ⚠️ Ao fechar a contagem, a tela lia `valor`, e o servidor responde `diferenca_valor`.
+
 - 🔑 **Alertas: vencidos e a vencer em quadros separados** (1.1.151, auditoria de 29/10/2026):
   "Vencidos — dar baixa" (só aparece se houver) e "Vencem nos próximos dias". O quadro único
   abria com lotes vencidos há 292 dias por cima do que vence amanhã. A rota é a mesma
@@ -645,6 +715,8 @@
   contagem da matriz, e fechar grava ajuste no razão. `_conferir_loja_do_inventario` responde
   404. O mesmo em `PUT /unidades/{id}` e `/parametros`, que conferiam a loja só na LEITURA.
   Cobertura: `smoke_lojas_do_usuario` §2b.
+  ⚠️ A FOLHA impressa (`/exportar/inventario/{id}`) ficou de fora e abria a contagem de outra
+  loja; fechada em 01/12/2026.
 
 - 🔑 **O seletor de local oferecia TODOS os locais da casa — 93 numa base real.** O produto
   costuma estar em UM. Escolher o errado não dava erro na hora: numa saída, o razão registrava

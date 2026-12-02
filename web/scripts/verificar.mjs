@@ -687,7 +687,8 @@ try {
     { timeout: 30000, polling: 250 }).catch(() => {});
   const textoBarrado = await p.evaluate(() => document.body.innerText);
   checar("cozinha na rota /usuarios recebe recusa do servidor",
-    /Sem permissão/i.test(textoBarrado), textoBarrado.slice(0, 90));
+    // A frase mudou na 169. A chave prova que quem barrou foi a rota de usuários.
+    /Seu acesso não permite.*admin.usuarios/i.test(textoBarrado), textoBarrado.slice(0, 300));
   await foto(p, "10-cozinha-barrada");
 
   checar("nenhum erro de JavaScript nas telas de admin", erros.length === 0,
@@ -11198,7 +11199,7 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-codigos-do-produto.mjs", "verificar-mover-codigos.mjs",
                        "verificar-opcoes-notas-omie.mjs",
                        "verificar-reclassificar.mjs", "verificar-motivos.mjs",
-                       "verificar-parcelas.mjs", "verificar-setor-produz.mjs",
+                       "verificar-parcelas.mjs", "verificar-setor-produz.mjs", "verificar-operacional.mjs", "verificar-tarefas.mjs",
                        "verificar-precificacao-config.mjs", "verificar-patrimonio.mjs",
                        "verificar-auditoria-medias.mjs", "verificar-item-de-escolha.mjs",
                        "verificar-catalogo-previa.mjs", "verificar-whatsapps.mjs", "verificar-sessao-sem-conexao.mjs",

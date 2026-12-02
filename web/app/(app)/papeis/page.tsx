@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
@@ -14,6 +15,7 @@ type Papel = {
   nome: string;
   descricao: string | null;
   sistema: boolean;
+  tela_simples: boolean;
   permissoes: string[];
   usuarios: number;
 };
@@ -25,6 +27,7 @@ export default function PaginaPapeis() {
   const [sel, setSel] = useState<Papel | null>(null);
   const [novoNome, setNovoNome] = useState("");
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
+  const [simples, setSimples] = useState(false);
   const [erro, setErro] = useState("");
 
   async function carregar() {
@@ -47,6 +50,7 @@ export default function PaginaPapeis() {
 
   useEffect(() => {
     setMarcadas(new Set(sel?.permissoes ?? []));
+    setSimples(!!sel?.tela_simples);
   }, [sel]);
 
   const porModulo = useMemo(() => {
@@ -69,8 +73,8 @@ export default function PaginaPapeis() {
     if (!sel) return;
     setErro("");
     try {
-      await api.put(`/papeis/${sel.id}`, { permissoes: [...marcadas] });
-      aviso.sucesso("Permissões do papel salvas.");
+      await api.put(`/papeis/${sel.id}`, { permissoes: [...marcadas], tela_simples: simples });
+      aviso.sucesso("Papel salvo.");
       await carregar();
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível salvar");
@@ -96,6 +100,7 @@ export default function PaginaPapeis() {
         nome: `${p.nome} (cópia)`,
         descricao: p.descricao,
         permissoes: p.permissoes,
+        tela_simples: p.tela_simples,
       });
       await carregar();
     } catch (e) {
@@ -141,6 +146,7 @@ export default function PaginaPapeis() {
                     <span className="flex items-center gap-2">
                       <span className="font-semibold">{p.nome}</span>
                       {p.sistema && <Etiqueta>fábrica</Etiqueta>}
+                      {p.tela_simples && <Etiqueta cor="erva">tela simples</Etiqueta>}
                     </span>
                     <span className="mono mt-0.5 block text-[11.5px] text-suave">
                       {plural(p.permissoes.length, "permissão", "permissões")} · {plural(p.usuarios, "usuário", "usuários")}
@@ -192,6 +198,24 @@ export default function PaginaPapeis() {
                   atualização do sistema — por isso a customização vive numa cópia.
                 </Aviso>
               </div>
+            )}
+
+            {!sel.sistema && (
+              <label className="mb-5 flex items-start gap-3 rounded-lg bg-superficie2 p-4" htmlFor="papel-tela-simples">
+                <input id="papel-tela-simples" type="checkbox" className="mt-1 h-5 w-5 accent-erva"
+                       checked={simples} onChange={(e) => setSimples(e.target.checked)} />
+                <span>
+                  <b>Usar a tela simples</b>
+                  <span className="block text-[13.5px] text-suave">
+                    Para a equipe do dia a dia: só botões grandes com as tarefas da pessoa. Vale
+                    quando <b>todos</b> os papéis dela têm esta marca, e não muda nenhuma
+                    permissão.{" "}
+                    <Link href="/tarefas" className="text-erva underline underline-offset-2">
+                      Ver a tela com as suas tarefas
+                    </Link>
+                  </span>
+                </span>
+              </label>
             )}
 
             <div className="grid gap-5 sm:grid-cols-2">

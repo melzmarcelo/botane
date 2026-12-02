@@ -88,7 +88,7 @@ export default function AgendaProducao({
 }) {
   const aviso = useAviso();
   const { pode } = useSessao();
-  const podeProduzir = pode("estoque.saidas");
+  const podeProduzir = pode("producao.registrar");
 
   const [dados, setDados] = useState<Resposta | null>(null);
   const [erro, setErro] = useState("");
@@ -108,6 +108,7 @@ export default function AgendaProducao({
   // é produzir o que se planejou, e quem digitar por cima está corrigindo.
   const [saida, setSaida] = useState<Record<number, string>>({});
   const [confirmando, setConfirmando] = useState<Linha | null>(null);
+  const [cancelando, setCancelando] = useState<Linha | null>(null);
   /** A produção que acabou de sair, à espera do "emitir as etiquetas?". */
   const [etiquetar, setEtiquetar] = useState<{ id: number; produto: string } | null>(null);
   const router = useRouter();
@@ -245,7 +246,7 @@ export default function AgendaProducao({
       });
       aviso.sucesso(r.message);
       setF({ id_produto: "", quantidade: "", medida: f.medida, id_modo: "", data: f.data,
-             rotulo: "", id_local: f.id_local });
+             rotulo: "", id_local: "" });
       await carregar();
     } catch (err) {
       aviso.erro(err instanceof Error ? err.message : "Não foi possível agendar");
@@ -290,6 +291,7 @@ export default function AgendaProducao({
     try {
       await api.delete(`/producao-agenda/${l.id}`);
       aviso.sucesso(`${l.produto} saiu da agenda de ${dia(l.data_prevista)}.`);
+      setCancelando(null);
       await carregar();
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível cancelar");
@@ -376,6 +378,10 @@ export default function AgendaProducao({
                   ...f,
                   id_produto: item ? String(item.id) : "",
                   rotulo: item?.nome ?? "",
+                  // 🔴 O local e o modo eram do produto anterior (169): a tela mostrava
+                  // "a do produto" e enviava a prateleira antiga.
+                  id_local: "",
+                  id_modo: "",
                 })
               }
             />
@@ -584,7 +590,8 @@ export default function AgendaProducao({
                         )}
                         <button
                           className="link-acao link-acao-erro"
-                          onClick={() => void cancelar(l)}
+                          // ⚠️ Fica ao lado de "Produzir": um toque torto apagava o plano.
+                          onClick={() => setCancelando(l)}
                           aria-busy={ocupado} disabled={ocupado}
                         >
                           cancelar
@@ -624,6 +631,23 @@ export default function AgendaProducao({
           <p className="mt-3 text-[13.5px] text-suave">
             Isto baixa os ingredientes da ficha e devolve o pronto ao estoque. Nada aqui se
             apaga: correção é estorno.
+          </p>
+        </Confirmacao>
+      )}
+
+      {cancelando && (
+        <Confirmacao
+          titulo="Tirar da agenda?"
+          rotuloConfirmar="Tirar da agenda"
+          rotuloCancelar="Manter"
+          perigo
+          ocupado={ocupado}
+          aoCancelar={() => setCancelando(null)}
+          aoConfirmar={() => void cancelar(cancelando)}
+        >
+          <p>
+            <b>{cancelando.produto}</b>, {qtd(cancelando.quantidade)} {cancelando.um_estoque}, sai
+            da agenda de {dia(cancelando.data_prevista)}. O estoque não muda.
           </p>
         </Confirmacao>
       )}

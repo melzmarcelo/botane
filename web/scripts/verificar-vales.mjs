@@ -94,6 +94,18 @@ try {
 
   console.log("\n3. mover");
   const onde = (campo) => p.$eval(`#arte-do-vale [data-campo="${campo}"]`, (e) => ({ x: parseFloat(e.style.left), y: parseFloat(e.style.top) }));
+  // ⚠️ A tela redesenha DEPOIS do evento: ler a posição logo em seguida podia pegar a antiga (a
+  // seta do teclado falhou uma vez assim). Espera duas leituras iguais, com 150 ms entre elas.
+  const parado = async (campo) => {
+    let a = await onde(campo);
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      const b = await onde(campo);
+      if (a.x === b.x && a.y === b.y) return b;
+      a = b;
+    }
+    return a;
+  };
   const caixa = async (campo) => {
     await p.$eval(`#arte-do-vale [data-campo="${campo}"]`, (e) => e.scrollIntoView({ block: "center" }));
     return (await p.$(`#arte-do-vale [data-campo="${campo}"]`)).boundingBox();
@@ -104,17 +116,18 @@ try {
   await p.mouse.down();
   await p.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 80, { steps: 8 });
   await p.mouse.up();
-  const arrastado = await onde("VALOR");
+  const arrastado = await parado("VALOR");
   checar("arrastar move para a direita e para baixo", arrastado.x > antes.x + 2 && arrastado.y > antes.y + 5, { antes, arrastado });
   await p.focus('#arte-do-vale [data-campo="VALOR"]');
   await p.keyboard.press("ArrowLeft");
-  const setado = await onde("VALOR");
+  const setado = await parado("VALOR");
   checar("a seta do teclado move meio ponto", Math.abs(arrastado.x - 0.5 - setado.x) < 0.02, { arrastado, setado });
   b = await caixa("VALOR");
   await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await p.mouse.down();
   await p.mouse.move(b.x + 3000, b.y + 3000, { steps: 5 });
   await p.mouse.up();
+  await parado("VALOR");
   checar("arrastar para fora para na borda da imagem", await p.evaluate(() => {
     const q = document.querySelector("#arte-do-vale").getBoundingClientRect();
     const c = document.querySelector('#arte-do-vale [data-campo="VALOR"]').getBoundingClientRect();
@@ -133,7 +146,7 @@ try {
   checar("no menor espaço, a letra diminui", (await letra()) < letraAntes / 2, { letraAntes, agora: await letra() });
 
   console.log("\n5. gravar, reabrir e imprimir a prova");
-  const naTela = await onde("VALOR");
+  const naTela = await parado("VALOR");
   await p.$eval("#gravar-vale", (x) => x.click());
   await p.waitForFunction(() => /Vale gravado/.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
   const { dados: gravado } = await api("GET", `/vales/modelos/${id}`, undefined, token);

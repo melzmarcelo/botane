@@ -36,7 +36,6 @@ type SaldoDoProduto = {
   id_local: number;
   local: string;
   quantidade: number;
-  um_estoque: string | null;
 };
 
 type PreviaSaldo = {
@@ -74,8 +73,8 @@ type Movimento = {
   produto: string;
   local: string;
   quantidade: number;
-  custo_unitario: number;
-  custo_total: number;
+  /** Nulo para quem não vê custo. */
+  custo_total: number | null;
   motivo: string | null;
   observacao: string | null;
   usuario: string | null;
@@ -137,10 +136,6 @@ const TIPOS: {
   },
 ];
 
-// Só os movimentos que nascem AQUI. O razão inteiro tem tela própria.
-const TIPOS_DA_MAO = ["ENTRADA_MANUAL", "SAIDA_CONSUMO_INTERNO", "SAIDA_PERDA",
-                      "TRANSFERENCIA_SAIDA", "TRANSFERENCIA_ENTRADA", "AJUSTE_CUSTO"];
-
 // Ajuste mexe no razão: produto que não controla estoque não tem o que ajustar.
 const PRODUTOS = fonteProdutos("controla_estoque=true");
 
@@ -169,7 +164,7 @@ export default function PaginaAjustes() {
 
   const permitidos = TIPOS.filter((t) => pode(t.chave));
   const [tipo, setTipo] = useState<Tipo | null>(null);
-  const [produto, setProduto] = useState<{ id: number; rotulo: string } | null>(null);
+  const [produto, setProduto] = useState<{ id: number; rotulo: string; um: string } | null>(null);
   const [locais, setLocais] = useState<Local[]>([]);
   const [locaisTodos, setLocaisTodos] = useState<Local[]>([]);
   /** Este local é de outra loja que não a atual? Só então o nome dela importa. */
@@ -178,7 +173,7 @@ export default function PaginaAjustes() {
   const [motivos, setMotivos] = useState<Motivo[]>([]);
   const [recentes, setRecentes] = useState<Movimento[] | null>(null);
   const [f, setF] = useState({ ...VAZIO });
-  const [erro, setErro] = useState("");
+  const [erroRecentes, setErroRecentes] = useState("");
   const [confirmando, setConfirmando] = useState<Movimento | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [previaCusto, setPreviaCusto] = useState<PreviaCusto | null>(null);
@@ -188,16 +183,13 @@ export default function PaginaAjustes() {
 
   const carregarRecentes = useCallback(async () => {
     try {
-      const tudo = await Promise.all(
-        TIPOS_DA_MAO.map((t) =>
-          api.get<Movimento[]>(`/estoque/movimentos?tipo=${t}&limite=10`),
-        ),
-      );
-      setRecentes(
-        tudo.flat().sort((a, b) => b.id - a.id).slice(0, 12),
-      );
+      // 🔑 Uma rota só (169), que abre com a chave da tarefa: pedir o razão exigia
+      // `estoque.saldos`. Sem essa chave, vêm só os lançamentos da própria pessoa.
+      setRecentes(await api.get<Movimento[]>("/estoque/lancamentos-manuais"));
+      setErroRecentes("");
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao carregar");
+      // ⚠️ O histórico é conforto: o erro fica no cartão dele e o formulário continua de pé.
+      setErroRecentes(e instanceof Error ? e.message : "Falha ao carregar");
     }
   }, []);
 
@@ -218,96 +210,33 @@ export default function PaginaAjustes() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permitidos.length]);
 
+  /**
+   * 🔴 **O local só vem preenchido quando não há dúvida** (169). Ele nascia no principal da
+   * loja para todos os tipos; com o produto em dois outros locais, a lista passava a oferecer
+   * só esses, o navegador MOSTRAVA o primeiro e o formulário ENVIAVA o principal, que nem
+   * estava na lista: a baixa saía de onde o produto não estava, sem erro nenhum.
+   * 🔑 Só a ENTRADA começa no principal: ela aceita qualquer local e a lista fica inteira.
+   */
+  const localInicial = (t: Tipo | null) =>
+    t === "entrada"
+      ? String(locais.find((l) => l.principal)?.id ?? locais[0]?.id ?? "")
+      : locais.length === 1
+        ? String(locais[0].id)
+        : "";
+
   function escolher(novo: Tipo) {
     setTipo(novo);
     setProduto(null);
-    setF({
-      ...VAZIO,
-      id_local: String(locais.find((l) => l.principal)?.id ?? locais[0]?.id ?? ""),
-    });
+    setPreviaCusto(null);
+    setPreviaSaldo(null);
+    setF({ ...VAZIO, id_local: localInicial(novo) });
   }
 
   // O local padrão só existe depois que a lista chega.
   useEffect(() => {
-    setF((a) =>
-      a.id_local
-        ? a
-        : { ...a, id_local: String(locais.find((l) => l.principal)?.id ?? locais[0]?.id ?? "") },
-    );
+    setF((a) => (a.id_local ? a : { ...a, id_local: localInicial(tipo) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locais]);
-
-  /**
-   * O que o ajuste de custo faria, perguntado ao SERVIDOR.
-   *
-   * ⚠️ Ele entra no razão e só sai por estorno — quem confirma precisa ver a
-   * diferença em REAIS, não em custo unitário, que é onde o erro de casa
-   * decimal se esconde. E o efeito no CMV vem com o sinal certo, que é
-   * contraintuitivo: estoque mais caro, CMV MENOR.
-   */
-  const conferirCusto = useCallback(async () => {
-    if (!f.id_produto || !f.custo_novo.trim()) {
-      setPreviaCusto(null);
-      setPreviaSaldo(null);
-      return;
-    }
-    try {
-      const r = await api.post<{ linhas: PreviaCusto[] }>("/ajustes/custo/previa", {
-        linhas: [
-          {
-            id_produto: Number(f.id_produto),
-            custo_novo: textoParaNumero(f.custo_novo) ?? 0,
-            id_local: f.id_local ? Number(f.id_local) : null,
-          },
-        ],
-      });
-      setPreviaCusto(r.linhas?.[0] ?? null);
-    } catch {
-      // Prévia é conforto, não trava: se ela falhar, o lançamento ainda
-      // responde com a mensagem certa do servidor.
-      setPreviaCusto(null);
-      setPreviaSaldo(null);
-    }
-  }, [f.id_produto, f.custo_novo, f.id_local]);
-
-  /**
-   * Onde este produto tem saldo.
-   *
-   * 🔑 **A lista de locais tinha TODOS os locais da casa** — 93 numa base real —
-   * enquanto o produto costuma estar em um. Escolher o errado não dava erro na
-   * hora: numa saída, o razão registrava a baixa por um local onde o insumo
-   * nunca passou, criando saldo NEGATIVO com custo provisório. É o mesmo
-   * defeito que a produção já tinha tido.
-   *
-   * ⚠️ Na ENTRADA a lista continua inteira: a primeira entrada de um produto
-   * novo não tem saldo em lugar nenhum, e restringir ali impediria de cadastrar
-   * o estoque inicial.
-   */
-  useEffect(() => {
-    if (!f.id_produto) {
-      setOndeTem(null);
-      return;
-    }
-    let cancelado = false;
-    api
-      .get<SaldoDoProduto[]>(`/estoque/saldos?id_produto=${f.id_produto}`)
-      .then((linhas) => {
-        if (cancelado) return;
-        const comSaldo = linhas.filter((l) => Number(l.quantidade) !== 0);
-        setOndeTem(comSaldo);
-        // Um só: escolhe sozinho. Obrigar a abrir um seletor de uma opção é
-        // atrito puro — e é onde alguém deixa o padrão errado passar.
-        if (comSaldo.length === 1) {
-          setF((a) => ({ ...a, id_local: String(comSaldo[0].id_local) }));
-        }
-      })
-      .catch(() => {
-        // Falhar aqui não pode travar o lançamento: cai para a lista inteira.
-        if (!cancelado) setOndeTem(null);
-      });
-    return () => {
-      cancelado = true;
-    };
-  }, [f.id_produto]);
 
   /**
    * Os locais que o seletor oferece.
@@ -323,17 +252,108 @@ export default function PaginaAjustes() {
    * ⚠️ Entrada e o DESTINO da transferência também aceitam qualquer local —
    * as duas põem mercadoria onde ela ainda não está.
    */
-  const locaisDoTipo =
+  // ⚠️ Sai de `ondeTem`, e não de um filtro em `locais`: com o saldo só num local DESATIVADO o
+  // filtro dava lista vazia, e agora que o campo é obrigatório a pessoa ficaria sem saída.
+  const locaisDoTipo: { id: number; nome: string }[] =
     tipo === "entrada" || ondeTem === null || ondeTem.length === 0
       ? locais
-      : locais.filter((l) => ondeTem.some((o) => o.id_local === l.id));
+      : ondeTem.map((o) => ({ id: o.id_local, nome: o.local }));
 
   const quantoTem = (idLocal: number) =>
     ondeTem?.find((o) => o.id_local === idLocal);
 
+  // ⚠️ **O que a tela mostra é o que ela envia.** Um valor que não está entre as opções faz o
+  // navegador mostrar a primeira e o formulário guardar outra: fora da lista, é "escolha".
+  const localEscolhido = locaisDoTipo.some((l) => String(l.id) === f.id_local) ? f.id_local : "";
+  const destinoEscolhido = f.id_local_destino === localEscolhido ? "" : f.id_local_destino;
+
+  // Avisa e não bloqueia: lançar sem saldo é permitido (a entrada pode estar atrasada), mas
+  // quase sempre é o local ou a quantidade errada.
+  const tiraDoEstoque = tipo === "saida" || tipo === "perda" || tipo === "transferencia";
+  const pedido = textoParaNumero(f.quantidade) ?? 0;
+  const temAqui = Number(quantoTem(Number(localEscolhido))?.quantidade ?? 0);
+  const vaiFaltar = tiraDoEstoque && !!produto && !!localEscolhido && ondeTem !== null
+    && pedido > temAqui;
+
+  /**
+   * O que o ajuste de custo faria, perguntado ao SERVIDOR.
+   *
+   * ⚠️ Ele entra no razão e só sai por estorno — quem confirma precisa ver a
+   * diferença em REAIS, não em custo unitário, que é onde o erro de casa
+   * decimal se esconde. E o efeito no CMV vem com o sinal certo, que é
+   * contraintuitivo: estoque mais caro, CMV MENOR.
+   */
+  const conferirCusto = useCallback(async () => {
+    // ⚠️ Sem local escolhido não há prévia: o servidor usaria o padrão e mostraria outro número.
+    if (!f.id_produto || !f.custo_novo.trim() || !localEscolhido) {
+      setPreviaCusto(null);
+      setPreviaSaldo(null);
+      return;
+    }
+    try {
+      const r = await api.post<{ linhas: PreviaCusto[] }>("/ajustes/custo/previa", {
+        linhas: [
+          {
+            id_produto: Number(f.id_produto),
+            custo_novo: textoParaNumero(f.custo_novo) ?? 0,
+            id_local: Number(localEscolhido),
+          },
+        ],
+      });
+      setPreviaCusto(r.linhas?.[0] ?? null);
+    } catch {
+      // Prévia é conforto, não trava: se ela falhar, o lançamento ainda
+      // responde com a mensagem certa do servidor.
+      setPreviaCusto(null);
+      setPreviaSaldo(null);
+    }
+  }, [f.id_produto, f.custo_novo, localEscolhido]);
+
+  /**
+   * Onde este produto tem saldo.
+   *
+   * 🔑 **A lista de locais tinha TODOS os locais da casa** — 93 numa base real —
+   * enquanto o produto costuma estar em um. Escolher o errado não dava erro na
+   * hora: numa saída, o razão registrava a baixa por um local onde o insumo
+   * nunca passou, criando saldo NEGATIVO com custo provisório. É o mesmo
+   * defeito que a produção já tinha tido.
+   *
+   * ⚠️ Na ENTRADA a lista continua inteira: a primeira entrada de um produto
+   * novo não tem saldo em lugar nenhum, e restringir ali impediria de cadastrar
+   * o estoque inicial.
+   */
+  useEffect(() => {
+    // ⚠️ Zera ANTES de perguntar: até a resposta chegar, o que está aqui é do produto anterior.
+    setOndeTem(null);
+    if (!f.id_produto) return;
+    let cancelado = false;
+    api
+      // 🔑 (169) A rota do cadastro diz onde está e QUANTO tem, sem custo, para quem lança.
+      // `/estoque/saldos` exige a chave que mostra custo: quem só transfere ficava no escuro.
+      .get<SaldoDoProduto[]>(`/produtos/${f.id_produto}/locais`)
+      .then((linhas) => {
+        if (cancelado) return;
+        const comSaldo = linhas.filter((l) => Number(l.quantidade) !== 0);
+        setOndeTem(comSaldo);
+        // Um só: escolhe sozinho. Obrigar a abrir um seletor de uma opção é
+        // atrito puro — e é onde alguém deixa o padrão errado passar.
+        // ⚠️ Na entrada, não: ali quem decide onde a mercadoria entra é a pessoa.
+        if (comSaldo.length === 1 && tipo !== "entrada") {
+          setF((a) => ({ ...a, id_local: String(comSaldo[0].id_local) }));
+        }
+      })
+      .catch(() => {
+        // Falhar aqui não pode travar o lançamento: cai para a lista inteira.
+        if (!cancelado) setOndeTem(null);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [f.id_produto, tipo]);
+
   /** O que o acerto de saldo faria, perguntado ao SERVIDOR. */
   const conferirSaldo = useCallback(async () => {
-    if (!f.id_produto || !f.quantidade_certa.trim()) {
+    if (!f.id_produto || !f.quantidade_certa.trim() || !localEscolhido) {
       setPreviaSaldo(null);
       return;
     }
@@ -342,13 +362,21 @@ export default function PaginaAjustes() {
         await api.post<PreviaSaldo>("/ajustes/estoque/previa", {
           id_produto: Number(f.id_produto),
           quantidade_certa: Number(f.quantidade_certa.replace(",", ".")),
-          id_local: f.id_local ? Number(f.id_local) : null,
+          id_local: localEscolhido ? Number(localEscolhido) : null,
         }),
       );
     } catch {
       setPreviaSaldo(null);
     }
-  }, [f.id_produto, f.quantidade_certa, f.id_local]);
+  }, [f.id_produto, f.quantidade_certa, localEscolhido]);
+
+  // O número pode vir ANTES do local: escolhido o local, a prévia sai sem voltar ao campo.
+  useEffect(() => {
+    if (tipo === "saldo") void conferirSaldo();
+    if (tipo === "custo") void conferirCusto();
+    // ⚠️ Só na troca do LOCAL: com os callbacks aqui, seria uma chamada por tecla.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localEscolhido]);
 
   async function lancar(e: FormEvent) {
     e.preventDefault();
@@ -356,7 +384,7 @@ export default function PaginaAjustes() {
     const base = {
       id_produto: Number(f.id_produto),
       quantidade: Number(f.quantidade.replace(",", ".")),
-      id_local: f.id_local ? Number(f.id_local) : null,
+      id_local: localEscolhido ? Number(localEscolhido) : null,
       observacao: f.observacao || null,
     };
     try {
@@ -410,8 +438,8 @@ export default function PaginaAjustes() {
           "/estoque/transferencias", {
             id_produto: base.id_produto,
             quantidade: base.quantidade,
-            id_local_origem: Number(f.id_local),
-            id_local_destino: Number(f.id_local_destino),
+            id_local_origem: Number(localEscolhido),
+            id_local_destino: Number(destinoEscolhido),
             observacao: base.observacao,
           });
         // 🔑 **A frase vem do SERVIDOR** porque as duas transferências são
@@ -426,7 +454,7 @@ export default function PaginaAjustes() {
         );
       } else {
         const r = await api.post<{
-          custo_unitario: number;
+          custo_unitario: number | null;
           custo_provisorio: boolean;
           message: string;
         }>("/estoque/saidas", {
@@ -437,13 +465,19 @@ export default function PaginaAjustes() {
         // A frase de qual lote saiu vem pronta do servidor: escrevê-la de novo
         // aqui seria a segunda versão da mesma regra.
         aviso.sucesso(
-          `${r.message ?? "Saída lançada"} — ${custo(Number(r.custo_unitario))} por unidade.` +
-            (r.custo_provisorio ? " Custo provisório: não havia saldo suficiente." : ""),
+          `${r.message ?? "Saída lançada"}` +
+            (r.custo_unitario === null ? "." : ` — ${custo(Number(r.custo_unitario))} por unidade.`) +
+            (r.custo_provisorio
+              ? r.custo_unitario === null
+                ? " Atenção: não havia saldo suficiente neste local."
+                : " Custo provisório: não havia saldo suficiente."
+              : ""),
         );
       }
       // O formulário fica ABERTO e limpo: quem ajusta um item costuma ajustar o
       // próximo, e fechar obrigaria a escolher o tipo de novo.
-      setF((a) => ({ ...VAZIO, id_local: a.id_local }));
+      // ⚠️ O local só continua na entrada: nos outros, ele é o do produto que acabou de sair.
+      setF((a) => ({ ...VAZIO, id_local: tipo === "entrada" ? a.id_local : localInicial(tipo) }));
       setProduto(null);
       setPreviaCusto(null);
       setPreviaSaldo(null);
@@ -474,7 +508,10 @@ export default function PaginaAjustes() {
   }
 
   const atual = TIPOS.find((t) => t.id === tipo);
-  const semLocalDestino = locais.length < 2;
+  // ⚠️ Conta os locais das OUTRAS lojas também: a loja com um local só manda para a outra.
+  const semLocalDestino = Math.max(locais.length, locaisTodos.length) < 2;
+  // Quem decide se o custo vem é o servidor; sem ele, a coluna não existe.
+  const comCusto = !!recentes?.some((m) => m.custo_total !== null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -493,8 +530,6 @@ export default function PaginaAjustes() {
         {/* 🔑 Quanto se perdeu, e por quê (23/10/2026). */}
         <BotaoExportar relatorio="perdas" rotulo="Perdas e ajustes" />
       </header>
-
-      {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       <Cartao titulo="Que ajuste é este?">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -537,13 +572,18 @@ export default function PaginaAjustes() {
                 required
                 selecionado={produto}
                 aoEscolher={(i: ItemBusca | null) => {
-                  setProduto(i ? { id: i.id, rotulo: rotuloDe(i) } : null);
-                  setF((a) => ({ ...a, id_produto: i ? String(i.id) : "" }));
+                  setProduto(i ? { id: i.id, rotulo: rotuloDe(i),
+                                   um: String(i.bruto?.um_estoque ?? "") } : null);
+                  setF((a) => ({
+                    ...a,
+                    id_produto: i ? String(i.id) : "",
+                    // O local era o do produto anterior. Só a entrada o mantém.
+                    id_local: tipo === "entrada" ? a.id_local : localInicial(tipo),
+                  }));
                   // Trocar o produto invalida a prévia: sem isso ela
                   // mostraria o número de outro item.
                   setPreviaCusto(null);
                   setPreviaSaldo(null);
-      setPreviaSaldo(null);
                 }}
               />
             </Campo>
@@ -608,13 +648,15 @@ export default function PaginaAjustes() {
               rotulo={tipo === "transferencia" ? "De qual local" : "Local"}
               dica={
                 tipo !== "entrada" && ondeTem && ondeTem.length > 1
-                  ? `Este produto está em ${ondeTem.length} locais.`
+                  ? `Este produto está em ${ondeTem.length} locais. Escolha um.`
                   : undefined
               }
             >
               <select
                 className="campo"
-                value={f.id_local}
+                id="ajuste-local"
+                required
+                value={localEscolhido}
                 onChange={(e) => {
                   setF({ ...f, id_local: e.target.value });
                   // Trocar de prateleira muda os números da prévia.
@@ -622,6 +664,7 @@ export default function PaginaAjustes() {
                   setPreviaCusto(null);
                 }}
               >
+                <option value="">— escolha —</option>
                 {locaisDoTipo.map((l) => {
                   const tem = quantoTem(l.id);
                   return (
@@ -629,7 +672,7 @@ export default function PaginaAjustes() {
                       {/* A quantidade no rótulo é o que faz a escolha ser
                           consciente em vez de um chute entre nomes. */}
                       {l.nome}
-                      {tem ? ` — ${qtd(tem.quantidade)} ${tem.um_estoque ?? ""}` : ""}
+                      {tem ? ` — ${qtd(tem.quantidade)} ${produto?.um ?? ""}` : ""}
                     </option>
                   );
                 })}
@@ -639,13 +682,14 @@ export default function PaginaAjustes() {
               <Campo rotulo="Para qual local">
                 <select
                   className="campo"
+                  id="ajuste-destino"
                   required
-                  value={f.id_local_destino}
+                  value={destinoEscolhido}
                   onChange={(e) => setF({ ...f, id_local_destino: e.target.value })}
                 >
                   <option value="">— escolha —</option>
                   {(locaisTodos.length ? locaisTodos : locais)
-                    .filter((l) => l.id.toString() !== f.id_local)
+                    .filter((l) => l.id.toString() !== localEscolhido)
                     .map((l) => (
                       <option key={l.id} value={l.id}>
                         {/* ⚠️ O nome da loja entra quando há mais de uma: sem
@@ -721,6 +765,15 @@ export default function PaginaAjustes() {
             </div>
           </form>
 
+          {vaiFaltar && (
+            <div className="mt-4" id="ajuste-vai-faltar">
+              <Aviso tipo="info">
+                Neste local há <b>{qtd(temAqui)} {produto?.um}</b>. Com {qtd(pedido)}, o saldo
+                fica <b>negativo</b>. Confira o local e a quantidade antes de lançar.
+              </Aviso>
+            </div>
+          )}
+
           {/*
             ⚠️ A prévia fica DEPOIS do formulário e antes de qualquer outra
             coisa: o ajuste de custo entra no razão e só sai por estorno. E o
@@ -780,7 +833,9 @@ export default function PaginaAjustes() {
         titulo="Últimos ajustes"
         descricao="O que foi lançado à mão — conferir aqui evita o ajuste em dobro."
       >
-        {!recentes ? (
+        {erroRecentes ? (
+          <p className="text-[14px] text-suave">{erroRecentes}</p>
+        ) : !recentes ? (
           <Carregando />
         ) : !recentes.length ? (
           <Vazio>Nenhum ajuste lançado ainda.</Vazio>
@@ -793,7 +848,7 @@ export default function PaginaAjustes() {
                   <th>O quê</th>
                   <th>Produto</th>
                   <th className="num">Qtd</th>
-                  <th className="num">Custo total</th>
+                  {comCusto && <th className="num">Custo total</th>}
                   <th>Quem</th>
                   <th></th>
                 </tr>
@@ -828,7 +883,7 @@ export default function PaginaAjustes() {
                       {Number(m.quantidade) > 0 ? "+" : ""}
                       {qtd(m.quantidade)}
                     </td>
-                    <td className="num">{reais(Number(m.custo_total))}</td>
+                    {comCusto && <td className="num">{reais(Number(m.custo_total))}</td>}
                     <td className="text-[13px] text-suave">{m.usuario ?? "—"}</td>
                     <td className="num">
                       {!m.estornado && pode("estoque.ajuste") && (

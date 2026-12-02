@@ -26,7 +26,7 @@ import arquivos
 import auditoria
 import relogio
 from database import get_cursor
-from seguranca import Contexto, contexto_atual, unidade_atual
+from seguranca import Contexto, contexto_atual, frase_sem_permissao, unidade_atual
 from services import custos
 from services import estoque as estoque_motor
 from services import exportacao
@@ -41,14 +41,14 @@ _MIME = {"csv": "text/csv; charset=utf-8", "pdf": "application/pdf"}
 
 def _exige(ctx: Contexto, chave: str) -> None:
     if not ctx.pode(chave):
-        raise HTTPException(status_code=403, detail=f"Sem permissão para esta ação ({chave})")
+        raise HTTPException(status_code=403, detail=frase_sem_permissao(chave))
 
 
 def _exige_alguma(ctx: Contexto, *chaves: str) -> None:
     """Qualquer um dos níveis serve — é como `fichas.py` deixa ver a ficha."""
     if not any(ctx.pode(c) for c in chaves):
         raise HTTPException(status_code=403,
-                            detail=f"Sem permissão para esta ação ({' ou '.join(chaves)})")
+                            detail=frase_sem_permissao(*chaves))
 
 
 def _centavos(v):
@@ -358,14 +358,16 @@ def inventario(nome: str, formato: str | None = None,
         cur.execute(
             # ⚠️ `LEFT JOIN`: a contagem de vários locais não tem local único, e
             # o `JOIN` a fazia sumir — a folha respondia 404 sem explicar nada.
-            """SELECT i.data, i.status, i.cega, i.nome,
+            """SELECT i.id_unidade, i.data, i.status, i.cega, i.nome,
                       coalesce(l.nome, i.nome, 'vários locais') AS local
                  FROM inventarios i
                  LEFT JOIN locais_estoque l ON l.id = i.id_local WHERE i.id = %s""",
             (id_inventario,),
         )
         inv = cur.fetchone()
-        if not inv:
+        # 🔑 A loja também se confere AQUI: a validação de 29/09/2026 fechou as rotas da contagem
+        # e deixou a folha, que abria a de outra loja pelo número. ⚠️ 404, como nelas.
+        if not inv or not ctx.ve_unidade(inv["id_unidade"]):
             raise HTTPException(status_code=404, detail="Inventário não encontrado")
         cur.execute(
             """SELECT p.codigo, p.nome AS produto, p.um_estoque,
@@ -409,6 +411,9 @@ def inventario(nome: str, formato: str | None = None,
     if not cega_aberta:
         colunas += [("diferenca", "Diferença"), ("custo_medio", "Custo médio"),
                     ("impacto", "Impacto (R$)")]
+    # (169) A folha segue a tela: quem só conta não leva custo nem o impacto em reais.
+    if not ctx.ve_custo:
+        colunas = [c for c in colunas if c[0] not in ("custo_medio", "impacto")]
 
     saida = catalogo_motor.Saida(
         linhas, colunas,

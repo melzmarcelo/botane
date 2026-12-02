@@ -61,7 +61,8 @@ export function ACasa({ o, etiquetasHoje }: { o: Painel["operacao"]; etiquetasHo
     etiquetasHoje !== null
       ? { rotulo: "etiquetas vencem hoje", valor: etiquetasHoje, href: "/etiquetas/painel?situacao=hoje", pede: true }
       : { rotulo: "abaixo do mínimo", valor: o.abaixo_minimo, href: "/alertas", pede: true },
-  ];
+    // 🔑 Sem a permissão da tela, o servidor manda nulo e a caixa não existe (169).
+  ].filter((c): c is typeof c & { valor: number } => c.valor !== null);
   return (
     <section className="cartao p-4" aria-label="a casa">
       <h2 className="mb-3 text-[15px] font-bold">A casa</h2>
