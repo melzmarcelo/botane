@@ -8,7 +8,7 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { useSessao } from "@/lib/sessao";
 import { nomeTipo, reais, UnidadeMedida } from "@/lib/cadastros";
 import BotaoExportar from "@/components/exportar";
-import { Aviso, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
+import { Aviso, Carregando, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import IncluirProduto from "./incluir-produto";
 import { imprimirFolhaDePapel, type ItemSemCadastro, pedirNaContagem, unidadesDePedir } from "@/lib/inventario";
 import { JanelaSemCadastro, ListaSemCadastro } from "./sem-cadastro";
@@ -406,6 +406,10 @@ export default function PaginaContagem() {
           {(inv.filtros?.tipos ?? []).map((x) => (
             <Etiqueta key={`t-${x}`}>{nomeTipo(x)}</Etiqueta>
           ))}
+        </div>
+        {/* 🔑 (02/12/2026, pedido do dono) As impressões no padrão de botão da casa e o FECHAR no topo:
+            quem termina de contar não precisa rolar a lista inteira para achar o botão. */}
+        <div className="mt-4 flex flex-wrap items-center gap-2" id="acoes-inventario">
           {/* ⚠️ A folha de contagem existe desde a etapa 4 e NENHUMA tela
               oferecia o botão — só se chegava a ela pela URL. Contar no papel e
               digitar depois é o caminho previsto para quem não leva o celular
@@ -413,8 +417,7 @@ export default function PaginaContagem() {
               folha sai sem as colunas do sistema: o papel é o jeito mais fácil
               de furar o sigilo, e quem esconde é o servidor. */}
           <BotaoExportar
-            className="link-acao"
-            rotulo="folha de contagem"
+            rotulo="Imprimir folha de contagem"
             formatoPadrao="pdf"
             relatorio={`inventario/${inv.id}`}
             avulso={{
@@ -426,7 +429,7 @@ export default function PaginaContagem() {
           />
           {/* 🔑 (174) A folha EM BRANCO para contar no papel: setor e local, mínimo, unidade e os
               espaços de contagem, aberto e pedir. Nunca traz o saldo do sistema. */}
-          <button type="button" className="link-acao" id="imprimir-folha-papel" disabled={imprimindoPapel}
+          <button type="button" className="btn btn-secundario" id="imprimir-folha-papel" disabled={imprimindoPapel}
                   onClick={async () => {
                     setImprimindoPapel(true);
                     try {
@@ -437,8 +440,24 @@ export default function PaginaContagem() {
                       setImprimindoPapel(false);
                     }
                   }}>
-            {imprimindoPapel ? "abrindo…" : "imprimir folha para contar no papel"}
+            {imprimindoPapel ? "Abrindo…" : "Imprimir folha para contar no papel"}
           </button>
+          {aberto && pode("estoque.ajuste") && (
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              {faltam > 0 && (
+                <span className="text-[13.5px] text-suave">faltam {plural(faltam, "produto", "produtos")}</span>
+              )}
+              <button
+                className="btn btn-primario"
+                id="fechar-contagem"
+                onClick={() => setConfirmando(true)}
+                aria-busy={fechando} disabled={fechando || !inv.contados}
+                title={!inv.contados ? "Conte ao menos um produto para fechar." : undefined}
+              >
+                {fechando ? "Fechando…" : "Fechar e acertar o estoque"}
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -589,28 +608,6 @@ export default function PaginaContagem() {
             aviso.sucesso("Item sem cadastro gravado. Vincule ao produto quando ele for cadastrado.");
           }}
         />
-      )}
-
-      {aberto && pode("estoque.ajuste") && (
-        <Cartao titulo="Fechar a contagem">
-          <p className="text-[14.5px] text-suave">
-            Fechar acerta o razão: cada diferença vira um movimento de ajuste, com o custo médio
-            do momento. Produto não contado fica como está — não vira zero.
-            {faltam > 0 && (
-              <>
-                {" "}
-                <b className="text-tinta">Ainda faltam {plural(faltam, "produto", "produtos")}.</b>
-              </>
-            )}
-          </p>
-          <button
-            className="btn btn-primario mt-4"
-            onClick={() => setConfirmando(true)}
-            aria-busy={fechando} disabled={fechando || !inv.contados}
-          >
-            {fechando ? "Fechando…" : "Fechar e acertar o estoque"}
-          </button>
-        </Cartao>
       )}
 
       {confirmando && (

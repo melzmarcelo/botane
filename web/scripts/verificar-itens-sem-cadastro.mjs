@@ -76,6 +76,8 @@ try {
     && /sem cadastro/.test(cartao), cartao);
 
   console.log("\n2. vincular ao cadastro (contagem aberta): vira linha da contagem");
+  // É o último botão da página (o fechar subiu para o topo): no rodapé, o aviso de instalar o app o cobre.
+  await p.$eval('[data-sem-cadastro] [data-acao="vincular"]', (b) => b.scrollIntoView({ block: "center" }));
   await p.click('[data-sem-cadastro] [data-acao="vincular"]');
   await p.waitForSelector("#vincular-produto", { timeout: 10000 });
   checar("a janela oferece cadastrar o produto já com a descrição",
