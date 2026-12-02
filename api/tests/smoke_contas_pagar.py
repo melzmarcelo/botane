@@ -212,6 +212,17 @@ s, img = chamar("GET", f"/contas-pagar/{b_id}/comprovante", token=token, bruto=T
 checar("sai pela rota autenticada", s == 200 and img[:4] == PNG[:4], s)
 s, _ = chamar("GET", f"/contas-pagar/{b_id}/comprovante", bruto=True)
 checar("sem login: 401", s == 401, s)
+# 🔴 (02/12/2026) A coluna guarda só o nome: a varredura de órfãos não a via e listava o comprovante
+# para apagar. E a rota pública entregava o arquivo a quem tivesse o nome.
+from database import get_cursor  # noqa: E402
+nome_comp = conta(b_id)["comprovante"]
+s, _ = chamar("GET", f"/arquivos/{nome_comp}", bruto=True)
+checar("a rota pública /arquivos não entrega o comprovante (404)", s == 404, s)
+with get_cursor() as cur:  # velho o bastante para a varredura olhar (ela ignora o de menos de um dia)
+    cur.execute("UPDATE arquivos SET criado_em = now() - interval '3 days' WHERE nome = %s", (nome_comp,))
+s, orf = chamar("GET", "/empresa/arquivos-orfaos", token=token)
+checar("a varredura de órfãos NÃO lista o comprovante em uso",
+       s == 200 and nome_comp not in {o["nome"] for o in orf["orfaos"]}, (s, nome_comp))
 s, r = anexar([b_id], b"%PDF-1.4 teste", "application/pdf", token)
 checar("PDF também vale, e troca o de uma só", s == 200 and conta(b_id)["comprovante"] != conta(c_id)["comprovante"], (s, r))
 s, _ = anexar([c_id], b"nao e imagem", "image/png", token)
