@@ -31,6 +31,10 @@
   - 🔑 **Comprovante** (foto ou PDF) em `arquivos` (banco), por `POST /contas-pagar/comprovante`
     (várias contas, troca o anterior, apaga o velho se ninguém mais aponta) e SÓ sai por
     `GET /contas-pagar/{id}/comprovante` autenticada. A tela abre num iframe (foto ou PDF).
+    🔴 **(02/12/2026) A coluna `comprovante` guarda só o NOME** (sem `/arquivos/`, sem `url` no nome):
+    a varredura de arquivos órfãos não a via e listava todo comprovante em uso para apagar (26 de 26
+    na cópia local). Agora entra em `arquivos_orfaos._SO_O_NOME`. E a rota pública `/arquivos`
+    entregava o arquivo a quem tivesse o nome: o prefixo `comprovante-` está em `arquivos.PRIVADOS`.
   - **Permissões**: `financeiro.pagar_ver`, `financeiro.pagar_lancar` (lançar, corrigir, agendar,
     cancelar, categorias), `financeiro.pagar_baixar` (pagar, comprovante, estornar) — Administrador
     e Gerente. A Cozinha não vê.

@@ -16,21 +16,37 @@ mas é a margem que impede apagar o que acabou de chegar enquanto alguma coisa a
 
 IDADE_MINIMA = "1 day"
 
+# 🔴 **As colunas que guardam SÓ O NOME do arquivo, sem `/arquivos/` e sem `url` no nome** (achado em
+# 02/12/2026): o comprovante das contas a pagar (163) e a foto do recebimento de nota (162). A regra
+# do `*url*` não as via, e a varredura listava o comprovante como órfão: confirmar a limpeza apagava
+# o comprovante de um pagamento. ⚠️ Coluna nova que guarde arquivo: com `url` no nome e o endereço
+# inteiro (`/arquivos/...`), como `bem_anexos.url`. Só entra aqui o que já nasceu assim.
+_SO_O_NOME = (("contas_pagar", "comprovante"), ("recebimentos", "foto"))
+
 
 def _referencias(cur) -> str:
-    """Um SELECT com o NOME de todo arquivo que alguma coluna `*url*` aponta."""
+    """Um SELECT com o NOME de todo arquivo que alguma coluna aponta: as `*url*` e as de `_SO_O_NOME`."""
     cur.execute(
-        """SELECT c.table_name, c.column_name
+        """SELECT c.table_name, c.column_name, c.column_name LIKE '%%url%%' AS com_url
              FROM information_schema.columns c
              JOIN information_schema.tables t
                ON t.table_schema = c.table_schema AND t.table_name = c.table_name
             WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
-              AND c.column_name LIKE '%%url%%'
               AND c.data_type IN ('character varying', 'text')
-            ORDER BY 1, 2""")
-    partes = [f"""SELECT substring("{r['column_name']}" FROM '/arquivos/([^/?#]+)') AS nome
-                    FROM "{r['table_name']}" WHERE "{r['column_name']}" LIKE '%%/arquivos/%%'"""
-              for r in cur.fetchall()]
+              AND (c.column_name LIKE '%%url%%'
+                   OR (c.table_name, c.column_name) IN (SELECT * FROM unnest(%s::text[], %s::text[])))
+            ORDER BY 1, 2""",
+        ([t for t, _ in _SO_O_NOME], [c for _, c in _SO_O_NOME]))
+    partes = []
+    for r in cur.fetchall():
+        tabela, coluna = r["table_name"], r["column_name"]
+        if r["com_url"]:
+            partes.append(f"""SELECT substring("{coluna}" FROM '/arquivos/([^/?#]+)') AS nome
+                                FROM "{tabela}" WHERE "{coluna}" LIKE '%%/arquivos/%%'""")
+        # A coluna de nome puro (e, por garantia, também o endereço inteiro, se um dia vier assim).
+        if (tabela, coluna) in _SO_O_NOME:
+            partes.append(f"""SELECT regexp_replace("{coluna}", '^.*/arquivos/', '') AS nome
+                                FROM "{tabela}" WHERE "{coluna}" IS NOT NULL""")
     return " UNION ".join(partes) if partes else "SELECT NULL::text AS nome"
 
 

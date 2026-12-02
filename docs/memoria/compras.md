@@ -76,6 +76,9 @@
   acaba não recebendo, seria somente para registro"*). Tela `compras/recebimentos/`,
   `routers/recebimentos.py`, `services/recebimentos.py`, tabela `recebimentos`, relatório
   `recebimentos`, permissão nova `compras.receber` (a equipe da ordem de compra).
+  🔴 (02/12/2026) `recebimentos.foto` guarda só o nome do arquivo: a varredura de órfãos não a via
+  (agora em `arquivos_orfaos._SO_O_NOME`), e a rota pública `/arquivos` entregava a foto da nota
+  (prefixo `recebimento-` em `arquivos.PRIVADOS`). Ver `financeiro.md`, o mesmo caso do comprovante.
   - 🔑 **Só registro**: não mexe em estoque, custo nem na nota de entrada.
   - 🔑 **A situação é CONTA na leitura**, não coluna: LATERAL em `notas_entrada` pelo número
     normalizado (sem pontuação e zeros à esquerda, maiúsculas) e pelo fornecedor (sem cadastro,

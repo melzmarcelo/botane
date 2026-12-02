@@ -21,6 +21,10 @@ from fastapi import HTTPException, UploadFile
 from database import get_cursor
 
 PREFIXO_URL = "/arquivos"
+# 🔑 Arquivos que a rota pública NÃO entrega, pelo começo do nome (02/12/2026). O comprovante das
+# contas a pagar (163) e a foto da nota recebida (162) já saíam só por rota com login nas telas, mas a
+# pública também os entregava a quem tivesse o nome.
+PRIVADOS = ("comprovante-", "recebimento-")
 
 # SVG fica de fora de propósito: SVG é executável (pode carregar script) e a
 # logo é exibida em página autenticada.

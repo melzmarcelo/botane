@@ -444,6 +444,9 @@ def servir_arquivo(nome: str, request: Request,
     nova nunca é servida do cache antigo. Sem isto seria uma consulta ao banco
     por tela aberta.
     """
+    # ⚠️ Comprovante e foto de nota ficam guardados aqui também, mas não saem pela porta pública.
+    if nome.startswith(arquivos.PRIVADOS):
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado")
     url = f"{arquivos.PREFIXO_URL}/{nome}"
     # 🔑 **`?w=` devolve a imagem no tamanho da tela, em WebP** (Cardápio Vivo, 113):
     # a foto de 2 MB que a casa enviou vira ~60 KB num celular. Só imagem; o resto

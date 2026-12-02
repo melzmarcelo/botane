@@ -199,6 +199,17 @@ s, _ = chamar("GET", f"/recebimentos/{a['id']}/foto", bruto=True)
 checar("sem login: 401", s == 401, s)
 s, _ = chamar("GET", f"/recebimentos/{b['id']}/foto", token=token, bruto=True)
 checar("registro sem foto: 404", s == 404, s)
+# 🔴 (02/12/2026) A coluna guarda só o nome: a varredura de órfãos não a via, e a rota pública a entregava.
+from database import get_cursor  # noqa: E402
+with get_cursor() as cur:
+    cur.execute("SELECT foto FROM recebimentos WHERE id = %s", (a["id"],))
+    nome_foto = cur.fetchone()["foto"]
+    cur.execute("UPDATE arquivos SET criado_em = now() - interval '3 days' WHERE nome = %s", (nome_foto,))
+s, _ = chamar("GET", f"/arquivos/{nome_foto}", bruto=True)
+checar("a rota pública /arquivos não entrega a foto da nota (404)", s == 404, s)
+s, orf = chamar("GET", "/empresa/arquivos-orfaos", token=token)
+checar("a varredura de órfãos NÃO lista a foto em uso",
+       s == 200 and nome_foto not in {o["nome"] for o in orf["orfaos"]}, (s, nome_foto))
 
 print("6. permissões")
 _s, papeis = chamar("GET", "/papeis", token=token)
