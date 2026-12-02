@@ -7,7 +7,8 @@
 import { api } from "@/lib/api";
 
 export type SituacaoDoVale = "AGUARDANDO" | "ATIVO" | "CANCELADO";
-export type FormaDePagamento = "PIX" | "DINHEIRO" | "CREDITO" | "DEBITO";
+/** PDV = vendido no PDV como o produto VALE-PRESENTE (o balcão), com o cupom opcional. */
+export type FormaDePagamento = "PIX" | "DINHEIRO" | "CREDITO" | "DEBITO" | "PDV";
 
 export type Vale = {
   id: number;
@@ -23,6 +24,7 @@ export type Vale = {
   vencido: boolean;
   valor_pago: number | null;
   forma_pagamento: FormaDePagamento | null;
+  cupom: string | null;
   confirmado_em: string | null;
   confirmado_por: string | null;
   motivo: string | null;
@@ -44,6 +46,7 @@ export const FORMAS: { v: FormaDePagamento; r: string }[] = [
   { v: "DINHEIRO", r: "Dinheiro" },
   { v: "CREDITO", r: "Crédito" },
   { v: "DEBITO", r: "Débito" },
+  { v: "PDV", r: "PDV" },
 ];
 
 export function listar(parametros: Record<string, string>, filtros: { situacao: string; busca: string }) {
@@ -58,13 +61,25 @@ export const modelos = () => api.get<ModeloParaEmitir[]>("/vales/emissoes/modelo
 export const emitir = (d: { id_modelo: number; valor: number; presenteia: string; recebe: string | null; chave: string }) =>
   api.post<Vale>("/vales/emissoes", d);
 
-export const confirmar = (id: number, d: { forma_pagamento: FormaDePagamento; valor_pago: number | null }) =>
+export const confirmar = (id: number, d: { forma_pagamento: FormaDePagamento; valor_pago: number | null; cupom: string | null }) =>
   api.post<Vale>(`/vales/emissoes/${id}/confirmar`, d);
 
 export const cancelar = (id: number, motivo: string) =>
   api.post<Vale>(`/vales/emissoes/${id}/cancelar`, { motivo });
 
 export const imprimir = (id: number) => api.abrir(`/vales/emissoes/${id}/vale.pdf`);
+
+/** O código inteiro, para escrever no cartão à mão. ⚠️ Cada consulta fica na auditoria. */
+export const verCodigo = (id: number) => api.post<{ codigo: string }>(`/vales/emissoes/${id}/codigo`, {});
+
+export type FolhaDosCartoes = "CARTAO" | "A4";
+
+/** Cartões em branco do modelo, para preencher à mão: sem código e sem data; o valor é opcional. */
+export function imprimirCartoes(idModelo: number, d: { quantidade: number; valor: number | null; folha: FolhaDosCartoes; linhas: boolean }) {
+  const q = new URLSearchParams({ quantidade: String(d.quantidade), folha: d.folha, linhas: String(d.linhas) });
+  if (d.valor) q.set("valor", String(d.valor));
+  return api.abrir(`/vales/emissoes/modelos/${idModelo}/cartoes.pdf?${q}`);
+}
 
 /** Uma chave por janela aberta. ⚠️ `randomUUID` só existe em endereço seguro (https ou localhost). */
 export const novaChave = () =>

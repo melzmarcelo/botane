@@ -161,36 +161,48 @@ def guardar_imagem(cur, id_unidade: int, id_modelo: int, conteudo: bytes, tipo: 
     return obter(cur, id_unidade, id_modelo)
 
 
-def pdf(m: dict, conteudo: bytes, valores: dict[str, str], prova: bool) -> bytes:
-    """O vale no tamanho do papel: a arte inteira e as variáveis nas posições do cadastro.
-
-    🔑 A emissão vai usar ESTA função, com os dados do vale: a prova só serve se for igual ao
-    impresso. ⚠️ `prova=True` carimba a folha, para ela não circular como vale de verdade.
-    """
-    largura = m["largura_mm"] * mm
-    altura = largura * m["imagem_altura"] / m["imagem_largura"]
+def _fundo(conteudo: bytes) -> ImageReader:
     with Image.open(BytesIO(conteudo)) as crua:
         img = ImageOps.exif_transpose(crua).convert("RGBA")
     # A transparência vira branco, que é a cor do papel.
     fundo = Image.new("RGB", img.size, "white")
     fundo.paste(img, mask=img.getchannel("A"))
+    return ImageReader(fundo)
 
-    saida = BytesIO()
-    c = canvas.Canvas(saida, pagesize=(largura, altura))
-    c.setTitle(f"{'Prova — ' if prova else ''}{m['nome']}")
-    c.drawImage(ImageReader(fundo), 0, 0, width=largura, height=altura)
+
+def _medidas(m: dict) -> tuple[float, float]:
+    largura = float(m["largura_mm"]) * mm
+    return largura, largura * m["imagem_altura"] / m["imagem_largura"]
+
+
+def _cartao(c, m: dict, fundo: ImageReader, valores: dict[str, str], x0: float, y0: float,
+            linhas: bool = False) -> None:
+    """Um cartão com o canto de baixo, à esquerda, em (x0, y0).
+
+    🔑 O vale, a prova e os cartões em branco passam TODOS por aqui: a prova só serve se for igual
+    ao impresso. Com `linhas`, a informação sem texto ganha uma linha fina para escrever à mão,
+    na largura e na altura da letra que o cadastro deu a ela.
+    """
+    largura, altura = _medidas(m)
+    c.drawImage(fundo, x0, y0, width=largura, height=altura)
     for campo in m["campos"]:
         texto = valores.get(campo["campo"]) or ""
-        if not texto:
-            continue
-        fonte = _FONTES[(campo["fonte"], bool(campo["negrito"]))]
         tamanho = campo["tamanho"] / 100 * altura
         caixa = campo["largura"] / 100 * largura
-        base = altura - campo["y"] / 100 * altura - _BASE * tamanho
+        base = y0 + altura - campo["y"] / 100 * altura - _BASE * tamanho
+        x = x0 + campo["x"] / 100 * largura
+        if not texto:
+            if linhas:
+                c.saveState()
+                c.setStrokeColor(HexColor(campo["cor"]), alpha=0.55)
+                c.setLineWidth(0.6)
+                c.line(x, base - 0.12 * tamanho, x + caixa, base - 0.12 * tamanho)
+                c.restoreState()
+            continue
+        fonte = _FONTES[(campo["fonte"], bool(campo["negrito"]))]
         ocupa = stringWidth(texto, fonte, tamanho)
         if ocupa > caixa:  # nome comprido encolhe em vez de sair da caixa
             tamanho, ocupa = tamanho * caixa / ocupa, caixa
-        x = campo["x"] / 100 * largura
         if campo["alinhamento"] == "CENTRO":
             x += (caixa - ocupa) / 2
         elif campo["alinhamento"] == "DIREITA":
@@ -198,6 +210,84 @@ def pdf(m: dict, conteudo: bytes, valores: dict[str, str], prova: bool) -> bytes
         c.setFont(fonte, tamanho)
         c.setFillColor(HexColor(campo["cor"]))
         c.drawString(x, base, texto)
+
+
+# A folha A4 dos cartões em lote: margem e espaço entre eles, para a tesoura.
+_A4 = (210 * mm, 297 * mm)
+_MARGEM = 8 * mm
+_VAO = 4 * mm
+
+
+def por_folha_a4(m: dict) -> tuple[int, int, bool]:
+    """Quantos cartões cabem numa A4: (colunas, linhas, deitada?). Escolhe a posição que cabe mais."""
+    largura, altura = _medidas(m)
+    melhor = (0, 0, False)
+    for deitada in (False, True):
+        fl, fa = (_A4[1], _A4[0]) if deitada else _A4
+        cols = int((fl - 2 * _MARGEM + _VAO) // (largura + _VAO))
+        lins = int((fa - 2 * _MARGEM + _VAO) // (altura + _VAO))
+        if cols * lins > melhor[0] * melhor[1]:
+            melhor = (cols, lins, deitada)
+    return melhor
+
+
+def cartoes_pdf(m: dict, conteudo: bytes, valores: dict[str, str], quantidade: int, folha: str,
+                linhas: bool) -> bytes:
+    """Vários cartões do modelo, para preencher à mão (pedido do dono, 02/12/2026).
+
+    ⚠️ Sem código e sem data, de propósito: o código nasce na confirmação do pagamento, e o caixa o
+    copia para o cartão. Um cartão em branco não vale nada sem um vale emitido no sistema.
+    """
+    largura, altura = _medidas(m)
+    fundo = _fundo(conteudo)
+    saida = BytesIO()
+    if folha == "A4":
+        cols, lins, deitada = por_folha_a4(m)
+        if not cols * lins:
+            raise HTTPException(status_code=409, detail="Este cartão é maior que a folha A4. Use um por folha.")
+        pagina = (_A4[1], _A4[0]) if deitada else _A4
+        c = canvas.Canvas(saida, pagesize=pagina)
+        c.setTitle(f"Cartões — {m['nome']}")
+        # Centraliza o bloco de cartões na folha.
+        bloco_l = cols * largura + (cols - 1) * _VAO
+        bloco_a = lins * altura + (lins - 1) * _VAO
+        x_ini = (pagina[0] - bloco_l) / 2
+        y_topo = (pagina[1] + bloco_a) / 2
+        for i in range(quantidade):
+            n = i % (cols * lins)
+            if i and not n:
+                c.showPage()
+            x = x_ini + (n % cols) * (largura + _VAO)
+            y = y_topo - (n // cols + 1) * altura - (n // cols) * _VAO
+            _cartao(c, m, fundo, valores, x, y, linhas)
+            # A linha de corte: um contorno cinza bem claro, por fora do cartão.
+            c.saveState()
+            c.setStrokeColor(HexColor("#9A9A9A"), alpha=0.6)
+            c.setLineWidth(0.3)
+            c.rect(x, y, largura, altura)
+            c.restoreState()
+        c.showPage()
+    else:
+        c = canvas.Canvas(saida, pagesize=(largura, altura))
+        c.setTitle(f"Cartões — {m['nome']}")
+        for _ in range(quantidade):
+            _cartao(c, m, fundo, valores, 0, 0, linhas)
+            c.showPage()
+    c.save()
+    return saida.getvalue()
+
+
+def pdf(m: dict, conteudo: bytes, valores: dict[str, str], prova: bool) -> bytes:
+    """O vale no tamanho do papel: a arte inteira e as variáveis nas posições do cadastro.
+
+    🔑 A emissão usa ESTA função, com os dados do vale: a prova só serve se for igual ao
+    impresso. ⚠️ `prova=True` carimba a folha, para ela não circular como vale de verdade.
+    """
+    largura, altura = _medidas(m)
+    saida = BytesIO()
+    c = canvas.Canvas(saida, pagesize=(largura, altura))
+    c.setTitle(f"{'Prova — ' if prova else ''}{m['nome']}")
+    _cartao(c, m, _fundo(conteudo), valores, 0, 0)
     if prova:
         carimbo = "PROVA — SEM VALOR"
         c.saveState()

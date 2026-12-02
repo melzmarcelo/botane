@@ -65,6 +65,30 @@ emitem Administrador, Gerente e **Salão**; o vale só vale **depois do pagament
 - ⚠️ No roteiro, o CampoMoeda não se limpa selecionando tudo (o cursor fica preso no fim): apaga-se
   com Backspace, um algarismo por vez. E `/vales/emissoes` devolve a lista pura, com o total em `X-Total`.
 
+## O balcão: PDV, código à mão e cartões em branco (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** no balcão, o vale é vendido no PDV como o produto VALE-PRESENTE; depois de
+pago, o caixa emite no Botané. O caixa imprime vários cartões do modelo **sem valor, sem data, só
+com os espaços**, e depois escreve à mão o valor e o código de cada vale emitido. Também pode
+imprimir **com o valor, sem o código**.
+
+- Forma de pagamento **PDV**, com o **número do cupom** opcional (`vales.cupom`). O banco garante
+  cupom só com PDV (`ck_vale_cupom`); fora do PDV a API descarta. A busca da lista acha pelo cupom.
+  ⚠️ O cupom não é único: um cupom pode ter vários vales.
+- **Ver código** (`POST /vales/emissoes/{id}/codigo`, `vales.emitir`, só de vale pago, `no-store`):
+  sem ele o caixa não teria como copiar o código no cartão. Cada consulta vai para a auditoria
+  (`ver_codigo`), sem o código. ⚠️ É a única saída do código fora do PDF.
+- **Imprimir cartões** (`GET /vales/emissoes/modelos/{id}/cartoes.pdf`, `vales.emitir`): de 1 a 100,
+  em branco ou com um valor DA LISTA; um por folha (no tamanho do cadastro) ou vários na A4
+  (`por_folha_a4` escolhe em pé ou deitada, a que couber mais; contorno cinza para cortar) e, se
+  quiser, uma linha fina onde cada informação será escrita. Exige o modelo pronto (com o Código
+  na arte, para haver o espaço dele). Auditoria `imprimir_cartoes` no modelo.
+- 🔑 O vale, a prova e os cartões passam pela mesma `_cartao` (`services/vales.py`).
+- No cadastro, a posição também em número ("Da esquerda" e "Do topo", em %), além de arrastar.
+  Tamanho da letra e largura do espaço já existiam.
+- Cobertura: seção 7 da `smoke_vales_emissao.py` (60 no total), `verificar-vales-emissao.mjs` (35) e
+  `verificar-vales.mjs` (20). ⚠️ No roteiro, campo de número não se seleciona com clique triplo: Ctrl+A.
+
 ## O que falta decidir (antes das próximas partes)
 
 - Saldo por lançamentos, com estorno em vez de apagar; a baixa exige login e trava o saldo.

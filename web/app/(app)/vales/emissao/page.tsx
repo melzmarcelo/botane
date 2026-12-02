@@ -119,6 +119,7 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
 }) {
   const [forma, setForma] = useState<emissao.FormaDePagamento | "">("");
   const [pago, setPago] = useState(() => numeroParaMoeda(vale.valor));
+  const [cupom, setCupom] = useState("");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const numero = moedaParaNumero(pago);
@@ -129,7 +130,9 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
     setErro("");
     setOcupado(true);
     try {
-      aoGravar(await emissao.confirmar(vale.id, { forma_pagamento: forma, valor_pago: numero }));
+      aoGravar(await emissao.confirmar(vale.id, {
+        forma_pagamento: forma, valor_pago: numero, cupom: forma === "PDV" ? cupom.trim() || null : null,
+      }));
     } catch (x) {
       setErro(frase(x));
       setOcupado(false);
@@ -142,7 +145,8 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
       <form onSubmit={gravar} className="flex flex-col gap-4">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
         <Aviso tipo="info">
-          Confirme só depois de ver o dinheiro na conta, na maquininha ou no caixa. O comprovante pode ser falso.
+          Confirme só depois de ver o dinheiro na conta, na maquininha ou no caixa (ou a venda paga no PDV). O
+          comprovante pode ser falso.
         </Aviso>
         <Campo rotulo="Forma de pagamento">
           <select className="campo" id="confirmar-forma" value={forma} required
@@ -151,6 +155,12 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
             {emissao.FORMAS.map((f) => <option key={f.v} value={f.v}>{f.r}</option>)}
           </select>
         </Campo>
+        {forma === "PDV" && (
+          <Campo rotulo="Número do cupom" opcional dica="O cupom do PDV em que o VALE-PRESENTE foi vendido. Ajuda a conferir depois.">
+            <input className="campo" id="confirmar-cupom" value={cupom} maxLength={30} autoComplete="off"
+                   inputMode="numeric" onChange={(e) => setCupom(e.target.value)} />
+          </Campo>
+        )}
         <div id="confirmar-pago">
           <span className="rotulo-campo">Valor pago</span>
           <div className="mt-1.5"><CampoMoeda valor={pago} aoMudar={setPago} /></div>
@@ -197,7 +207,133 @@ function CancelarVale({ vale, aoFechar, aoGravar }: {
   );
 }
 
-type Janela = { qual: "novo" } | { qual: "confirmar" | "cancelar"; vale: emissao.Vale };
+/** O código inteiro, para o caixa copiar no cartão impresso em branco. ⚠️ Cada abertura fica na auditoria. */
+function VerCodigo({ vale, aoFechar }: { vale: emissao.Vale; aoFechar: () => void }) {
+  const [codigo, setCodigo] = useState("");
+  const [erro, setErro] = useState("");
+
+  useEffect(() => {
+    emissao.verCodigo(vale.id).then((r) => setCodigo(r.codigo)).catch((e) => setErro(frase(e)));
+  }, [vale.id]);
+
+  return (
+    <Modal titulo="Código do vale" descricao={`${vale.modelo} · ${reais(vale.valor)} · ${vale.presenteia}`}
+           aoFechar={aoFechar} largura="480px">
+      <div className="flex flex-col gap-4">
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        {!codigo ? (!erro && <Carregando />) : (
+          <>
+            <p className="mono select-all break-all text-center text-[26px] font-bold tracking-wider" id="codigo-completo">
+              {codigo}
+            </p>
+            <p className="text-center text-[13.5px] text-suave">
+              Escreva no cartão junto com o valor ({reais(vale.valor)}) e a validade ({dia(vale.validade!)}).
+            </p>
+            <Aviso tipo="info">Quem tem o código usa o vale. Esta consulta fica registrada na auditoria.</Aviso>
+          </>
+        )}
+        <div className="flex justify-end">
+          <button type="button" className="btn btn-secundario" onClick={aoFechar}>Fechar</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Cartões em branco, para preencher à mão (pedido do dono, 02/12/2026): sem código e sem data. */
+function ImprimirCartoes({ aoFechar }: { aoFechar: () => void }) {
+  const [modelos, setModelos] = useState<emissao.ModeloParaEmitir[] | null>(null);
+  const [idModelo, setIdModelo] = useState(0);
+  const [quantidade, setQuantidade] = useState(10);
+  const [valor, setValor] = useState(0);
+  const [folha, setFolha] = useState<emissao.FolhaDosCartoes>("A4");
+  const [linhas, setLinhas] = useState(true);
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    emissao.modelos()
+      .then((l) => { setModelos(l); if (l.length === 1) setIdModelo(l[0].id); })
+      .catch((e) => setErro(frase(e)));
+  }, []);
+  const modelo = modelos?.find((m) => m.id === idModelo) ?? null;
+  const quantidadeOk = Number.isInteger(quantidade) && quantidade >= 1 && quantidade <= 100;
+
+  async function imprimir(e: FormEvent) {
+    e.preventDefault();
+    setErro("");
+    setOcupado(true);
+    try {
+      await emissao.imprimirCartoes(idModelo, { quantidade, valor: valor || null, folha, linhas });
+    } catch (x) {
+      setErro(frase(x));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Modal titulo="Imprimir cartões" aoFechar={aoFechar} largura="560px"
+           descricao="Cartões para preencher à mão. O código não sai impresso: emita o vale, confirme o pagamento e copie o código no cartão.">
+      <form onSubmit={imprimir} className="flex flex-col gap-4">
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        {!modelos ? (!erro && <Carregando />) : !modelos.length ? (
+          <Aviso tipo="info">
+            Nenhum modelo pronto. No Cadastro, o modelo precisa estar em vigência e ter valores, imagem e o
+            Código na arte.
+          </Aviso>
+        ) : (
+          <>
+            <Campo rotulo="Modelo">
+              <select className="campo" id="cartoes-modelo" value={idModelo || ""} required
+                      onChange={(e) => { setIdModelo(Number(e.target.value)); setValor(0); }}>
+                <option value="">Escolha…</option>
+                {modelos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+              </select>
+            </Campo>
+            {modelo && (
+              <div role="group" aria-label="valor impresso">
+                <span className="rotulo-campo">Valor</span>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <button type="button" data-cartao-valor="0" aria-pressed={!valor} onClick={() => setValor(0)}
+                          className={`btn ${!valor ? "btn-primario" : "btn-secundario"}`}>Em branco</button>
+                  {modelo.valores.map((v) => (
+                    <button key={v} type="button" data-cartao-valor={v} aria-pressed={valor === v} onClick={() => setValor(v)}
+                            className={`btn ${valor === v ? "btn-primario" : "btn-secundario"}`}>
+                      {reais(v)}
+                    </button>
+                  ))}
+                </div>
+                <span className="dica-campo">Em branco, o valor é escrito à mão; com um valor, ele já sai impresso.</span>
+              </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo rotulo="Quantidade" dica="De 1 a 100.">
+                <input className="campo" id="cartoes-quantidade" type="number" min={1} max={100} step={1}
+                       value={quantidade || ""} onChange={(e) => setQuantidade(Number(e.target.value))} />
+              </Campo>
+              <Campo rotulo="Folha">
+                <select className="campo" id="cartoes-folha" value={folha}
+                        onChange={(e) => setFolha(e.target.value as emissao.FolhaDosCartoes)}>
+                  <option value="A4">Vários por folha A4, para cortar</option>
+                  <option value="CARTAO">Um por folha, no tamanho do cartão</option>
+                </select>
+              </Campo>
+            </div>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" id="cartoes-linhas" checked={linhas} onChange={(e) => setLinhas(e.target.checked)} />
+              Linha para escrever nos espaços em branco
+            </label>
+          </>
+        )}
+        <Botoes aoFechar={aoFechar} ocupado={ocupado} rotulo="Imprimir" id="cartoes-imprimir"
+                travado={!modelo || !quantidadeOk} />
+      </form>
+    </Modal>
+  );
+}
+
+type Janela = { qual: "novo" | "cartoes" } | { qual: "confirmar" | "cancelar" | "codigo"; vale: emissao.Vale };
 
 export default function PaginaEmissao() {
   const { pode } = useSessao();
@@ -259,10 +395,16 @@ export default function PaginaEmissao() {
         titulo={<>Emissão de vales</>}
         explica={<>Emita o vale, confirme o pagamento e imprima. O código só é gerado depois da confirmação.</>}
         acoes={podeEmitir ? (
-          <button type="button" className="btn btn-primario" id="emitir-vale"
-                  onClick={() => { setOk(""); setJanela({ qual: "novo" }); }}>
-            Emitir vale
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-secundario" id="imprimir-cartoes"
+                    onClick={() => { setOk(""); setJanela({ qual: "cartoes" }); }}>
+              Imprimir cartões
+            </button>
+            <button type="button" className="btn btn-primario" id="emitir-vale"
+                    onClick={() => { setOk(""); setJanela({ qual: "novo" }); }}>
+              Emitir vale
+            </button>
+          </div>
         ) : undefined}
       />
       <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,360px)]">
@@ -303,8 +445,8 @@ export default function PaginaEmissao() {
               {v.situacao === "ATIVO" && (
                 <p className="text-[13.5px] text-suave">
                   Código terminado em <b className="mono">{v.codigo_final}</b> · vale até {dia(v.validade!)} · pago{" "}
-                  {reais(v.valor_pago)} em {emissao.FORMAS.find((f) => f.v === v.forma_pagamento)?.r}, confirmado por{" "}
-                  {v.confirmado_por}
+                  {reais(v.valor_pago)} em {emissao.FORMAS.find((f) => f.v === v.forma_pagamento)?.r}
+                  {v.cupom && <> (cupom {v.cupom})</>}, confirmado por {v.confirmado_por}
                 </p>
               )}
               {v.situacao === "CANCELADO" && <p className="break-words text-[13.5px] text-suave">Motivo: {v.motivo}</p>}
@@ -316,6 +458,10 @@ export default function PaginaEmissao() {
                 {v.situacao === "AGUARDANDO" && podeConfirmar && (
                   <button type="button" className="btn btn-primario" data-acao="confirmar"
                           onClick={() => { setOk(""); setJanela({ qual: "confirmar", vale: v }); }}>Confirmar pagamento</button>
+                )}
+                {v.situacao === "ATIVO" && podeEmitir && (
+                  <button type="button" className="btn btn-secundario" data-acao="ver-codigo"
+                          onClick={() => { setOk(""); setJanela({ qual: "codigo", vale: v }); }}>Ver código</button>
                 )}
                 {v.situacao === "ATIVO" && podeEmitir && (
                   <button type="button" className="btn btn-secundario" data-acao="imprimir" disabled={imprimindo === v.id}
@@ -336,6 +482,8 @@ export default function PaginaEmissao() {
         <ConfirmarPagamento vale={janela.vale} aoFechar={() => setJanela(null)}
                             aoGravar={() => gravou("Pagamento confirmado. O vale já pode ser impresso.")} />
       )}
+      {janela?.qual === "codigo" && <VerCodigo vale={janela.vale} aoFechar={() => setJanela(null)} />}
+      {janela?.qual === "cartoes" && <ImprimirCartoes aoFechar={() => setJanela(null)} />}
       {janela?.qual === "cancelar" && (
         <CancelarVale vale={janela.vale} aoFechar={() => setJanela(null)} aoGravar={() => gravou("Vale cancelado.")} />
       )}

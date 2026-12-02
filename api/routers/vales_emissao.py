@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 import arquivos
 import auditoria
 from database import get_cursor
-from models.vales import ValeCancelar, ValeConfirmar, ValeEmitir
+from models.vales import CartoesImprimir, ValeCancelar, ValeConfirmar, ValeEmitir
 from paginacao import pagina
 from routers.reservas import _unidade
 from seguranca import Contexto, requer_permissao
@@ -57,14 +57,58 @@ def confirmar(id_vale: int, body: ValeConfirmar, ctx: Contexto = Depends(_CONFIR
     with get_cursor() as cur:
         id_unidade = _unidade(cur, ctx)
         v, agora = servico.confirmar(cur, id_unidade, id_vale, body.valor_pago, body.forma_pagamento,
-                                     ctx.id_usuario)
+                                     ctx.id_usuario, body.cupom)
         if agora:
             # ⚠️ Sem o código: quem lê a auditoria não pode gastar o vale.
             auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "confirmar_pagamento",
                                 depois={"valor": float(v["valor"]), "valor_pago": float(v["valor_pago"]),
-                                        "forma": v["forma_pagamento"], "validade": str(v["validade"])},
+                                        "forma": v["forma_pagamento"], "cupom": v["cupom"],
+                                        "validade": str(v["validade"])},
                                 id_unidade=id_unidade)
         return servico.saida(v)
+
+
+@router.post("/{id_vale}/codigo")
+def ver_codigo(id_vale: int, resposta: Response, ctx: Contexto = Depends(_EMITIR)) -> dict:
+    """O código inteiro, para escrever no cartão à mão. POST de propósito: nada guarda em cache.
+
+    ⚠️ Cada consulta fica na auditoria (sem o código), como a impressão.
+    """
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        codigo = servico.codigo_completo(cur, id_unidade, id_vale)
+        auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "ver_codigo", id_unidade=id_unidade)
+    resposta.headers["Cache-Control"] = "no-store"
+    return {"codigo": codigo}
+
+
+@router.get("/modelos/{id_modelo}/cartoes.pdf")
+def imprimir_cartoes(id_modelo: int, filtro: CartoesImprimir = Depends(),
+                     ctx: Contexto = Depends(_EMITIR)) -> Response:
+    """Cartões do modelo para preencher à mão: sem código, sem data e sem nomes.
+
+    ⚠️ A loja vem do MODELO, conferida com o que a pessoa enxerga (o `api.abrir` não manda
+    `X-Unidade`), como na prova.
+    """
+    with get_cursor() as cur:
+        cur.execute("SELECT id_unidade FROM vale_modelos WHERE id = %s", (id_modelo,))
+        dono = cur.fetchone()
+        if not dono or not ctx.ve_unidade(dono["id_unidade"]):
+            raise HTTPException(status_code=404, detail="Vale não encontrado.")
+        id_unidade = dono["id_unidade"]
+        m = vales.obter(cur, id_unidade, id_modelo)
+        textos = servico.valores_do_cartao(m, filtro.valor)
+    arte = arquivos.ler(m["imagem_url"])
+    if not arte:
+        raise HTTPException(status_code=409, detail="Envie a imagem de fundo deste modelo antes de imprimir.")
+    pdf = vales.cartoes_pdf(m, arte[0], textos, filtro.quantidade, filtro.folha, filtro.linhas)
+    with get_cursor() as cur:
+        auditoria.registrar(cur, ctx.id_usuario, "vale_modelo", id_modelo, "imprimir_cartoes",
+                            depois={"quantidade": filtro.quantidade, "folha": filtro.folha,
+                                    "valor": float(filtro.valor) if filtro.valor else None},
+                            id_unidade=id_unidade)
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="cartoes-vale-{id_modelo}.pdf"'})
 
 
 @router.post("/{id_vale}/cancelar")

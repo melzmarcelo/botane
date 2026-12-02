@@ -283,6 +283,19 @@ export default function PaginaDoVale() {
                     </select>
                   </Campo>
                 </div>
+                {/* Pedido do dono (02/12/2026): posição e tamanho também em número, além de arrastar. */}
+                <div className="grid grid-cols-2 gap-3">
+                  <Campo rotulo="Da esquerda (%)">
+                    <input className="campo" id="campo-x" type="number" min={0} max={100} step={0.5}
+                           value={Math.round(campo.x * 10) / 10} disabled={parado}
+                           onChange={(e) => e.target.value !== "" && mudarCampo(campo.campo, { x: Number(e.target.value) })} />
+                  </Campo>
+                  <Campo rotulo="Do topo (%)">
+                    <input className="campo" id="campo-y" type="number" min={0} max={100} step={0.5}
+                           value={Math.round(campo.y * 10) / 10} disabled={parado}
+                           onChange={(e) => e.target.value !== "" && mudarCampo(campo.campo, { y: Number(e.target.value) })} />
+                  </Campo>
+                </div>
                 <Campo rotulo={`Tamanho da letra: ${campo.tamanho}%`}>
                   <input type="range" className="w-full" id="campo-tamanho" min={1} max={40} step={0.5}
                          value={campo.tamanho} disabled={parado}

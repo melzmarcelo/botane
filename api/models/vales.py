@@ -6,6 +6,12 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+
+def _limpo(v):
+    """Espaços de sobra fora; só espaços vira vazio (e vazio opcional vira nulo, na classe)."""
+    return " ".join(v.split()) if isinstance(v, str) else v
+
+
 CampoDoVale = Literal["VALOR", "CODIGO", "VALIDADE", "NOME", "PARA"]
 
 
@@ -66,11 +72,6 @@ class ValeModeloGravar(BaseModel):
         return self
 
 
-def _limpo(v):
-    """Espaços de sobra fora; só espaços vira vazio (e vazio opcional vira nulo, na classe)."""
-    return " ".join(v.split()) if isinstance(v, str) else v
-
-
 class ValeEmitir(BaseModel):
     """O pedido do vale. ⚠️ `chave` é uma por janela aberta: o toque duplo não cria outro."""
     id_modelo: int
@@ -88,9 +89,37 @@ class ValeEmitir(BaseModel):
 
 
 class ValeConfirmar(BaseModel):
-    forma_pagamento: Literal["PIX", "DINHEIRO", "CREDITO", "DEBITO"]
+    # 173: PDV = vendido no PDV como o produto VALE-PRESENTE (o balcão).
+    forma_pagamento: Literal["PIX", "DINHEIRO", "CREDITO", "DEBITO", "PDV"]
     # Nulo = pagou o valor do vale. Menor, na promoção; maior, nunca.
     valor_pago: Decimal | None = Field(default=None, gt=0, le=100000, decimal_places=2)
+    # O número do cupom do PDV, opcional. Só vale com a forma PDV; nas outras, some.
+    cupom: str | None = Field(default=None, max_length=30)
+
+    @field_validator("cupom", mode="before")
+    @classmethod
+    def _cupom(cls, v):
+        return _limpo(v) or None
+
+    @model_validator(mode="after")
+    def _cupom_so_no_pdv(self):
+        if self.forma_pagamento != "PDV":
+            self.cupom = None
+        return self
+
+
+class CartoesImprimir(BaseModel):
+    """Cartões para preencher à mão: sem código, sem data, sem nomes.
+
+    🔑 Pedido do dono (02/12/2026): o caixa imprime vários do modelo e escreve depois o valor e o
+    código de cada vale emitido. Com `valor`, o valor já sai impresso (da lista do modelo).
+    """
+    quantidade: int = Field(default=10, ge=1, le=100)
+    valor: Decimal | None = Field(default=None, gt=0, le=100000, decimal_places=2)
+    # CARTAO: um por página, no tamanho do cadastro. A4: quantos couberem na folha, com a linha de corte.
+    folha: Literal["CARTAO", "A4"] = "CARTAO"
+    # Uma linha fina onde cada informação vai ser escrita.
+    linhas: bool = True
 
 
 class ValeCancelar(BaseModel):

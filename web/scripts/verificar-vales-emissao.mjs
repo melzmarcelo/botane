@@ -1,6 +1,7 @@
 /**
  * Portal de Clientes ▸ Vales ▸ Emissão: emitir pela tela, confirmar o pagamento, imprimir,
- * cancelar, filtrar e o celular (migração 171).
+ * cancelar, filtrar e o celular (migração 171); o PDV com cupom, o código para escrever à mão e
+ * os cartões em branco (173).
  *
  * 🔑 Pedido do dono (01/12/2026), parte 2 dos vales. As regras são de
  * `api/tests/smoke_vales_emissao.py`; aqui se confere a TELA.
@@ -88,6 +89,10 @@ try {
   checar("o modelo de teste fica pronto (imagem enviada)", stImagem === 200, stImagem);
 
   const cartao = (situacao) => `[data-emitido][data-situacao="${situacao}"]`;
+  const clicarBotao = (texto) => p.evaluate((t) => {
+    const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === t);
+    if (b) b.click();
+  }, texto);
   const buscar = async (texto) => {
     await p.$eval("#filtro-busca", (e) => { e.value = ""; });
     await p.click("#filtro-busca", { clickCount: 3 });
@@ -172,6 +177,16 @@ try {
   await p.bringToFront();
   checar("pago não tem Cancelar", !(await p.$(`${cartao("ATIVO")} [data-acao="cancelar"]`)));
 
+  console.log("\n4b. ver o código, para escrever no cartão à mão");
+  await p.click(`${cartao("ATIVO")} [data-acao="ver-codigo"]`);
+  await p.waitForSelector("#codigo-completo", { timeout: 10000 }).catch(() => {});
+  const inteiro = await p.$eval("#codigo-completo", (e) => e.textContent.trim()).catch(() => "");
+  checar("Ver código mostra o código inteiro, que termina no fim da lista",
+    /^[2-9A-HJ-KM-NP-Z]{4}-[2-9A-HJ-KM-NP-Z]{4}-[2-9A-HJ-KM-NP-Z]{4}$/.test(inteiro) && inteiro.endsWith(fim), { inteiro, fim });
+  await clicarBotao("Fechar");
+  await p.waitForFunction(() => !document.querySelector("#codigo-completo"), { timeout: 5000 }).catch(() => {});
+  checar("fechado, o código sai da página", !(await p.$("#codigo-completo")));
+
   console.log("\n5. cancelar um segundo vale");
   await p.click("#emitir-vale");
   await p.waitForSelector("#emitir-modelo", { timeout: 15000 });
@@ -190,14 +205,65 @@ try {
   checar("fica na lista como cancelado, com o motivo",
     !!cancelado && await cancelado.evaluate((e) => /cliente desistiu/.test(e.innerText) && !e.querySelector("[data-acao]")));
 
+  console.log("\n5b. vendido no PDV, com o cupom");
+  await p.click("#emitir-vale");
+  await p.waitForSelector("#emitir-modelo", { timeout: 15000 });
+  await p.select("#emitir-modelo", String(modelo.id));
+  await p.waitForSelector('[data-valor="50"]');
+  await p.click('[data-valor="50"]');
+  await p.type("#emitir-presenteia", `${QUEM} balcao`);
+  await p.click("#emitir-gravar");
+  await p.waitForSelector(cartao("AGUARDANDO"), { timeout: 15000 });
+  await p.click(`${cartao("AGUARDANDO")} [data-acao="confirmar"]`);
+  await p.waitForSelector("#confirmar-forma", { timeout: 10000 });
+  checar("o cupom só aparece com a forma PDV", !(await p.$("#confirmar-cupom")));
+  await p.select("#confirmar-forma", "PDV");
+  await p.waitForSelector("#confirmar-cupom", { timeout: 5000 }).catch(() => {});
+  checar("com PDV, aparece o número do cupom, opcional",
+    !!(await p.$("#confirmar-cupom")) && !(await p.$eval("#confirmar-gravar", (b) => b.disabled)));
+  const CUPOM = `9${MARCA}`;
+  await p.type("#confirmar-cupom", CUPOM);
+  await p.click("#confirmar-gravar");
+  const temCupom = (c) => [...document.querySelectorAll('[data-situacao="ATIVO"]')]
+    .some((e) => /em PDV/.test(e.innerText) && e.innerText.includes(`cupom ${c}`));
+  await p.waitForFunction(temCupom, { timeout: 15000 }, CUPOM).catch(() => {});
+  checar("o cartão do vale diz PDV e o cupom", await p.evaluate(temCupom, CUPOM));
+  await buscar(CUPOM);
+  checar("a busca acha pelo cupom", (await p.$$("[data-emitido]")).length === 1);
+  await buscar(QUEM);
+
+  console.log("\n5c. imprimir cartões em branco");
+  await p.click("#imprimir-cartoes");
+  await p.waitForSelector("#cartoes-modelo", { timeout: 15000 });
+  checar("sem modelo, Imprimir fica desligado", await p.$eval("#cartoes-imprimir", (b) => b.disabled));
+  await p.select("#cartoes-modelo", String(modelo.id));
+  await p.waitForSelector("[data-cartao-valor]");
+  checar("o valor pode ficar em branco ou ser um da lista",
+    JSON.stringify(await p.$$eval("[data-cartao-valor]", (l) => l.map((b) => Number(b.dataset.cartaoValor)))) === "[0,50,100]");
+  await p.click('[data-cartao-valor="50"]');
+  // ⚠️ Em campo de número, o clique triplo não seleciona: Ctrl+A, e digitar por cima.
+  await p.focus("#cartoes-quantidade");
+  await p.keyboard.down("Control"); await p.keyboard.press("KeyA"); await p.keyboard.up("Control");
+  await p.type("#cartoes-quantidade", "3");
+  const cartoes = p.waitForResponse((r) => r.url().includes(`/vales/emissoes/modelos/${modelo.id}/cartoes.pdf`),
+                                    { timeout: 20000 }).catch(() => null);
+  await p.click("#cartoes-imprimir");
+  const pdfCartoes = await cartoes;
+  const urlCartoes = pdfCartoes?.url() ?? "";
+  checar("Imprimir pede o PDF dos cartões, com a quantidade, o valor e a folha",
+    pdfCartoes?.status() === 200 && urlCartoes.includes("quantidade=3") && urlCartoes.includes("valor=50")
+      && urlCartoes.includes("folha=A4"), [pdfCartoes?.status(), urlCartoes]);
+  await p.bringToFront();
+  await clicarBotao("Voltar");
+
   console.log("\n6. os filtros");
   await p.select("#filtro-situacao", "ATIVO");
   await new Promise((r) => setTimeout(r, 900));
-  checar("Situação = pago mostra só o pago",
-    JSON.stringify(await p.$$eval("[data-emitido]", (l) => l.map((e) => e.dataset.situacao))) === '["ATIVO"]');
+  checar("Situação = pago mostra só os pagos",
+    JSON.stringify(await p.$$eval("[data-emitido]", (l) => l.map((e) => e.dataset.situacao))) === '["ATIVO","ATIVO"]');
   await p.select("#filtro-situacao", "");
   await new Promise((r) => setTimeout(r, 900));
-  checar("Todas mostra os dois", (await p.$$("[data-emitido]")).length === 2);
+  checar("Todas mostra os três", (await p.$$("[data-emitido]")).length === 3);
 
   console.log("\n7. no celular");
   await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });

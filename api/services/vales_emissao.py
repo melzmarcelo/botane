@@ -23,10 +23,10 @@ from services.contas_fixas import somar_meses
 # Sem 0/O, 1/I/L, que se confundem no papel e ao telefone. 31 letras ^ 12 ≈ 7,9 × 10^17 códigos.
 ALFABETO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 TAMANHO = 12
-FORMAS = {"PIX": "Pix", "DINHEIRO": "Dinheiro", "CREDITO": "Crédito", "DEBITO": "Débito"}
+FORMAS = {"PIX": "Pix", "DINHEIRO": "Dinheiro", "CREDITO": "Crédito", "DEBITO": "Débito", "PDV": "PDV"}
 
 _SQL = """SELECT v.id, v.id_unidade, v.id_modelo, m.nome AS modelo, v.situacao, v.valor, v.validade_meses,
-                 v.presenteia, v.recebe, v.codigo, v.validade, v.valor_pago, v.forma_pagamento,
+                 v.presenteia, v.recebe, v.codigo, v.validade, v.valor_pago, v.forma_pagamento, v.cupom,
                  v.confirmado_em, uc.nome AS confirmado_por, v.motivo, v.cancelado_em,
                  v.criado_em, ue.nome AS criado_por
             FROM vales v
@@ -63,8 +63,9 @@ def consulta(id_unidade: int, situacao: str | None, busca: str | None) -> tuple[
         params.append(situacao)
     if busca and busca.strip():
         termo = "%" + busca.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        sql += " AND (v.presenteia ILIKE %s OR v.recebe ILIKE %s OR m.nome ILIKE %s)"
-        params += [termo, termo, termo]
+        # O cupom entra na busca: é como o caixa acha o vale vendido no PDV.
+        sql += " AND (v.presenteia ILIKE %s OR v.recebe ILIKE %s OR m.nome ILIKE %s OR v.cupom ILIKE %s)"
+        params += [termo, termo, termo, termo]
     return sql + " ORDER BY v.id DESC", params
 
 
@@ -146,14 +147,14 @@ def emitir(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[dict, bool]:
 
 
 def confirmar(cur, id_unidade: int, id_vale: int, valor_pago: Decimal | None, forma: str,
-              id_usuario: int) -> tuple[dict, bool]:
+              id_usuario: int, cupom: str | None = None) -> tuple[dict, bool]:
     """O pagamento conferido: gera o código e a validade. Devolve (vale, confirmou agora?)."""
     v = _travar(cur, id_unidade, id_vale)
     pago = valor_pago if valor_pago is not None else v["valor"]
     if pago > v["valor"]:
         raise HTTPException(status_code=422, detail="O valor pago não pode ser maior que o valor do vale.")
     if v["situacao"] == "ATIVO":
-        if (v["valor_pago"], v["forma_pagamento"]) == (pago, forma):
+        if (v["valor_pago"], v["forma_pagamento"], v["cupom"]) == (pago, forma, cupom):
             return v, False  # toque duplo: o mesmo código continua valendo
         raise HTTPException(status_code=409, detail="O pagamento deste vale já foi confirmado com outros dados.")
     if v["situacao"] != "AGUARDANDO":
@@ -168,9 +169,10 @@ def confirmar(cur, id_unidade: int, id_vale: int, valor_pago: Decimal | None, fo
         try:
             cur.execute(
                 """UPDATE vales SET situacao = 'ATIVO', codigo = %s, validade = %s, valor_pago = %s,
-                                    forma_pagamento = %s, confirmado_em = now(), confirmado_por = %s
+                                    forma_pagamento = %s, cupom = %s, confirmado_em = now(),
+                                    confirmado_por = %s
                     WHERE id = %s""",
-                (codigo, validade, pago, forma, id_usuario, id_vale))
+                (codigo, validade, pago, forma, cupom if forma == "PDV" else None, id_usuario, id_vale))
         except Exception as e:
             cur.execute("ROLLBACK TO SAVEPOINT codigo_do_vale")
             if getattr(getattr(e, "diag", None), "constraint_name", None) != "ux_vale_codigo":
@@ -198,3 +200,26 @@ def valores_da_arte(v: dict) -> dict[str, str]:
         raise HTTPException(status_code=409, detail="Confirme o pagamento antes de imprimir o vale.")
     return {"VALOR": em_reais(v["valor"]), "CODIGO": v["codigo"], "VALIDADE": f"{v['validade']:%d/%m/%Y}",
             "NOME": v["presenteia"], "PARA": v["recebe"] or ""}
+
+
+def codigo_completo(cur, id_unidade: int, id_vale: int) -> str:
+    """O código inteiro, para o caixa copiar no cartão preenchido à mão (pedido do dono, 02/12/2026).
+
+    ⚠️ Vale dinheiro: só de vale pago, e quem chama registra a consulta na auditoria (sem o código).
+    """
+    v = obter(cur, id_unidade, id_vale)
+    if v["situacao"] != "ATIVO":
+        raise HTTPException(status_code=409, detail="O código só existe depois da confirmação do pagamento.")
+    return v["codigo"]
+
+
+def valores_do_cartao(m: dict, valor: Decimal | None) -> dict[str, str]:
+    """Os cartões em branco: só o valor, e só se for um da lista do modelo."""
+    falta = falta_no_modelo(m)
+    if falta:
+        raise HTTPException(status_code=409, detail=falta)
+    if valor is None:
+        return {}
+    if valor not in [Decimal(str(x)) for x in m["valores"]]:
+        raise HTTPException(status_code=409, detail="Este valor não está na lista do modelo.")
+    return {"VALOR": em_reais(valor)}

@@ -265,6 +265,66 @@ with get_cursor() as cur:
     salao = {x["chave"] for x in cur.fetchall()}
 checar("o Salão emite e confirma, sem mexer no cadastro", salao == {"vales.emitir", "vales.confirmar"}, salao)
 
+# 173 (pedido do dono, 02/12/2026): o balcão. ⚠️ Desde a seção 5 o modelo só tem o valor 500.
+print("7. vendido no PDV, o código à mão e os cartões em branco")
+_s, p1 = emitir(modelo, valor=500)
+st, r = confirmar(p1["id"], forma_pagamento="PDV", cupom="  004512 ")
+checar("confirma com a forma PDV e o cupom (sem os espaços)",
+       st == 200 and (r["forma_pagamento"], r["cupom"]) == ("PDV", "004512"), (st, r))
+st, r = confirmar(p1["id"], forma_pagamento="PDV", cupom="004512")
+checar("repetir com o mesmo cupom é toque duplo", st == 200, (st, r))
+st, r = confirmar(p1["id"], forma_pagamento="PDV", cupom="999")
+checar("com outro cupom: 409", st == 409, (st, r))
+_s, p2 = emitir(modelo, valor=500)
+st, r = confirmar(p2["id"], forma_pagamento="PDV")
+checar("o cupom não é obrigatório", st == 200 and r["cupom"] is None, (st, r))
+_s, p3 = emitir(modelo, valor=500)
+st, r = confirmar(p3["id"], forma_pagamento="PIX", cupom="123")
+checar("cupom fora do PDV é descartado", st == 200 and r["cupom"] is None, (st, r))
+st, b, _c = pedir("GET", f"/vales/emissoes?busca=004512&limite=100", token=token)
+checar("a lista acha pelo cupom", st == 200 and [x["id"] for x in json.loads(b)] == [p1["id"]], b[:200])
+
+st, r = chamar("POST", f"/vales/emissoes/{p1['id']}/codigo", token=token)
+checar("Ver código devolve o código inteiro do vale pago", st == 200 and r.get("codigo") == codigo_no_banco(p1["id"]), st)
+st, b, cab = pedir("POST", f"/vales/emissoes/{p1['id']}/codigo", token=token)
+checar("sem cache", "no-store" in (cab.get("Cache-Control") or ""), cab.get("Cache-Control"))
+_s, p4 = emitir(modelo, valor=500)
+checar("antes do pagamento não há código (409)", chamar("POST", f"/vales/emissoes/{p4['id']}/codigo", token=token)[0] == 409)
+checar("sem a permissão: 403", chamar("POST", f"/vales/emissoes/{p1['id']}/codigo", token=cozinha)[0] == 403)
+with get_cursor() as cur:
+    cur.execute("""SELECT coalesce(depois::text, '') AS texto FROM auditoria
+                    WHERE entidade = 'vale' AND id_entidade::text = %s AND acao = 'ver_codigo'""", (str(p1["id"]),))
+    vistas = [x["texto"] for x in cur.fetchall()]
+checar("cada consulta fica na auditoria, sem o código", len(vistas) == 2 and not any(FORMATO.search(x) for x in vistas), vistas)
+
+
+def paginas(b: bytes) -> int:
+    return len(re.findall(rb"/Type\s*/Page[^s]", b))
+
+
+base = f"/vales/emissoes/modelos/{modelo}/cartoes.pdf"
+st, b, _c = pedir("GET", f"{base}?quantidade=3", token=token)
+checar("3 cartões, um por folha: 3 páginas", st == 200 and b.startswith(b"%PDF-") and paginas(b) == 3, (st, paginas(b)))
+st, b, _c = pedir("GET", f"{base}?quantidade=3&folha=A4", token=token)
+# 148 × 98,7 mm: dois por A4 em pé (deitada, cabe um só).
+checar("3 cartões de 148 mm na A4: 2 folhas, dois por folha", st == 200 and paginas(b) == 2, (st, paginas(b)))
+st, b, _c = pedir("GET", f"{base}?quantidade=10&folha=A4", token=token)
+checar("10 cartões na A4: 5 folhas", st == 200 and paginas(b) == 5, (st, paginas(b)))
+st, b, _c = pedir("GET", f"{base}?quantidade=2&valor=500", token=token)
+checar("com um valor da lista, imprime", st == 200 and paginas(b) == 2, st)
+checar("valor fora da lista: 409", pedir("GET", f"{base}?quantidade=2&valor=77", token=token)[0] == 409)
+checar("quantidade 0 ou 101: 422", pedir("GET", f"{base}?quantidade=0", token=token)[0] == 422
+       and pedir("GET", f"{base}?quantidade=101", token=token)[0] == 422)
+checar("sem a permissão: 403", pedir("GET", f"{base}?quantidade=1", token=cozinha)[0] == 403)
+_s, rascunho = criar_modelo("Emissao sem codigo para cartao", campos=[VALOR])
+checar("modelo sem o Código na arte não imprime cartões (409)",
+       pedir("GET", f"/vales/emissoes/modelos/{rascunho['id']}/cartoes.pdf?quantidade=1", token=token)[0] == 409)
+with get_cursor() as cur:
+    cur.execute("""SELECT count(*) AS n FROM auditoria WHERE entidade = 'vale_modelo'
+                    AND id_entidade::text = %s AND acao = 'imprimir_cartoes'""", (str(modelo),))
+    n = cur.fetchone()["n"]
+checar("a impressão dos cartões fica na auditoria", n == 4, n)
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)
