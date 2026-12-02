@@ -288,7 +288,15 @@ try {
   console.log("\n5c. imprimir cartões em branco");
   await p.click("#imprimir-cartoes");
   await p.waitForSelector("#cartoes-modelo", { timeout: 15000 });
-  checar("sem modelo, Imprimir fica desligado", await p.$eval("#cartoes-imprimir", (b) => b.disabled));
+  // ⚠️ Com UM modelo pronto, a janela já o escolhe (e o Imprimir liga); com vários, espera a escolha.
+  // Depende da base: na de testes dos vales havia dois, na principal só o desta rodada.
+  await p.waitForFunction(() => document.querySelectorAll("#cartoes-modelo option").length > 1, { timeout: 10000 }).catch(() => {});
+  const opcoesDoModelo = await p.$$eval("#cartoes-modelo option", (os) => os.filter((o) => o.value).length);
+  checar(opcoesDoModelo === 1 ? "com um modelo só, ele já vem escolhido" : "sem modelo escolhido, Imprimir fica desligado",
+    opcoesDoModelo === 1
+      ? await p.$eval("#cartoes-modelo", (s, id) => s.value === String(id), modelo.id)
+      : await p.$eval("#cartoes-imprimir", (b) => b.disabled),
+    { opcoesDoModelo });
   await p.select("#cartoes-modelo", String(modelo.id));
   await p.waitForSelector("[data-cartao-valor]");
   checar("o valor pode ficar em branco ou ser um da lista",
