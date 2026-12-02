@@ -343,6 +343,8 @@ export default function PaginaEmissao() {
   const { pode } = useSessao();
   const podeEmitir = pode("vales.emitir");
   const podeConfirmar = pode("vales.confirmar");
+  // Chave à parte, configurável em Permissões (pedido do dono, 02/12/2026).
+  const podeVerCodigo = pode("vales.ver_codigo");
   const [lista, setLista] = useState<emissao.Vale[] | null>(null);
   const [situacao, setSituacao] = useState("");
   const [busca, setBusca] = useState("");
@@ -464,7 +466,7 @@ export default function PaginaEmissao() {
                   <button type="button" className="btn btn-primario" data-acao="confirmar"
                           onClick={() => { setOk(""); setJanela({ qual: "confirmar", vale: v }); }}>Confirmar pagamento</button>
                 )}
-                {v.situacao === "ATIVO" && podeEmitir && (
+                {v.situacao === "ATIVO" && podeVerCodigo && (
                   <button type="button" className="btn btn-secundario" data-acao="ver-codigo"
                           onClick={() => { setOk(""); setJanela({ qual: "codigo", vale: v }); }}>Ver código</button>
                 )}

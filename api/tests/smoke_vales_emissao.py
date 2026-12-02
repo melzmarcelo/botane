@@ -263,7 +263,8 @@ with get_cursor() as cur:
     cur.execute("""SELECT pp.chave FROM papeis p JOIN papel_permissoes pp ON pp.id_papel = p.id
                     WHERE p.sistema AND p.nome = 'Salão' AND pp.chave LIKE 'vales.%%'""")
     salao = {x["chave"] for x in cur.fetchall()}
-checar("o Salão emite e confirma, sem mexer no cadastro", salao == {"vales.emitir", "vales.confirmar"}, salao)
+checar("o Salão emite, confirma e vê o código, sem mexer no cadastro",
+       salao == {"vales.emitir", "vales.confirmar", "vales.ver_codigo"}, salao)
 
 # 173 (pedido do dono, 02/12/2026): o balcão. ⚠️ Desde a seção 5 o modelo só tem o valor 500.
 print("7. vendido no PDV, o código à mão e os cartões em branco")
@@ -291,11 +292,28 @@ checar("sem cache", "no-store" in (cab.get("Cache-Control") or ""), cab.get("Cac
 _s, p4 = emitir(modelo, valor=500)
 checar("antes do pagamento não há código (409)", chamar("POST", f"/vales/emissoes/{p4['id']}/codigo", token=token)[0] == 409)
 checar("sem a permissão: 403", chamar("POST", f"/vales/emissoes/{p1['id']}/codigo", token=cozinha)[0] == 403)
+# 🔑 Ver o código é chave À PARTE, configurável em Permissões: dada só ela à Cozinha, vê o código e
+# continua sem emitir.
+with get_cursor() as cur:
+    cur.execute("""INSERT INTO papel_permissoes (id_papel, chave)
+                   SELECT id, 'vales.ver_codigo' FROM papeis WHERE sistema AND nome = 'Cozinha'
+                   ON CONFLICT DO NOTHING RETURNING id_papel""")
+    dei = bool(cur.fetchall())
+try:
+    st, r = chamar("POST", f"/vales/emissoes/{p1['id']}/codigo", token=cozinha)
+    checar("com só a chave vales.ver_codigo, vê o código e não emite",
+           st == 200 and r.get("codigo") == codigo_no_banco(p1["id"]) and emitir(modelo, 500, tk=cozinha)[0] == 403, st)
+finally:
+    if dei:
+        with get_cursor() as cur:
+            cur.execute("""DELETE FROM papel_permissoes WHERE chave = 'vales.ver_codigo'
+                             AND id_papel IN (SELECT id FROM papeis WHERE sistema AND nome = 'Cozinha')""")
 with get_cursor() as cur:
     cur.execute("""SELECT coalesce(depois::text, '') AS texto FROM auditoria
                     WHERE entidade = 'vale' AND id_entidade::text = %s AND acao = 'ver_codigo'""", (str(p1["id"]),))
     vistas = [x["texto"] for x in cur.fetchall()]
-checar("cada consulta fica na auditoria, sem o código", len(vistas) == 2 and not any(FORMATO.search(x) for x in vistas), vistas)
+# Três: duas do admin e a da Cozinha com só a chave vales.ver_codigo.
+checar("cada consulta fica na auditoria, sem o código", len(vistas) == 3 and not any(FORMATO.search(x) for x in vistas), vistas)
 
 
 def paginas(b: bytes) -> int:

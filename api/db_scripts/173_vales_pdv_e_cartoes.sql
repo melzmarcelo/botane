@@ -21,5 +21,19 @@ ALTER TABLE vales ADD CONSTRAINT ck_vale_cupom CHECK (cupom IS NULL OR forma_pag
 -- Quem presenteia passa a ser opcional (pedido do dono, 02/12/2026): no balcão, nem sempre se pergunta.
 ALTER TABLE vales ALTER COLUMN presenteia DROP NOT NULL;
 
-UPDATE permissoes SET descricao = 'Emitir, imprimir (também os cartões em branco), ver o código e cancelar vales ainda não pagos'
+UPDATE permissoes SET descricao = 'Emitir, imprimir (também os cartões em branco) e cancelar vales ainda não pagos'
  WHERE chave = 'vales.emitir';
+
+-- 🔑 Ver o código inteiro na tela é chave À PARTE (pedido do dono, 02/12/2026): é o que o caixa
+-- copia no cartão escrito à mão, e quem o tem gasta o vale. Nasce com os mesmos papéis que emitem;
+-- a casa tira de quem não deve ver, em Permissões.
+INSERT INTO permissoes (chave, modulo, descricao, ordem) VALUES
+    ('vales.ver_codigo', 'Portal de Clientes', 'Ver o código inteiro do vale pago (para escrever no cartão à mão)', 700)
+ON CONFLICT (chave) DO UPDATE
+    SET modulo = EXCLUDED.modulo, descricao = EXCLUDED.descricao, ordem = EXCLUDED.ordem;
+
+INSERT INTO papel_permissoes (id_papel, chave)
+SELECT p.id, 'vales.ver_codigo'
+  FROM papeis p
+ WHERE p.sistema AND p.nome IN ('Administrador', 'Gerente', 'Salão')
+ON CONFLICT DO NOTHING;

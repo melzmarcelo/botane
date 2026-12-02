@@ -19,6 +19,8 @@ router = APIRouter(prefix="/vales/emissoes", tags=["Vales"])
 _VER = requer_permissao("vales.emitir", "vales.confirmar")
 _EMITIR = requer_permissao("vales.emitir")
 _CONFIRMAR = requer_permissao("vales.confirmar")
+# 173: chave à parte, configurável em Permissões (pedido do dono, 02/12/2026).
+_VER_CODIGO = requer_permissao("vales.ver_codigo")
 
 
 @router.get("")
@@ -69,7 +71,7 @@ def confirmar(id_vale: int, body: ValeConfirmar, ctx: Contexto = Depends(_CONFIR
 
 
 @router.post("/{id_vale}/codigo")
-def ver_codigo(id_vale: int, resposta: Response, ctx: Contexto = Depends(_EMITIR)) -> dict:
+def ver_codigo(id_vale: int, resposta: Response, ctx: Contexto = Depends(_VER_CODIGO)) -> dict:
     """O código inteiro, para escrever no cartão à mão. POST de propósito: nada guarda em cache.
 
     ⚠️ Cada consulta fica na auditoria (sem o código), como a impressão.

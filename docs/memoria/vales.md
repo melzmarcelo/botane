@@ -75,7 +75,8 @@ imprimir **com o valor, sem o código**.
 - Forma de pagamento **PDV**, com o **número do cupom** opcional (`vales.cupom`). O banco garante
   cupom só com PDV (`ck_vale_cupom`); fora do PDV a API descarta. A busca da lista acha pelo cupom.
   ⚠️ O cupom não é único: um cupom pode ter vários vales.
-- **Ver código** (`POST /vales/emissoes/{id}/codigo`, `vales.emitir`, só de vale pago, `no-store`):
+- **Ver código** (`POST /vales/emissoes/{id}/codigo`, chave À PARTE `vales.ver_codigo`, que nasce com
+  Administrador, Gerente e Salão e se tira em Permissões; só de vale pago, `no-store`):
   sem ele o caixa não teria como copiar o código no cartão. Cada consulta vai para a auditoria
   (`ver_codigo`), sem o código. ⚠️ É a única saída do código fora do PDF.
 - **Imprimir cartões** (`GET /vales/emissoes/modelos/{id}/cartoes.pdf`, `vales.emitir`): de 1 a 100,
