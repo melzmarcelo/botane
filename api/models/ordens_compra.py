@@ -46,6 +46,12 @@ class OrdemItemUpdate(BaseModel):
     urgencia: Urgencia | None = None
 
 
+class OrdemVincular(BaseModel):
+    """O item em texto livre passa a ser um produto do cadastro (175). A unidade só se a de hoje não servir."""
+    id_produto: int
+    um: str | None = Field(default=None, max_length=6)
+
+
 class OrdemCompraLinha(BaseModel):
     id: int
     # Vazia = comprou tudo o que foi pedido.

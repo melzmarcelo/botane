@@ -40,3 +40,39 @@ export function unidadesDePedir(i: { unidades: { um: string }[]; um_compra: stri
   }
   return saida;
 }
+
+/** 175: um item achado que NÃO está no cadastro (só a descrição). Não mexe no estoque. */
+export type ItemSemCadastro = {
+  id: number;
+  descricao: string;
+  id_local: number | null;
+  local: string | null;
+  qtd_contada: number | null;
+  um: string | null;
+  qtd_pedir: number | null;
+  um_pedir: string | null;
+  observacao: string | null;
+  criado_por: string | null;
+  /** O ajuste posterior: o produto que ele virou. */
+  id_produto: number | null;
+  produto: string | null;
+  vinculado_por: string | null;
+  /** Com a contagem aberta, vincular cria a linha normal: esta. */
+  id_item: number | null;
+  id_ordem_item: number | null;
+  pedir_falha: string | null;
+};
+
+export type DadosSemCadastro = {
+  descricao: string; id_local: number | null; qtd_contada: number | null; um: string | null;
+  qtd_pedir: number | null; um_pedir: string | null; observacao: string | null;
+};
+
+export const incluirSemCadastro = <T,>(idInventario: number | string, d: DadosSemCadastro) =>
+  api.post<T>(`/inventarios/${idInventario}/avulsos`, d);
+export const corrigirSemCadastro = <T,>(idInventario: number | string, id: number, d: DadosSemCadastro) =>
+  api.put<T>(`/inventarios/${idInventario}/avulsos/${id}`, d);
+export const tirarSemCadastro = <T,>(idInventario: number | string, id: number) =>
+  api.delete<T>(`/inventarios/${idInventario}/avulsos/${id}`);
+export const vincularSemCadastro = <T,>(idInventario: number | string, id: number, idProduto: number) =>
+  api.post<T>(`/inventarios/${idInventario}/avulsos/${id}/vincular`, { id_produto: idProduto });

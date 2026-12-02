@@ -137,6 +137,10 @@ export const corrigirItem = (
   corpo: { quantidade: number; um: string; observacao: string | null; urgencia: Urgencia },
 ) => api.put<Resposta>(`/ordens-compra/${id}`, corpo);
 
+/** 175: o item pedido em texto livre passa a ser um produto do cadastro (a unidade, se precisar mudar). */
+export const vincularItem = (id: number, idProduto: number, um: string | null) =>
+  api.post<Resposta>(`/ordens-compra/${id}/vincular`, { id_produto: idProduto, um });
+
 export const cancelarItem = (id: number) =>
   api.post<Resposta>(`/ordens-compra/${id}/cancelar`, {});
 

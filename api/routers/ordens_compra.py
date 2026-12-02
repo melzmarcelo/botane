@@ -20,6 +20,7 @@ from models.ordens_compra import (
     OrdemItemUpdate,
     OrdemLoteRequest,
     OrdemRecusarRequest,
+    OrdemVincular,
     OrdemVoltarRequest,
 )
 from paginacao import pagina
@@ -160,6 +161,19 @@ def corrigir(id_item: int, body: OrdemItemUpdate, ctx: Contexto = Depends(_ver))
             depois={"quantidade": str(body.quantidade), "um": body.um,
                     "observacao": body.observacao, "urgencia": body.urgencia},
             id_unidade=id_unidade)
+    return r
+
+
+@router.post("/{id_item}/vincular")
+def vincular(id_item: int, body: OrdemVincular, ctx: Contexto = Depends(_ver)) -> dict:
+    """O item em texto livre passa a ser um produto do cadastro (175)."""
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        r = servico.vincular(cur, id_unidade, id_item, ctx.id_usuario, ctx.pode(COMPRAR), ctx.pode(APROVAR),
+                             body.id_produto, body.um)
+        auditoria.registrar(cur, ctx.id_usuario, "ordem_compra", id_item, "vincular",
+                            antes={"descricao": r["descricao"]},
+                            depois={"id_produto": body.id_produto, "um": r["um"]}, id_unidade=id_unidade)
     return r
 
 

@@ -187,6 +187,13 @@ export default function FormularioProduto() {
   const podeEditar = pode("cadastros.produtos");
 
   const [f, setF] = useState<Form>(VAZIO);
+  // 🔑 (175) `?nome=` já preenche o nome do produto NOVO: é como o item sem cadastro (inventário e ordem de
+  // compra) abre o cadastro com a descrição que a pessoa escreveu. ⚠️ Lido uma vez, na montagem.
+  useEffect(() => {
+    if (!novo) return;
+    const nome = new URLSearchParams(window.location.search).get("nome")?.trim();
+    if (nome) setF((a) => ({ ...a, nome: nome.slice(0, 160) }));
+  }, [novo]);
 
   /**
    * **Este produto vai ao balcão?**

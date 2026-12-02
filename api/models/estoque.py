@@ -322,6 +322,25 @@ class PedirNaContagem(BaseModel):
     um: str | None = Field(default=None, max_length=6)
 
 
+class ItemSemCadastro(BaseModel):
+    """Um item achado na contagem que NÃO está no cadastro (175): só a descrição, para cadastrar depois.
+
+    ⚠️ Não mexe no estoque. A contagem e o pedido ficam guardados; vincular a um produto (com a contagem
+    aberta) o transforma numa linha normal.
+    """
+    descricao: str = Field(min_length=2, max_length=160)
+    id_local: int | None = None
+    qtd_contada: float | None = Field(default=None, ge=0, le=1_000_000)
+    um: str | None = Field(default=None, max_length=6)
+    qtd_pedir: float | None = Field(default=None, ge=0, le=1_000_000)
+    um_pedir: str | None = Field(default=None, max_length=6)
+    observacao: str | None = Field(default=None, max_length=300)
+
+
+class VincularSemCadastro(BaseModel):
+    id_produto: int
+
+
 class InventarioResponse(BaseModel):
     id: int
     nome: str | None = None
@@ -350,6 +369,8 @@ class InventarioResponse(BaseModel):
     locais_da_contagem: list[dict] = []
     # Quem avisou que terminou de contar (172).
     terminos: list[dict] = []
+    # 🔑 (175) Os itens achados que não estão no cadastro. ⚠️ Precisa estar aqui (response_model).
+    avulsos: list[dict] = []
 
 
 # ---------------------------------------------------------------------------

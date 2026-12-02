@@ -452,6 +452,12 @@
   pela `adicionar_lote` (soma no aberto, observação "Inventário #N"). A regra e as armadilhas moram em
   `docs/memoria/estoque.md` (o módulo dono).
 
+- 🔑 **"Vincular ao cadastro"** (175, 02/12/2026): o item pedido em texto livre passa a ser o produto
+  (`POST /ordens-compra/{id}/vincular`, `vinculado_em/por`), guardando a descrição. Vale até depois de
+  comprado (a nota ainda vem); cancelado ou recusado não. A unidade do pedido fica se o produto a usa; senão
+  400 pedindo a unidade (a janela mostra as dele). ⚠️ Mesma regra do corrigir: aprovado, quem só pediu não
+  vincula (tela e API). Do inventário, ver `estoque.md` (o pedido sem cadastro chega aqui em texto livre).
+
 ## Armadilhas já pagas
 
 - 🔴 **Rota por número conferia a permissão e NÃO a loja** (validação de 29/09/2026). Ver,

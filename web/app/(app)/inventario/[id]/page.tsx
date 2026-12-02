@@ -10,7 +10,8 @@ import { nomeTipo, reais, UnidadeMedida } from "@/lib/cadastros";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import IncluirProduto from "./incluir-produto";
-import { imprimirFolhaDePapel, pedirNaContagem, unidadesDePedir } from "@/lib/inventario";
+import { imprimirFolhaDePapel, type ItemSemCadastro, pedirNaContagem, unidadesDePedir } from "@/lib/inventario";
+import { JanelaSemCadastro, ListaSemCadastro } from "./sem-cadastro";
 import Voltar from "@/components/voltar";
 
 import { concorda, plural, qtd } from "@/lib/numeros";
@@ -101,6 +102,8 @@ type Inventario = {
   contadores?: { id_usuario: number; nome: string }[];
   /** Onde se pode incluir um produto achado fora da lista (096). */
   locais_da_contagem?: { id: number; nome: string }[];
+  /** 175: o que se achou e não está no cadastro. */
+  avulsos?: ItemSemCadastro[];
 };
 
 /**
@@ -137,6 +140,8 @@ export default function PaginaContagem() {
   // 174: o pedido para compra que a pessoa está digitando, por linha (produto:local).
   const [pedidos, setPedidos] = useState<Record<string, Pedido>>({});
   const [imprimindoPapel, setImprimindoPapel] = useState(false);
+  // 175: a janela do item sem cadastro (novo = null dentro do objeto; corrigir = o item).
+  const [semCadastro, setSemCadastro] = useState<{ item: ItemSemCadastro | null } | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -500,9 +505,16 @@ export default function PaginaContagem() {
         {/* 🔑 **Produto achado fora da lista** (pedido do dono, 26/09/2026). Só com a
             contagem aberta — fechada, a diferença já virou ajuste. */}
         {aberto && (
-          <button type="button" className="btn btn-secundario" onClick={() => setIncluindo(true)}>
-            Incluir produto achado
-          </button>
+          <>
+            <button type="button" className="btn btn-secundario" onClick={() => setIncluindo(true)}>
+              Incluir produto achado
+            </button>
+            {/* 🔑 (175) O que não está no cadastro: só a descrição, para vincular depois. */}
+            <button type="button" className="btn btn-secundario" id="incluir-sem-cadastro"
+                    onClick={() => setSemCadastro({ item: null })}>
+              Item sem cadastro
+            </button>
+          </>
         )}
       </div>
 
@@ -555,6 +567,30 @@ export default function PaginaContagem() {
         </ul>
       )}
 
+      <ListaSemCadastro<Inventario>
+        idInventario={id}
+        itens={inv.avulsos ?? []}
+        aberto={!!aberto}
+        podeMexer
+        mostrarLocal={inv.id_local === null}
+        aoCorrigir={(item) => setSemCadastro({ item })}
+        aoMudar={setInv}
+      />
+      {semCadastro && (
+        <JanelaSemCadastro<Inventario>
+          idInventario={id}
+          locais={inv.locais_da_contagem ?? []}
+          siglas={ums.map((u) => u.sigla)}
+          item={semCadastro.item}
+          aoFechar={() => setSemCadastro(null)}
+          aoGravar={(nova) => {
+            setInv(nova);
+            setSemCadastro(null);
+            aviso.sucesso("Item sem cadastro gravado. Vincule ao produto quando ele for cadastrado.");
+          }}
+        />
+      )}
+
       {aberto && pode("estoque.ajuste") && (
         <Cartao titulo="Fechar a contagem">
           <p className="text-[14.5px] text-suave">
@@ -602,6 +638,12 @@ export default function PaginaContagem() {
             Cada diferença vira um movimento de ajuste no razão, com o custo médio do momento.
             Depois disso a contagem não se reabre.
           </p>
+          {!!inv.avulsos?.some((a) => !a.id_produto) && (
+            <p className="mt-2 text-[13.5px] text-alerta">
+              {plural(inv.avulsos.filter((a) => !a.id_produto).length, "item sem cadastro não mexe",
+                      "itens sem cadastro não mexem")} no estoque: vincule ao produto antes de fechar para acertar o saldo.
+            </p>
+          )}
           {inv.itens.some((i) => i.qtd_pedir) && (
             <p className="mt-2 text-[13.5px]">
               {plural(inv.itens.filter((i) => i.qtd_pedir).length, "pedido para compra vai",

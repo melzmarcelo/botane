@@ -732,6 +732,27 @@
     NÃO trava o fechamento: SAVEPOINT, `pedir_falha` na linha, e a resposta lista. `id_ordem_item` liga.
   - Cobertura: `smoke_inventario_pedir.py` (25) e `verificar-inventario-pedir.mjs` (9).
 
+- 🔑 **Item SEM CADASTRO na contagem** (migração 175, 02/12/2026). Pedido do dono: *"na ordem de compra e
+  no inventário podemos ter a opção de incluir um novo produto que não está no sistema ainda. Assim colocaria
+  somente uma descrição para posterior ajuste/cadastro."*
+  - `inventario_avulsos`: descrição, local (da contagem), o que se contou (qtd + unidade qualquer do
+    cadastro de unidades), o pedido (qtd + unidade) e a observação. ⚠️ **NÃO mexe no estoque** (sem produto
+    não há unidade de estoque nem custo). Botão "Item sem cadastro" e a lista "Itens sem cadastro" na tela
+    (`inventario/[id]/sem-cadastro.tsx`). Rotas `/inventarios/{id}/avulsos` (incluir, corrigir, tirar,
+    vincular), quem conta (`estoque.inventario`, escalado). `avulsos` está no `InventarioResponse`.
+  - 🔑 **"Vincular ao cadastro"** (`components/vincular-cadastro.tsx`, o mesmo da ordem de compra): com a
+    contagem ABERTA, vira linha normal (incluída, contado convertido pela regra de sempre, pedido junto;
+    unidade que não converte é 400 antes de gravar) e o fechamento acerta o razão. FECHADA, só registra o
+    produto (o razão não se mexe depois de fechar) e vincula junto o item da ordem que ele gerou, se ainda
+    sem produto. A confirmação de fechar avisa quantos sem cadastro ainda não vincularam.
+  - Ao fechar, o pedido dele vai para a ordem em TEXTO LIVRE (`ordens_compra.adicionar`, SAVEPOINT; falha
+    vira `pedir_falha`). Contagem só de itens sem cadastro também fecha.
+  - A folha em papel ganhou "Achados sem cadastro" (8 linhas em branco) no fim.
+  - ⚠️ No celular, o botão novo empurrou o cartão para baixo da barra de abas e o `verificar-parcelas`
+    clicava a barra no lugar do "tirar": o roteiro agora rola o botão para o meio antes de clicar.
+  - `/produtos/novo?nome=` já preenche o nome (o "Cadastrar o produto" da janela abre assim, aba nova).
+  - Cobertura: `smoke_itens_sem_cadastro.py` (24) e `verificar-itens-sem-cadastro.mjs` (7).
+
 ## Armadilhas já pagas
 
 - 🔴 **Inventário por número não conferia a loja** (validação de 29/09/2026): ver, contar,

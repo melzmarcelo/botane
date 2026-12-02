@@ -359,6 +359,43 @@ def corrigir(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: 
             "message": "Pedido corrigido."}
 
 
+def vincular(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: bool,
+             pode_aprovar: bool, id_produto: int, um: str | None) -> dict:
+    """O item pedido em texto livre vira o produto do cadastro (175, pedido do dono, 02/12/2026).
+
+    🔑 É o "ajuste posterior": pediu-se "papel manteiga 40 cm" antes de existir o cadastro; agora ele existe.
+    A descrição fica (é o que foi pedido). Vale também para o já COMPRADO: a nota ainda vai chegar.
+    ⚠️ Só o que estava fora do cadastro; cancelado ou recusado não. Quem pediu, quem compra ou quem aprova.
+    """
+    linha = _travar(cur, id_unidade, id_item)
+    exigir_dono_ou_comprador(linha, id_usuario, pode_comprar or pode_aprovar)
+    if linha["id_produto"]:
+        raise HTTPException(status_code=409, detail="Este item já é de um produto do cadastro.")
+    if linha["status"] in (CANCELADO, RECUSADO):
+        raise HTTPException(status_code=409, detail="Item cancelado ou recusado não se vincula.")
+    # ⚠️ A regra do corrigir (165/166): depois de aprovado, quem só pediu não mexe mais (nem no comprado).
+    if not (pode_comprar or pode_aprovar) and linha["status"] != AGUARDANDO and linha["aprovado_por"]:
+        raise HTTPException(status_code=409,
+                            detail="Este pedido já foi aprovado: quem compra ou aprova é quem o vincula ao cadastro.")
+    produto = _produto(cur, id_produto)
+    if not produto["ativo"] or produto["status"] == "ARQUIVADO":
+        raise HTTPException(status_code=409, detail=f"{produto['nome']} está inativo.")
+    _exigir_comprado(produto)
+    aceitas = {u["um"].upper() for u in _unidades_do_produto(cur, produto)}
+    nova_um = linha["um"]
+    if um:
+        nova_um = _sigla(cur, um, produto)
+    elif aceitas and linha["um"].upper() not in aceitas:
+        raise HTTPException(status_code=400,
+                            detail=f"{produto['nome']} não é pedido em {linha['um']}. "
+                                   f"Escolha a unidade: {', '.join(sorted(aceitas))}.")
+    cur.execute("""UPDATE ordem_compra_itens SET id_produto = %s, um = %s, vinculado_em = now(),
+                          vinculado_por = %s
+                    WHERE id = %s""", (produto["id"], nova_um, id_usuario, id_item))
+    return {"id": id_item, "descricao": linha["descricao_livre"], "produto": produto["nome"], "um": nova_um,
+            "message": f"“{linha['descricao_livre']}” agora é {produto['nome']}."}
+
+
 def cancelar(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: bool,
              pode_aprovar: bool = False) -> dict:
     linha = _travar(cur, id_unidade, id_item)

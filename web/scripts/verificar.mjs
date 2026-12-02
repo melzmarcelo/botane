@@ -11215,7 +11215,8 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-entradas-nota.mjs", "verificar-cardapio-layout.mjs",
                        "verificar-vales.mjs", "verificar-vales-emissao.mjs",
                        "verificar-vales-site.mjs", "verificar-vales-uso.mjs",
-                       "verificar-inventario-pedir.mjs"]) {
+                       "verificar-inventario-pedir.mjs",
+                       "verificar-itens-sem-cadastro.mjs"]) {
   console.log(`\n== ${roteiro}`);
   let saida;
   try {

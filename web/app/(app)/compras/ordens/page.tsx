@@ -7,6 +7,7 @@ import CabecalhoTela from "@/components/cabecalho-tela";
 import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Campo, Carregando, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
+import VincularCadastro from "@/components/vincular-cadastro";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { qtd } from "@/lib/numeros";
 import {
@@ -14,10 +15,12 @@ import {
   ABAS_ORDEM,
   aprovarPedidos,
   cancelarItem,
+  FILTRO_COMPRADOS,
   listarOrdens,
   OrdemItem,
   recusarPedidos,
   resumoOrdens,
+  vincularItem,
   voltarParaLista,
 } from "@/lib/ordens-compra";
 import { useSessao } from "@/lib/sessao";
@@ -125,6 +128,8 @@ export default function PaginaOrdemDeCompra() {
   const [comprando, setComprando] = useState<OrdemItem[] | null>(null);
   const [corrigindo, setCorrigindo] = useState<OrdemItem | null>(null);
   const [cancelando, setCancelando] = useState<OrdemItem | null>(null);
+  // 175: o item fora do cadastro que está sendo ligado a um produto.
+  const [vinculando, setVinculando] = useState<OrdemItem | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const pag = usePaginacao("ordens-compra", { filtros: [abaAtual, busca, de, ate, unidade, agrupar] });
 
@@ -433,6 +438,11 @@ export default function PaginaOrdemDeCompra() {
                     <p className="font-semibold">
                       {i.item}
                       {i.fora_do_cadastro && <span className="ml-2"><Etiqueta>fora do cadastro</Etiqueta></span>}
+                      {/* 175: o ajuste posterior — ligar ao produto quando ele existir (até depois de comprado). */}
+                      {i.fora_do_cadastro && i.status !== "RECUSADO" && podeMexer(i) && (
+                        <button type="button" className="link-acao ml-2 text-[13px]" data-acao="vincular"
+                                onClick={() => setVinculando(i)}>vincular ao cadastro</button>
+                      )}
                     </p>
                     <p className="text-[13px] text-suave">{i.observacao || "—"}</p>
                   </div>
@@ -552,6 +562,16 @@ export default function PaginaOrdemDeCompra() {
             </Campo>
           </div>
         </Confirmacao>
+      )}
+      {vinculando && (
+        <VincularCadastro descricao={vinculando.item} filtro={FILTRO_COMPRADOS} unidadeAtual={vinculando.um}
+                          aoFechar={() => setVinculando(null)}
+                          aoVincular={async (idProduto, um) => {
+                            const r = await vincularItem(vinculando.id, idProduto, um);
+                            aviso.sucesso(r.message);
+                            setVinculando(null);
+                            await carregar();
+                          }} />
       )}
       {cancelando && (
         <Confirmacao titulo="Cancelar este pedido?" rotuloConfirmar="Cancelar pedido"

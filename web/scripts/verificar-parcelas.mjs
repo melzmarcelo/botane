@@ -98,6 +98,10 @@ try {
   if (process.env.FOTO) await p.screenshot({ path: process.env.FOTO, fullPage: true });
 
   console.log("\n4. tirar a parcela");
+  // ⚠️ No celular a barra de abas fica por cima do pé da tela: traz o botão para o meio antes de clicar
+  // (o botão "Item sem cadastro", da 175, empurrou o cartão para baixo dela).
+  await p.$eval("button[aria-label='tirar a parcela 2']", (e) => e.scrollIntoView({ block: "center" }));
+  await esperar(300);
   await p.click("button[aria-label='tirar a parcela 2']");
   await esperar(2000);
   const { dados: tirado } = await api("GET", `/inventarios/${inv.id}`, undefined, token);

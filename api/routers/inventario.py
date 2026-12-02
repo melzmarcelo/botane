@@ -17,7 +17,9 @@ from models.estoque import (
     InventarioCreate,
     InventarioRenomear,
     InventarioResponse,
+    ItemSemCadastro,
     PedirNaContagem,
+    VincularSemCadastro,
 )
 from seguranca import Contexto, requer_permissao, unidade_atual
 from services import custos
@@ -209,6 +211,22 @@ def _locais_da_contagem(cur, inv: dict) -> list[dict]:
     return [dict(r) for r in cur.fetchall()]
 
 
+def _avulsos(cur, id_inventario: int) -> list[dict]:
+    """Os itens achados sem cadastro (175), com o produto que viraram (se já vinculados)."""
+    cur.execute(
+        """SELECT a.id, a.descricao, a.id_local, l.nome AS local, a.qtd_contada, a.um, a.qtd_pedir,
+                  a.um_pedir, a.observacao, a.criado_em, uc.nome AS criado_por, a.id_produto,
+                  p.nome AS produto, p.codigo AS codigo_produto, a.vinculado_em, uv.nome AS vinculado_por,
+                  a.id_item, a.id_ordem_item, a.pedir_falha
+             FROM inventario_avulsos a
+             LEFT JOIN locais_estoque l ON l.id = a.id_local
+             LEFT JOIN usuarios uc ON uc.id = a.criado_por
+             LEFT JOIN usuarios uv ON uv.id = a.vinculado_por
+             LEFT JOIN produtos p ON p.id = a.id_produto
+            WHERE a.id_inventario = %s ORDER BY a.id""", (id_inventario,))
+    return [dict(r) for r in cur.fetchall()]
+
+
 def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
     cur.execute(
         """SELECT i.*, l.nome AS local_unico FROM inventarios i
@@ -276,6 +294,7 @@ def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
 
     inv["itens"] = itens
     inv["locais_da_contagem"] = _locais_da_contagem(cur, inv)
+    inv["avulsos"] = _avulsos(cur, id_inventario)
     inv["total_itens"] = len(itens)
     inv["contados"] = sum(1 for i in itens if i["qtd_contada"] is not None)
     inv["diferenca_valor"] = float(
@@ -757,7 +776,215 @@ def _gerar_pedidos(cur, id_unidade: int, id_inventario: int, ctx: Contexto) -> t
         cur.execute("UPDATE inventario_itens SET id_ordem_item = %s, pedir_falha = NULL WHERE id = %s",
                     (res["ids"][0], r["id"]))
         feitos += 1
+    # 🔑 (175) Os itens SEM CADASTRO pedidos vão em texto livre (a ordem aceita desde a 158).
+    cur.execute("""SELECT id, descricao, qtd_pedir, um_pedir, criado_por FROM inventario_avulsos
+                    WHERE id_inventario = %s AND qtd_pedir IS NOT NULL AND id_produto IS NULL
+                      AND id_ordem_item IS NULL ORDER BY id""", (id_inventario,))
+    for r in [dict(x) for x in cur.fetchall()]:
+        cur.execute("SAVEPOINT pedido_sem_cadastro")
+        try:
+            res = ordens_compra.adicionar(cur, id_unidade, r["criado_por"], {
+                "descricao_livre": r["descricao"], "quantidade": r["qtd_pedir"], "um": r["um_pedir"],
+                "observacao": f"Inventário #{id_inventario}", "urgencia": "SEMANA"}, pode_aprovar)
+        except HTTPException as e:
+            cur.execute("ROLLBACK TO SAVEPOINT pedido_sem_cadastro")
+            motivo = str(e.detail)[:300]
+            cur.execute("UPDATE inventario_avulsos SET pedir_falha = %s WHERE id = %s", (motivo, r["id"]))
+            falhas.append(f"{r['descricao']}: {motivo}")
+            continue
+        cur.execute("RELEASE SAVEPOINT pedido_sem_cadastro")
+        cur.execute("UPDATE inventario_avulsos SET id_ordem_item = %s, pedir_falha = NULL WHERE id = %s",
+                    (res["id"], r["id"]))
+        feitos += 1
     return feitos, falhas
+
+
+def _contagem_aberta(cur, id_inventario: int, ctx: Contexto) -> dict:
+    _exigir_contador(cur, id_inventario, ctx)
+    cur.execute("SELECT * FROM inventarios WHERE id = %s FOR UPDATE", (id_inventario,))
+    inv = cur.fetchone()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Inventário não encontrado")
+    inv = dict(inv)
+    if inv["status"] != "ABERTO":
+        raise HTTPException(status_code=400, detail="Inventário já fechado.")
+    return inv
+
+
+def _dados_do_avulso(cur, inv: dict, body: ItemSemCadastro) -> dict:
+    """Confere local e unidades do item sem cadastro. Sem produto, a unidade só precisa existir."""
+    permitidos = {l["id"] for l in _locais_da_contagem(cur, inv)}
+    id_local = body.id_local or (next(iter(permitidos)) if len(permitidos) == 1 else None)
+    if not id_local:
+        raise HTTPException(status_code=400, detail="Diga em que prateleira o item foi achado.")
+    if id_local not in permitidos:
+        raise HTTPException(status_code=400, detail="Esta prateleira não faz parte desta contagem.")
+    contada = body.qtd_contada
+    um = ordens_compra._sigla(cur, body.um, None) if (contada is not None and body.um) else None
+    if contada is not None and not um:
+        raise HTTPException(status_code=400, detail="Diga em que unidade foi contado.")
+    pedir = body.qtd_pedir or None
+    um_pedir = ordens_compra._sigla(cur, body.um_pedir or body.um or "", None) if pedir else None
+    if pedir and not um_pedir:
+        raise HTTPException(status_code=400, detail="Diga em que unidade pedir.")
+    return {"descricao": " ".join(body.descricao.split()), "id_local": id_local,
+            "qtd_contada": dec(contada) if contada is not None else None, "um": um,
+            "qtd_pedir": dec(pedir) if pedir else None, "um_pedir": um_pedir,
+            "observacao": (body.observacao or "").strip() or None}
+
+
+@router.post("/{id_inventario}/avulsos", response_model=InventarioResponse, status_code=201)
+def incluir_sem_cadastro(id_inventario: int, body: ItemSemCadastro, ctx: Contexto = Depends(_perm)) -> dict:
+    """Um item achado que NÃO está no cadastro (175): a descrição, a contagem e, se quiser, o pedido.
+
+    🔑 Pedido do dono (02/12/2026): "colocaria somente uma descrição para posterior ajuste/cadastro".
+    ⚠️ Não mexe no estoque (não há produto). Ao fechar, o pedido vai para a ordem em texto livre.
+    """
+    _conferir_loja_do_inventario(ctx, id_inventario)
+    with get_cursor() as cur:
+        inv = _contagem_aberta(cur, id_inventario, ctx)
+        d = _dados_do_avulso(cur, inv, body)
+        cur.execute(
+            """INSERT INTO inventario_avulsos (id_inventario, id_local, descricao, qtd_contada, um, qtd_pedir,
+                                               um_pedir, observacao, criado_por)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+            (id_inventario, d["id_local"], d["descricao"], d["qtd_contada"], d["um"], d["qtd_pedir"],
+             d["um_pedir"], d["observacao"], ctx.id_usuario))
+        novo = cur.fetchone()["id"]
+        auditoria.registrar(cur, ctx.id_usuario, "inventario", id_inventario, "incluir_sem_cadastro",
+                            depois={"avulso": novo, "descricao": d["descricao"]})
+        return _montar(cur, id_inventario, ctx)
+
+
+def _avulso(cur, id_inventario: int, id_avulso: int) -> dict:
+    cur.execute("SELECT * FROM inventario_avulsos WHERE id = %s AND id_inventario = %s FOR UPDATE",
+                (id_avulso, id_inventario))
+    a = cur.fetchone()
+    if not a:
+        raise HTTPException(status_code=404, detail="Item sem cadastro não encontrado nesta contagem.")
+    return dict(a)
+
+
+@router.put("/{id_inventario}/avulsos/{id_avulso}", response_model=InventarioResponse)
+def corrigir_sem_cadastro(id_inventario: int, id_avulso: int, body: ItemSemCadastro,
+                          ctx: Contexto = Depends(_perm)) -> dict:
+    """Corrige descrição, local, contagem ou pedido do item sem cadastro (só antes de vincular)."""
+    _conferir_loja_do_inventario(ctx, id_inventario)
+    with get_cursor() as cur:
+        inv = _contagem_aberta(cur, id_inventario, ctx)
+        a = _avulso(cur, id_inventario, id_avulso)
+        if a["id_produto"]:
+            raise HTTPException(status_code=409, detail="Este item já foi vinculado a um produto: conte na linha dele.")
+        d = _dados_do_avulso(cur, inv, body)
+        cur.execute(
+            """UPDATE inventario_avulsos SET descricao = %s, id_local = %s, qtd_contada = %s, um = %s,
+                      qtd_pedir = %s, um_pedir = %s, observacao = %s, atualizado_em = now()
+                WHERE id = %s""",
+            (d["descricao"], d["id_local"], d["qtd_contada"], d["um"], d["qtd_pedir"], d["um_pedir"],
+             d["observacao"], id_avulso))
+        return _montar(cur, id_inventario, ctx)
+
+
+@router.delete("/{id_inventario}/avulsos/{id_avulso}", response_model=InventarioResponse)
+def tirar_sem_cadastro(id_inventario: int, id_avulso: int, ctx: Contexto = Depends(_perm)) -> dict:
+    _conferir_loja_do_inventario(ctx, id_inventario)
+    with get_cursor() as cur:
+        _contagem_aberta(cur, id_inventario, ctx)
+        a = _avulso(cur, id_inventario, id_avulso)
+        if a["id_produto"]:
+            raise HTTPException(status_code=409, detail="Este item já foi vinculado a um produto.")
+        cur.execute("DELETE FROM inventario_avulsos WHERE id = %s", (id_avulso,))
+        auditoria.registrar(cur, ctx.id_usuario, "inventario", id_inventario, "tirar_sem_cadastro",
+                            antes={"descricao": a["descricao"]})
+        return _montar(cur, id_inventario, ctx)
+
+
+@router.post("/{id_inventario}/avulsos/{id_avulso}/vincular", response_model=InventarioResponse)
+def vincular_sem_cadastro(id_inventario: int, id_avulso: int, body: VincularSemCadastro,
+                          ctx: Contexto = Depends(_perm)) -> dict:
+    """O ajuste posterior (175): o item sem cadastro passa a ser um produto.
+
+    🔑 **Contagem ABERTA**: vira uma linha normal da contagem (marcada como incluída), com o que se contou
+    convertido para a unidade de estoque e o pedido de compra junto; o fechamento acerta o razão.
+    🔑 **Fechada**: só registra qual produto ele virou (o razão não se mexe depois do fechamento; para
+    acertar o estoque, um ajuste ou uma entrada). Se o pedido dele foi para a ordem em texto livre e ainda
+    está sem produto, o item da ordem é vinculado junto.
+    """
+    _conferir_loja_do_inventario(ctx, id_inventario)
+    with get_cursor() as cur:
+        _exigir_contador(cur, id_inventario, ctx)
+        cur.execute("SELECT * FROM inventarios WHERE id = %s FOR UPDATE", (id_inventario,))
+        inv = dict(cur.fetchone())
+        a = _avulso(cur, id_inventario, id_avulso)
+        if a["id_produto"]:
+            raise HTTPException(status_code=409, detail="Este item já foi vinculado.")
+        cur.execute("SELECT id, nome, ativo, controla_estoque, um_estoque, tipo FROM produtos WHERE id = %s",
+                    (body.id_produto,))
+        p = cur.fetchone()
+        if not p:
+            raise HTTPException(status_code=404, detail="Produto não encontrado.")
+        if not p["ativo"]:
+            raise HTTPException(status_code=409, detail=f"{p['nome']} está inativo.")
+        id_item = None
+        if inv["status"] == "ABERTO":
+            if not p["controla_estoque"]:
+                raise HTTPException(status_code=400,
+                                    detail=f"{p['nome']} não controla estoque: não entra em contagem.")
+            convertida, informada, um_informada = None, None, None
+            if a["qtd_contada"] is not None:
+                ums = custos._carregar_ums(cur)
+                convertida, _como = custos.converter_para_estoque(cur, dec(a["qtd_contada"]), p["id"], a["um"],
+                                                                  p["um_estoque"], ums)
+                if convertida is None:
+                    raise HTTPException(status_code=400,
+                                        detail=f"O que foi contado está em {a['um']}, que não converte para "
+                                               f"{p['um_estoque'] or '?'} em {p['nome']}. Cadastre a unidade no "
+                                               "produto, ou corrija a contagem antes de vincular.")
+                informada, um_informada = a["qtd_contada"], a["um"]
+            um_pedir = None
+            if a["qtd_pedir"]:
+                produto = ordens_compra._produto(cur, p["id"])
+                ordens_compra._exigir_comprado(produto)
+                um_pedir = ordens_compra._sigla(cur, a["um_pedir"], produto)
+            cur.execute(
+                """INSERT INTO inventario_itens (id_inventario, id_produto, id_local, qtd_sistema, custo_medio,
+                                                 qtd_contada, qtd_informada, um_informada, contado_em,
+                                                 contado_por, incluido, observacao, qtd_pedir, um_pedir,
+                                                 pedir_por, pedir_em)
+                   SELECT %s, %s, %s, coalesce(s.quantidade, 0), coalesce(s.custo_medio, 0), %s, %s, %s,
+                          CASE WHEN %s::numeric IS NOT NULL THEN now() END,
+                          CASE WHEN %s::numeric IS NOT NULL THEN %s::int END, true, %s, %s, %s,
+                          CASE WHEN %s::numeric IS NOT NULL THEN %s::int END,
+                          CASE WHEN %s::numeric IS NOT NULL THEN now() END
+                     FROM (SELECT 1) x
+                     LEFT JOIN estoque_saldos s ON s.id_produto = %s AND s.id_local = %s
+                   ON CONFLICT (id_inventario, id_produto, id_local) DO NOTHING RETURNING id""",
+                (id_inventario, p["id"], a["id_local"], convertida, informada, um_informada,
+                 convertida, convertida, a["criado_por"], f"Sem cadastro: {a['descricao']}"[:300],
+                 a["qtd_pedir"] if um_pedir else None, um_pedir,
+                 a["qtd_pedir"] if um_pedir else None, a["criado_por"],
+                 a["qtd_pedir"] if um_pedir else None,
+                 p["id"], a["id_local"]))
+            novo = cur.fetchone()
+            if not novo:
+                raise HTTPException(status_code=409,
+                                    detail=f"{p['nome']} já está nesta contagem, neste local: some a quantidade "
+                                           "na linha dele e tire este item.")
+            id_item = novo["id"]
+        elif a["id_ordem_item"]:
+            cur.execute("SAVEPOINT vincular_ordem")
+            try:
+                ordens_compra.vincular(cur, inv["id_unidade"], a["id_ordem_item"], ctx.id_usuario, True, True,
+                                       p["id"], None)
+                cur.execute("RELEASE SAVEPOINT vincular_ordem")
+            except HTTPException:
+                cur.execute("ROLLBACK TO SAVEPOINT vincular_ordem")
+        cur.execute("""UPDATE inventario_avulsos SET id_produto = %s, id_item = %s, vinculado_em = now(),
+                              vinculado_por = %s WHERE id = %s""", (p["id"], id_item, ctx.id_usuario, id_avulso))
+        auditoria.registrar(cur, ctx.id_usuario, "inventario", id_inventario, "vincular_sem_cadastro",
+                            depois={"avulso": id_avulso, "descricao": a["descricao"], "id_produto": p["id"],
+                                    "virou_linha": bool(id_item)})
+        return _montar(cur, id_inventario, ctx)
 
 
 @router.post("/{id_inventario}/incluir", response_model=InventarioResponse)
@@ -852,7 +1079,9 @@ def fechar(id_inventario: int, ctx: Contexto = Depends(requer_permissao("estoque
             (id_inventario,),
         )
         itens = [dict(r) for r in cur.fetchall()]
-        if not itens:
+        # (175) Uma contagem só de itens sem cadastro também fecha (não acerta razão, mas gera os pedidos).
+        cur.execute("SELECT 1 FROM inventario_avulsos WHERE id_inventario = %s LIMIT 1", (id_inventario,))
+        if not itens and not cur.fetchone():
             raise HTTPException(status_code=400, detail="Nenhum item contado.")
 
         ajustes, valor = 0, 0.0

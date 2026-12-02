@@ -152,6 +152,21 @@ def pdf(titulo: str, data, itens: list[dict], empresa: dict | None, emitido_por:
             historia.append(tabela)
         historia.append(Spacer(1, 4 * mm))
 
+    # 🔑 (175) Linhas em branco para o que se achou e NÃO está no cadastro: só a descrição, para cadastrar
+    # depois. No sistema, entra em "Item sem cadastro" na tela da contagem.
+    larg_sem = [largura * p for p in (0.40, 0.18, 0.12, 0.08, 0.22)]
+    sem_cadastro = [[Paragraph(t, _CAB) for t in ("Descrição (sem cadastro)", "Local", "Contagem", "Unid.",
+                                                   "Pedir p/ compra")]] + [["", "", "", "", ""] for _ in range(8)]
+    tabela_sem = Table(sem_cadastro, colWidths=larg_sem, rowHeights=[7 * mm] + [9 * mm] * 8)
+    tabela_sem.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, _LINHA),
+                                    ("BACKGROUND", (0, 0), (-1, 0), _FUNDO),
+                                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    historia.append(KeepTogether([
+        Paragraph("Achados sem cadastro", _GRUPO),
+        Paragraph("O que está na prateleira e não aparece na folha: escreva a descrição. No sistema, use "
+                  "\"Item sem cadastro\" na contagem; depois ele é vinculado ao produto cadastrado.", _SUB),
+        Spacer(1, 1.5 * mm), tabela_sem]))
+
     def rodape(c, d):
         c.saveState()
         c.setFont("Helvetica", 7.5)
