@@ -263,8 +263,8 @@ with get_cursor() as cur:
     cur.execute("""SELECT pp.chave FROM papeis p JOIN papel_permissoes pp ON pp.id_papel = p.id
                     WHERE p.sistema AND p.nome = 'Salão' AND pp.chave LIKE 'vales.%%'""")
     salao = {x["chave"] for x in cur.fetchall()}
-checar("o Salão emite, confirma e vê o código, sem mexer no cadastro",
-       salao == {"vales.emitir", "vales.confirmar", "vales.ver_codigo"}, salao)
+checar("o Salão emite, confirma, vê o código e dá baixa, sem mexer no cadastro nem estornar",
+       salao == {"vales.emitir", "vales.confirmar", "vales.ver_codigo", "vales.baixar"}, salao)
 
 # 173 (pedido do dono, 02/12/2026): o balcão. ⚠️ Desde a seção 5 o modelo só tem o valor 500.
 print("7. vendido no PDV, o código à mão e os cartões em branco")
@@ -584,6 +584,99 @@ with get_cursor() as cur:
     acoes = {x["acao"] for x in cur.fetchall()}
 checar("configurar, pedir e enviar comprovante ficam na auditoria",
        {"configurar", "pedir_pelo_site", "comprovante_pelo_site"} <= acoes, acoes)
+
+# 173 (pedido do dono, 02/12/2026): o USO no caixa. O cliente apresenta o código; o caixa vê o saldo,
+# recebe no PDV como VALE e dá baixa aqui, com o cupom. Parcial, em vários cupons; corrigir é estornar.
+print("11. o uso no caixa: saldo pelo código, baixa com o cupom e estorno")
+
+
+def _apagar_baixas():
+    # ⚠️ Antes dos vales (o atexit roda ao contrário): a baixa segura o vale (RESTRICT).
+    with get_cursor() as cur:
+        cur.execute("""DELETE FROM vale_baixas WHERE id_vale IN (SELECT id FROM vales WHERE chave LIKE %s)""",
+                    (PREFIXO + "%",))
+
+
+atexit.register(_apagar_baixas)
+chave_baixa = lambda: PREFIXO + uuid.uuid4().hex[:12]  # noqa: E731
+
+
+def baixa(id_vale, valor, cupom="1001", chave=None, tk=None):
+    return chamar("POST", f"/vales/uso/{id_vale}/baixas",
+                  {"valor": valor, "cupom": cupom, "chave": chave or chave_baixa()}, tk or token)
+
+
+st, u = emitir(modelo, valor=500)
+confirmar(u["id"], forma_pagamento="DINHEIRO")
+cod = codigo_no_banco(u["id"])
+digitado = cod.lower().replace("-", " ")
+st, f = chamar("POST", "/vales/uso/consultar", {"codigo": digitado}, token)
+checar("consulta pelo código digitado de qualquer jeito (minúscula, com espaço)",
+       st == 200 and f["id"] == u["id"] and f["saldo"] == 500 and f["pode_usar"] and f["historico"] == [], (st, f))
+checar("⚠️ a consulta não devolve o código inteiro", cod not in json.dumps(f) and f["codigo_final"] == cod[-4:], f)
+checar("código com tamanho errado: 422", chamar("POST", "/vales/uso/consultar", {"codigo": "ABC"}, token)[0] == 422)
+checar("código que não existe: 404",
+       chamar("POST", "/vales/uso/consultar", {"codigo": "2222-2222-2222"}, token)[0] == 404)
+checar("sem a permissão: 403", chamar("POST", "/vales/uso/consultar", {"codigo": cod}, cozinha)[0] == 403)
+
+st, r = chamar("POST", f"/vales/uso/{u['id']}/baixas", {"valor": 50, "cupom": "  ", "chave": chave_baixa()}, token)
+checar("baixa sem o número do cupom: 422", st == 422, (st, r))
+k1 = chave_baixa()
+st, f = baixa(u["id"], 200, cupom="1001", chave=k1)
+checar("baixa parcial: saldo 300", st == 201 and f["saldo"] == 300 and len(f["historico"]) == 1, (st, f))
+st, f = baixa(u["id"], 200, cupom="1001", chave=k1)
+checar("toque duplo (a mesma chave) não baixa de novo", st == 201 and f["saldo"] == 300, (st, f))
+st, r = baixa(u["id"], 150, cupom="1001", chave=k1)
+checar("a mesma chave com outro valor: 409", st == 409, (st, r))
+st, r = baixa(u["id"], 400)
+checar("mais que o saldo: 409 dizendo o saldo", st == 409 and "300" in str(r), (st, r))
+st, f = baixa(u["id"], 300, cupom="1002")
+checar("o resto em outro cupom: saldo zero", st == 201 and f["saldo"] == 0, (st, f))
+checar("sem saldo, não pode mais usar", not f["pode_usar"] and "todo usado" in f["bloqueio"], f)
+checar("e outra baixa é recusada (409)", baixa(u["id"], 1)[0] == 409)
+h = f["historico"]
+checar("o histórico tem cada baixa com o cupom, a loja, quem e o saldo depois",
+       [(x["cupom"], x["saldo_depois"]) for x in h] == [("1001", 300), ("1002", 0)]
+       and all(x["loja"] and x["criado_por"] and x["tipo"] == "BAIXA" for x in h), h)
+checar("cupom que não está no PDV: a conferência vem vazia", all("pdv_vale" in x and x["pdv_vale"] is None for x in h), h)
+
+primeira = h[0]["id"]
+checar("estornar sem a permissão: 403",
+       chamar("POST", f"/vales/uso/baixas/{primeira}/estornar", {"motivo": "engano"}, cozinha)[0] == 403)
+st, r = chamar("POST", f"/vales/uso/baixas/{primeira}/estornar", {"motivo": "x"}, token)
+checar("estornar sem motivo: 422", st == 422, (st, r))
+st, f = chamar("POST", f"/vales/uso/baixas/{primeira}/estornar", {"motivo": "cupom errado"}, token)
+checar("o estorno devolve o saldo (200) e a baixa continua no histórico, marcada",
+       st == 200 and f["saldo"] == 200 and len(f["historico"]) == 3 and f["historico"][0]["estornada"]
+       and f["historico"][2]["tipo"] == "ESTORNO" and f["historico"][2]["motivo"] == "cupom errado", (st, f))
+checar("estornar de novo: 409",
+       chamar("POST", f"/vales/uso/baixas/{primeira}/estornar", {"motivo": "de novo"}, token)[0] == 409)
+checar("estornar um estorno: 409",
+       chamar("POST", f"/vales/uso/baixas/{f['historico'][2]['id']}/estornar", {"motivo": "volta"}, token)[0] == 409)
+st, b, _h = pedir("GET", "/vales/emissoes?situacao=ATIVO&limite=100", token=token)
+na_lista = next((x for x in json.loads(b) if x["id"] == u["id"]), None)
+checar("a Emissão mostra o saldo", na_lista and na_lista["saldo"] == 200, na_lista)
+
+# Duas baixas do saldo inteiro ao mesmo tempo: só uma passa.
+with ThreadPoolExecutor(max_workers=2) as ex:
+    juntos = list(ex.map(lambda c: baixa(u["id"], 200, cupom=c)[0], ["2001", "2002"]))
+checar("duas baixas juntas do saldo inteiro: uma passa, a outra 409", sorted(juntos) == [201, 409], juntos)
+
+st, w = emitir(modelo, valor=500)
+st, f = chamar("GET", f"/vales/uso/{w['id']}", token=token)
+checar("vale esperando pagamento não pode ser usado", st == 200 and not f["pode_usar"] and "pagamento" in f["bloqueio"], f)
+checar("e a baixa é recusada (409)", baixa(w["id"], 10)[0] == 409)
+confirmar(w["id"], forma_pagamento="PIX")
+with get_cursor() as cur:
+    cur.execute("UPDATE vales SET validade = current_date - 1 WHERE id = %s", (w["id"],))
+st, r = baixa(w["id"], 10)
+checar("vale vencido: a baixa é recusada dizendo a data", st == 409 and "venceu" in str(r), (st, r))
+with get_cursor() as cur:
+    cur.execute("""SELECT acao, count(*) AS n FROM auditoria WHERE entidade = 'vale' AND id_entidade::text = %s
+                     AND acao IN ('baixar', 'estornar_baixa') GROUP BY acao""", (str(u["id"]),))
+    contagem = {x["acao"]: x["n"] for x in cur.fetchall()}
+checar("baixas e estorno ficam na auditoria (sem o toque duplo)",
+       contagem == {"baixar": 3, "estornar_baixa": 1}, contagem)
 
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:

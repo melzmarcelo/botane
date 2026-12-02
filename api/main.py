@@ -96,6 +96,7 @@ from routers import (
     vales,
     vales_emissao,
     vales_site,
+    vales_uso,
     vendas,
 )
 from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
@@ -581,6 +582,8 @@ app.include_router(vales_emissao.router)
 # 173: a venda pelo site — a configuração (Pix) aqui; as rotas públicas no mesmo arquivo.
 app.include_router(vales_site.router)
 app.include_router(vales_site.publico)
+# 173: o uso no caixa (saldo pelo código, baixa com o cupom e estorno).
+app.include_router(vales_uso.router)
 
 
 @app.get("/saude", tags=["infra"])

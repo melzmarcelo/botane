@@ -107,6 +107,8 @@ def para_o_site(cur, v: dict) -> dict:
         "criado_em": v["criado_em"], "comprovante_enviado": bool(v["comprovante_url"]),
         "comprovante_em": v["comprovante_em"], "referencia": _txid(v["id"]),
         "validade": v["validade"] if v["situacao"] == "ATIVO" else None,
+        # 173: o cliente vê quanto ainda tem (as baixas são do caixa).
+        "saldo": float(v["saldo"]) if v["situacao"] == "ATIVO" else None,
         "enviado": bool(v["enviado_em"]),
         "motivo": v["motivo"] if v["situacao"] == "CANCELADO" else None,
         "pix": None,

@@ -1881,6 +1881,7 @@ const TRADUCOES = {
   "Pagamento confirmado! A casa vai enviar o vale no seu WhatsApp.":
     ["Payment confirmed! We will send the card to your WhatsApp.", "Zahlung bestätigt! Wir schicken den Gutschein per WhatsApp."],
   "Usar até {dia}.": ["Use by {dia}.", "Einlösbar bis {dia}."],
+  "Saldo: R$ {saldo}.": ["Balance: R$ {saldo}.", "Guthaben: R$ {saldo}."],
   "Este pedido foi cancelado pela casa.": ["This order was cancelled.", "Diese Bestellung wurde storniert."],
   "Para {nome}": ["To {nome}", "Für {nome}"],
   "para {nome}": ["to {nome}", "für {nome}"],
@@ -3519,7 +3520,8 @@ function textoDaCompra(c) {
     return (c.enviado
       ? t("Pagamento confirmado! O vale foi enviado no seu WhatsApp.")
       : t("Pagamento confirmado! A casa vai enviar o vale no seu WhatsApp."))
-      + " " + t("Usar até {dia}.", { dia: diaDoVale(c.validade) });
+      + " " + t("Usar até {dia}.", { dia: diaDoVale(c.validade) })
+      + (c.saldo !== null && c.saldo !== c.valor ? " " + t("Saldo: R$ {saldo}.", { saldo: dinheiro(c.saldo) }) : "");
   }
   return t("Este pedido foi cancelado pela casa.") + (c.motivo ? " " + t("Motivo: {motivo}", { motivo: c.motivo }) : "");
 }

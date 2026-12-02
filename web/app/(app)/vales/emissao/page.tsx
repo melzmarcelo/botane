@@ -619,7 +619,8 @@ export default function PaginaEmissao() {
               )}
               {v.situacao === "ATIVO" && (
                 <p className="text-[13.5px] text-suave">
-                  Código terminado em <b className="mono">{v.codigo_final}</b> · usar até {dia(v.validade!)} · pago{" "}
+                  Código terminado em <b className="mono">{v.codigo_final}</b> · usar até {dia(v.validade!)}
+                  {v.saldo !== null && v.saldo !== v.valor && <> · <b data-saldo>saldo {reais(v.saldo)}</b></>} · pago{" "}
                   {reais(v.valor_pago)} em {emissao.FORMAS.find((f) => f.v === v.forma_pagamento)?.r}
                   {v.cupom && <> (cupom {v.cupom})</>}, confirmado por {v.confirmado_por}
                 </p>

@@ -183,3 +183,29 @@ class ClienteDosVales(BaseModel):
     """ "Meus vales" no site: telefone (e nome, se vier) no corpo."""
     telefone: str = Field(max_length=30)
     nome: str | None = Field(default=None, max_length=120)
+
+
+class ValeConsultar(BaseModel):
+    """O código que o cliente apresentou. ⚠️ No CORPO: código vale dinheiro e não vai para a URL (log)."""
+    codigo: str = Field(max_length=40)
+
+
+class ValeBaixar(BaseModel):
+    """A baixa do que foi usado no caixa (173). O cupom do PDV é obrigatório (pedido do dono)."""
+    valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
+    cupom: str = Field(max_length=30)
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+
+    @field_validator("cupom", mode="before")
+    @classmethod
+    def _cupom(cls, v):
+        v = _limpo(v)
+        if not v:
+            raise ValueError("Informe o número do cupom do PDV.")
+        return v
+
+
+class ValeEstornar(BaseModel):
+    motivo: str = Field(min_length=3, max_length=300)
+
+    _m = field_validator("motivo", mode="before")(_limpo)

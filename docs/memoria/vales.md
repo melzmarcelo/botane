@@ -140,9 +140,32 @@ e esta confirmar o pagamento e enviar o vale para o cliente."*
   (28; com `FOTOS=<pasta>` guarda as telas). ⚠️ No roteiro, a aba de fundo não desenha quadro e o clique do
   puppeteer trava: `bringToFront()` antes de usar a outra aba.
 
+## O uso no caixa: saldo, baixa e estorno (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** *"O cliente chega no caixa e apresenta o código; o caixa verifica se é válido e se
+ainda tem saldo, pois pode haver baixas parciais. No PDV informa a forma de pagamento VALE; depois informa
+no Botané a baixa do saldo, total ou parcial, e em mais de um cupom. Ao realizar a baixa, solicitar o número
+do cupom. Uma tela para informar o código, que apresenta o saldo, permite baixas e lista o histórico."*
+
+- **Vales ▸ Usar vale** (`/vales/uso`): digita o código (formata XXXX-XXXX-XXXX enquanto digita; aceita
+  minúscula e espaço), vê saldo, validade, para quem, loja que vendeu, se pode usar e o histórico.
+- 🔑 **`vale_baixas` é append-only**: saldo = valor − baixas + estornos (`vales_uso.SALDO_SQL`, também na
+  Emissão e no site do cliente). Corrigir é ESTORNAR (linha nova com motivo, `id_estornada` único); a baixa
+  fica no histórico, riscada.
+- Baixa: valor ≤ saldo, **cupom obrigatório**, trava o vale (`FOR UPDATE`: duas juntas não passam do saldo),
+  toque duplo pela `chave`. Recusa: aguardando pagamento, cancelado, **vencido** (regra de vencimento ainda
+  não decidida pelo dono) e sem saldo.
+- 🔑 **Vale em qualquer loja da casa** (o código é único); a baixa guarda a loja onde foi usado. Escolha
+  nossa, a confirmar com o dono.
+- **Conferência com o PDV**: cada baixa mostra quanto o cupom (`vendas.documento`, mesma loja) recebeu em
+  VALE (`venda_pagamentos.grupo = 'VALE'`, o "VALE PRESENTE" do PDV), ou "ainda não importado".
+  ⚠️ Supõe que o número que o caixa digita é o `documento` da venda importada: conferir com um cupom real.
+- Permissões: `vales.baixar` (Administrador, Gerente, Salão) e `vales.estornar` (Administrador, Gerente).
+  Auditoria `baixar` e `estornar_baixa` (sem o código). ⚠️ O código vai no corpo (POST), nunca na URL.
+- Cobertura: seção 11 da `smoke_vales_emissao.py` (142 no total) e `web/scripts/verificar-vales-uso.mjs` (19).
+
 ## O que falta decidir (antes das próximas partes)
 
-- Saldo por lançamentos, com estorno em vez de apagar; a baixa exige login e trava o saldo.
 - ⚠️ **O PDV não diz qual vale foi usado**, só a forma e o valor: a baixa é pelo código, no Botané,
   e o total do dia se confere com o PDV.
 - ⚠️ **A receita pode contar em dobro** (a venda do vale e depois o consumo): existe o produto

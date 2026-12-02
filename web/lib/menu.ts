@@ -357,6 +357,15 @@ export const MENU: GrupoMenu[] = [
         subgrupo: "Vales",
       },
       {
+        // 173: o uso no caixa — o cliente apresenta o código; saldo, baixa com o cupom e histórico.
+        href: "/vales/uso",
+        nome: "Usar vale",
+        icone: "caixa",
+        chave: ["vales.baixar", "vales.estornar"],
+        soComReservas: true,
+        subgrupo: "Vales",
+      },
+      {
         // 173: a venda pelo site (liga/desliga e a chave Pix). Só quem tem `vales.site`.
         href: "/vales/site",
         nome: "Venda pelo site",

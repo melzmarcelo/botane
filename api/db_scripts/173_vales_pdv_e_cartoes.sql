@@ -101,3 +101,51 @@ SELECT p.id, 'vales.site'
   FROM papeis p
  WHERE p.sistema AND p.nome = 'Administrador'
 ON CONFLICT DO NOTHING;
+
+-- ===========================================================================================
+-- 🔑 O USO do vale (pedido do dono, 02/12/2026): o cliente apresenta o código no caixa; o caixa
+-- confere o saldo no Botané, recebe no PDV com a forma VALE e registra aqui a baixa, com o número do
+-- cupom. A baixa pode ser parcial, e um vale pode ser usado em vários cupons.
+-- ===========================================================================================
+
+-- 🔑 O saldo é o valor MENOS as baixas: nada se apaga. Corrigir é ESTORNAR (uma linha nova que
+-- devolve a baixa), como no estoque.
+CREATE TABLE IF NOT EXISTS vale_baixas (
+    id              bigserial PRIMARY KEY,
+    id_vale         bigint NOT NULL REFERENCES vales(id) ON DELETE RESTRICT,
+    -- A loja onde o vale foi USADO (pode não ser a que vendeu).
+    id_unidade      integer NOT NULL REFERENCES unidades(id),
+    tipo            varchar(8) NOT NULL DEFAULT 'BAIXA' CHECK (tipo IN ('BAIXA', 'ESTORNO')),
+    valor           numeric(12,2) NOT NULL CHECK (valor > 0),
+    cupom           varchar(30),
+    -- O estorno aponta para a baixa que devolve; uma baixa só se estorna uma vez.
+    id_estornada    bigint REFERENCES vale_baixas(id),
+    motivo          varchar(300),
+    -- ⚠️ Toque duplo: a tela manda uma chave por baixa; a mesma chave devolve a mesma baixa.
+    chave           varchar(60),
+    criado_em       timestamptz NOT NULL DEFAULT now(),
+    criado_por      integer NOT NULL REFERENCES usuarios(id),
+    CONSTRAINT ck_vale_baixa_tipo CHECK (
+        (tipo = 'BAIXA' AND cupom IS NOT NULL AND id_estornada IS NULL)
+        OR (tipo = 'ESTORNO' AND id_estornada IS NOT NULL AND motivo IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS ix_vale_baixas_vale ON vale_baixas (id_vale, id);
+CREATE INDEX IF NOT EXISTS ix_vale_baixas_cupom ON vale_baixas (id_unidade, cupom) WHERE cupom IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_vale_baixa_estornada ON vale_baixas (id_estornada) WHERE id_estornada IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_vale_baixa_chave ON vale_baixas (id_vale, chave) WHERE chave IS NOT NULL;
+
+INSERT INTO permissoes (chave, modulo, descricao, ordem) VALUES
+    ('vales.baixar',   'Portal de Clientes', 'Consultar o saldo pelo código e dar baixa no vale usado no caixa', 702),
+    ('vales.estornar', 'Portal de Clientes', 'Estornar uma baixa de vale feita por engano', 703)
+ON CONFLICT (chave) DO UPDATE
+    SET modulo = EXCLUDED.modulo, descricao = EXCLUDED.descricao, ordem = EXCLUDED.ordem;
+
+-- Quem atende o caixa baixa; estornar (devolver saldo) fica com quem gerencia.
+INSERT INTO papel_permissoes (id_papel, chave)
+SELECT p.id, x.chave
+  FROM papeis p
+  JOIN (VALUES ('Administrador', 'vales.baixar'), ('Gerente', 'vales.baixar'), ('Salão', 'vales.baixar'),
+               ('Administrador', 'vales.estornar'), ('Gerente', 'vales.estornar')) AS x(papel, chave)
+    ON x.papel = p.nome
+ WHERE p.sistema
+ON CONFLICT DO NOTHING;

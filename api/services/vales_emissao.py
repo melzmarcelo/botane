@@ -30,6 +30,8 @@ _SQL = """SELECT v.id, v.id_unidade, v.id_modelo, m.nome AS modelo, v.situacao, 
                  v.confirmado_em, uc.nome AS confirmado_por, v.motivo, v.cancelado_em,
                  v.telefone, v.enviado_em, uv.nome AS enviado_por,
                  v.origem, v.comprador, v.token, v.comprovante_url, v.comprovante_em,
+                 (v.valor - coalesce((SELECT sum(CASE WHEN b.tipo = 'BAIXA' THEN b.valor ELSE -b.valor END)
+                                        FROM vale_baixas b WHERE b.id_vale = v.id), 0)) AS saldo,
                  v.criado_em, coalesce(ue.nome, 'pelo site') AS criado_por
             FROM vales v
             JOIN vale_modelos m ON m.id = v.id_modelo
@@ -63,6 +65,8 @@ def saida(v: dict) -> dict:
     return {**{k: x for k, x in v.items() if k not in ("codigo", "token", "comprovante_url")},
             "tem_comprovante": bool(v.get("comprovante_url")),
             "valor": float(v["valor"]),
+            # 173: o que ainda se pode usar (valor − baixas + estornos).
+            "saldo": float(v["saldo"]) if v.get("saldo") is not None else None,
             "valor_pago": float(v["valor_pago"]) if v["valor_pago"] is not None else None,
             "codigo_final": codigo[-4:] if codigo else None, "vencido": vencido}
 

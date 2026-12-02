@@ -16,6 +16,8 @@ export type Vale = {
   modelo: string;
   situacao: SituacaoDoVale;
   valor: number;
+  /** 173: o que ainda se pode usar (valor − baixas + estornos). */
+  saldo: number | null;
   validade_meses: number;
   presenteia: string | null;
   recebe: string | null;
