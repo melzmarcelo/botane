@@ -448,6 +448,10 @@
   ⚠️ **A suíte SEMPRE passa `ids`**: a base local tem notas conciliadas de verdade, e um lote
   sem `ids` lançaria todas. Cobertura: `tests/smoke_notas_lote.py` (27 checagens).
 
+- 🔑 **Pedido vindo do inventário** (174, 02/12/2026): ao fechar a contagem, o que se pediu nela entra
+  pela `adicionar_lote` (soma no aberto, observação "Inventário #N"). A regra e as armadilhas moram em
+  `docs/memoria/estoque.md` (o módulo dono).
+
 ## Armadilhas já pagas
 
 - 🔴 **Rota por número conferia a permissão e NÃO a loja** (validação de 29/09/2026). Ver,

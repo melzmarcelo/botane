@@ -310,6 +310,18 @@ class IncluirItemRequest(BaseModel):
     id_local: int | None = None
 
 
+class PedirNaContagem(BaseModel):
+    """Pedir para compra durante a contagem (174). Vira item da ordem de compra ao fechar.
+
+    `quantidade` nula ou zero = desfaz o pedido desta linha.
+    """
+    id_produto: int
+    # A linha é o par produto × local, como a contagem.
+    id_local: int
+    quantidade: float | None = Field(default=None, ge=0, le=1_000_000)
+    um: str | None = Field(default=None, max_length=6)
+
+
 class InventarioResponse(BaseModel):
     id: int
     nome: str | None = None

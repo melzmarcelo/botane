@@ -10,6 +10,7 @@ import { nomeTipo, reais, UnidadeMedida } from "@/lib/cadastros";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import IncluirProduto from "./incluir-produto";
+import { imprimirFolhaDePapel, pedirNaContagem, unidadesDePedir } from "@/lib/inventario";
 import Voltar from "@/components/voltar";
 
 import { concorda, plural, qtd } from "@/lib/numeros";
@@ -61,7 +62,21 @@ type Item = {
   unidades: Unidade[];
   /** Achado na prateleira e incluído depois da abertura (096). */
   incluido?: boolean;
+  /** 174: o mínimo do produto (na unidade de estoque) e o pedido para compra feito na contagem. */
+  estoque_minimo: number | null;
+  um_compra: string | null;
+  /** Produzido (prato, preparo, kit) não se compra: sem o campo de pedir. */
+  comprado: boolean;
+  qtd_pedir: number | null;
+  um_pedir: string | null;
+  pedir_por: string | null;
+  /** O item da ordem de compra que nasceu no fechamento. */
+  id_ordem_item: number | null;
+  /** Por que o pedido não entrou na ordem (produto inativo...). */
+  pedir_falha: string | null;
 };
+
+type Pedido = { qtd: string; um: string };
 
 type Inventario = {
   id: number;
@@ -119,6 +134,9 @@ export default function PaginaContagem() {
   const [incluindo, setIncluindo] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [ums, setUms] = useState<UnidadeMedida[]>([]);
+  // 174: o pedido para compra que a pessoa está digitando, por linha (produto:local).
+  const [pedidos, setPedidos] = useState<Record<string, Pedido>>({});
+  const [imprimindoPapel, setImprimindoPapel] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -221,17 +239,54 @@ export default function PaginaContagem() {
     }
   }
 
+  const pedidoDe = (i: Item): Pedido => pedidos[chaveDe(i)] ?? {
+    qtd: i.qtd_pedir !== null && i.qtd_pedir !== undefined ? String(Number(i.qtd_pedir)) : "",
+    um: i.um_pedir ?? unidadesDePedir(i)[0] ?? "",
+  };
+
+  async function gravarPedido(item: Item, p: Pedido) {
+    const n = Number((p.qtd || "").trim().replace(",", "."));
+    if (p.qtd.trim() && (!Number.isFinite(n) || n < 0)) {
+      aviso.erro("Quantidade para compra inválida.");
+      return;
+    }
+    // Nada mudou: não grava.
+    if ((n || null) === (item.qtd_pedir !== null ? Number(item.qtd_pedir) : null)
+        && (!n || p.um === item.um_pedir)) return;
+    setGravando(`pedir:${chaveDe(item)}`);
+    try {
+      const r = await pedirNaContagem<Item>(id, {
+        id_produto: item.id_produto, id_local: item.id_local ?? 0, quantidade: n || null, um: p.um || null,
+      });
+      setInv((a) => a && {
+        ...a, itens: a.itens.map((x) => (chaveDe(x) === chaveDe(item) ? { ...x, ...r.item } : x)),
+      });
+      setPedidos(({ [chaveDe(item)]: _fora, ...resto }) => resto);
+    } catch (e) {
+      aviso.erro(e instanceof Error ? e.message : "Não foi possível gravar o pedido");
+    } finally {
+      setGravando(null);
+    }
+  }
+
   async function fechar() {
     setFechando(true);
     try {
       // ⚠️ O servidor responde `diferenca_valor`: a tela lia `valor`, que não existe.
-      const r = await api.post<{ ajustes: number; diferenca_valor: number; message: string }>(
+      const r = await api.post<{ ajustes: number; diferenca_valor: number; message: string;
+                                 pedidos_de_compra?: number; pedidos_que_falharam?: string[] }>(
         `/inventarios/${id}/fechar`,
       );
+      // 174: o que se pediu na contagem foi para a ordem de compra.
+      const pedidosTxt = r.pedidos_de_compra
+        ? ` ${plural(r.pedidos_de_compra, "pedido foi", "pedidos foram")} para a ordem de compra.` : "";
       aviso.sucesso(
-        `${r.message} — ${plural(r.ajustes, "ajuste", "ajustes")}, ${reais(Number(r.diferenca_valor))} de diferença.`,
+        `${r.message} — ${plural(r.ajustes, "ajuste", "ajustes")}, ${reais(Number(r.diferenca_valor))} de diferença.${pedidosTxt}`,
         { texto: "voltar para os inventários", ao: () => router.push("/inventario") },
       );
+      if (r.pedidos_que_falharam?.length) {
+        aviso.erro(`Não foram para a ordem de compra: ${r.pedidos_que_falharam.join("; ")}`);
+      }
       await carregar();
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível fechar");
@@ -364,6 +419,21 @@ export default function PaginaContagem() {
                 : "Para imprimir, contar no papel e digitar depois.",
             }}
           />
+          {/* 🔑 (174) A folha EM BRANCO para contar no papel: setor e local, mínimo, unidade e os
+              espaços de contagem, aberto e pedir. Nunca traz o saldo do sistema. */}
+          <button type="button" className="link-acao" id="imprimir-folha-papel" disabled={imprimindoPapel}
+                  onClick={async () => {
+                    setImprimindoPapel(true);
+                    try {
+                      await imprimirFolhaDePapel(inv.id);
+                    } catch (e) {
+                      aviso.erro(e instanceof Error ? e.message : "Não foi possível imprimir a folha");
+                    } finally {
+                      setImprimindoPapel(false);
+                    }
+                  }}>
+            {imprimindoPapel ? "abrindo…" : "imprimir folha para contar no papel"}
+          </button>
         </div>
       </header>
 
@@ -476,6 +546,10 @@ export default function PaginaContagem() {
               opcoes={unidadesDeContar(i, ums)}
               aoDigitar={(ps) => setRascunho((a) => ({ ...a, [chaveDe(i)]: ps }))}
               aoGravar={(ps) => void gravarItem(i, ps)}
+              pedido={pedidoDe(i)}
+              gravandoPedido={gravando === `pedir:${chaveDe(i)}`}
+              aoDigitarPedido={(p) => setPedidos((a) => ({ ...a, [chaveDe(i)]: p }))}
+              aoGravarPedido={(p) => void gravarPedido(i, p)}
             />
           ))}
         </ul>
@@ -528,6 +602,12 @@ export default function PaginaContagem() {
             Cada diferença vira um movimento de ajuste no razão, com o custo médio do momento.
             Depois disso a contagem não se reabre.
           </p>
+          {inv.itens.some((i) => i.qtd_pedir) && (
+            <p className="mt-2 text-[13.5px]">
+              {plural(inv.itens.filter((i) => i.qtd_pedir).length, "pedido para compra vai",
+                      "pedidos para compra vão")} para a ordem de compra.
+            </p>
+          )}
         </Confirmacao>
       )}
     </div>
@@ -544,6 +624,10 @@ function LinhaContagem({
   opcoes,
   aoDigitar,
   aoGravar,
+  pedido,
+  gravandoPedido,
+  aoDigitarPedido,
+  aoGravarPedido,
 }: {
   item: Item;
   aberto: boolean;
@@ -554,6 +638,10 @@ function LinhaContagem({
   opcoes: Unidade[];
   aoDigitar: (parcelas: Parcela[]) => void;
   aoGravar: (parcelas: Parcela[]) => void;
+  pedido: Pedido;
+  gravandoPedido: boolean;
+  aoDigitarPedido: (p: Pedido) => void;
+  aoGravarPedido: (p: Pedido) => void;
 }) {
   const contado = item.qtd_contada !== null && item.qtd_contada !== undefined;
   const dif =
@@ -582,6 +670,10 @@ function LinhaContagem({
           <p className="mt-0.5 text-[12.5px] text-suave">
             <span className="mono">{item.codigo}</span>
             {item.categoria ? ` · ${item.categoria}` : ""}
+            {/* 174: o mínimo do produto, para quem conta decidir se pede. */}
+            {item.estoque_minimo !== null && item.estoque_minimo !== undefined && (
+              <span data-minimo> · mínimo <b className="mono">{qtd(item.estoque_minimo)}</b> {item.um_estoque ?? ""}</span>
+            )}
           </p>
           {/* ⚠️ O local vira o destaque da linha quando a contagem cobre mais
               de um: sem ele, duas linhas do mesmo produto ficam idênticas na
@@ -710,6 +802,62 @@ function LinhaContagem({
           )}
         </div>
       </div>
+
+      {/* 🔑 (174) Pedir para compra: vira item da ordem de compra quando a contagem FECHA. */}
+      {item.comprado && (aberto || item.qtd_pedir) ? (
+        <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-dashed border-linha pt-3" data-pedir>
+          {aberto ? (
+            <>
+              <label className="w-[118px] shrink-0">
+                <span className="rotulo-campo">Pedir p/ compra</span>
+                <input
+                  className="campo campo-toque mono mt-1.5 text-right"
+                  inputMode="decimal"
+                  data-pedir-qtd
+                  placeholder="—"
+                  value={pedido.qtd}
+                  onChange={(e) => aoDigitarPedido({ ...pedido, qtd: e.target.value })}
+                  onBlur={(e) => aoGravarPedido({ ...pedido, qtd: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                />
+              </label>
+              <label className="w-[92px] shrink-0">
+                <span className="rotulo-campo">Unidade</span>
+                <select
+                  className="campo campo-toque mt-1.5"
+                  data-pedir-um
+                  value={pedido.um}
+                  onChange={(e) => {
+                    const novo = { ...pedido, um: e.target.value };
+                    aoDigitarPedido(novo);
+                    if (novo.qtd.trim()) aoGravarPedido(novo);
+                  }}
+                >
+                  {unidadesDePedir(item).map((um) => <option key={um} value={um}>{um}</option>)}
+                </select>
+              </label>
+              <p className="min-w-0 flex-1 pb-2.5 text-[13px] text-suave">
+                {gravandoPedido ? "gravando…"
+                  : item.qtd_pedir ? `vai para a ordem de compra ao fechar${item.pedir_por ? ` · pedido por ${item.pedir_por}` : ""}` : ""}
+              </p>
+            </>
+          ) : (
+            <p className="text-[13px]" data-pedido-fechado>
+              Pedido p/ compra: <b className="mono">{qtd(item.qtd_pedir)}</b> {item.um_pedir}
+              {item.id_ordem_item
+                ? <span className="text-erva"> · foi para a ordem de compra</span>
+                : item.pedir_falha
+                  ? <span className="text-erro"> · não entrou: {item.pedir_falha}</span>
+                  : null}
+            </p>
+          )}
+        </div>
+      ) : null}
     </li>
   );
 }

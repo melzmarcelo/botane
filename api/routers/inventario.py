@@ -17,11 +17,13 @@ from models.estoque import (
     InventarioCreate,
     InventarioRenomear,
     InventarioResponse,
+    PedirNaContagem,
 )
 from seguranca import Contexto, requer_permissao, unidade_atual
 from services import custos
 from services import estoque as motor
 from services import inventario_selecao as selecao
+from services import ordens_compra
 from services.custos import dec
 
 router = APIRouter(prefix="/inventarios", tags=["inventário"])
@@ -248,6 +250,10 @@ def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
                   ii.qtd_informada, ii.um_informada, ii.parcelas, ii.contado_em, u.nome AS contado_por,
                   c.nome AS categoria, se.nome AS setor, p.tipo,
                   ii.id_local, l.nome AS local, ii.incluido,
+                  -- 🔑 (174) O mínimo do produto e o pedido para compra feito na contagem.
+                  p.estoque_minimo, p.um_compra,
+                  (p.tipo NOT IN ('PRODUZIDO', 'KIT')) AS comprado,
+                  ii.qtd_pedir, ii.um_pedir, up.nome AS pedir_por, ii.id_ordem_item, ii.pedir_falha,
                   (coalesce(ii.qtd_contada, ii.qtd_sistema) - ii.qtd_sistema) AS diferenca,
                   -- Em que unidades este produto pode ser contado. Vai junto
                   -- para o celular não precisar de uma chamada por produto.
@@ -258,6 +264,7 @@ def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
              FROM inventario_itens ii
              JOIN produtos p ON p.id = ii.id_produto
              LEFT JOIN usuarios u ON u.id = ii.contado_por
+             LEFT JOIN usuarios up ON up.id = ii.pedir_por
              LEFT JOIN categorias c ON c.id = p.id_categoria
              LEFT JOIN setores se ON se.id = p.id_setor
              LEFT JOIN locais_estoque l ON l.id = ii.id_local
@@ -650,6 +657,109 @@ def contar(id_inventario: int, body: ContagemRequest,
             "itens": [i for i in tudo["itens"] if (i["id_produto"], i["id_local"]) in gravados]}
 
 
+@router.get("/{id_inventario}/folha-papel.pdf")
+def folha_papel(id_inventario: int, ctx: Contexto = Depends(_perm)) -> Response:
+    """A folha para contar no papel (174): setor e local, produto, mínimo, unidade e os espaços em branco.
+
+    ⚠️ Nunca traz o saldo do sistema (serve à contagem cega). A loja se confere como nas outras rotas.
+    """
+    from services import exportacao_catalogo, inventario_folha
+    _conferir_loja_do_inventario(ctx, id_inventario)
+    with get_cursor() as cur:
+        cur.execute("""SELECT i.data, i.nome, l.nome AS local_unico, i.filtro_setores, i.filtro_categorias,
+                              i.filtro_tipos
+                         FROM inventarios i LEFT JOIN locais_estoque l ON l.id = i.id_local
+                        WHERE i.id = %s""", (id_inventario,))
+        inv = dict(cur.fetchone())
+        itens = inventario_folha.itens_da_folha(cur, id_inventario)
+        timbre = exportacao_catalogo.papel_timbrado(cur)
+        auditoria.registrar(cur, ctx.id_usuario, "exportacao", f"inventario-{id_inventario}",
+                            "imprimir_folha_papel", depois={"linhas": len(itens)})
+    rotulo = inv["local_unico"] or _rotulo_do_recorte(inv)
+    titulo = f"Contagem #{id_inventario} — {inv['nome'] or rotulo}"
+    conteudo = inventario_folha.pdf(titulo, inv["data"], itens, timbre, ctx.nome)
+    return Response(conteudo, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="contagem-{id_inventario}-papel.pdf"'})
+
+
+@router.put("/{id_inventario}/pedir")
+def pedir(id_inventario: int, body: PedirNaContagem, ctx: Contexto = Depends(_perm)) -> dict:
+    """Pede para compra na linha da contagem (174). Só vira ordem de compra ao FECHAR.
+
+    🔑 Pedido do dono (02/12/2026). Quem conta pede: é quem está vendo a prateleira vazia.
+    ⚠️ Só produto que se COMPRA (a regra da ordem de compra) e numa unidade em que ele se pede;
+    quantidade nula ou zero desfaz. Devolve só a linha (a tela não recarrega a contagem inteira).
+    """
+    _conferir_loja_do_inventario(ctx, id_inventario)
+    with get_cursor() as cur:
+        _exigir_contador(cur, id_inventario, ctx)
+        cur.execute("SELECT status FROM inventarios WHERE id = %s", (id_inventario,))
+        inv = cur.fetchone()
+        if not inv:
+            raise HTTPException(status_code=404, detail="Inventário não encontrado")
+        if inv["status"] != "ABERTO":
+            raise HTTPException(status_code=400, detail="Inventário já fechado.")
+        cur.execute("""SELECT id FROM inventario_itens
+                        WHERE id_inventario = %s AND id_produto = %s AND id_local = %s FOR UPDATE""",
+                    (id_inventario, body.id_produto, body.id_local))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="Este produto não está nesta contagem, neste local.")
+        if not body.quantidade:
+            cur.execute("""UPDATE inventario_itens SET qtd_pedir = NULL, um_pedir = NULL, pedir_por = NULL,
+                                  pedir_em = NULL
+                            WHERE id_inventario = %s AND id_produto = %s AND id_local = %s""",
+                        (id_inventario, body.id_produto, body.id_local))
+        else:
+            produto = ordens_compra._produto(cur, body.id_produto)
+            ordens_compra._exigir_comprado(produto)
+            um = ordens_compra._sigla(cur, body.um or produto["um_compra"] or produto["um_estoque"] or "",
+                                      produto)
+            cur.execute("""UPDATE inventario_itens SET qtd_pedir = %s, um_pedir = %s, pedir_por = %s,
+                                  pedir_em = now()
+                            WHERE id_inventario = %s AND id_produto = %s AND id_local = %s""",
+                        (dec(body.quantidade), um, ctx.id_usuario, id_inventario, body.id_produto,
+                         body.id_local))
+        tudo = _montar(cur, id_inventario, ctx)
+    linha = next(i for i in tudo["itens"]
+                 if i["id_produto"] == body.id_produto and i["id_local"] == body.id_local)
+    return {"item": linha}
+
+
+def _gerar_pedidos(cur, id_unidade: int, id_inventario: int, ctx: Contexto) -> tuple[int, list[str]]:
+    """Os pedidos da contagem viram itens da ordem de compra (174). Devolve (quantos, falhas).
+
+    🔑 Soma no pedido aberto do mesmo produto e unidade (`adicionar_lote`), e quem PEDIU fica como
+    autor. A situação segue quem FECHA: com `compras.ordem_aprovar`, já vai para "A comprar"
+    (fechar a contagem é a revisão); sem, aguarda aprovação.
+    ⚠️ Um pedido que não entra (produto inativo, unidade que não se pede mais) NÃO impede o
+    fechamento: o razão já foi acertado. A linha guarda o motivo e a resposta diz quais.
+    """
+    cur.execute("""SELECT ii.id, ii.id_produto, ii.qtd_pedir, ii.um_pedir, ii.pedir_por, p.nome
+                     FROM inventario_itens ii JOIN produtos p ON p.id = ii.id_produto
+                    WHERE ii.id_inventario = %s AND ii.qtd_pedir IS NOT NULL AND ii.id_ordem_item IS NULL
+                    ORDER BY ii.id""", (id_inventario,))
+    pendentes = [dict(r) for r in cur.fetchall()]
+    pode_aprovar = ctx.pode("compras.ordem_aprovar")
+    feitos, falhas = 0, []
+    for r in pendentes:
+        cur.execute("SAVEPOINT pedido_da_contagem")
+        try:
+            res = ordens_compra.adicionar_lote(cur, id_unidade, r["pedir_por"], [{
+                "id_produto": r["id_produto"], "quantidade": r["qtd_pedir"], "um": r["um_pedir"],
+                "observacao": f"Inventário #{id_inventario}", "urgencia": "SEMANA"}], pode_aprovar)
+        except HTTPException as e:
+            cur.execute("ROLLBACK TO SAVEPOINT pedido_da_contagem")
+            motivo = str(e.detail)[:300]
+            cur.execute("UPDATE inventario_itens SET pedir_falha = %s WHERE id = %s", (motivo, r["id"]))
+            falhas.append(f"{r['nome']}: {motivo}")
+            continue
+        cur.execute("RELEASE SAVEPOINT pedido_da_contagem")
+        cur.execute("UPDATE inventario_itens SET id_ordem_item = %s, pedir_falha = NULL WHERE id = %s",
+                    (res["ids"][0], r["id"]))
+        feitos += 1
+    return feitos, falhas
+
+
 @router.post("/{id_inventario}/incluir", response_model=InventarioResponse)
 def incluir(id_inventario: int, body: IncluirItemRequest,
             ctx: Contexto = Depends(_perm)) -> dict:
@@ -770,15 +880,20 @@ def fechar(id_inventario: int, ctx: Contexto = Depends(requer_permissao("estoque
             ajustes += 1
             valor += float(r["custo_total"]) * (1 if diferenca > 0 else -1)
 
+        # 🔑 (174) O que se pediu na contagem vira ordem de compra.
+        pedidos, falhas = _gerar_pedidos(cur, inv["id_unidade"], id_inventario, ctx)
+
         cur.execute(
             """UPDATE inventarios SET status = 'FECHADO', fechado_em = now(), fechado_por = %s
                 WHERE id = %s""",
             (ctx.id_usuario, id_inventario),
         )
         auditoria.registrar(cur, ctx.id_usuario, "inventario", id_inventario, "fechar",
-                            depois={"ajustes": ajustes, "valor": round(valor, 2)})
+                            depois={"ajustes": ajustes, "valor": round(valor, 2),
+                                    "pedidos_de_compra": pedidos, "pedidos_que_falharam": len(falhas)})
     return {"message": f"Inventário fechado com {ajustes} ajuste(s)",
-            "ajustes": ajustes, "diferenca_valor": round(valor, 2)}
+            "ajustes": ajustes, "diferenca_valor": round(valor, 2),
+            "pedidos_de_compra": pedidos, "pedidos_que_falharam": falhas}
 
 
 @router.delete("/{id_inventario}")

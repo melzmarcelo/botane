@@ -708,6 +708,30 @@
   - Conector `contar_inventario` aceita `parcelas`. Cobertura: `smoke_contagem_parcelas.py`
     (20) e `verificar-parcelas.mjs` (7, rodado pela bateria).
 
+- 🔑 **Folha para contar no papel, mínimo e "pedir para compra" na contagem** (migração 174,
+  02/12/2026). Pedido do dono: *"gerar relatório da planilha dos produtos no inventário, para o cliente
+  utilizar o papel para contar: setor e local, produtos, quantidade mínima, unidade padrão, espaço para a
+  contagem, para a contagem de produto aberto e para solicitar quantidade para compra. Na contagem pelo
+  sistema, adicionar também a quantidade mínima e uma opção para solicitar quantidade para compra; após
+  finalizado o inventário, é gerado para a ordem de compra."*
+  - **Folha em papel** (`GET /inventarios/{id}/folha-papel.pdf`, `services/inventario_folha.py`, botão
+    "imprimir folha para contar no papel"): A4 deitada, linhas de 9 mm. ⚠️ Agrupa pelo LOCAL (por onde se
+    anda), com o setor do local no título; local sem setor ordena por setor do produto, com subtítulo.
+    Agrupar pelo setor do produto partia o mesmo local em blocos de uma linha. Colunas: produto, código,
+    mínimo, unidade (de estoque), contagem, aberto, pedir (com a unidade de pedir impressa; "produzido"
+    sem espaço). ⚠️ Nunca traz o saldo do sistema (serve à cega). Não é a folha de conferência
+    (`/exportar/inventario/{id}`), que continua. O "aberto" é só papel: no sistema é a parcela (135).
+  - **Na contagem**: o mínimo (`produtos.estoque_minimo`, na unidade de estoque) e "Pedir p/ compra"
+    (quantidade + unidade: embalagens, de compra, de estoque; padrão = a de compra). `PUT /inventarios/
+    {id}/pedir` grava NA LINHA (`inventario_itens.qtd_pedir/um_pedir/pedir_por`), sem tocar na ordem;
+    zero desfaz. Só produto que se compra (`ordens_compra._exigir_comprado`) e unidade aceita (`_sigla`).
+    Quem conta pede (`estoque.inventario`, escalado).
+  - **Ao fechar**, `_gerar_pedidos` chama `ordens_compra.adicionar_lote` por linha: SOMA no pedido aberto
+    do mesmo produto e unidade, autor = quem pediu, observação "Inventário #N", situação de quem FECHA
+    (com `compras.ordem_aprovar` vai direto para A comprar). ⚠️ Pedido que falha (produto inativado...)
+    NÃO trava o fechamento: SAVEPOINT, `pedir_falha` na linha, e a resposta lista. `id_ordem_item` liga.
+  - Cobertura: `smoke_inventario_pedir.py` (25) e `verificar-inventario-pedir.mjs` (9).
+
 ## Armadilhas já pagas
 
 - 🔴 **Inventário por número não conferia a loja** (validação de 29/09/2026): ver, contar,
