@@ -687,7 +687,8 @@ try {
     { timeout: 30000, polling: 250 }).catch(() => {});
   const textoBarrado = await p.evaluate(() => document.body.innerText);
   checar("cozinha na rota /usuarios recebe recusa do servidor",
-    /Sem permissão/i.test(textoBarrado), textoBarrado.slice(0, 90));
+    // A frase mudou na 169. A chave prova que quem barrou foi a rota de usuários.
+    /Seu acesso não permite.*admin.usuarios/i.test(textoBarrado), textoBarrado.slice(0, 300));
   await foto(p, "10-cozinha-barrada");
 
   checar("nenhum erro de JavaScript nas telas de admin", erros.length === 0,
