@@ -678,6 +678,53 @@ with get_cursor() as cur:
 checar("baixas e estorno ficam na auditoria (sem o toque duplo)",
        contagem == {"baixar": 3, "estornar_baixa": 1}, contagem)
 
+# 173 (dono, 02/12/2026): "vencido não aceita mesmo. Mas, caso tenha permissão, pode haver ajuste na data".
+print("12. o ajuste do vencimento (com permissão)")
+from datetime import date as _date  # noqa: E402
+
+
+def _apagar_ajustes():
+    with get_cursor() as cur:
+        cur.execute("""DELETE FROM vale_validades WHERE id_vale IN (SELECT id FROM vales WHERE chave LIKE %s)""",
+                    (PREFIXO + "%",))
+
+
+atexit.register(_apagar_ajustes)
+ajustar = lambda id_vale, data, motivo="cliente viajou", tk=None: chamar(  # noqa: E731
+    "POST", f"/vales/uso/{id_vale}/validade", {"validade": str(data), "motivo": motivo}, tk or token)
+nova_data = HOJE + timedelta(days=30)
+checar("sem a permissão: 403", ajustar(w["id"], nova_data, tk=cozinha)[0] == 403)
+with get_cursor() as cur:
+    cur.execute("""SELECT pp.chave FROM papeis p JOIN papel_permissoes pp ON pp.id_papel = p.id
+                    WHERE p.sistema AND p.nome = 'Salão' AND pp.chave = 'vales.prorrogar'""")
+    salao_prorroga = cur.fetchone()
+checar("o Salão não nasce com a permissão (só Administrador e Gerente)", salao_prorroga is None)
+checar("data no passado: 422", ajustar(w["id"], HOJE - timedelta(days=1))[0] == 422)
+checar("mais de 5 anos à frente: 422", ajustar(w["id"], HOJE + timedelta(days=365 * 6))[0] == 422)
+checar("sem motivo: 422", ajustar(w["id"], nova_data, motivo="")[0] == 422)
+st, f = ajustar(w["id"], nova_data)
+checar("o vencido é reativado: nova data e pode usar de novo",
+       st == 200 and f["validade"] == str(nova_data) and f["pode_usar"] and not f["vencido"], (st, f))
+checar("o ajuste fica no vale, com a data de antes, a nova, o motivo e quem",
+       len(f["ajustes_validade"]) == 1 and f["ajustes_validade"][0]["validade_antes"] == str(HOJE - timedelta(days=1))
+       and f["ajustes_validade"][0]["motivo"] == "cliente viajou" and f["ajustes_validade"][0]["criado_por"], f)
+checar("agora a baixa passa", baixa(w["id"], 10)[0] == 201)
+checar("a mesma data de novo: 409", ajustar(w["id"], nova_data)[0] == 409)
+st, r = ajustar(w["id"], HOJE + timedelta(days=60), motivo="segunda prorrogação")
+checar("prorroga de novo: dois ajustes no histórico", st == 200 and len(r["ajustes_validade"]) == 2, (st, r))
+st, cx = emitir(modelo, valor=500)
+checar("vale esperando pagamento não se ajusta (409)", ajustar(cx["id"], nova_data)[0] == 409)
+st, b, _h = pedir("GET", f"/vales/emissoes/{w['id']}/vale.pdf", token=token)
+import fitz  # noqa: E402,F811
+texto_pdf = "".join(pg.get_text() for pg in fitz.open(stream=b, filetype="pdf"))
+checar("o vale reimpresso já sai com a data nova",
+       st == 200 and (HOJE + timedelta(days=60)).strftime("%d/%m/%Y") in texto_pdf, texto_pdf[:200])
+with get_cursor() as cur:
+    cur.execute("""SELECT count(*) AS n FROM auditoria WHERE entidade = 'vale' AND id_entidade::text = %s
+                     AND acao = 'ajustar_validade'""", (str(w["id"]),))
+    n_aj = cur.fetchone()["n"]
+checar("cada ajuste fica na auditoria", n_aj == 2, n_aj)
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)

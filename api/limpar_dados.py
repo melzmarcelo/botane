@@ -121,7 +121,7 @@ OPERACAO = [
     "reserva_mesas", "reserva_bloqueios", "reserva_dias_especiais", "reservas",
     # Os vales emitidos (171) são operação; o modelo deles fica.
     # As baixas (173) vão antes: apontam para o vale.
-    "vale_baixas", "vales",
+    "vale_baixas", "vale_validades", "vales",
     # A fidelidade (091) pendura no cliente: visitas e prêmios são operação.
     "fidelidade_checkins", "fidelidade_premios", "fidelidade_solicitacoes",
     # O histórico do WhatsApp (099) é operação; os avisos da loja são configuração.

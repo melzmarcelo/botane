@@ -149,3 +149,30 @@ SELECT p.id, x.chave
     ON x.papel = p.nome
  WHERE p.sistema
 ON CONFLICT DO NOTHING;
+
+-- 🔑 O AJUSTE do vencimento (pedido do dono, 02/12/2026): vencido não aceita baixa, mas quem tem a
+-- permissão pode mudar a data (prorrogar, ou reativar um vencido). Cada ajuste fica registrado: a data
+-- de antes, a nova, o motivo, quem e quando. ⚠️ Append-only, como as baixas.
+CREATE TABLE IF NOT EXISTS vale_validades (
+    id              bigserial PRIMARY KEY,
+    id_vale         bigint NOT NULL REFERENCES vales(id) ON DELETE RESTRICT,
+    id_unidade      integer NOT NULL REFERENCES unidades(id),
+    validade_antes  date NOT NULL,
+    validade_nova   date NOT NULL,
+    motivo          varchar(300) NOT NULL,
+    criado_em       timestamptz NOT NULL DEFAULT now(),
+    criado_por      integer NOT NULL REFERENCES usuarios(id),
+    CONSTRAINT ck_vale_validade_mudou CHECK (validade_nova <> validade_antes)
+);
+CREATE INDEX IF NOT EXISTS ix_vale_validades_vale ON vale_validades (id_vale, id);
+
+INSERT INTO permissoes (chave, modulo, descricao, ordem) VALUES
+    ('vales.prorrogar', 'Portal de Clientes', 'Ajustar a data de vencimento de um vale pago (prorrogar ou reativar vencido)', 704)
+ON CONFLICT (chave) DO UPDATE
+    SET modulo = EXCLUDED.modulo, descricao = EXCLUDED.descricao, ordem = EXCLUDED.ordem;
+
+INSERT INTO papel_permissoes (id_papel, chave)
+SELECT p.id, 'vales.prorrogar'
+  FROM papeis p
+ WHERE p.sistema AND p.nome IN ('Administrador', 'Gerente')
+ON CONFLICT DO NOTHING;

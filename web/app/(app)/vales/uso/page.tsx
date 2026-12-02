@@ -60,10 +60,61 @@ function Estornar({ mov, aoFechar, aoGravar }: {
   );
 }
 
+/** "Hoje" no fuso do aparelho, em AAAA-MM-DD (o mínimo do seletor de data). */
+const hojeIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+function AjustarValidade({ ficha, aoFechar, aoGravar }: {
+  ficha: uso.FichaDoVale; aoFechar: () => void; aoGravar: (f: uso.FichaDoVale) => void;
+}) {
+  const [data, setData] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  async function gravar(e: FormEvent) {
+    e.preventDefault();
+    setErro("");
+    setOcupado(true);
+    try {
+      aoGravar(await uso.ajustarValidade(ficha.id, data, motivo));
+    } catch (x) {
+      setErro(frase(x));
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Modal titulo="Ajustar o vencimento"
+           descricao={`Hoje vence em ${ficha.validade ? dia(ficha.validade) : "—"}${ficha.vencido ? " (vencido)" : ""}`}
+           aoFechar={aoFechar} largura="480px">
+      <form onSubmit={gravar} className="flex flex-col gap-4">
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        <Campo rotulo="Nova data de vencimento" dica="Para prorrogar, ou para reativar um vale vencido.">
+          <input className="campo" id="validade-nova" type="date" required min={hojeIso()} value={data}
+                 onChange={(e) => setData(e.target.value)} />
+        </Campo>
+        <Campo rotulo="Motivo">
+          <input className="campo" id="validade-motivo" value={motivo} required minLength={3} maxLength={300}
+                 onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: cliente estava viajando" />
+        </Campo>
+        <Aviso tipo="info">O ajuste fica registrado no vale, com a data de antes, o motivo e quem fez.</Aviso>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn btn-secundario" onClick={aoFechar}>Voltar</button>
+          <button className="btn btn-primario" id="validade-gravar" disabled={ocupado || !data}>
+            {ocupado ? "Gravando…" : "Ajustar"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function UsarVale() {
   const { pode } = useSessao();
   const podeBaixar = pode("vales.baixar");
   const podeEstornar = pode("vales.estornar");
+  const podeProrrogar = pode("vales.prorrogar");
+  const [ajustando, setAjustando] = useState(false);
   const [codigo, setCodigo] = useState("");
   const [ficha, setFicha] = useState<uso.FichaDoVale | null>(null);
   const [consultando, setConsultando] = useState(false);
@@ -168,11 +219,33 @@ export default function UsarVale() {
             {ficha.bloqueio && <Aviso tipo="erro"><span id="uso-bloqueio">{ficha.bloqueio}</span></Aviso>}
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[14px]">
               <dt className="text-suave">Vale</dt><dd>{ficha.modelo}</dd>
-              <dt className="text-suave">Usar até</dt><dd>{ficha.validade ? dia(ficha.validade) : "—"}</dd>
+              <dt className="text-suave">Usar até</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <span id="uso-validade" className={ficha.vencido ? "font-semibold text-alerta" : ""}>
+                  {ficha.validade ? dia(ficha.validade) : "—"}{ficha.vencido ? " (vencido)" : ""}
+                </span>
+                {podeProrrogar && ficha.situacao === "ATIVO" && (
+                  <button type="button" className="link-acao" id="uso-ajustar-validade"
+                          onClick={() => { setOk(""); setAjustando(true); }}>ajustar vencimento</button>
+                )}
+              </dd>
               <dt className="text-suave">Para</dt><dd>{ficha.recebe ?? "—"}</dd>
               <dt className="text-suave">De</dt><dd>{ficha.presenteia ?? "—"}</dd>
               <dt className="text-suave">Vendido na loja</dt><dd>{ficha.loja}{ficha.origem === "SITE" ? " (pelo site)" : ""}</dd>
             </dl>
+            {!!ficha.ajustes_validade.length && (
+              <div className="border-t border-linha pt-3" id="uso-ajustes">
+                <span className="rotulo-campo">Vencimento ajustado</span>
+                <ul className="mt-1 flex flex-col gap-1 text-[13.5px] text-suave">
+                  {ficha.ajustes_validade.map((a) => (
+                    <li key={a.id} data-ajuste={a.id}>
+                      {momento(a.criado_em)}: de {dia(a.validade_antes)} para <b className="text-tinta">{dia(a.validade_nova)}</b>
+                      {" "}· {a.motivo} · {a.criado_por}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           {podeBaixar && ficha.pode_usar && (
@@ -244,6 +317,10 @@ export default function UsarVale() {
         </div>
       )}
 
+      {ajustando && ficha && (
+        <AjustarValidade ficha={ficha} aoFechar={() => setAjustando(false)}
+                         aoGravar={(f) => { setAjustando(false); setFicha(f); setOk(`Vencimento ajustado para ${dia(f.validade!)}.`); }} />
+      )}
       {estornando && (
         <Estornar mov={estornando} aoFechar={() => setEstornando(null)}
                   aoGravar={(f) => { setEstornando(null); setFicha(f); setOk(`Baixa estornada. Saldo: ${reais(f.saldo)}.`); }} />

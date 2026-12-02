@@ -41,6 +41,18 @@ export type FichaDoVale = {
   /** Por que não pode usar agora (sem pagamento, cancelado, vencido, sem saldo). */
   bloqueio: string | null;
   historico: Movimento[];
+  /** Os ajustes da data de vencimento (permissão `vales.prorrogar`). */
+  ajustes_validade: AjusteDeValidade[];
+};
+
+export type AjusteDeValidade = {
+  id: number;
+  validade_antes: string;
+  validade_nova: string;
+  motivo: string;
+  criado_em: string;
+  loja: string;
+  criado_por: string;
 };
 
 export const consultar = (codigo: string) => api.post<FichaDoVale>("/vales/uso/consultar", { codigo });
@@ -49,6 +61,10 @@ export const baixar = (id: number, d: { valor: number; cupom: string; chave: str
   api.post<FichaDoVale>(`/vales/uso/${id}/baixas`, d);
 export const estornar = (idBaixa: number, motivo: string) =>
   api.post<FichaDoVale>(`/vales/uso/baixas/${idBaixa}/estornar`, { motivo });
+
+/** Muda o vencimento (prorrogar ou reativar vencido), com o motivo. */
+export const ajustarValidade = (id: number, validade: string, motivo: string) =>
+  api.post<FichaDoVale>(`/vales/uso/${id}/validade`, { validade, motivo });
 
 /** O código como se escreve no cartão: XXXX-XXXX-XXXX, enquanto a pessoa digita. */
 export function formatarCodigo(texto: string): string {

@@ -11,10 +11,12 @@ realizar a baixa, solicitar o número do cupom."*
 com o cupom; e o histórico mostra quanto o cupom tem em VALE no PDV (quando a venda já foi importada),
 para conferir.
 ⚠️ **O vale vale em qualquer loja da casa** (o código é único no sistema); a baixa guarda a loja onde foi
-usado. ⚠️ **Vencido não baixa**: as regras de vencimento ainda não foram decididas pelo dono.
+usado (dono, 02/12/2026: "pode valer em qualquer loja"). ⚠️ **Vencido não baixa** (dono: "vencido não
+aceita mesmo"), mas quem tem `vales.prorrogar` ajusta a data (`ajustar_validade`), com motivo e registro.
 """
 
 import re
+from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -104,7 +106,50 @@ def ficha(cur, id_vale: int) -> dict:
         "codigo_final": v["codigo"][-4:] if v["codigo"] else None,
         "pode_usar": bloqueio is None, "bloqueio": bloqueio,
         "historico": _historico(cur, id_vale, v["valor"]),
+        "ajustes_validade": _ajustes(cur, id_vale),
     }
+
+
+def _ajustes(cur, id_vale: int) -> list[dict]:
+    """Os ajustes da data de vencimento, do mais antigo ao mais novo."""
+    cur.execute("""SELECT a.id, a.validade_antes, a.validade_nova, a.motivo, a.criado_em,
+                          coalesce(u.apelido, u.nome) AS loja, us.nome AS criado_por
+                     FROM vale_validades a
+                     JOIN unidades u ON u.id = a.id_unidade
+                     JOIN usuarios us ON us.id = a.criado_por
+                    WHERE a.id_vale = %s ORDER BY a.id""", (id_vale,))
+    return [dict(r) for r in cur.fetchall()]
+
+
+# Até quantos anos à frente se pode jogar o vencimento (contra o dedo que digita 2062).
+ANOS_NO_MAXIMO = 5
+
+
+def ajustar_validade(cur, id_unidade: int, id_vale: int, nova: date, motivo: str,
+                     id_usuario: int) -> date:
+    """Muda a data de vencimento de um vale PAGO. Devolve a data de antes.
+
+    🔑 Pedido do dono (02/12/2026): "caso tenha permissão, pode haver ajuste na data de vencimento".
+    Serve para prorrogar e para reativar um vencido. ⚠️ Não aceita data passada (o vale já nasceria vencido)
+    nem a mesma data.
+    """
+    cur.execute("SELECT situacao, validade FROM vales WHERE id = %s FOR UPDATE", (id_vale,))
+    v = cur.fetchone()
+    if not v:
+        raise HTTPException(status_code=404, detail="Vale não encontrado.")
+    if v["situacao"] != "ATIVO":
+        raise HTTPException(status_code=409, detail="Só se ajusta o vencimento de vale pago.")
+    hoje = relogio.hoje_da_casa()
+    if nova < hoje:
+        raise HTTPException(status_code=422, detail="A nova data não pode ser no passado.")
+    if nova > hoje + timedelta(days=365 * ANOS_NO_MAXIMO):
+        raise HTTPException(status_code=422, detail=f"A nova data pode ser até {ANOS_NO_MAXIMO} anos à frente.")
+    if nova == v["validade"]:
+        raise HTTPException(status_code=409, detail="O vale já vence nesta data.")
+    cur.execute("UPDATE vales SET validade = %s WHERE id = %s", (nova, id_vale))
+    cur.execute("""INSERT INTO vale_validades (id_vale, id_unidade, validade_antes, validade_nova, motivo, criado_por)
+                   VALUES (%s, %s, %s, %s, %s, %s)""", (id_vale, id_unidade, v["validade"], nova, motivo, id_usuario))
+    return v["validade"]
 
 
 def por_codigo(cur, codigo: str) -> int:

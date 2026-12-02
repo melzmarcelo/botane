@@ -8,15 +8,16 @@ from fastapi import APIRouter, Depends, Response
 
 import auditoria
 from database import get_cursor
-from models.vales import ValeBaixar, ValeConsultar, ValeEstornar
+from models.vales import ValeBaixar, ValeConsultar, ValeEstornar, ValeNovaValidade
 from routers.reservas import _unidade
 from seguranca import Contexto, requer_permissao
 from services import vales_uso as servico
 
 router = APIRouter(prefix="/vales/uso", tags=["Vales"])
-_VER = requer_permissao("vales.baixar", "vales.estornar")
+_VER = requer_permissao("vales.baixar", "vales.estornar", "vales.prorrogar")
 _BAIXAR = requer_permissao("vales.baixar")
 _ESTORNAR = requer_permissao("vales.estornar")
+_PRORROGAR = requer_permissao("vales.prorrogar")
 
 
 def _sem_cache(resposta: Response) -> None:
@@ -67,5 +68,20 @@ def baixar(id_vale: int, body: ValeBaixar, resposta: Response, ctx: Contexto = D
             auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "baixar",
                                 depois={"valor": float(b["valor"]), "cupom": b["cupom"], "saldo": ficha["saldo"]},
                                 id_unidade=id_unidade)
+    _sem_cache(resposta)
+    return ficha
+
+
+@router.post("/{id_vale}/validade")
+def ajustar_validade(id_vale: int, body: ValeNovaValidade, resposta: Response,
+                     ctx: Contexto = Depends(_PRORROGAR)) -> dict:
+    """Ajusta a data de vencimento (prorrogar, ou reativar um vencido). Com motivo, e fica registrado."""
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        antes = servico.ajustar_validade(cur, id_unidade, id_vale, body.validade, body.motivo, ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "ajustar_validade",
+                            antes={"validade": str(antes)},
+                            depois={"validade": str(body.validade), "motivo": body.motivo}, id_unidade=id_unidade)
+        ficha = servico.ficha(cur, id_vale)
     _sem_cache(resposta)
     return ficha

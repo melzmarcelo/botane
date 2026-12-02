@@ -124,6 +124,29 @@ try {
     && (await p.$eval('#uso-historico tr[data-tipo="ESTORNO"]', (tr) => tr.textContent)).includes("valor errado"));
   checar("e não se estorna de novo", !(await p.$('#uso-historico [data-acao="estornar"]')));
 
+  console.log("\n3b. vencido não aceita baixa; com permissão, ajusta o vencimento");
+  sql("    cur.execute('UPDATE vales SET validade = current_date - 1 WHERE id = %s', (int(sys.argv[1]),))", vale.id);
+  await p.click("#uso-consultar");
+  await p.waitForFunction(() => /venceu/.test(document.querySelector("#uso-bloqueio")?.textContent ?? ""), { timeout: 10000 }).catch(() => {});
+  checar("vencido: diz que venceu e some o formulário de baixa",
+    /venceu/.test(await p.$eval("#uso-bloqueio", (e) => e.textContent).catch(() => "")) && !(await p.$("#uso-baixa")));
+  await p.click("#uso-ajustar-validade");
+  await p.waitForSelector("#validade-nova", { timeout: 10000 });
+  const daqui30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  // Campo de data controlado pelo React: troca o valor pelo setter nativo e avisa.
+  await p.$eval("#validade-nova", (i, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, v);
+    i.dispatchEvent(new Event("input", { bubbles: true }));
+  }, daqui30);
+  await p.type("#validade-motivo", "cliente viajou");
+  await p.click("#validade-gravar");
+  await p.waitForFunction(() => /Vencimento ajustado/.test(document.body.innerText), { timeout: 10000 }).catch(() => {});
+  const [a, m, d] = daqui30.split("-");
+  checar("ajustado: a data nova aparece e o vale volta a poder usar",
+    (await p.$eval("#uso-validade", (e) => e.textContent)).includes(`${d}/${m}/${a}`) && !!(await p.$("#uso-baixa")));
+  checar("o ajuste fica listado no vale, com o motivo",
+    (await p.$eval("#uso-ajustes", (e) => e.textContent).catch(() => "")).includes("cliente viajou"));
+
   console.log("\n4. código errado e outro vale");
   await p.click("#uso-outro");
   await esperar(200);
@@ -137,6 +160,7 @@ try {
 } finally {
   await navegador.close();
   sql("    cur.execute('DELETE FROM vale_baixas WHERE id_vale IN (SELECT id FROM vales WHERE id_modelo = %s)', (int(sys.argv[1]),))\n"
+      + "    cur.execute('DELETE FROM vale_validades WHERE id_vale IN (SELECT id FROM vales WHERE id_modelo = %s)', (int(sys.argv[1]),))\n"
       + "    cur.execute('DELETE FROM vales WHERE id_modelo = %s', (int(sys.argv[1]),))", modelo.id);
   await api("DELETE", `/vales/modelos/${modelo.id}`, undefined, token);
   if (!parametros.reservas_ligado) await api("PUT", "/unidades/1/parametros", { reservas_ligado: false }, token);

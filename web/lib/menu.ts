@@ -361,7 +361,7 @@ export const MENU: GrupoMenu[] = [
         href: "/vales/uso",
         nome: "Usar vale",
         icone: "caixa",
-        chave: ["vales.baixar", "vales.estornar"],
+        chave: ["vales.baixar", "vales.estornar", "vales.prorrogar"],
         soComReservas: true,
         subgrupo: "Vales",
       },

@@ -153,16 +153,20 @@ do cupom. Uma tela para informar o código, que apresenta o saldo, permite baixa
   Emissão e no site do cliente). Corrigir é ESTORNAR (linha nova com motivo, `id_estornada` único); a baixa
   fica no histórico, riscada.
 - Baixa: valor ≤ saldo, **cupom obrigatório**, trava o vale (`FOR UPDATE`: duas juntas não passam do saldo),
-  toque duplo pela `chave`. Recusa: aguardando pagamento, cancelado, **vencido** (regra de vencimento ainda
-  não decidida pelo dono) e sem saldo.
-- 🔑 **Vale em qualquer loja da casa** (o código é único); a baixa guarda a loja onde foi usado. Escolha
-  nossa, a confirmar com o dono.
+  toque duplo pela `chave`. Recusa: aguardando pagamento, cancelado, **vencido** e sem saldo.
+- 🔑 **Vale em qualquer loja da casa** (o código é único); a baixa guarda a loja onde foi usado. Confirmado
+  pelo dono (02/12/2026): *"pode valer em qualquer loja"*.
+- 🔑 **Vencido não aceita baixa** (dono: *"vencido não aceita mesmo"*), **mas quem tem `vales.prorrogar`
+  (Administrador e Gerente) ajusta o vencimento** (*"caso tenha permissão, pode haver ajuste na data"*):
+  "ajustar vencimento" na tela Usar vale, nova data (de hoje a 5 anos) e motivo obrigatório. Serve para
+  prorrogar e para reativar vencido. `vale_validades` guarda cada ajuste (antes, nova, motivo, quem, loja);
+  auditoria `ajustar_validade`. A reimpressão e o site do cliente já mostram a data nova.
 - **Conferência com o PDV**: cada baixa mostra quanto o cupom (`vendas.documento`, mesma loja) recebeu em
   VALE (`venda_pagamentos.grupo = 'VALE'`, o "VALE PRESENTE" do PDV), ou "ainda não importado".
   ⚠️ Supõe que o número que o caixa digita é o `documento` da venda importada: conferir com um cupom real.
 - Permissões: `vales.baixar` (Administrador, Gerente, Salão) e `vales.estornar` (Administrador, Gerente).
   Auditoria `baixar` e `estornar_baixa` (sem o código). ⚠️ O código vai no corpo (POST), nunca na URL.
-- Cobertura: seção 11 da `smoke_vales_emissao.py` (142 no total) e `web/scripts/verificar-vales-uso.mjs` (19).
+- Cobertura: seções 11 e 12 da `smoke_vales_emissao.py` (155 no total) e `web/scripts/verificar-vales-uso.mjs` (22).
 
 ## O que falta decidir (antes das próximas partes)
 

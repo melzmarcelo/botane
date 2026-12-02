@@ -209,3 +209,11 @@ class ValeEstornar(BaseModel):
     motivo: str = Field(min_length=3, max_length=300)
 
     _m = field_validator("motivo", mode="before")(_limpo)
+
+
+class ValeNovaValidade(BaseModel):
+    """O ajuste do vencimento (173): a nova data e o porquê."""
+    validade: date
+    motivo: str = Field(min_length=3, max_length=300)
+
+    _m = field_validator("motivo", mode="before")(_limpo)
