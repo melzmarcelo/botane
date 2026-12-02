@@ -51,6 +51,8 @@ CHAVES = {
     "etiquetas.hoje": "etiquetas.imprimir",
     "pedidos.parados": ("pedidos.ver", "pedidos.operar"),
     "pedidos.sem_pdv": ("pedidos.ver", "pedidos.operar"),
+    # (173) O vale comprado pelo site: quem confirma o pagamento é quem pode agir.
+    "vales.comprovante": "vales.confirmar",
 }
 
 
@@ -200,6 +202,15 @@ def levantar(cur, id_unidade: int) -> list[dict]:
     juntar("pedidos.sem_pdv", ATENCAO, "Pedido confirmado e não lançado no PDV", r.get("sem_pdv"),
            "Lance no PDV e marque aqui — senão a venda não entra no caixa nem no CMV.",
            "ver os pedidos", "/pedidos?situacao=sem_pdv")
+
+    # 🔑 (173) O VALE comprado pelo site com o comprovante enviado: o cliente pagou e espera o vale.
+    r = _um(cur, """
+        SELECT count(*) AS n FROM vales
+         WHERE id_unidade = %s AND origem = 'SITE' AND situacao = 'AGUARDANDO'
+           AND comprovante_url IS NOT NULL""", (id_unidade,))
+    juntar("vales.comprovante", CRITICO, "Vale do site com comprovante para conferir", r.get("n"),
+           "O cliente diz que pagou o Pix: confira no extrato, confirme e envie o vale.",
+           "conferir o pagamento", "/vales/emissao?situacao=AGUARDANDO")
 
     # 🔑 A ORDEM DE COMPRA aguardando aprovação (165): enquanto ninguém aprova, quem compra
     # não vê o pedido. Só para quem aprova (`CHAVES`, neste arquivo).

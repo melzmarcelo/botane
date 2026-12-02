@@ -393,6 +393,198 @@ with get_cursor() as cur:
     n = cur.fetchone()["n"]
 checar("cada envio fica na auditoria", n == 2, n)
 
+# 173 (pedido do dono, 02/12/2026): a venda pelo SITE. O cliente pede, paga por Pix e envia o
+# comprovante; a loja confirma e envia. ⚠️ A configuração do site é da casa: guardada e devolvida.
+print("10. a venda pelo site: Pix, comprovante e a loja confirmando")
+import random  # noqa: E402
+
+from services import pix  # noqa: E402
+
+FONE = f"4798{random.randint(1000000, 9999999)}"
+with get_cursor() as cur:
+    cur.execute("SELECT * FROM vale_site_config WHERE id_unidade = %s", (UNIDADE,))
+    config_antes = cur.fetchone()
+
+
+def _devolver_site():
+    with get_cursor() as cur:
+        cur.execute("DELETE FROM vales WHERE origem = 'SITE' AND telefone = %s", (FONE,))
+        cur.execute("DELETE FROM reserva_clientes WHERE id_unidade = %s AND telefone = %s", (UNIDADE, FONE))
+        cur.execute("DELETE FROM vale_site_config WHERE id_unidade = %s", (UNIDADE,))
+        if config_antes:
+            c = dict(config_antes)
+            cur.execute(f"INSERT INTO vale_site_config ({', '.join(c)}) VALUES ({', '.join(['%s'] * len(c))})",
+                        list(c.values()))
+
+
+# ⚠️ Registrada DEPOIS de `_devolver`: o atexit roda ao contrário, e os vales do site saem antes do modelo.
+atexit.register(_devolver_site)
+
+
+def publico(metodo, caminho, corpo=None, bruto=None, tipo="application/json"):
+    """O site não tem login. ⚠️ Zera o limite de tentativas antes, como `smoke_pedidos`."""
+    with get_cursor() as cur:
+        cur.execute("DELETE FROM reserva_tentativas")
+    st, b, h = pedir(metodo, f"/publico/{UNIDADE}{caminho}", corpo, bruto=bruto, tipo=tipo)
+    try:
+        return st, json.loads(b or b"null"), h
+    except ValueError:
+        return st, b, h
+
+
+def arquivo_multipart(conteudo: bytes, nome: str, tipo_do_arquivo: str):
+    lim = uuid.uuid4().hex
+    corpo = (f'--{lim}\r\nContent-Disposition: form-data; name="arquivo"; filename="{nome}"\r\n'
+             f"Content-Type: {tipo_do_arquivo}\r\n\r\n").encode() + conteudo + f"\r\n--{lim}--\r\n".encode()
+    return corpo, f"multipart/form-data; boundary={lim}"
+
+
+exemplo_bcb = ("00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR"
+               "5913Fulano de Tal6008BRASILIA62070503***6304")
+checar("o CRC do Pix bate com o exemplo do Banco Central (1D3D)", pix._crc16(exemplo_bcb) == "1D3D")
+
+chamar("PUT", "/vales/site", {"ligado": False}, token)
+st, s, _h = publico("GET", "/vales")
+checar("desligado, o site não vende", st == 200 and s == {"ligado": False, "modelos": []}, (st, s))
+checar("e a casa não mostra o botão", publico("GET", "/casa")[1].get("vales_no_site") is False)
+st, r = chamar("PUT", "/vales/site", {"ligado": True, "tipo_chave": "TELEFONE", "chave_pix": "(47) 99999-0000",
+                                      "recebedor": "Botané Deli e Café de Blumenau", "cidade": "Blumenau"}, token)
+checar("ligar exige nome de até 25 letras (o limite do Pix)", st == 422 and "25" in str(r), (st, r))
+st, r = chamar("PUT", "/vales/site", {"ligado": True, "tipo_chave": "ALEATORIA", "chave_pix": "abc",
+                                      "recebedor": "Botane", "cidade": "Blumenau"}, token)
+checar("chave aleatória fora do formato: 422", st == 422, (st, r))
+st, r = chamar("PUT", "/vales/site", {"ligado": True, "tipo_chave": "TELEFONE", "chave_pix": "(47) 99999-0000",
+                                      "recebedor": "Botané Café", "cidade": "Blumenau",
+                                      "instrucoes": "O vale chega no seu WhatsApp."}, token)
+checar("liga, com a chave de telefone no formato do Pix (+55…)",
+       st == 200 and r["chave_pix"] == "+5547999990000" and r["ligado"], (st, r))
+checar("só quem tem vales.site configura (403)", chamar("GET", "/vales/site", token=cozinha)[0] == 403)
+
+# O modelo de sempre da suíte (só 500) ainda não está marcado para o site.
+st, s, _h = publico("GET", "/vales")
+checar("sem modelo marcado, a vitrine vem vazia", st == 200 and all(m["id"] != modelo for m in s["modelos"]), s)
+st, mod = chamar("GET", f"/vales/modelos/{modelo}", token=token)
+corpo_modelo = {k: mod[k] for k in ("nome", "vigencia_de", "vigencia_ate", "ativo", "largura_mm", "campos",
+                                    "valores", "validade_meses")}
+st, mod = chamar("PUT", f"/vales/modelos/{modelo}", {**corpo_modelo, "no_site": True}, token)
+checar("o modelo passa a ser vendido pelo site", st == 200 and mod["no_site"] is True, (st, mod))
+st, s, _h = publico("GET", "/vales")
+vitrine = next((m for m in s.get("modelos", []) if m["id"] == modelo), None)
+checar("a vitrine mostra o modelo, o valor e a arte (sem dado interno)",
+       vitrine and vitrine["valores"] == [500] and vitrine["imagem_url"]
+       and set(vitrine) == {"id", "nome", "valores", "validade_meses", "imagem_url", "imagem_largura", "imagem_altura"},
+       s)
+checar("e a casa mostra o botão", publico("GET", "/casa")[1].get("vales_no_site") is True)
+
+compra = lambda **k: publico("POST", "/vales", {"telefone": FONE, "id_modelo": modelo, "valor": 500,  # noqa: E731
+                                                 "presenteia": "Lia", "recebe": "Rui",
+                                                 "chave": PREFIXO + uuid.uuid4().hex[:8], **k})
+st, r, _h = compra()
+checar("sem cadastro no site, 403 dizendo o que fazer", st == 403 and "cadastro" in str(r), (st, r))
+st, r, _h = publico("POST", "/cliente", {"telefone": FONE, "nome": "Clara Site", "genero": "FEMININO",
+                                         "cidade": "Blumenau", "nascimento": "1990-05-10", "aceite_termo": True})
+checar("a cliente se cadastra no site", st == 200, (st, r))
+st, r, _h = compra(valor=100)
+checar("valor fora da lista: 409", st == 409, (st, r))
+chave_site = PREFIXO + uuid.uuid4().hex[:8]
+st, c1, _h = compra(chave=chave_site)
+checar("a compra nasce esperando o Pix, com o token e a referência",
+       st == 201 and c1["situacao"] == "AGUARDANDO" and len(c1["token"]) >= 30
+       and c1["referencia"].startswith("VALE") and not c1["comprovante_enviado"], (st, c1))
+checar("⚠️ sem código nem dado interno na resposta",
+       "codigo" not in c1 and "codigo_final" not in c1 and "id" not in c1 and "telefone" not in c1, c1)
+pix_ok = (c1.get("pix") or {}).get("copia_e_cola", "")
+checar("o Pix copia e cola leva a chave, o valor, a referência e um CRC válido",
+       "+5547999990000" in pix_ok and "5406500.00" in pix_ok and c1["referencia"] in pix_ok
+       and pix._crc16(pix_ok[:-4]) == pix_ok[-4:], pix_ok)
+st, c1b, _h = compra(chave=chave_site)
+checar("toque duplo devolve a MESMA compra", st == 201 and c1b["token"] == c1["token"], (st, c1b))
+st, r, _h = compra(chave=chave_site, recebe="Outra")
+checar("a mesma chave com outros dados: 409", st == 409, (st, r))
+st, b, h = pedir("GET", f"/publico/{UNIDADE}/vales/compra/{c1['token']}/pix.png")
+checar("o QR do Pix sai em PNG, sem cache", st == 200 and b[:4] == b"\x89PNG" and "no-store" in h.get("Cache-Control", ""),
+       (st, b[:20]))
+st, r, _h = publico("GET", "/vales/compra/naoexiste123")
+checar("token desconhecido: 404", st == 404, (st, r))
+
+# O limite de abertos por telefone: já há 1; mais 2 passam, o quarto não.
+compra()
+compra()
+st, r, _h = compra()
+checar(f"no máximo {3} vales esperando pagamento por telefone (409)", st == 409 and "3" in str(r), (st, r))
+
+png = io.BytesIO()
+Image.new("RGB", (300, 500), (255, 255, 255)).save(png, "PNG")
+corpo_arq, tipo_arq = arquivo_multipart(png.getvalue(), "comprovante.png", "image/png")
+st, r, _h = publico("POST", f"/vales/compra/{c1['token']}/comprovante", bruto=corpo_arq, tipo=tipo_arq)
+checar("o cliente envia o comprovante", st == 200 and r["comprovante_enviado"] and r["comprovante_em"], (st, r))
+corpo_txt, tipo_txt = arquivo_multipart(b"isto nao e imagem", "x.txt", "text/plain")
+st, r, _h = publico("POST", f"/vales/compra/{c1['token']}/comprovante", bruto=corpo_txt, tipo=tipo_txt)
+checar("arquivo que não é foto nem PDF: recusado", st in (400, 415, 422), (st, r))
+with get_cursor() as cur:
+    cur.execute("SELECT id, comprovante_url FROM vales WHERE token = %s", (c1["token"],))
+    linha = cur.fetchone()
+id_site, url_comp = linha["id"], linha["comprovante_url"]
+checar("o comprovante fica com nome privado", url_comp and url_comp.split("/")[-1].startswith("vale-comprovante-"), url_comp)
+st_pub, _b, _h = pedir("GET", url_comp)
+checar("⚠️ a rota pública /arquivos NÃO entrega o comprovante (404)", st_pub == 404, st_pub)
+st, b, h = pedir("GET", f"/vales/emissoes/{id_site}/comprovante", token=token)
+checar("a loja abre o comprovante pela rota com login", st == 200 and b[:4] == b"\x89PNG", (st, b[:20]))
+checar("sem login, não", pedir("GET", f"/vales/emissoes/{id_site}/comprovante")[0] == 401)
+corpo_arq2, tipo_arq2 = arquivo_multipart(png.getvalue(), "outro.png", "image/png")
+publico("POST", f"/vales/compra/{c1['token']}/comprovante", bruto=corpo_arq2, tipo=tipo_arq2)
+with get_cursor() as cur:
+    cur.execute("SELECT comprovante_url FROM vales WHERE id = %s", (id_site,))
+    novo_url = cur.fetchone()["comprovante_url"]
+    cur.execute("SELECT count(*) AS n FROM arquivos WHERE nome = %s", (url_comp.split("/")[-1],))
+    sobrou = cur.fetchone()["n"]
+checar("trocar o comprovante apaga o anterior", novo_url != url_comp and sobrou == 0, (novo_url, sobrou))
+
+st, b, _h = pedir("GET", "/vales/emissoes?origem=SITE&limite=100", token=token)
+lista_site = json.loads(b) if st == 200 else []
+meu = next((x for x in lista_site if x["id"] == id_site), None)
+checar("na Emissão: origem SITE, o comprador e o comprovante, sem token nem endereço",
+       meu and meu["origem"] == "SITE" and meu["comprador"] == "Clara Site" and meu["tem_comprovante"]
+       and "token" not in meu and "comprovante_url" not in meu and meu["criado_por"] == "pelo site", meu)
+checar("o que tem comprovante vem primeiro", lista_site and lista_site[0]["id"] == id_site,
+       [x["id"] for x in lista_site][:4])
+st, b, _h = pedir("GET", "/vales/emissoes?busca=Clara%20Site&limite=100", token=token)
+checar("a busca acha pelo nome de quem comprou", st == 200 and id_site in [x["id"] for x in json.loads(b)])
+from services import alertas as _alertas  # noqa: E402
+with get_cursor() as cur:
+    lista_alertas = _alertas.levantar(cur, UNIDADE)
+checar("o alerta avisa que há comprovante para conferir",
+       any(a["chave"] == "vales.comprovante" for a in lista_alertas), [a["chave"] for a in lista_alertas])
+
+st, r = confirmar(id_site, forma_pagamento="PIX")
+checar("a loja confirma: nasce o código", st == 200 and r["situacao"] == "ATIVO", (st, r))
+st, c1, _h = publico("GET", f"/vales/compra/{c1['token']}")
+checar("o cliente vê 'pago', a validade, e ainda sem o código",
+       st == 200 and c1["situacao"] == "ATIVO" and c1["validade"] and c1["pix"] is None
+       and "codigo" not in json.dumps(c1), (st, c1))
+corpo_arq3, tipo_arq3 = arquivo_multipart(png.getvalue(), "tarde.png", "image/png")
+st, r, _h = publico("POST", f"/vales/compra/{c1['token']}/comprovante", bruto=corpo_arq3, tipo=tipo_arq3)
+checar("depois de confirmado, não se troca o comprovante (409)", st == 409, (st, r))
+st, r = chamar("POST", f"/vales/emissoes/{id_site}/whatsapp", {}, token)
+checar("a loja envia pelo WhatsApp, com o telefone do cadastro", st == 200 and r["telefone"] == FONE, (st, r))
+st, c1, _h = publico("GET", f"/vales/compra/{c1['token']}")
+checar("e o cliente vê que foi enviado", c1["enviado"] is True, c1)
+st, r, _h = publico("POST", "/vales/meus", {"telefone": FONE})
+checar("'Meus vales' lista as compras do telefone (as 3: a quarta foi recusada)",
+       st == 200 and len(r["vales"]) == 3, (st, r))
+st, r, _h = publico("POST", "/vales/meus", {"telefone": "4790000000"})
+checar("telefone sem cadastro: lista vazia, não 404", st == 200 and r == {"vales": []}, (st, r))
+st, r = chamar("PUT", "/vales/site", {"ligado": False, "tipo_chave": "TELEFONE", "chave_pix": "47999990000",
+                                      "recebedor": "Botane", "cidade": "Blumenau"}, token)
+st, r, _h = compra()
+checar("desligada a venda, o site recusa (404)", st == 404, (st, r))
+with get_cursor() as cur:
+    cur.execute("""SELECT acao FROM auditoria WHERE entidade IN ('vale', 'vale_site')
+                     AND acao IN ('configurar', 'pedir_pelo_site', 'comprovante_pelo_site')""")
+    acoes = {x["acao"] for x in cur.fetchall()}
+checar("configurar, pedir e enviar comprovante ficam na auditoria",
+       {"configurar", "pedir_pelo_site", "comprovante_pelo_site"} <= acoes, acoes)
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)

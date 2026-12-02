@@ -21,6 +21,9 @@ from fastapi import HTTPException, UploadFile
 from database import get_cursor
 
 PREFIXO_URL = "/arquivos"
+# 🔑 (173) Arquivos que a rota pública NÃO entrega, pelo começo do nome: o comprovante de Pix que o
+# cliente envia pelo site tem nome, banco e parte do CPF dele. Só sai por rota com login.
+PRIVADOS = ("vale-comprovante-",)
 
 # SVG fica de fora de propósito: SVG é executável (pode carregar script) e a
 # logo é exibida em página autenticada.

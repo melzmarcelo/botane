@@ -30,6 +30,13 @@ export type Vale = {
   /** Quando a pessoa compartilhou pelo WhatsApp do celular da loja (o sistema não vê a entrega). */
   enviado_em: string | null;
   enviado_por: string | null;
+  /** 173: BALCAO (emitido na loja) ou SITE (o cliente pediu pelo site e paga por Pix). */
+  origem: "BALCAO" | "SITE";
+  /** Quem pediu pelo site (o nome do cadastro). Nulo no balcão. */
+  comprador: string | null;
+  /** O cliente enviou o comprovante do Pix pelo site. Abre por `abrirComprovante`. */
+  tem_comprovante: boolean;
+  comprovante_em: string | null;
   confirmado_em: string | null;
   confirmado_por: string | null;
   motivo: string | null;
@@ -54,9 +61,10 @@ export const FORMAS: { v: FormaDePagamento; r: string }[] = [
   { v: "PDV", r: "PDV" },
 ];
 
-export function listar(parametros: Record<string, string>, filtros: { situacao: string; busca: string }) {
+export function listar(parametros: Record<string, string>, filtros: { situacao: string; busca: string; origem?: string }) {
   const q = new URLSearchParams(parametros);
   if (filtros.situacao) q.set("situacao", filtros.situacao);
+  if (filtros.origem) q.set("origem", filtros.origem);
   if (filtros.busca.trim()) q.set("busca", filtros.busca.trim());
   return api.listar<Vale>(`/vales/emissoes?${q}`);
 }
@@ -73,6 +81,12 @@ export const cancelar = (id: number, motivo: string) =>
   api.post<Vale>(`/vales/emissoes/${id}/cancelar`, { motivo });
 
 export const imprimir = (id: number) => api.abrir(`/vales/emissoes/${id}/vale.pdf`);
+
+/** 173: o comprovante do Pix que o cliente enviou pelo site (foto ou PDF), numa aba nova. */
+export const abrirComprovante = (id: number) => api.abrir(`/vales/emissoes/${id}/comprovante`);
+
+/** A referência que vai no Pix do site e aparece no extrato (igual à da API). */
+export const referenciaDoPix = (id: number) => `VALE${id}`;
 
 /** O código inteiro, para escrever no cartão à mão. ⚠️ Cada consulta fica na auditoria. */
 export const verCodigo = (id: number) => api.post<{ codigo: string }>(`/vales/emissoes/${id}/codigo`, {});

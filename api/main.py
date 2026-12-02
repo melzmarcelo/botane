@@ -95,6 +95,7 @@ from routers import (
     usuarios,
     vales,
     vales_emissao,
+    vales_site,
     vendas,
 )
 from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
@@ -445,6 +446,9 @@ def servir_arquivo(nome: str, request: Request,
     nova nunca é servida do cache antigo. Sem isto seria uma consulta ao banco
     por tela aberta.
     """
+    # ⚠️ (173) O comprovante do cliente fica guardado aqui também, mas não sai pela porta pública.
+    if nome.startswith(arquivos.PRIVADOS):
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado")
     url = f"{arquivos.PREFIXO_URL}/{nome}"
     # 🔑 **`?w=` devolve a imagem no tamanho da tela, em WebP** (Cardápio Vivo, 113):
     # a foto de 2 MB que a casa enviou vira ~60 KB num celular. Só imagem; o resto
@@ -573,6 +577,9 @@ app.include_router(tarefas.router)
 app.include_router(vales.router)
 # Parte 2 (171): a emissão, com o pagamento confirmado antes do código.
 app.include_router(vales_emissao.router)
+# 173: a venda pelo site — a configuração (Pix) aqui; as rotas públicas no mesmo arquivo.
+app.include_router(vales_site.router)
+app.include_router(vales_site.publico)
 
 
 @app.get("/saude", tags=["infra"])

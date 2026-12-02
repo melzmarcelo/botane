@@ -445,6 +445,8 @@ PRESERVADAS = [
     "cardapio_config", "cardapio_excecoes", "cardapio_vivos",
     # O modelo do vale (170) é a arte da casa. Os vales EMITIDOS (171) estão em OPERACAO.
     "vale_modelos",
+    # A venda pelo site (173): o liga/desliga e a chave Pix da loja.
+    "vale_site_config",
 ]
 
 

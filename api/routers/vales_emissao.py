@@ -27,10 +27,11 @@ _VER_CODIGO = requer_permissao("vales.ver_codigo")
 def listar(resposta: Response,
            situacao: str | None = Query(None, pattern="^(AGUARDANDO|ATIVO|CANCELADO)$"),
            busca: str | None = Query(None, max_length=120),
+           origem: str | None = Query(None, pattern="^(BALCAO|SITE)$"),
            limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
            ctx: Contexto = Depends(_VER)) -> list[dict]:
     with get_cursor() as cur:
-        sql, params = servico.consulta(_unidade(cur, ctx), situacao, busca)
+        sql, params = servico.consulta(_unidade(cur, ctx), situacao, busca, origem)
         linhas = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
     return [servico.saida(dict(x)) for x in linhas]
 
@@ -122,6 +123,25 @@ def imprimir_cartoes(id_modelo: int, filtro: CartoesImprimir = Depends(),
                             id_unidade=id_unidade)
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="cartoes-vale-{id_modelo}.pdf"'})
+
+
+@router.get("/{id_vale}/comprovante")
+def comprovante(id_vale: int, ctx: Contexto = Depends(_VER)) -> Response:
+    """O comprovante do Pix que o cliente enviou pelo site (173). ⚠️ Só por aqui, com login.
+
+    A loja vem do VALE (o `api.abrir` não manda `X-Unidade`), conferida com o que a pessoa enxerga.
+    """
+    with get_cursor() as cur:
+        cur.execute("SELECT id_unidade, comprovante_url FROM vales WHERE id = %s", (id_vale,))
+        v = cur.fetchone()
+    if not v or not ctx.ve_unidade(v["id_unidade"]):
+        raise HTTPException(status_code=404, detail="Vale não encontrado.")
+    achado = arquivos.ler(v["comprovante_url"]) if v["comprovante_url"] else None
+    if not achado:
+        raise HTTPException(status_code=404, detail="Este vale não tem comprovante.")
+    conteudo, tipo = achado
+    return Response(conteudo, media_type=tipo, headers={"Cache-Control": "private, no-store",
+                                                        "Content-Disposition": f'inline; filename="comprovante-vale-{id_vale}"'})
 
 
 @router.post("/{id_vale}/cancelar")

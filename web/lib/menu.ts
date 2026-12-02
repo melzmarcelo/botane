@@ -357,6 +357,15 @@ export const MENU: GrupoMenu[] = [
         subgrupo: "Vales",
       },
       {
+        // 173: a venda pelo site (liga/desliga e a chave Pix). Só quem tem `vales.site`.
+        href: "/vales/site",
+        nome: "Venda pelo site",
+        icone: "config",
+        chave: "vales.site",
+        soComReservas: true,
+        subgrupo: "Vales",
+      },
+      {
         // 🔑 Catálogos no MESMO nível de Reservas (pedido do dono): é o que o
         // site apresenta, não uma parte da agenda.
         href: "/catalogos",

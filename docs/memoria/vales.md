@@ -105,6 +105,41 @@ imprimir **com o valor, sem o código**.
 - Cobertura: seção 7 da `smoke_vales_emissao.py` (60 no total), `verificar-vales-emissao.mjs` (35) e
   `verificar-vales.mjs` (20). ⚠️ No roteiro, campo de número não se seleciona com clique triplo: Ctrl+A.
 
+## A venda pelo site (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** *"disponibilizar a venda via app de catálogos, onde o usuário pode criar o seu
+vale disponível, realizar o pagamento via chave Pix que seja configurada, enviar o comprovante à loja
+e esta confirmar o pagamento e enviar o vale para o cliente."*
+
+- **Vales ▸ Venda pelo site** (`vale_site_config`, por loja, chave À PARTE `vales.site`, só o
+  Administrador): liga/desliga, tipo e chave Pix, nome de quem recebe (até 25) e cidade (até 15; são os
+  limites do BR Code: maior, o banco recusa), recado ao cliente. Cada troca vai para a auditoria COM a
+  chave (`vale_site`/`configurar`): trocar a chave decide para onde vai o dinheiro.
+- No cadastro, **"Vender pelo site"** por modelo (`vale_modelos.no_site`). Só aparece o modelo pronto
+  para emitir (a mesma regra do balcão). O site só mostra o atalho com tudo junto (`vales_no_site` em `/casa`).
+- 🔑 **O vale do site é o MESMO vale** (`origem = 'SITE'`, `comprador`, `telefone`, `criado_por` nulo;
+  `ck_vale_autor`). AGUARDANDO até a loja confirmar, como o do balcão; a confirmação e o envio pelo
+  WhatsApp são os de sempre. Na Emissão: etiqueta "pelo site", filtro de origem, "ver o comprovante",
+  referência do Pix, e os que têm comprovante sem confirmação vêm primeiro. Alerta `vales.comprovante`.
+- **Pix estático com valor** (`services/pix.py`): copia e cola + QR (`fidelidade_qr.png`), com o valor e o
+  `txid` `VALE{id}`, que aparece no extrato. CRC conferido com o exemplo do manual do Banco Central.
+  ⚠️ O sistema NÃO vê o pagamento: quem confere é a loja (o aviso da confirmação já dizia que o
+  comprovante pode ser falso).
+- 🔑 **O site nunca recebe o código.** O cliente acompanha pelo `token` (situação, Pix, comprovante,
+  validade, "enviado"); o vale pronto chega pela loja. Um token vazado não gasta o vale.
+- ⚠️ **O comprovante tem dado pessoal** (nome, banco, parte do CPF): nome `vale-comprovante-…`, e a rota
+  pública `/arquivos` recusa esse prefixo (`arquivos.PRIVADOS`). A loja abre por
+  `/vales/emissoes/{id}/comprovante` (com login, `no-store`). Coluna `comprovante_url` (com `url` no nome,
+  para a limpeza de órfãos não o apagar). Trocar o comprovante apaga o anterior; depois de confirmado, não troca.
+- Abuso: só cliente CADASTRADO compra (a identificação do site, pelo telefone); `marcar_tentativa` na
+  compra, em "Meus vales" e no comprovante; no máximo **3 vales esperando pagamento por telefone**
+  (com trava, para dois pedidos juntos não passarem). Toque duplo pela `chave`, como o carrinho.
+- ⚠️ **Em casa, o site fala com a API irmã da porta** (3100→9200, 3101→9201): é o que deixa o ambiente
+  dos vales testar o site sem tocar no principal. Fora de casa o endereço é fixo.
+- Cobertura: seção 10 da `smoke_vales_emissao.py` (116 no total) e `web/scripts/verificar-vales-site.mjs`
+  (28; com `FOTOS=<pasta>` guarda as telas). ⚠️ No roteiro, a aba de fundo não desenha quadro e o clique do
+  puppeteer trava: `bringToFront()` antes de usar a outra aba.
+
 ## O que falta decidir (antes das próximas partes)
 
 - Saldo por lançamentos, com estorno em vez de apagar; a baixa exige login e trava o saldo.

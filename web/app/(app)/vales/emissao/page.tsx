@@ -133,7 +133,8 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
 function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
   vale: emissao.Vale; aoFechar: () => void; aoGravar: (v: emissao.Vale) => void;
 }) {
-  const [forma, setForma] = useState<emissao.FormaDePagamento | "">("");
+  // 173: o vale do site foi pago por Pix (é a única forma que o site oferece).
+  const [forma, setForma] = useState<emissao.FormaDePagamento | "">(vale.origem === "SITE" ? "PIX" : "");
   const [pago, setPago] = useState(() => numeroParaMoeda(vale.valor));
   const [cupom, setCupom] = useState("");
   const [erro, setErro] = useState("");
@@ -164,6 +165,20 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
           Confirme só depois de ver o dinheiro na conta, na maquininha ou no caixa (ou a venda paga no PDV). O
           comprovante pode ser falso.
         </Aviso>
+        {vale.origem === "SITE" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-linha px-3 py-2 text-[13.5px]">
+            <span>
+              Pedido pelo site por <b>{vale.comprador}</b>. No extrato, procure a referência{" "}
+              <b className="mono">{emissao.referenciaDoPix(vale.id)}</b>.
+            </span>
+            {vale.tem_comprovante && (
+              <button type="button" className="link-acao" id="confirmar-ver-comprovante"
+                      onClick={() => void emissao.abrirComprovante(vale.id).catch((x) => setErro(frase(x)))}>
+                ver o comprovante
+              </button>
+            )}
+          </div>
+        )}
         <Campo rotulo="Forma de pagamento">
           <select className="campo" id="confirmar-forma" value={forma} required
                   onChange={(e) => setForma(e.target.value as emissao.FormaDePagamento)}>
@@ -463,12 +478,18 @@ export default function PaginaEmissao() {
   const podeVerCodigo = pode("vales.ver_codigo");
   const [lista, setLista] = useState<emissao.Vale[] | null>(null);
   const [situacao, setSituacao] = useState("");
+  const [origem, setOrigem] = useState("");
   const [busca, setBusca] = useState("");
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState("");
   const [janela, setJanela] = useState<Janela | null>(null);
   const [imprimindo, setImprimindo] = useState(0);
-  const pag = usePaginacao("vales-emissao", { filtros: [situacao, busca] });
+  const pag = usePaginacao("vales-emissao", { filtros: [situacao, origem, busca] });
+  // O alerta "vale do site com comprovante" chega com ?situacao=AGUARDANDO.
+  useEffect(() => {
+    const s = new URLSearchParams(window.location.search).get("situacao");
+    if (s && s in emissao.ROTULO_SITUACAO) setSituacao(s);
+  }, []);
   const pedido = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -476,7 +497,7 @@ export default function PaginaEmissao() {
     // ⚠️ Só a resposta do ÚLTIMO pedido vale: a de um filtro antigo, atrasada, não volta por cima.
     const este = ++pedido.current;
     try {
-      const r = await emissao.listar(pag.parametros, { situacao, busca });
+      const r = await emissao.listar(pag.parametros, { situacao, busca, origem });
       if (este !== pedido.current) return;
       setLista(r.itens);
       pag.setTotal(r.total);
@@ -485,7 +506,7 @@ export default function PaginaEmissao() {
       if (este === pedido.current) setErro(frase(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, situacao, busca, pag.offset, pag.porPagina]);
+  }, [pag.pronto, situacao, origem, busca, pag.offset, pag.porPagina]);
 
   useEffect(() => {
     const t = setTimeout(() => void carregar(), busca ? 300 : 0);
@@ -529,7 +550,7 @@ export default function PaginaEmissao() {
           </div>
         ) : undefined}
       />
-      <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,360px)]">
+      <div className="grid gap-3 sm:grid-cols-[240px_160px_minmax(0,360px)]">
         <Campo rotulo="Situação">
           <select className="campo" id="filtro-situacao" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
             <option value="">Todas</option>
@@ -538,8 +559,15 @@ export default function PaginaEmissao() {
             ))}
           </select>
         </Campo>
+        <Campo rotulo="Origem">
+          <select className="campo" id="filtro-origem" value={origem} onChange={(e) => setOrigem(e.target.value)}>
+            <option value="">Todas</option>
+            <option value="BALCAO">Balcão</option>
+            <option value="SITE">Pelo site</option>
+          </select>
+        </Campo>
         <Campo rotulo="Buscar">
-          <input className="campo" id="filtro-busca" value={busca} maxLength={120} placeholder="Nome ou modelo"
+          <input className="campo" id="filtro-busca" value={busca} maxLength={120} placeholder="Nome, modelo, cupom ou telefone"
                  onChange={(e) => setBusca(e.target.value)} />
         </Campo>
       </div>
@@ -547,24 +575,48 @@ export default function PaginaEmissao() {
       {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {!lista ? (!erro && <Carregando />) : !lista.length ? (
-        <Vazio>{situacao || busca ? "Nenhum vale com esse filtro." : "Nenhum vale emitido ainda."}</Vazio>
+        <Vazio>{situacao || busca || origem ? "Nenhum vale com esse filtro." : "Nenhum vale emitido ainda."}</Vazio>
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2" aria-label="vales emitidos">
           {lista.map((v) => (
-            <li key={v.id} className="cartao flex flex-col gap-3 p-5" data-emitido={v.id} data-situacao={v.situacao}>
+            <li key={v.id} className="cartao flex flex-col gap-3 p-5" data-emitido={v.id} data-situacao={v.situacao}
+                data-origem={v.origem}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="text-[20px] font-bold tracking-tight">{reais(v.valor)}</span>
+                <span className="flex flex-wrap gap-1.5">
+                {v.origem === "SITE" && <Etiqueta cor="neutro">pelo site</Etiqueta>}
                 <Etiqueta cor={v.situacao === "CANCELADO" ? "neutro" : v.situacao === "ATIVO" && !v.vencido ? "erva" : "alerta"}>
                   {v.vencido ? "vencido" : emissao.ROTULO_SITUACAO[v.situacao]}
                 </Etiqueta>
+                </span>
               </div>
               <p className="break-words">
                 {v.presenteia ?? <span className="text-suave">Sem nome de quem presenteia</span>}
                 {v.recebe && <> <span className="text-suave">para</span> {v.recebe}</>}
               </p>
               <p className="text-[13.5px] text-suave">
-                {v.modelo} · emitido em {momento(v.criado_em)} por {v.criado_por}
+                {v.origem === "SITE"
+                  ? <>{v.modelo} · pedido pelo site em {momento(v.criado_em)} por {v.comprador}</>
+                  : <>{v.modelo} · emitido em {momento(v.criado_em)} por {v.criado_por}</>}
               </p>
+              {v.origem === "SITE" && v.situacao === "AGUARDANDO" && (
+                <p className="text-[13.5px]" data-comprovante={v.tem_comprovante ? "sim" : "nao"}>
+                  {v.tem_comprovante ? (
+                    <>
+                      <span className="font-semibold text-alerta">Comprovante enviado em {momento(v.comprovante_em!)}</span>
+                      {" · "}
+                      <button type="button" className="link-acao" data-acao="comprovante"
+                              onClick={() => void emissao.abrirComprovante(v.id).catch((e) => setErro(frase(e)))}>
+                        ver o comprovante
+                      </button>
+                    </>
+                  ) : (
+                    <span className="text-suave">Esperando o Pix e o comprovante do cliente</span>
+                  )}
+                  {v.telefone && <span className="text-suave"> · WhatsApp {telefoneNaTela(v.telefone)}</span>}
+                  <span className="text-suave"> · referência <span className="mono">{emissao.referenciaDoPix(v.id)}</span></span>
+                </p>
+              )}
               {v.situacao === "ATIVO" && (
                 <p className="text-[13.5px] text-suave">
                   Código terminado em <b className="mono">{v.codigo_final}</b> · usar até {dia(v.validade!)} · pago{" "}

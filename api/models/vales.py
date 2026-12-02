@@ -49,6 +49,8 @@ class ValeModeloGravar(BaseModel):
     valores: list[Annotated[Decimal, Field(gt=0, le=100000, decimal_places=2)]] = Field(
         default_factory=list, max_length=12)
     validade_meses: int = Field(default=6, ge=1, le=60)
+    # 173: aparece para venda no site (com a venda pelo site ligada na loja).
+    no_site: bool = False
 
     @field_validator("valores")
     @classmethod
@@ -137,3 +139,47 @@ class ValeCancelar(BaseModel):
     motivo: str = Field(min_length=3, max_length=300)
 
     _m = field_validator("motivo", mode="before")(_limpo)
+
+
+TipoDeChavePix = Literal["CPF", "CNPJ", "TELEFONE", "EMAIL", "ALEATORIA"]
+
+
+class ValeSiteConfig(BaseModel):
+    """A venda pelo site, por loja (173). ⚠️ Os tamanhos do Pix (25 e 15) são conferidos no serviço,
+    que explica em português; aqui o limite é só contra lixo."""
+    ligado: bool = False
+    tipo_chave: TipoDeChavePix | None = None
+    chave_pix: str | None = Field(default=None, max_length=120)
+    recebedor: str | None = Field(default=None, max_length=120)
+    cidade: str | None = Field(default=None, max_length=120)
+    instrucoes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("chave_pix", "recebedor", "cidade", "instrucoes", mode="before")
+    @classmethod
+    def _textos(cls, v):
+        return _limpo(v) or None
+
+
+class ValeDoSite(BaseModel):
+    """O vale que o cliente monta no site. ⚠️ Telefone no CORPO (dado pessoal fora da URL).
+
+    `chave`: uma por montagem, como no carrinho; o toque duplo devolve a mesma compra.
+    """
+    telefone: str = Field(max_length=30)
+    nome: str | None = Field(default=None, min_length=2, max_length=120)
+    id_modelo: int
+    valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
+    presenteia: str | None = Field(default=None, max_length=80)
+    recebe: str | None = Field(default=None, max_length=80)
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+
+    @field_validator("presenteia", "recebe", mode="before")
+    @classmethod
+    def _nomes(cls, v):
+        return _limpo(v) or None
+
+
+class ClienteDosVales(BaseModel):
+    """ "Meus vales" no site: telefone (e nome, se vier) no corpo."""
+    telefone: str = Field(max_length=30)
+    nome: str | None = Field(default=None, max_length=120)

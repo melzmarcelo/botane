@@ -29,10 +29,11 @@ _SQL = """SELECT v.id, v.id_unidade, v.id_modelo, m.nome AS modelo, v.situacao, 
                  v.presenteia, v.recebe, v.codigo, v.validade, v.valor_pago, v.forma_pagamento, v.cupom,
                  v.confirmado_em, uc.nome AS confirmado_por, v.motivo, v.cancelado_em,
                  v.telefone, v.enviado_em, uv.nome AS enviado_por,
-                 v.criado_em, ue.nome AS criado_por
+                 v.origem, v.comprador, v.token, v.comprovante_url, v.comprovante_em,
+                 v.criado_em, coalesce(ue.nome, 'pelo site') AS criado_por
             FROM vales v
             JOIN vale_modelos m ON m.id = v.id_modelo
-            JOIN usuarios ue ON ue.id = v.criado_por
+            LEFT JOIN usuarios ue ON ue.id = v.criado_por
             LEFT JOIN usuarios uc ON uc.id = v.confirmado_por
             LEFT JOIN usuarios uv ON uv.id = v.enviado_por"""
 
@@ -53,32 +54,45 @@ def em_reais(v: Decimal) -> str:
 
 
 def saida(v: dict) -> dict:
-    """O vale para a tela. ⚠️ Sem o código inteiro: só os quatro últimos, para reconhecer."""
+    """O vale para a tela. ⚠️ Sem o código inteiro: só os quatro últimos, para reconhecer.
+
+    ⚠️ Nem o token do site (é do cliente) nem o endereço do comprovante (sai por rota com login).
+    """
     codigo = v.get("codigo")
     vencido = v["situacao"] == "ATIVO" and v["validade"] < relogio.hoje_da_casa()
-    return {**{k: x for k, x in v.items() if k != "codigo"},
+    return {**{k: x for k, x in v.items() if k not in ("codigo", "token", "comprovante_url")},
+            "tem_comprovante": bool(v.get("comprovante_url")),
             "valor": float(v["valor"]),
             "valor_pago": float(v["valor_pago"]) if v["valor_pago"] is not None else None,
             "codigo_final": codigo[-4:] if codigo else None, "vencido": vencido}
 
 
-def consulta(id_unidade: int, situacao: str | None, busca: str | None) -> tuple[str, list]:
-    """A lista, do mais novo para o mais antigo. ⚠️ Não busca pelo código: ele não é dado de lista."""
+def consulta(id_unidade: int, situacao: str | None, busca: str | None,
+             origem: str | None = None) -> tuple[str, list]:
+    """A lista, do mais novo para o mais antigo. ⚠️ Não busca pelo código: ele não é dado de lista.
+
+    🔑 Os do site com comprovante e ainda sem confirmação vêm PRIMEIRO: é o cliente esperando.
+    """
     sql, params = f"{_SQL} WHERE v.id_unidade = %s", [id_unidade]
     if situacao:
         sql += " AND v.situacao = %s"
         params.append(situacao)
+    if origem:
+        sql += " AND v.origem = %s"
+        params.append(origem)
     if busca and busca.strip():
         termo = "%" + busca.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         # O cupom entra na busca: é como o caixa acha o vale vendido no PDV. E o telefone, pelos números.
-        sql += " AND (v.presenteia ILIKE %s OR v.recebe ILIKE %s OR m.nome ILIKE %s OR v.cupom ILIKE %s"
-        params += [termo, termo, termo, termo]
+        sql += (" AND (v.presenteia ILIKE %s OR v.recebe ILIKE %s OR m.nome ILIKE %s OR v.cupom ILIKE %s"
+                " OR v.comprador ILIKE %s")
+        params += [termo, termo, termo, termo, termo]
         digitos = clientes.so_digitos(busca)
         if len(digitos) >= 4:
             sql += " OR v.telefone LIKE %s"
             params.append(f"%{digitos}%")
         sql += ")"
-    return sql + " ORDER BY v.id DESC", params
+    esperando = "(v.situacao = 'AGUARDANDO' AND v.comprovante_url IS NOT NULL)"
+    return sql + f" ORDER BY {esperando} DESC, v.id DESC", params
 
 
 def obter(cur, id_unidade: int, id_vale: int) -> dict:

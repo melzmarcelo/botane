@@ -35,6 +35,8 @@ export type ValeModeloDados = {
   valores: number[];
   /** Quantos meses cada vale dura depois do pagamento confirmado. */
   validade_meses: number;
+  /** 173: à venda no site (com a venda pelo site ligada em Vales ▸ Venda pelo site). */
+  no_site: boolean;
 };
 
 export type ValeModelo = ValeModeloDados & {
