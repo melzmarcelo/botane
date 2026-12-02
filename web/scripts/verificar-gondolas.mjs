@@ -114,6 +114,36 @@ try {
   checar("4 voltam para o estoque: geladeira 6, estoque 14",
     saldo(suco.id, gel) === "6.0" && saldo(suco.id, est) === "14.0", [saldo(suco.id, gel), saldo(suco.id, est)]);
 
+  console.log("\n4. etapa 2: conferir a gôndola (cega) pelo celular");
+  await p.setViewport({ width: 420, height: 900 });
+  await p.goto(`${WEB}/gondolas/conferir`, { waitUntil: "networkidle2" });
+  await p.waitForSelector(`[data-gondola="${gel}"]`, { timeout: 30000 });
+  await p.click(`[data-gondola="${gel}"]`);
+  const item = `[data-conferir="${suco.id}"]`;
+  await p.waitForSelector(item, { timeout: 15000 }).catch(() => {});
+  const textoItem = await p.$eval(item, (e) => e.textContent).catch(() => "");
+  checar("o suco aparece com o que deve ter (12), sem o saldo do sistema", /deve ter 12/.test(textoItem) && !/sistema/i.test(textoItem), textoItem);
+  await p.type(`${item} [data-contado]`, "5");
+  await p.$eval("#lancar-conferencia", (b) => b.scrollIntoView({ block: "center" }));
+  await p.click("#lancar-conferencia");
+  await p.waitForSelector("#resultado-conferencia", { timeout: 15000 }).catch(() => {});
+  checar("lançada: mostra a diferença (-1, o sistema tinha 6) e a geladeira fica com 5",
+    /-1/.test(await p.$eval("#resultado-conferencia", (e) => e.textContent).catch(() => "")) && saldo(suco.id, gel) === "5.0",
+    saldo(suco.id, gel));
+  await p.setViewport({ width: 1300, height: 950 });
+
+  console.log("\n5. etapa 2: os indicadores");
+  await p.goto(`${WEB}/gondolas/reposicao`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#aba-indicadores", { timeout: 20000 });
+  await p.click("#aba-indicadores");
+  await p.waitForSelector("#ind-taxa", { timeout: 20000 }).catch(() => {});
+  checar("a aba Indicadores mostra a taxa de ruptura do período", /%|—/.test(await p.$eval("#ind-taxa", (e) => e.textContent).catch(() => "")));
+  // O botão só aparece depois que o catálogo de relatórios chega (ele é grande).
+  await p.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Imprimir"),
+                          { timeout: 30000 }).catch(() => {});
+  checar("e o botão Imprimir do relatório",
+    await p.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Imprimir")));
+
   checar("nenhum erro de JavaScript nas telas", !erros.length, erros);
 } finally {
   await navegador.close();

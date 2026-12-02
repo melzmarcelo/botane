@@ -374,3 +374,162 @@ def em_ruptura(cur, id_unidade: int, data: date) -> int:
                      LEFT JOIN estoque_saldos s ON s.id_local = v.id_local AND s.id_produto = v.id_produto
                     WHERE coalesce(s.quantidade, 0) <= coalesce(v.ponto_reposicao, 0)""", _p(id_unidade, data))
     return cur.fetchone()["n"]
+
+
+# ----------------------------------------------------------------------------- etapa 2: a conferência
+
+def conferencia(cur, id_unidade: int, id_local: int, data: date, mostrar_saldo: bool = False) -> dict:
+    """O que conferir na gôndola: o planograma do dia e o que mais tiver saldo nela.
+
+    ⚠️ **Cega por padrão** (como a contagem cega do inventário): ver o número do sistema transforma a conferência
+    em "confere". O saldo só vai junto para quem pede `mostrar_saldo` (e a tela não pede).
+    """
+    gondola = _local(cur, id_unidade, id_local, exposicao=True)
+    vig = {v["id_produto"]: v for v in vigentes(cur, id_unidade, data) if v["id_local"] == id_local}
+    cur.execute("SELECT id_produto, quantidade FROM estoque_saldos WHERE id_local = %s AND quantidade <> 0", (id_local,))
+    saldos = {r["id_produto"]: r["quantidade"] for r in cur.fetchall()}
+    ids = sorted(set(vig) | set(saldos))
+    if not ids:
+        return {"id_local": id_local, "gondola": gondola["nome"], "data": data, "itens": []}
+    cur.execute("SELECT id, nome, codigo, um_estoque FROM produtos WHERE id = ANY(%s) ORDER BY lower(nome)", (ids,))
+    itens = []
+    for p in cur.fetchall():
+        v = vig.get(p["id"])
+        itens.append({"id_produto": p["id"], "produto": p["nome"], "codigo": p["codigo"], "um": p["um_estoque"],
+                      "no_planograma": bool(v), "alvo": v["quantidade_alvo"] if v else None,
+                      "saldo": saldos.get(p["id"], Decimal(0)) if mostrar_saldo else None})
+    itens.sort(key=lambda i: (not i["no_planograma"], i["produto"]))
+    return {"id_local": id_local, "gondola": gondola["nome"], "data": data, "itens": itens}
+
+
+def lancar_conferencia(cur, id_unidade: int, id_local: int, data: date, itens: list[dict], chave: str,
+                       id_usuario: int) -> dict:
+    """Acerta a gôndola pelo que se contou: cada diferença vira ajuste (entrada ou saída) no razão, com o nome da
+    conferência. Item sem número não é mexido. Toque duplo pela `chave`."""
+    ja = _rodada_repetida(cur, id_unidade, chave)
+    if ja:
+        return {"id": ja["id"], "repetida": True, "ajustes": 0, "message": "Esta conferência já foi lançada."}
+    gondola = _local(cur, id_unidade, id_local, exposicao=True)
+    feitos, ajustes = [], 0
+    for it in itens:
+        if it.get("contado") is None:
+            continue
+        contado = dec(it["contado"])
+        if contado < 0:
+            raise HTTPException(status_code=400, detail="Quantidade contada não pode ser negativa.")
+        cur.execute("SELECT quantidade FROM estoque_saldos WHERE id_local = %s AND id_produto = %s FOR UPDATE",
+                    (id_local, it["id_produto"]))
+        r = cur.fetchone()
+        sistema = dec(r["quantidade"]) if r else Decimal(0)
+        diferenca = contado - sistema
+        cur.execute("SELECT nome FROM produtos WHERE id = %s", (it["id_produto"],))
+        nome = (cur.fetchone() or {}).get("nome", "?")
+        if diferenca != 0:
+            estoque.lancar(cur, id_unidade=id_unidade, id_local=id_local, id_produto=it["id_produto"],
+                           tipo="AJUSTE_INVENTARIO_ENTRADA" if diferenca > 0 else "AJUSTE_INVENTARIO_SAIDA",
+                           quantidade=abs(diferenca), origem_tipo="GONDOLA",
+                           observacao=f"Conferência da gôndola {gondola['nome']} em {data:%d/%m}", id_usuario=id_usuario)
+            ajustes += 1
+        feitos.append({"id_produto": it["id_produto"], "produto": nome, "sistema": str(sistema),
+                       "contado": str(contado), "diferenca": str(diferenca)})
+    if not feitos:
+        raise HTTPException(status_code=400, detail="Digite o que tem em pelo menos um produto.")
+    cur.execute("""INSERT INTO gondola_rodadas (id_unidade, tipo, data, itens, chave, criado_por, id_local)
+                   VALUES (%s, 'CONFERENCIA', %s, %s, %s, %s, %s) RETURNING id""",
+                (id_unidade, data, Json(feitos), chave, id_usuario, id_local))
+    zerados = sum(1 for f in feitos if dec(f["contado"]) == 0)
+    return {"id": cur.fetchone()["id"], "repetida": False, "conferidos": len(feitos), "ajustes": ajustes,
+            "zerados": zerados, "itens": feitos,
+            "message": f"{len(feitos)} conferido(s), {ajustes} ajuste(s) no estoque."}
+
+
+# ----------------------------------------------------------------------------- etapa 2: os indicadores
+
+def indicadores(cur, id_unidade: int, de: date, ate: date) -> dict:
+    """A ruptura no período, sem rotina agendada: o razão guarda o saldo de cada local depois de cada movimento
+    (`saldo_apos`), então dá para saber quando a gôndola zerou.
+
+    🔑 **Item-dia em ruptura**: um item do planograma daquele dia que ficou sem nada na gôndola em algum momento
+    (algum movimento do dia deixou o saldo em zero ou menos; sem movimento, o saldo que vinha do dia anterior já era
+    zero; ou a conferência daquele dia contou zero). Taxa = item-dias em ruptura ÷ item-dias planejados.
+    ⚠️ **Começar o dia vazio e ser reposto NÃO conta**: a vitrine que devolve a sobra à câmara à noite e é montada de
+    manhã daria 100% todo dia. Conta o que zerou DEPOIS de reposto, ou o dia inteiro vazio.
+    Também: as vendas que saíram com a gôndola sem saldo (reposição não lançada, ou produto que estava lá sem
+    estar no sistema) e a sobra de vitrine (as perdas do fim do dia).
+    """
+    if ate < de:
+        raise HTTPException(status_code=400, detail="O fim do período é antes do início.")
+    if (ate - de).days > 92:
+        raise HTTPException(status_code=400, detail="Escolha um período de até 3 meses.")
+    dias = [de + timedelta(days=n) for n in range((ate - de).days + 1)]
+    planejado = {d: vigentes(cur, id_unidade, d) for d in dias}
+    pares = {(v["id_local"], v["id_produto"]) for vs in planejado.values() for v in vs}
+    if not pares:
+        return {"de": de, "ate": ate, "item_dias": 0, "item_dias_ruptura": 0, "taxa": None, "por_dia": [],
+                "produtos": [], "vendas_sem_saldo": 0, "sobra": {"itens": [], "quantidade": 0, "valor": 0}}
+    locais_g = sorted({l for l, _ in pares})
+    produtos_g = sorted({p for _, p in pares})
+    # O saldo de cada par antes do período (o último movimento até a véspera).
+    cur.execute("""SELECT DISTINCT ON (id_local, id_produto) id_local, id_produto, saldo_apos
+                     FROM estoque_movimentos
+                    WHERE id_local = ANY(%s) AND id_produto = ANY(%s) AND data_movimento < %s
+                    ORDER BY id_local, id_produto, data_movimento DESC, id DESC""", (locais_g, produtos_g, de))
+    antes = {(r["id_local"], r["id_produto"]): dec(r["saldo_apos"]) for r in cur.fetchall()}
+    cur.execute("""SELECT id_local, id_produto, data_movimento::date AS dia, min(saldo_apos) AS minimo,
+                          (array_agg(saldo_apos ORDER BY data_movimento DESC, id DESC))[1] AS fim,
+                          count(*) FILTER (WHERE origem_tipo = 'VENDA' AND saldo_apos < 0) AS vendas_negativas
+                     FROM estoque_movimentos
+                    WHERE id_local = ANY(%s) AND id_produto = ANY(%s) AND data_movimento::date BETWEEN %s AND %s
+                    GROUP BY id_local, id_produto, data_movimento::date""", (locais_g, produtos_g, de, ate))
+    movs = {(r["id_local"], r["id_produto"], r["dia"]): dict(r) for r in cur.fetchall()}
+    cur.execute("""SELECT data, id_local, itens FROM gondola_rodadas
+                    WHERE id_unidade = %s AND tipo = 'CONFERENCIA' AND data BETWEEN %s AND %s""", (id_unidade, de, ate))
+    contou_zero = set()
+    for r in cur.fetchall():
+        for it in r["itens"]:
+            if dec(it.get("contado") or 0) == 0:
+                contou_zero.add((r["id_local"], it["id_produto"], r["data"]))
+
+    cur.execute("SELECT id, nome FROM produtos WHERE id = ANY(%s)", (produtos_g,))
+    nomes = {r["id"]: r["nome"] for r in cur.fetchall()}
+    saldo_corrente = dict(antes)
+    por_dia, por_produto, total, rupturas, vendas_neg = [], {}, 0, 0, 0
+    for d in dias:
+        n_dia, r_dia = 0, 0
+        vig_dia = {(v["id_local"], v["id_produto"]): v for v in planejado[d]}
+        for par in sorted(pares):
+            m = movs.get((par[0], par[1], d))
+            inicio = saldo_corrente.get(par, Decimal(0))
+            if m:
+                vendas_neg += m["vendas_negativas"] or 0
+                saldo_corrente[par] = dec(m["fim"])
+            if par not in vig_dia:
+                continue
+            n_dia += 1
+            vazio = (dec(m["minimo"]) <= 0) if m else (inicio <= 0)
+            if vazio or (par[0], par[1], d) in contou_zero:
+                r_dia += 1
+                g = vig_dia[par]["gondola"]
+                chave = (par[1], g)
+                por_produto[chave] = por_produto.get(chave, 0) + 1
+        total += n_dia
+        rupturas += r_dia
+        por_dia.append({"dia": d, "item_dias": n_dia, "ruptura": r_dia,
+                        "taxa": round(r_dia / n_dia * 100, 1) if n_dia else None})
+    produtos = sorted([{"id_produto": p, "produto": nomes.get(p, "?"), "gondola": g, "dias": n}
+                       for (p, g), n in por_produto.items()], key=lambda x: (-x["dias"], x["produto"]))[:20]
+
+    cur.execute("""SELECT p.nome AS produto, sum(abs(m.quantidade)) AS quantidade, sum(abs(m.custo_total)) AS valor,
+                          p.um_estoque AS um
+                     FROM estoque_movimentos m
+                     JOIN produtos p ON p.id = m.id_produto
+                     JOIN perda_motivos pm ON pm.id = m.id_motivo_perda
+                    WHERE m.id_unidade = %s AND m.tipo = 'SAIDA_PERDA' AND lower(pm.nome) = 'sobra de vitrine'
+                      AND m.data_movimento::date BETWEEN %s AND %s
+                    GROUP BY p.nome, p.um_estoque ORDER BY sum(m.custo_total) DESC""", (id_unidade, de, ate))
+    sobra = [dict(r) for r in cur.fetchall()]
+    return {"de": de, "ate": ate, "item_dias": total, "item_dias_ruptura": rupturas,
+            "taxa": round(rupturas / total * 100, 1) if total else None, "por_dia": por_dia, "produtos": produtos,
+            "vendas_sem_saldo": vendas_neg,
+            "sobra": {"itens": sobra, "quantidade": sum((dec(s["quantidade"]) for s in sobra), Decimal(0)),
+                      "valor": sum((dec(s["valor"]) for s in sobra), Decimal(0))}}

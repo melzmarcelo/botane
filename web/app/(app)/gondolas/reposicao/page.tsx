@@ -13,9 +13,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import CabecalhoTela from "@/components/cabecalho-tela";
+import BotaoExportar from "@/components/exportar";
 import { Aviso, Campo, Carregando, Etiqueta, Vazio } from "@/components/ui";
 import * as g from "@/lib/gondolas";
-import { qtd } from "@/lib/numeros";
+import { qtd, reais } from "@/lib/numeros";
 import { pedirLote } from "@/lib/ordens-compra";
 import { useSessao } from "@/lib/sessao";
 import { novaChave } from "@/lib/vales-emissao";
@@ -294,9 +295,94 @@ function FimDoDia({ data }: { data: string }) {
   );
 }
 
+/** Etapa 2 (176): a ruptura no período, os produtos que mais faltaram e a sobra de vitrine. */
+function Indicadores() {
+  const ate0 = g.hojeIso();
+  const de0 = new Date(new Date(ate0 + "T12:00").getTime() - 6 * 86400000).toISOString().slice(0, 10);
+  const [de, setDe] = useState(de0);
+  const [ate, setAte] = useState(ate0);
+  const [ind, setInd] = useState<g.Indicadores | null>(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    setInd(null);
+    setErro("");
+    g.indicadores(de, ate).then(setInd).catch((e) => setErro(frase(e)));
+  }, [de, ate]);
+  const dia = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <Campo rotulo="De"><input className="campo" type="date" id="ind-de" value={de} max={ate} onChange={(e) => e.target.value && setDe(e.target.value)} /></Campo>
+        <Campo rotulo="Até"><input className="campo" type="date" id="ind-ate" value={ate} min={de} onChange={(e) => e.target.value && setAte(e.target.value)} /></Campo>
+        <BotaoExportar relatorio="gondolas" rotulo="Imprimir" iniciais={{ inicio: de, fim: ate }} />
+      </div>
+      {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      {!ind ? (!erro && <Carregando />) : !ind.item_dias ? (
+        <Vazio>Nenhuma gôndola com planograma no período.</Vazio>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-4" id="cartoes-indicadores">
+            <div className="cartao p-4"><p className="text-[13px] text-suave">Taxa de ruptura</p>
+              <p className="text-[26px] font-bold" id="ind-taxa">{ind.taxa === null ? "—" : `${String(ind.taxa).replace(".", ",")}%`}</p>
+              <p className="text-[12.5px] text-suave">{ind.item_dias_ruptura} de {ind.item_dias} item-dias</p></div>
+            <div className="cartao p-4"><p className="text-[13px] text-suave">Vendas com a gôndola sem saldo</p>
+              <p className="text-[26px] font-bold">{ind.vendas_sem_saldo}</p>
+              <p className="text-[12.5px] text-suave">reposição não lançada?</p></div>
+            <div className="cartao p-4"><p className="text-[13px] text-suave">Sobra de vitrine</p>
+              <p className="text-[26px] font-bold">{reais(Number(ind.sobra.valor))}</p>
+              <p className="text-[12.5px] text-suave">a custo, no fim do dia</p></div>
+            <div className="cartao p-4"><p className="text-[13px] text-suave">Produtos que faltaram</p>
+              <p className="text-[26px] font-bold">{ind.produtos.length}</p></div>
+          </div>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <section className="cartao overflow-x-auto p-0">
+              <h2 className="border-b border-linha px-4 py-2.5 font-bold">Dia a dia</h2>
+              <table className="tabela w-full text-[14px]">
+                <thead><tr><th className="text-left">Dia</th><th className="text-right">Itens</th><th className="text-right">Em ruptura</th><th className="text-right">Taxa</th></tr></thead>
+                <tbody>{ind.por_dia.map((d) => (
+                  <tr key={d.dia}><td>{dia(d.dia)}</td><td className="mono text-right">{d.item_dias}</td>
+                    <td className="mono text-right">{d.ruptura}</td>
+                    <td className="mono text-right">{d.taxa === null ? "—" : `${String(d.taxa).replace(".", ",")}%`}</td></tr>
+                ))}</tbody>
+              </table>
+            </section>
+            <section className="cartao overflow-x-auto p-0">
+              <h2 className="border-b border-linha px-4 py-2.5 font-bold">O que mais faltou</h2>
+              {!ind.produtos.length ? <p className="p-4 text-suave">Nenhuma ruptura no período.</p> : (
+                <table className="tabela w-full text-[14px]" id="ind-produtos">
+                  <thead><tr><th className="text-left">Produto</th><th className="text-left">Gôndola</th><th className="text-right">Dias</th></tr></thead>
+                  <tbody>{ind.produtos.map((p) => (
+                    <tr key={`${p.id_produto}-${p.gondola}`}><td>{p.produto}</td><td>{p.gondola}</td><td className="mono text-right">{p.dias}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </section>
+          </div>
+          {!!ind.sobra.itens.length && (
+            <section className="cartao overflow-x-auto p-0">
+              <h2 className="border-b border-linha px-4 py-2.5 font-bold">Sobra de vitrine (fim do dia)</h2>
+              <table className="tabela w-full text-[14px]">
+                <thead><tr><th className="text-left">Produto</th><th className="text-right">Quantidade</th><th className="text-right">Custo</th></tr></thead>
+                <tbody>{ind.sobra.itens.map((s) => (
+                  <tr key={s.produto}><td>{s.produto}</td><td className="mono text-right">{qtd(s.quantidade)} {s.um}</td>
+                    <td className="mono text-right">{reais(Number(s.valor))}</td></tr>
+                ))}</tbody>
+              </table>
+            </section>
+          )}
+          <p className="text-[13px] text-suave">
+            Ruptura = item do planograma que ficou sem nada na gôndola no dia (zerou depois de reposto, ficou o dia vazio ou a
+            conferência contou zero). Começar vazio e ser reposto não conta.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function ReposicaoDeGondolas() {
   const [data, setData] = useState(g.hojeIso);
-  const [aba, setAba] = useState<"repor" | "fim">("repor");
+  const [aba, setAba] = useState<"repor" | "fim" | "indicadores">("repor");
   return (
     <div className="flex flex-col gap-5">
       <CabecalhoTela caminho="Estoque" titulo={<>Reposição de gôndolas</>}
@@ -311,9 +397,12 @@ export default function ReposicaoDeGondolas() {
                   className={`btn ${aba === "repor" ? "btn-primario" : "btn-secundario"}`}>Repor</button>
           <button type="button" role="tab" id="aba-fim" aria-selected={aba === "fim"} onClick={() => setAba("fim")}
                   className={`btn ${aba === "fim" ? "btn-primario" : "btn-secundario"}`}>Fim do dia</button>
+          <button type="button" role="tab" id="aba-indicadores" aria-selected={aba === "indicadores"} onClick={() => setAba("indicadores")}
+                  className={`btn ${aba === "indicadores" ? "btn-primario" : "btn-secundario"}`}>Indicadores</button>
         </div>
       </div>
-      {aba === "repor" ? <Repor key={data} data={data} /> : <FimDoDia key={data} data={data} />}
+      {aba === "repor" ? <Repor key={data} data={data} />
+        : aba === "fim" ? <FimDoDia key={data} data={data} /> : <Indicadores />}
     </div>
   );
 }

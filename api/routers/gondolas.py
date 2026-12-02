@@ -3,14 +3,15 @@
 ⚠️ `/locais`, `/reposicao` e `/encerramento` vêm antes de `/{id_local}/...`.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query, Response
 
 import auditoria
 import relogio
 from database import get_cursor
-from models.gondolas import FimDoDia, ItemDoPlanograma, LocalDaGondola, ProduzirParaGondola, Reposicao
+from models.gondolas import (ConferenciaDaGondola, FimDoDia, ItemDoPlanograma, LocalDaGondola,
+                             ProduzirParaGondola, Reposicao)
 from seguranca import Contexto, requer_permissao, unidade_atual
 from services import exportacao, gondolas as servico
 from services import exportacao_catalogo
@@ -19,6 +20,7 @@ router = APIRouter(prefix="/gondolas", tags=["Gôndolas"])
 _VER = requer_permissao("gondolas.configurar", "gondolas.repor")
 _CONFIGURAR = requer_permissao("gondolas.configurar")
 _REPOR = requer_permissao("gondolas.repor")
+_CONFERIR = requer_permissao("gondolas.conferir")
 
 
 def _dia(data: date | None) -> date:
@@ -112,6 +114,34 @@ def lancar_encerramento(body: FimDoDia, ctx: Contexto = Depends(_REPOR)) -> dict
             auditoria.registrar(cur, ctx.id_usuario, "gondola_rodada", r["id"], "encerrar_dia",
                                 depois={"data": str(body.data), "fica": r.get("fica"), "volta": r.get("volta"),
                                         "sai": r.get("sai")}, id_unidade=id_unidade)
+        return r
+
+
+@router.get("/indicadores")
+def indicadores(de: date | None = None, ate: date | None = None, ctx: Contexto = Depends(_VER)) -> dict:
+    """A ruptura no período (padrão: os últimos 7 dias), os produtos que mais faltam e a sobra de vitrine."""
+    fim = ate or relogio.hoje_da_casa()
+    with get_cursor() as cur:
+        return servico.indicadores(cur, unidade_atual(cur, ctx), de or fim - timedelta(days=6), fim)
+
+
+@router.get("/{id_local}/conferencia")
+def conferencia(id_local: int, data: date | None = None, ctx: Contexto = Depends(_CONFERIR)) -> dict:
+    """O que conferir na gôndola (cega: sem o saldo do sistema)."""
+    with get_cursor() as cur:
+        return servico.conferencia(cur, unidade_atual(cur, ctx), id_local, _dia(data))
+
+
+@router.post("/{id_local}/conferencia", status_code=201)
+def lancar_conferencia(id_local: int, body: ConferenciaDaGondola, ctx: Contexto = Depends(_CONFERIR)) -> dict:
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        r = servico.lancar_conferencia(cur, id_unidade, id_local, body.data, [i.model_dump() for i in body.itens],
+                                       body.chave, ctx.id_usuario)
+        if not r["repetida"]:
+            auditoria.registrar(cur, ctx.id_usuario, "gondola_rodada", r["id"], "conferir",
+                                depois={"gondola": id_local, "conferidos": r["conferidos"], "ajustes": r["ajustes"]},
+                                id_unidade=id_unidade)
         return r
 
 

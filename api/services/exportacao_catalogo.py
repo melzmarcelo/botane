@@ -2653,6 +2653,36 @@ FILTROS["situacao_vale"] = {
                               {"valor": "CANCELADO", "nome": "cancelado"}]}
 
 
+def _gondolas(cur, id_unidade: int, f: dict) -> Saida:
+    """Ruptura de gôndola no período (176, etapa 2): os produtos que mais faltaram, o dia a dia e a sobra de vitrine.
+
+    ⚠️ A mesma conta da tela (`gondolas.indicadores`).
+    """
+    from services import gondolas
+    inicio, fim = _periodo(f)
+    r = gondolas.indicadores(cur, id_unidade, inicio, fim)
+    cem = lambda v: None if v is None else Decimal(str(v)).quantize(Decimal("0.01"))  # noqa: E731
+    return Saida(
+        r["produtos"],
+        [("produto", "Produto"), ("gondola", "Gôndola"), ("dias", "Dias em ruptura")],
+        f"Ruptura de gôndola — {_intervalo(inicio, fim)}",
+        [("Período", _intervalo(inicio, fim)), ("Item-dias planejados", r["item_dias"]),
+         ("Item-dias em ruptura", r["item_dias_ruptura"]),
+         ("Taxa de ruptura", f"{r['taxa']:.1f}%".replace(".", ",") if r["taxa"] is not None else "—"),
+         ("Vendas com a gôndola sem saldo", r["vendas_sem_saldo"]),
+         ("Sobra de vitrine (custo)", cem(r["sobra"]["valor"]))],
+        inicio, fim,
+        anexos=[
+            ([{**d, "taxa": f"{d['taxa']:.1f}%".replace(".", ",") if d["taxa"] is not None else "—"} for d in r["por_dia"]],
+             [("dia", "Dia"), ("item_dias", "Itens planejados"), ("ruptura", "Em ruptura"), ("taxa", "Taxa")],
+             "Dia a dia", None),
+            ([{**s, "valor": cem(s["valor"])} for s in r["sobra"]["itens"]],
+             [("produto", "Produto"), ("quantidade", "Quantidade"), ("um", "Unid."), ("valor", "Custo")],
+             "Sobra de vitrine (fim do dia)", None),
+        ],
+    )
+
+
 def _recebimento_notas(cur, id_unidade: int, f: dict) -> Saida:
     """Recebimento de notas (162): quem recebeu cada nota e se ela já chegou ao sistema.
 
@@ -3967,6 +3997,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "Os vales emitidos no período (valor, pagamento, saldo) e as baixas e estornos feitos na loja, "
         "com o vendido, o recebido, o usado e o saldo que ainda está com os clientes.",
         "vales.relatorio", "vales", ("periodo", "situacao_vale"), _vales),
+    # 🔑 (176) A ruptura de gôndola e a sobra de vitrine.
+    "gondolas": Relatorio(
+        "Ruptura de gôndola",
+        "Quantos itens do planograma ficaram sem nada na gôndola, dia a dia, os produtos que mais faltaram, as vendas "
+        "feitas com a gôndola sem saldo e a sobra de vitrine do fim do dia.",
+        "gondolas.repor", "ruptura-de-gondola", ("periodo",), _gondolas),
     "recebimento-notas": Relatorio(
         "Recebimento de notas",
         "As notas que chegaram com a mercadoria: quem recebeu, quando, e se já estão no sistema.",
@@ -4061,7 +4097,7 @@ RELATORIOS: dict[str, Relatorio] = {
 GRUPOS = {
     "saldos": "Estoque", "saldos-rede": "Estoque", "movimentos": "Estoque", "vencimentos": "Estoque",
     "movimentacao": "Estoque", "inventario-valorizado": "Estoque", "perdas": "Estoque",
-    "entradas-por-nota": "Estoque",
+    "entradas-por-nota": "Estoque", "gondolas": "Estoque",
     "vendas": "Vendas", "vendas-documentos": "Vendas", "vendas-motivos": "Vendas",
     "vendas-pagamentos": "Vendas", "caixa": "Vendas", "recebimento-notas": "Compras",
     "contas-pagar": "Financeiro", "contas-fixas": "Financeiro", "pagamentos-pessoa": "Financeiro", "painel-financeiro": "Financeiro", "fluxo-caixa": "Financeiro",

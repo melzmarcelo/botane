@@ -779,8 +779,18 @@
     senão VOLTA. VOLTA = transferência (destino = abastecimento, ou o escolhido); SAI = `SAIDA_PERDA` com o motivo
     "SOBRA DE VITRINE" (criado na 176); FICA só fica registrado.
   - Permissões `gondolas.configurar` (Administrador, Gerente) e `gondolas.repor` (+ Salão e Conferente/Estoque).
-  - Cobertura: `smoke_gondolas.py` (35) e `verificar-gondolas.mjs` (10).
-  - Etapa 2 combinada (não feita): conferência rápida da gôndola pelo celular e indicadores de ruptura por semana.
+  - **Etapa 2** (mesmo dia, dono: "pode seguir com a etapa 2, e nas demais sem questionar"):
+    - **Conferir gôndola** (`/gondolas/conferir`, chave À PARTE `gondolas.conferir`: Administrador, Gerente,
+      Conferente/Estoque, porque ajusta o razão). Cega (o saldo do sistema não sai da API para a tela); item em
+      branco não mexe; diferença = `AJUSTE_INVENTARIO_ENTRADA/SAIDA`, origem GONDOLA, com o nome da conferência;
+      rodada CONFERENCIA (com `id_local`). Feita para o celular.
+    - **Indicadores** (aba na Reposição, `/gondolas/indicadores`, relatório `gondolas` "Ruptura de gôndola" em
+      Estoque): sem rotina agendada, pelo `saldo_apos` do razão. Item-dia em ruptura = item do planograma do dia
+      que zerou (algum movimento do dia ≤ 0), ficou o dia vazio (sem movimento e o saldo de antes ≤ 0) ou a
+      conferência contou zero. ⚠️ Começar o dia vazio e ser reposto NÃO conta (a vitrine montada de manhã daria
+      100%). Também: vendas que saíram com a gôndola negativa (reposição não lançada) e a sobra de vitrine (as
+      perdas do fim do dia; ⚠️ o razão grava saída com sinal: somar `abs`). Período de até 3 meses.
+  - Cobertura: `smoke_gondolas.py` (46) e `verificar-gondolas.mjs` (14).
 
 ## Armadilhas já pagas
 

@@ -228,6 +228,46 @@ st, r = chamar("DELETE", f"/gondolas/{g1}/itens/{fixo_agua['id']}", token=token)
 st, its2 = chamar("GET", f"/gondolas/{g1}/itens", token=token)
 checar("a água sai do planograma da geladeira", st == 200 and all(i["id_produto"] != agua for i in its2), its2)
 
+print("\n8. etapa 2: a conferência rápida (cega) acerta a gôndola")
+st, conf = chamar("GET", f"/gondolas/{g1}/conferencia?data={hoje}", token=token)
+cc = next((i for i in conf.get("itens", []) if i["id_produto"] == cerveja), {})
+checar("lista o planograma do dia, sem o saldo do sistema (cega)",
+       st == 200 and cc.get("no_planograma") and cc.get("saldo") is None and float(cc.get("alvo") or 0) == 20 - 8, cc)
+checar("quem não confere não abre (403)", chamar("GET", f"/gondolas/{g1}/conferencia", token=cozinha)[0] == 403)
+chave_conf = f"conf-{marca}-{uuid.uuid4().hex[:12]}"
+st, r = chamar("POST", f"/gondolas/{g1}/conferencia", {"data": str(hoje), "chave": chave_conf, "itens": [
+    {"id_produto": cerveja, "contado": 5}, {"id_produto": salgado, "contado": 0}, {"id_produto": agua, "contado": None}]},
+               token=token)
+checar("contou 5 cervejas (o sistema tinha 6): um ajuste, e o salgado conferido zerado",
+       st == 201 and r["ajustes"] == 1 and r["conferidos"] == 2 and r["zerados"] == 1, (st, r))
+checar("a geladeira passa a ter 5", saldo(cerveja, g1) == 5, saldo(cerveja, g1))
+with get_cursor() as cur:
+    cur.execute("""SELECT tipo, observacao FROM estoque_movimentos WHERE id_produto = %s AND id_local = %s
+                    AND origem_tipo = 'GONDOLA' AND tipo LIKE 'AJUSTE%%' ORDER BY id DESC LIMIT 1""", (cerveja, g1))
+    aj = dict(cur.fetchone() or {})
+checar("o acerto é ajuste no razão, com o nome da conferência",
+       aj.get("tipo") == "AJUSTE_INVENTARIO_SAIDA" and "Conferência da gôndola" in (aj.get("observacao") or ""), aj)
+st, r = chamar("POST", f"/gondolas/{g1}/conferencia", {"data": str(hoje), "chave": chave_conf, "itens": [
+    {"id_produto": cerveja, "contado": 1}]}, token=token)
+checar("toque duplo não ajusta de novo", st == 201 and r["repetida"] and saldo(cerveja, g1) == 5, r)
+
+print("\n9. etapa 2: os indicadores de ruptura")
+st, ind = chamar("GET", f"/gondolas/indicadores?de={hoje}&ate={hoje}", token=token)
+# O salgado ficou o dia inteiro vazio (ruptura); o balcão começou vazio mas foi reposto antes de vender (não conta).
+checar("hoje: os itens planejados e quantos ficaram sem nada (o salgado; o balcão reposto não conta)",
+       st == 200 and ind["item_dias"] >= 3 and ind["item_dias_ruptura"] >= 1 and ind["taxa"] is not None
+       and all(pp["gondola"].upper() != f"BALCAO {marca}" for pp in ind["produtos"]), ind)
+checar("os produtos que mais faltaram trazem o salgado (zerado e conferido zero)",
+       any(pp["id_produto"] == salgado for pp in ind["produtos"]), ind["produtos"][:5])
+checar("a sobra de vitrine soma a perda do fim do dia (1 cerveja)",
+       float(ind["sobra"]["quantidade"]) >= 1 and any(f"CERVEJA GONDOLA {marca}" in s["produto"].upper()
+                                                       for s in ind["sobra"]["itens"]), ind["sobra"])
+checar("período invertido: 400", chamar("GET", f"/gondolas/indicadores?de={hoje}&ate={hoje - timedelta(days=1)}",
+                                         token=token)[0] == 400)
+st, dados = chamar("GET", f"/exportar/gondolas/dados?inicio={hoje}&fim={hoje}", token=token)
+checar("o relatório 'Ruptura de gôndola' sai pelo catálogo, com a taxa no resumo",
+       st == 200 and any(k == "Taxa de ruptura" for k, _ in dados.get("resumo", [])), (st, dados.get("resumo")))
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)

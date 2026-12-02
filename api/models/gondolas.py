@@ -61,3 +61,15 @@ class FimDoDia(BaseModel):
     data: date
     chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
     itens: list[LinhaDoFimDoDia] = Field(min_length=1, max_length=500)
+
+
+class LinhaDaConferencia(BaseModel):
+    id_produto: int
+    # Nulo = não conferi este (não mexe).
+    contado: float | None = Field(default=None, ge=0, le=1_000_000)
+
+
+class ConferenciaDaGondola(BaseModel):
+    data: date
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+    itens: list[LinhaDaConferencia] = Field(min_length=1, max_length=500)

@@ -78,3 +78,23 @@ SELECT p.id, x.chave
     ON x.papel = p.nome
  WHERE p.sistema
 ON CONFLICT DO NOTHING;
+
+-- 🔑 Etapa 2 (02/12/2026): a CONFERÊNCIA rápida da gôndola (cega, pelo celular), que acerta o saldo com ajuste.
+-- ⚠️ Mexe no razão: chave própria, com quem já ajusta estoque.
+ALTER TABLE gondola_rodadas DROP CONSTRAINT IF EXISTS gondola_rodadas_tipo_check;
+ALTER TABLE gondola_rodadas DROP CONSTRAINT IF EXISTS ck_gondola_rodada_tipo;
+ALTER TABLE gondola_rodadas ADD CONSTRAINT ck_gondola_rodada_tipo
+    CHECK (tipo IN ('REPOSICAO', 'ENCERRAMENTO', 'CONFERENCIA'));
+-- A gôndola conferida (a rodada de conferência é de uma gôndola só).
+ALTER TABLE gondola_rodadas ADD COLUMN IF NOT EXISTS id_local integer REFERENCES locais_estoque(id);
+
+INSERT INTO permissoes (chave, modulo, descricao, ordem) VALUES
+    ('gondolas.conferir', 'Estoque', 'Gôndolas: conferir o que tem na gôndola e acertar o saldo (ajuste)', 367)
+ON CONFLICT (chave) DO UPDATE
+    SET modulo = EXCLUDED.modulo, descricao = EXCLUDED.descricao, ordem = EXCLUDED.ordem;
+
+INSERT INTO papel_permissoes (id_papel, chave)
+SELECT p.id, 'gondolas.conferir'
+  FROM papeis p
+ WHERE p.sistema AND p.nome IN ('Administrador', 'Gerente', 'Conferente / Estoque')
+ON CONFLICT DO NOTHING;

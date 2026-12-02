@@ -101,8 +101,8 @@ Saldos, movimentos, ajustes, inventário e transferências entre lojas.
 - **Serviços:** `estoque.py` (**a única porta de escrita no razão**), `ajustes.py`, `inventario_selecao.py`, `transferencias.py`, `alertas.py`
 - **Painel, aba "Entradas por nota"** (1.3.30): `GET /estoque/painel/entradas`, `services/painel_entradas.py`, tela `estoque/painel/entradas.tsx`, relatório `entradas-por-nota`; suíte `smoke_painel_entradas.py`, roteiro `verificar-entradas-nota.mjs` (que cobre também a nota recebida)
 - **Telas:** `estoque/`, `ajustes/`, `inventario/` (roteiro `verificar-parcelas.mjs`), `transferencias/`, `rede/`, `alertas/`
-- **Gôndolas** (176): rota `gondolas.py`, serviço `gondolas.py` (planograma, `local_da_venda`, reposição, fim do dia), telas `gondolas/` e `gondolas/reposicao/`; suíte `smoke_gondolas.py`, roteiro `verificar-gondolas.mjs`
-- **Permissões:** `estoque.saldos`, `estoque.entradas`, `estoque.saidas`, `estoque.perdas`, `estoque.ajuste`, `estoque.custo`, `estoque.inventario`, `estoque.inventario_criar`, `estoque.transferencias`, `estoque.transferencia_receber`, `estoque.retroativo`, `gondolas.configurar`, `gondolas.repor`
+- **Gôndolas** (176): rota `gondolas.py`, serviço `gondolas.py` (planograma, `local_da_venda`, reposição, fim do dia), telas `gondolas/`, `gondolas/reposicao/` (com Fim do dia e Indicadores) e `gondolas/conferir/`; relatório `gondolas`; suíte `smoke_gondolas.py`, roteiro `verificar-gondolas.mjs`
+- **Permissões:** `estoque.saldos`, `estoque.entradas`, `estoque.saidas`, `estoque.perdas`, `estoque.ajuste`, `estoque.custo`, `estoque.inventario`, `estoque.inventario_criar`, `estoque.transferencias`, `estoque.transferencia_receber`, `estoque.retroativo`, `gondolas.configurar`, `gondolas.repor`, `gondolas.conferir`
 
 ⚠️ **`estoque_movimentos` é append-only.** Correção é estorno, nunca `UPDATE` ou
 `DELETE` — e é por isso que trocar a unidade de um produto com razão é recusado.

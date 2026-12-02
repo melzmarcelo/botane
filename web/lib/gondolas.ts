@@ -74,3 +74,26 @@ export const lancarFimDoDia = (data: string, chave: string,
 
 /** Hoje no fuso do aparelho, AAAA-MM-DD. */
 export const hojeIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// ----------------------------------------------------------------------------- etapa 2
+
+export type ItemConferencia = {
+  id_produto: number; produto: string; codigo: string | null; um: string | null; no_planograma: boolean;
+  alvo: number | null;
+};
+export const conferencia = (idLocal: number, data: string) =>
+  api.get<{ id_local: number; gondola: string; data: string; itens: ItemConferencia[] }>(`/gondolas/${idLocal}/conferencia?data=${data}`);
+export const lancarConferencia = (idLocal: number, data: string, chave: string,
+                                  itensConf: { id_produto: number; contado: number | null }[]) =>
+  api.post<{ conferidos: number; ajustes: number; zerados: number; repetida: boolean; message: string;
+             itens: { produto: string; sistema: string; contado: string; diferenca: string }[] }>(
+    `/gondolas/${idLocal}/conferencia`, { data, chave, itens: itensConf });
+
+export type Indicadores = {
+  de: string; ate: string; item_dias: number; item_dias_ruptura: number; taxa: number | null;
+  por_dia: { dia: string; item_dias: number; ruptura: number; taxa: number | null }[];
+  produtos: { id_produto: number; produto: string; gondola: string; dias: number }[];
+  vendas_sem_saldo: number;
+  sobra: { itens: { produto: string; quantidade: number; valor: number; um: string | null }[]; quantidade: number; valor: number };
+};
+export const indicadores = (de: string, ate: string) => api.get<Indicadores>(`/gondolas/indicadores?de=${de}&ate=${ate}`);
