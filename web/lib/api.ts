@@ -358,6 +358,33 @@ export const api = {
   },
 
   /**
+   * Um arquivo protegido como Blob, para entregar a outro app (o compartilhar do celular, no vale
+   * enviado pelo WhatsApp, 02/12/2026). A loja vai junto, como em `imagem`.
+   */
+  async arquivo(caminho: string): Promise<Blob> {
+    const pegar = async () =>
+      fetch(BASE + caminho, {
+        headers: {
+          Authorization: `Bearer ${lerSessao(CHAVE_ACCESS)}`,
+          ...(unidadeAtual() ? { "X-Unidade": unidadeAtual()! } : {}),
+        },
+      });
+    let r = await pegar();
+    if (r.status === 401 && (await renovar())) r = await pegar();
+    if (!r.ok) {
+      const texto = await r.text();
+      let dados: unknown = null;
+      try {
+        dados = texto ? JSON.parse(texto) : null;
+      } catch {
+        dados = null;
+      }
+      throw new ErroApi(r.status, mensagemDoErro(dados, r.status));
+    }
+    return r.blob();
+  },
+
+  /**
    * Baixa um arquivo da API. Não dá para usar um link simples: o endpoint exige
    * o token no cabeçalho, e o navegador não manda cabeçalho em navegação.
    */

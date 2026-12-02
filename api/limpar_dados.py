@@ -119,6 +119,9 @@ OPERACAO = [
     # — o horário de funcionamento não é dado de operação.
     # O dia especial (089) é o irmão do bloqueio: exceção de UMA data, e vai com ele.
     "reserva_mesas", "reserva_bloqueios", "reserva_dias_especiais", "reservas",
+    # Os vales emitidos (171) são operação; o modelo deles fica.
+    # As baixas (173) vão antes: apontam para o vale.
+    "vale_baixas", "vale_validades", "vales",
     # A fidelidade (091) pendura no cliente: visitas e prêmios são operação.
     "fidelidade_checkins", "fidelidade_premios", "fidelidade_solicitacoes",
     # O histórico do WhatsApp (099) é operação; os avisos da loja são configuração.
@@ -441,9 +444,10 @@ PRESERVADAS = [
     "catalogo_pedidos_config",
     # O modo do Cardápio Vivo e as exceções por salão/mesa (113) descrevem a casa.
     "cardapio_config", "cardapio_excecoes", "cardapio_vivos",
-    # O modelo do vale (170) é a arte da casa. ⚠️ Os vales EMITIDOS, quando existirem, vão
-    # para OPERACAO.
+    # O modelo do vale (170) é a arte da casa. Os vales EMITIDOS (171) estão em OPERACAO.
     "vale_modelos",
+    # A venda pelo site (173): o liga/desliga e a chave Pix da loja.
+    "vale_site_config",
 ]
 
 

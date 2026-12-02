@@ -332,6 +332,13 @@ label.campo textarea:focus-visible { outline: 2px solid var(--erva); outline-off
 .pedido-meu { border: 1px solid var(--linha); border-radius: var(--raio); padding: 12px 14px;
   display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .pedido-meu .situacao { font-weight: 600; }
+/* 🔑 Vale-presente pelo site (173): a arte do vale escolhido e o QR do Pix. */
+.vale-arte { display: block; width: 100%; border-radius: var(--raio); border: 1px solid var(--linha); }
+.qr-pix { display: block; width: 220px; height: 220px; margin: 4px auto; background: #fff;
+  border-radius: 12px; padding: 6px; image-rendering: pixelated; }
+#bloco-pix { display: flex; flex-direction: column; gap: 12px; }
+.dica-vale { display: block; margin-top: 6px; color: var(--tinta-suave); font-size: 13px; }
+#vale-copia { font: 400 12.5px/1.35 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
 
 .voltar {
   background: none; border: 0; color: var(--tinta-suave); cursor: pointer;
@@ -536,6 +543,10 @@ label.campo input, label.campo select, label.campo textarea {
 .atalho small { color: var(--tinta-suave); font-size: 12.5px; }
 .atalho-cardapio .ico { background: var(--ocre-claro); color: var(--ocre-tinta); }
 .atalho-fidelidade .ico { background: var(--erva-clara); color: var(--erva-texto); }
+.atalho-vale .ico { background: var(--ocre-claro); color: var(--ocre-tinta); }
+/* O terceiro atalho, sozinho na linha, ocupa a linha inteira (como o único). */
+.atalhos > .atalho:last-child:nth-child(odd):not(:only-child) {
+  grid-column: 1 / -1; min-height: 0; flex-direction: row; align-items: center; gap: 14px; }
 
 .bloco-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 8px; }
 .corpo .bloco-titulo h2 { font-size: 20px; }
@@ -1289,6 +1300,61 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
       <div class="itens" id="lista-meus-pedidos"></div>
     </section>
 
+    <!-- ================= vale-presente (173) ================= -->
+    <!-- 🔑 **Pedido do dono (02/12/2026):** o cliente monta o vale, paga por Pix na chave da casa,
+         envia o comprovante; a casa confere, confirma e manda o vale no WhatsApp.
+         ⚠️ O site nunca recebe o código do vale: só a situação da compra. -->
+    <section class="tela" data-tela="vale" aria-labelledby="t-vale">
+      <button class="voltar" data-ir="inicio">‹ voltar</button>
+      <h2 id="t-vale">Vale-presente</h2>
+      <p class="sub-tela">Escolha o vale e o valor. Você paga por Pix e a casa envia o vale no seu WhatsApp.</p>
+      <div class="horarios" id="vale-modelos" role="radiogroup" aria-label="qual vale" hidden></div>
+      <img class="vale-arte" id="vale-arte" alt="" hidden>
+      <div>
+        <span class="rot">Valor</span>
+        <div class="horarios" id="vale-valores" role="radiogroup" aria-label="valor do vale"></div>
+        <small class="dica-vale" id="vale-validade"></small>
+      </div>
+      <label class="campo" for="vale-presenteia">Quem presenteia (opcional)
+        <input id="vale-presenteia" maxlength="80" autocomplete="off">
+      </label>
+      <label class="campo" for="vale-recebe">Para quem é (opcional)
+        <input id="vale-recebe" maxlength="80" autocomplete="off">
+      </label>
+      <div class="regras" id="aviso-vale" hidden></div>
+      <button class="item destaque" id="vale-pedir">Pagar com Pix</button>
+      <button class="item" id="vale-ir-meus">Meus vales</button>
+    </section>
+
+    <section class="tela" data-tela="vale-pix" aria-labelledby="t-vale-pix">
+      <button class="voltar" id="voltar-vale-pix">‹ meus vales</button>
+      <h2 id="t-vale-pix">Pague com Pix</h2>
+      <div class="recibo" id="recibo-vale"></div>
+      <div class="regras" id="situacao-vale" hidden></div>
+      <div id="bloco-pix" hidden>
+        <img class="qr-pix" id="vale-qr" alt="QR do Pix">
+        <label class="campo" for="vale-copia">Pix copia e cola
+          <textarea id="vale-copia" rows="4" readonly></textarea>
+        </label>
+        <button class="item" id="vale-copiar" type="button">Copiar o código Pix</button>
+        <p class="sub-tela" id="vale-chave"></p>
+        <div class="regras" id="vale-instrucoes" hidden></div>
+        <span class="rot">Depois de pagar, envie o comprovante</span>
+        <input type="file" id="vale-arquivo" accept="image/png,image/jpeg,image/webp,application/pdf" hidden>
+        <button class="item destaque" id="vale-enviar-comprovante" type="button">Enviar o comprovante</button>
+      </div>
+      <div class="regras" id="aviso-vale-pix" hidden></div>
+      <div id="zap-vale"></div>
+      <button class="item" data-ir="inicio">Voltar ao início</button>
+    </section>
+
+    <section class="tela" data-tela="meus-vales" aria-labelledby="t-meus-vales">
+      <button class="voltar" id="voltar-meus-vales">‹ vale-presente</button>
+      <h2 id="t-meus-vales">Meus vales</h2>
+      <div class="regras" id="aviso-meus-vales" hidden></div>
+      <div class="itens" id="lista-meus-vales"></div>
+    </section>
+
     <!-- ================= fidelidade ================= -->
     <!-- 🔑 **Pedido do dono (24/09/2026):** *"no site de Reservas o link acima do
          Entre em contato, onde o usuário pode ver quantos pontos tem e quanto falta
@@ -1384,7 +1450,12 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
    `web/public/portal/`, para o feed do Cardápio Vivo voltar ao site no mesmo endereço). A
    API e o feed moram no sistema nos dois casos; em casa, nas portas locais. */
 const LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
-const API = LOCAL ? "http://127.0.0.1:9200" : "https://sistema.botanedeliecafe.com.br/api";
+/* Em casa, cada sistema web local (3100, 3101…) fala com a API da porta irmã (9200, 9201…): é o que
+   deixa um ambiente de teste separado (o dos vales roda na 3101/9201) sem tocar no principal. O site
+   cru da 3200 continua na 9200. ⚠️ Só em casa: fora dela o endereço é fixo. */
+const _PORTA = Number(location.port) || 0;
+const _IRMA = _PORTA > 3100 && _PORTA < 3200 ? _PORTA : 3100;
+const API = LOCAL ? `http://127.0.0.1:${9200 + _IRMA - 3100}` : "https://sistema.botanedeliecafe.com.br/api";
 /* O sistema web, onde mora o Cardápio Vivo (`/c/{loja}`).
    🔑 **16/10/2026 — o MESMO endereço do site.** Desde a virada, `reservas.*` é servido pelo
    app web (regra de ingress), que abre o feed em `reservas.../c/...`: o cliente não sai do
@@ -1392,7 +1463,7 @@ const API = LOCAL ? "http://127.0.0.1:9200" : "https://sistema.botanedeliecafe.c
    casa) não tem o feed ao lado, e vai à 3100.
    ⚠️ Desfazer a virada (a regra de volta ao componente estático) exige desfazer isto: o
    estático não tem `/c/`. */
-const WEB = LOCAL && location.port !== "3100" ? "http://127.0.0.1:3100" : location.origin;
+const WEB = LOCAL && location.port !== String(_IRMA) ? `http://127.0.0.1:${_IRMA}` : location.origin;
 
 /* 🔑 **A loja é ESCOLHIDA pelo cliente** quando há mais de uma com reserva
    (pedido do dono, 24/09/2026). O `<html data-loja>` ficou como reserva: é a
@@ -1773,6 +1844,63 @@ const TRADUCOES = {
   "Li e concordo": ["I have read and agree", "Gelesen und einverstanden"],
   "Não conseguimos carregar o termo agora. Tente de novo.":
     ["We couldn't load the terms right now. Please try again.", "Die Erklärung konnte gerade nicht geladen werden. Bitte versuchen Sie es erneut."],
+
+  // ---- o vale-presente (173)
+  "Vale-presente": ["Gift card", "Gutschein"],
+  "Compre e pague por Pix": ["Buy and pay with Pix", "Kaufen und mit Pix bezahlen"],
+  "Escolha o vale e o valor. Você paga por Pix e a casa envia o vale no seu WhatsApp.":
+    ["Choose the card and the amount. You pay with Pix and we send the card to your WhatsApp.",
+     "Wählen Sie Gutschein und Betrag. Sie zahlen mit Pix, wir schicken den Gutschein per WhatsApp."],
+  "Valor": ["Amount", "Betrag"],
+  "Quem presenteia (opcional)": ["From (optional)", "Von (optional)"],
+  "Para quem é (opcional)": ["To (optional)", "Für (optional)"],
+  "Pagar com Pix": ["Pay with Pix", "Mit Pix bezahlen"],
+  "Meus vales": ["My gift cards", "Meine Gutscheine"],
+  "Escolher o vale": ["Choose the gift card", "Gutschein wählen"],
+  "Ver meus vales": ["See my gift cards", "Meine Gutscheine ansehen"],
+  "Pague com Pix": ["Pay with Pix", "Mit Pix bezahlen"],
+  "Seu vale-presente": ["Your gift card", "Ihr Gutschein"],
+  "Pix copia e cola": ["Pix copy and paste", "Pix Copy & Paste"],
+  "Copiar o código Pix": ["Copy the Pix code", "Pix-Code kopieren"],
+  "Depois de pagar, envie o comprovante": ["After paying, send the receipt", "Nach der Zahlung den Beleg senden"],
+  "Enviar o comprovante": ["Send the receipt", "Beleg senden"],
+  "Trocar o comprovante": ["Replace the receipt", "Beleg ersetzen"],
+  "Enviando…": ["Sending…", "Wird gesendet…"],
+  "Vale por 1 mês depois que a casa confirmar o pagamento.":
+    ["Valid for 1 month after we confirm the payment.", "Gültig 1 Monat nach Bestätigung der Zahlung."],
+  "Vale por {n} meses depois que a casa confirmar o pagamento.":
+    ["Valid for {n} months after we confirm the payment.", "Gültig {n} Monate nach Bestätigung der Zahlung."],
+  "Pague o Pix e envie o comprovante. A casa confere e envia o vale no seu WhatsApp.":
+    ["Pay the Pix and send the receipt. We check it and send the card to your WhatsApp.",
+     "Zahlen Sie per Pix und senden Sie den Beleg. Wir prüfen und schicken den Gutschein per WhatsApp."],
+  "Comprovante recebido. A casa vai conferir o pagamento e enviar o vale no seu WhatsApp.":
+    ["Receipt received. We will check the payment and send the card to your WhatsApp.",
+     "Beleg erhalten. Wir prüfen die Zahlung und schicken den Gutschein per WhatsApp."],
+  "Pagamento confirmado! O vale foi enviado no seu WhatsApp.":
+    ["Payment confirmed! The card was sent to your WhatsApp.", "Zahlung bestätigt! Der Gutschein wurde per WhatsApp gesendet."],
+  "Pagamento confirmado! A casa vai enviar o vale no seu WhatsApp.":
+    ["Payment confirmed! We will send the card to your WhatsApp.", "Zahlung bestätigt! Wir schicken den Gutschein per WhatsApp."],
+  "Usar até {dia}.": ["Use by {dia}.", "Einlösbar bis {dia}."],
+  "Saldo: R$ {saldo}.": ["Balance: R$ {saldo}.", "Guthaben: R$ {saldo}."],
+  "Este pedido foi cancelado pela casa.": ["This order was cancelled.", "Diese Bestellung wurde storniert."],
+  "Para {nome}": ["To {nome}", "Für {nome}"],
+  "para {nome}": ["to {nome}", "für {nome}"],
+  "Referência {ref}": ["Reference {ref}", "Referenz {ref}"],
+  "Chave Pix ({tipo}): {chave} · {recebedor}": ["Pix key ({tipo}): {chave} · {recebedor}", "Pix-Schlüssel ({tipo}): {chave} · {recebedor}"],
+  "Falar com a casa pelo WhatsApp": ["Talk to us on WhatsApp", "Per WhatsApp schreiben"],
+  "Código copiado. Cole no app do seu banco, em Pix copia e cola.":
+    ["Code copied. Paste it in your bank app under Pix copy and paste.", "Code kopiert. In der Bank-App unter Pix Copy & Paste einfügen."],
+  "Comprovante enviado! A casa vai conferir e enviar o vale no seu WhatsApp.":
+    ["Receipt sent! We will check it and send the card to your WhatsApp.", "Beleg gesendet! Wir prüfen und schicken den Gutschein per WhatsApp."],
+  "Comprovante enviado": ["Receipt sent", "Beleg gesendet"],
+  "Esperando o Pix": ["Waiting for the Pix", "Warten auf Pix"],
+  "Pago": ["Paid", "Bezahlt"],
+  "R$ {valor} · {situacao}": ["R$ {valor} · {situacao}", "R$ {valor} · {situacao}"],
+  "Pedido em {dia} · {ref}": ["Ordered on {dia} · {ref}", "Bestellt am {dia} · {ref}"],
+  "Pagar e enviar o comprovante": ["Pay and send the receipt", "Bezahlen und Beleg senden"],
+  "Ver": ["View", "Ansehen"],
+  "Você ainda não pediu vales por aqui.": ["You haven't ordered gift cards here yet.", "Sie haben hier noch keine Gutscheine bestellt."],
+  "Chave aleatória": ["Random key", "Zufallsschlüssel"],
 };
 
 const _chave = (s) => String(s).replace(/\s+/g, " ").trim();
@@ -2065,6 +2193,7 @@ async function carregarCasa() {
   $("#ir-reservar").hidden = casa.reservas_no_site === false;
   montarContato();
   montarPortaDeFidelidade();
+  montarPortaDoVale();
   montarDias();
 }
 
@@ -2084,6 +2213,18 @@ function montarPortaDeFidelidade() {
   $("#atalhos").appendChild(b);
 }
 
+/* 🔑 (173) O vale-presente: só com a venda pelo site ligada, chave Pix e algum vale pronto. */
+function montarPortaDoVale() {
+  if (!casa.vales_no_site || $("#ir-vale")) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "atalho atalho-vale";
+  b.id = "ir-vale";
+  b.innerHTML = `<span class="ico">${ICONES.presente}</span><span class="texto-atalho"><strong>${esc(t("Vale-presente"))}</strong><small>${esc(t("Compre e pague por Pix"))}</small></span>`;
+  b.addEventListener("click", () => abrirVale());
+  $("#atalhos").appendChild(b);
+}
+
 /* ===========================================================================
    LAYOUT NOVO (protótipo aprovado pelo dono, 05/11/2026)
    =========================================================================== */
@@ -2098,6 +2239,7 @@ const ICONES = {
   cardapio: _svg("M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M9 8h6 M9 12h6"),
   cardapioGrande: _svg("M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M9 8h6 M9 12h6", 30),
   pdf: _svg("M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h6", 30),
+  presente: _svg("M4 11h16v9H4z M3 7h18v4H3z M12 7v13 M12 7c-1.5-3-5-3.5-5-1.2C7 7 9.5 7 12 7z M12 7c1.5-3 5-3.5 5-1.2C17 7 14.5 7 12 7z"),
 };
 
 /** "Bom dia!", "Boa tarde!" ou "Boa noite!", pela hora do APARELHO de quem lê. */
@@ -3254,6 +3396,260 @@ async function mostrarMeusPedidos() {
   });
 }
 
+/* ---- vale-presente pelo site (173) ----
+ *
+ * 🔑 **Pedido do dono (02/12/2026):** o cliente monta o vale, paga por Pix na chave da casa e envia o
+ * comprovante; a casa confere, confirma e envia o vale pelo WhatsApp.
+ * ⚠️ **O site nunca recebe o código do vale.** O `token` da compra só mostra a situação, o Pix e o
+ * comprovante — e fica na ABA (`sessionStorage`), como o resto da sessão.
+ */
+const VALE_TOKEN = "botane.vale";
+let vitrineDeVales = null;
+const valeEscolha = { modelo: null, valor: null, chave: null, assinatura: null };
+let compraAberta = null;
+
+function tokenDoVale() {
+  try { return sessionStorage.getItem(VALE_TOKEN); } catch { return null; }
+}
+function guardarTokenDoVale(token) {
+  try {
+    if (token) sessionStorage.setItem(VALE_TOKEN, token);
+    else sessionStorage.removeItem(VALE_TOKEN);
+  } catch { /* sem armazenamento: o F5 volta aos vales */ }
+}
+
+async function abrirVale() {
+  if (!eu.identificado) return identificarPara("vale");
+  avisar("#aviso-vale", "");
+  ir("vale");
+  try {
+    vitrineDeVales = await pedir("/vales");
+  } catch (e) {
+    return avisar("#aviso-vale", e.mensagem || "Não conseguimos carregar os vales agora.");
+  }
+  const lista = vitrineDeVales.ligado ? vitrineDeVales.modelos : [];
+  $("#vale-pedir").hidden = !lista.length;
+  if (!lista.length) {
+    $("#vale-modelos").hidden = true;
+    $("#vale-arte").hidden = true;
+    $("#vale-valores").innerHTML = "";
+    $("#vale-validade").textContent = "";
+    return avisar("#aviso-vale", "A casa não está vendendo vales pelo site agora.");
+  }
+  const caixa = $("#vale-modelos");
+  // Um modelo só: não há o que escolher, a arte já diz qual é.
+  caixa.hidden = lista.length < 2;
+  caixa.innerHTML = lista.map((m) =>
+    `<button class="hora texto" type="button" data-valor="${m.id}">${esc(m.nome)}</button>`).join("");
+  caixa.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("click", () => escolherModeloDoVale(Number(b.dataset.valor))));
+  const atual = lista.find((m) => valeEscolha.modelo && m.id === valeEscolha.modelo.id) || lista[0];
+  escolherModeloDoVale(atual.id, valeEscolha.valor);
+}
+
+function escolherModeloDoVale(id, valor = null) {
+  const m = vitrineDeVales.modelos.find((x) => x.id === id);
+  if (!m) return;
+  valeEscolha.modelo = m;
+  escolher($("#vale-modelos"), String(id));
+  const arte = $("#vale-arte");
+  arte.hidden = !m.imagem_url;
+  if (m.imagem_url) {
+    arte.src = `${API}${m.imagem_url}?w=800`;
+    arte.alt = m.nome;
+  }
+  const valores = $("#vale-valores");
+  valores.innerHTML = m.valores.map((v) =>
+    `<button class="hora" type="button" data-valor="${v}">R$ ${dinheiro(v)}</button>`).join("");
+  valores.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    valeEscolha.valor = Number(b.dataset.valor);
+    escolher(valores, b.dataset.valor);
+    avisar("#aviso-vale", "");
+  }));
+  valeEscolha.valor = valor !== null && m.valores.includes(valor) ? valor : null;
+  if (valeEscolha.valor !== null) escolher(valores, String(valeEscolha.valor));
+  $("#vale-validade").textContent = m.validade_meses === 1
+    ? t("Vale por 1 mês depois que a casa confirmar o pagamento.")
+    : t("Vale por {n} meses depois que a casa confirmar o pagamento.", { n: m.validade_meses });
+}
+
+async function pedirVale() {
+  if (!eu.identificado) return identificarPara("vale");
+  const m = valeEscolha.modelo;
+  if (!m) return avisar("#aviso-vale", "Escolha o vale.");
+  if (valeEscolha.valor === null) return avisar("#aviso-vale", "Escolha o valor do vale.");
+  const presenteia = $("#vale-presenteia").value.trim() || null;
+  const recebe = $("#vale-recebe").value.trim() || null;
+  // 🔑 A mesma chave enquanto nada muda: o toque duplo (ou a rede que falhou) não pede dois vales.
+  const assinatura = JSON.stringify([m.id, valeEscolha.valor, presenteia, recebe]);
+  if (!valeEscolha.chave || valeEscolha.assinatura !== assinatura) {
+    valeEscolha.chave = chaveNova();
+    valeEscolha.assinatura = assinatura;
+  }
+  $("#vale-pedir").disabled = true;
+  let r;
+  try {
+    r = await pedir("/vales", {
+      telefone: eu.telefone, id_modelo: m.id, valor: valeEscolha.valor,
+      presenteia, recebe, chave: valeEscolha.chave,
+    });
+  } catch (e) {
+    $("#vale-pedir").disabled = false;
+    return avisar("#aviso-vale", e.mensagem || "Não conseguimos pedir o vale agora.");
+  }
+  $("#vale-pedir").disabled = false;
+  valeEscolha.chave = null;
+  valeEscolha.assinatura = null;
+  $("#vale-presenteia").value = "";
+  $("#vale-recebe").value = "";
+  mostrarCompra(r);
+}
+
+/** "2026-12-02" (ou com hora) → a data no idioma do site. */
+function diaDoVale(d) {
+  return new Date(d.length === 10 ? d + "T12:00" : d).toLocaleDateString(LOCALE);
+}
+
+function textoDaCompra(c) {
+  if (c.situacao === "AGUARDANDO") {
+    return c.comprovante_enviado
+      ? t("Comprovante recebido. A casa vai conferir o pagamento e enviar o vale no seu WhatsApp.")
+      : t("Pague o Pix e envie o comprovante. A casa confere e envia o vale no seu WhatsApp.");
+  }
+  if (c.situacao === "ATIVO") {
+    return (c.enviado
+      ? t("Pagamento confirmado! O vale foi enviado no seu WhatsApp.")
+      : t("Pagamento confirmado! A casa vai enviar o vale no seu WhatsApp."))
+      + " " + t("Usar até {dia}.", { dia: diaDoVale(c.validade) })
+      + (c.saldo !== null && c.saldo !== c.valor ? " " + t("Saldo: R$ {saldo}.", { saldo: dinheiro(c.saldo) }) : "");
+  }
+  return t("Este pedido foi cancelado pela casa.") + (c.motivo ? " " + t("Motivo: {motivo}", { motivo: c.motivo }) : "");
+}
+
+function mostrarCompra(c) {
+  compraAberta = c;
+  guardarTokenDoVale(c.token);
+  const aguardando = c.situacao === "AGUARDANDO";
+  $("#t-vale-pix").textContent = aguardando ? t("Pague com Pix") : t("Seu vale-presente");
+  $("#recibo-vale").innerHTML = `<span>${esc(c.modelo)}</span><b>R$ ${dinheiro(c.valor)}</b>
+    ${c.recebe ? `<span>${esc(t("Para {nome}", { nome: c.recebe }))}</span>` : ""}
+    <span>${esc(t("Referência {ref}", { ref: c.referencia }))}</span>`;
+  avisar("#situacao-vale", textoDaCompra(c), c.situacao === "CANCELADO");
+  const comPix = aguardando && !!c.pix;
+  $("#bloco-pix").hidden = !comPix;
+  if (comPix) {
+    $("#vale-qr").src = `${API}/publico/${LOJA}/vales/compra/${encodeURIComponent(c.token)}/pix.png`;
+    $("#vale-copia").value = c.pix.copia_e_cola;
+    $("#vale-chave").textContent = t("Chave Pix ({tipo}): {chave} · {recebedor}",
+      { tipo: t(c.pix.tipo), chave: c.pix.chave, recebedor: c.pix.recebedor || "" });
+    const recado = $("#vale-instrucoes");
+    recado.hidden = !c.pix.instrucoes;
+    recado.innerHTML = c.pix.instrucoes ? `<span>${esc(c.pix.instrucoes)}</span>` : "";
+    $("#vale-enviar-comprovante").textContent = c.comprovante_enviado
+      ? t("Trocar o comprovante") : t("Enviar o comprovante");
+  }
+  avisar("#aviso-vale-pix", "");
+  // Para quem preferir conversar (ou mandar o comprovante pelo WhatsApp).
+  const zap = linkZap(t("Olá! Pedi o vale-presente {ref} de R$ {valor} pelo site.",
+    { ref: c.referencia, valor: dinheiro(c.valor) }));
+  $("#zap-vale").innerHTML = zap
+    ? `<a class="item" href="${zap}" target="_blank" rel="noopener">${esc(t("Falar com a casa pelo WhatsApp"))}</a>` : "";
+  ir("vale-pix");
+}
+
+async function abrirCompra(token) {
+  try {
+    mostrarCompra(await pedir(`/vales/compra/${encodeURIComponent(token)}`));
+  } catch {
+    guardarTokenDoVale(null);
+    mostrarMeusVales();
+  }
+}
+
+async function copiarPix() {
+  const campo = $("#vale-copia");
+  try {
+    await navigator.clipboard.writeText(campo.value);
+  } catch {
+    // Sem a área de transferência (http, navegador antigo): seleciona para a pessoa copiar.
+    campo.focus();
+    campo.select();
+    try { document.execCommand("copy"); } catch { /* fica selecionado */ }
+  }
+  avisar("#aviso-vale-pix", t("Código copiado. Cole no app do seu banco, em Pix copia e cola."), false);
+}
+
+async function enviarComprovante() {
+  const entrada = $("#vale-arquivo");
+  const arquivo = entrada.files && entrada.files[0];
+  entrada.value = "";
+  if (!arquivo || !compraAberta) return;
+  const botao = $("#vale-enviar-comprovante");
+  botao.disabled = true;
+  botao.textContent = t("Enviando…");
+  const dados = new FormData();
+  dados.append("arquivo", arquivo);
+  try {
+    const r = await fetch(
+      `${API}/publico/${LOJA}/vales/compra/${encodeURIComponent(compraAberta.token)}/comprovante`,
+      { method: "POST", body: dados });
+    if (!r.ok) {
+      let frase = "";
+      try {
+        const erro = await r.json();
+        frase = typeof erro.detail === "string" ? erro.detail : "";
+      } catch { /* sem corpo */ }
+      throw Object.assign(new Error(String(r.status)), { mensagem: frase });
+    }
+    mostrarCompra(await r.json());
+    avisar("#aviso-vale-pix", t("Comprovante enviado! A casa vai conferir e enviar o vale no seu WhatsApp."), false);
+  } catch (e) {
+    avisar("#aviso-vale-pix", e.mensagem || t("Não conseguimos enviar o comprovante agora. Tente de novo."));
+    botao.textContent = compraAberta.comprovante_enviado ? t("Trocar o comprovante") : t("Enviar o comprovante");
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+const SITUACAO_DO_VALE = { ATIVO: "Pago", CANCELADO: "Cancelado" };
+
+async function mostrarMeusVales() {
+  if (!eu.identificado) return identificarPara("meus-vales");
+  const caixa = $("#lista-meus-vales");
+  caixa.innerHTML = `<p class="vazio">${esc(t("Carregando…"))}</p>`;
+  ir("meus-vales");
+  let r;
+  try {
+    r = await pedir("/vales/meus", { telefone: eu.telefone });
+  } catch (e) {
+    caixa.innerHTML = "";
+    return avisar("#aviso-meus-vales", e.mensagem || "Não conseguimos buscar seus vales.");
+  }
+  avisar("#aviso-meus-vales", "");
+  if (!r.vales.length) {
+    caixa.innerHTML = `<p class="vazio">${esc(t("Você ainda não pediu vales por aqui."))}</p>`;
+    return;
+  }
+  caixa.innerHTML = "";
+  r.vales.forEach((c) => {
+    const situacao = c.situacao === "AGUARDANDO"
+      ? (c.comprovante_enviado ? "Comprovante enviado" : "Esperando o Pix")
+      : SITUACAO_DO_VALE[c.situacao];
+    const el = document.createElement("div");
+    el.className = "pedido-meu";
+    el.dataset.vale = c.referencia;
+    el.innerHTML = `<span class="situacao">${esc(t("R$ {valor} · {situacao}", { valor: dinheiro(c.valor), situacao: t(situacao) }))}</span>
+      <span>${esc(c.modelo)}${c.recebe ? " · " + esc(t("para {nome}", { nome: c.recebe })) : ""}</span>
+      <small>${esc(t("Pedido em {dia} · {ref}", { dia: diaDoVale(c.criado_em), ref: c.referencia }))}</small>`;
+    const b = document.createElement("button");
+    b.className = "item";
+    b.textContent = c.situacao === "AGUARDANDO" ? t("Pagar e enviar o comprovante") : t("Ver");
+    b.addEventListener("click", () => mostrarCompra(c));
+    el.appendChild(b);
+    caixa.appendChild(el);
+  });
+}
+
 /* ---- quem reserva ----
  *
  * 🔑 **Pedido do dono (21/09/2026):** *"para a realização de reserva, precisamos
@@ -3368,6 +3764,11 @@ function voltarAoTelefone() {
       : "Veja suas visitas: comece pelo telefone.";
     return;
   }
+  if (destino === "vale" || destino === "meus-vales") {
+    $("#t-quem").textContent = destino === "vale" ? "Vale-presente" : "Meus vales";
+    $("#sub-quem").textContent = "A casa reconhece você pelo telefone.";
+    return;
+  }
   if (destino === "pedido" || destino === "meus-pedidos") {
     $("#t-quem").textContent = destino === "pedido" ? "Seu pedido" : "Meus pedidos";
     $("#sub-quem").textContent = "A casa reconhece você pelo telefone.";
@@ -3426,7 +3827,8 @@ async function consultarTelefone() {
   $("#avancar").textContent = destino === "reserva" ? "Escolher dia e horário"
     : destino === "fidelidade" ? "Ver meu cartão"
     : destino === "pedido" ? "Enviar o pedido"
-    : destino === "meus-pedidos" ? "Ver meus pedidos" : "Abrir o cardápio";
+    : destino === "meus-pedidos" ? "Ver meus pedidos"
+    : destino === "vale" ? "Escolher o vale" : destino === "meus-vales" ? "Ver meus vales" : "Abrir o cardápio";
   $("#nome-cliente").focus();
 }
 
@@ -3462,6 +3864,8 @@ async function seguirIdentificado() {
   if (destino === "fidelidade") return mostrarCartao();
   if (destino === "pedido") return enviarPedido();
   if (destino === "meus-pedidos") return mostrarMeusPedidos();
+  if (destino === "vale") return abrirVale();
+  if (destino === "meus-vales") return mostrarMeusVales();
   if (destino === "reserva") {
     $("#voltar-reserva").dataset.ir = "inicio";
     await carregarMinhas();
@@ -3498,6 +3902,8 @@ async function identificarParaCatalogo() {
   if (destino === "fidelidade") return mostrarCartao();
   if (destino === "pedido") return enviarPedido();
   if (destino === "meus-pedidos") return mostrarMeusPedidos();
+  if (destino === "vale") return abrirVale();
+  if (destino === "meus-vales") return mostrarMeusVales();
   return entregarCatalogo(destino, eu.nome);
 }
 
@@ -4192,6 +4598,14 @@ function mostrarLojaAtual() {
   });
   $("#ir-meus-pedidos").addEventListener("click", () => { destino = "meus-pedidos"; mostrarMeusPedidos(); });
   $("#pronto-meus-pedidos").addEventListener("click", () => { destino = "meus-pedidos"; mostrarMeusPedidos(); });
+  // O vale-presente (173).
+  $("#vale-pedir").addEventListener("click", () => pedirVale());
+  $("#vale-ir-meus").addEventListener("click", () => mostrarMeusVales());
+  $("#voltar-vale-pix").addEventListener("click", () => mostrarMeusVales());
+  $("#voltar-meus-vales").addEventListener("click", () => abrirVale());
+  $("#vale-copiar").addEventListener("click", () => copiarPix());
+  $("#vale-enviar-comprovante").addEventListener("click", () => $("#vale-arquivo").click());
+  $("#vale-arquivo").addEventListener("change", () => enviarComprovante());
 
   ligarBarraDaSecao();
   recordar();
@@ -4375,6 +4789,13 @@ async function restaurarTela() {
   if (tela === "meus-pedidos") {
     if (eu.identificado) return mostrarMeusPedidos();
     return ir("inicio");
+  }
+  // 173: o vale-presente. O F5 na tela do Pix reabre a MESMA compra (o token fica na aba).
+  if ((tela === "vale" || tela === "vale-pix" || tela === "meus-vales") && casa && casa.vales_no_site) {
+    if (!eu.identificado) return identificarPara(tela === "meus-vales" ? "meus-vales" : "vale");
+    if (tela === "vale-pix" && tokenDoVale()) return abrirCompra(tokenDoVale());
+    if (tela === "meus-vales") return mostrarMeusVales();
+    return abrirVale();
   }
   if (tela === "reserva" || tela === "quem") {
     // 144: com as reservas fora do site, um F5 numa tela antiga volta ao início.

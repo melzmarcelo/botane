@@ -33,15 +33,157 @@ Nome e Quem irá receber — informações adicionadas depois)."*
 - ⚠️ **Foto de celular tem marca de rotação (EXIF):** o navegador gira e o PDF não. `medir` e `pdf`
   giram também; sem isso, as proporções ficam trocadas.
 - Permissões `vales.ver` e `vales.editar` (Administrador e Gerente); quem edita também vê.
-- `vale_modelos` está em `PRESERVADAS` do `limpar_dados.py`. Os vales emitidos irão para `OPERACAO`.
+- `vale_modelos` está em `PRESERVADAS` do `limpar_dados.py`; `vales` (171), em `OPERACAO`.
 - Cobertura: `api/tests/smoke_vales_cadastro.py` (só pela API, sem abrir o banco) e
   `web/scripts/verificar-vales.mjs`.
 
+## Parte 2: a emissão (migração 171, 01/12/2026)
+
+🔑 **Escolhas do dono:** valor **só da lista** do modelo; validade em **meses, por modelo** (padrão 6);
+emitem Administrador, Gerente e **Salão**; o vale só vale **depois do pagamento confirmado**.
+
+- `vales`: AGUARDANDO → ATIVO (confirmado) ou CANCELADO (só antes do pagamento). 🔑 O BANCO garante:
+  `ck_vale_ativo` exige código, validade e pagamento no ATIVO, e proíbe código nos outros.
+- 🔑 **`valor` e `valor_pago` são dois números:** o vale de R$ 100 vendido por R$ 90. Pago maior, não.
+- **A validade conta da CONFIRMAÇÃO** (escolha nossa, dita ao dono): antes dela o vale não servia. Os
+  meses são copiados do modelo no pedido; mudar o modelo não muda o vale.
+- ⚠️ **O código vale dinheiro:** `secrets`, 12 letras sem as que se confundem, índice único. Não vai
+  para a lista (só os 4 últimos), nem para a auditoria, nem para `/arquivos`. Sai no PDF, com
+  `no-store`, e cada impressão fica na auditoria.
+- ⚠️ **Só se emite de modelo com imagem e o Código na arte:** senão o cliente paga por um papel que
+  o caixa não consegue conferir. A reimpressão usa a arte ATUAL do modelo.
+- Toque duplo: `chave` por janela (igual = o mesmo vale; com outros dados = 409). Confirmar trava a
+  linha: quatro juntas dão um código.
+- `vales.confirmar` é separada de `vales.emitir`. O Salão nasce com as duas; a casa tira a de
+  confirmar se quiser que uma pessoa emita e outra confira o dinheiro.
+- Modelo com vale emitido não se apaga (409, e RESTRICT no banco): só se inativa.
+- ⚠️ **Nada vai para vendas, caixa ou financeiro, e não há saldo nem baixa.** Cancelar vale pago
+  (reembolso) também não existe. Falta o relatório da emissão.
+- Cobertura: `smoke_vales_emissao.py` (40) e `web/scripts/verificar-vales-emissao.mjs` (26), os dois
+  verdes em 02/12/2026 sobre a cópia `botane_vales` com dado; a 171 rodou duas vezes sem erro.
+  ⚠️ Vale emitido não se apaga pelo sistema: a limpeza das duas é por SQL e casa com a marca da rodada.
+- ⚠️ No roteiro, o CampoMoeda não se limpa selecionando tudo (o cursor fica preso no fim): apaga-se
+  com Backspace, um algarismo por vez. E `/vales/emissoes` devolve a lista pura, com o total em `X-Total`.
+
+## O balcão: PDV, código à mão e cartões em branco (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** no balcão, o vale é vendido no PDV como o produto VALE-PRESENTE; depois de
+pago, o caixa emite no Botané. O caixa imprime vários cartões do modelo **sem valor, sem data, só
+com os espaços**, e depois escreve à mão o valor e o código de cada vale emitido. Também pode
+imprimir **com o valor, sem o código**.
+
+- Forma de pagamento **PDV**, com o **número do cupom** opcional (`vales.cupom`). O banco garante
+  cupom só com PDV (`ck_vale_cupom`); fora do PDV a API descarta. A busca da lista acha pelo cupom.
+  ⚠️ O cupom não é único: um cupom pode ter vários vales.
+- **Ver código** (`POST /vales/emissoes/{id}/codigo`, chave À PARTE `vales.ver_codigo`, que nasce com
+  Administrador, Gerente e Salão e se tira em Permissões; só de vale pago, `no-store`):
+  sem ele o caixa não teria como copiar o código no cartão. Cada consulta vai para a auditoria
+  (`ver_codigo`), sem o código. ⚠️ É a única saída do código fora do PDF.
+- **Imprimir cartões** (`GET /vales/emissoes/modelos/{id}/cartoes.pdf`, `vales.emitir`): de 1 a 100,
+  em branco ou com um valor DA LISTA; um por folha (no tamanho do cadastro) ou vários na A4
+  (`por_folha_a4` escolhe em pé ou deitada, a que couber mais; contorno cinza para cortar) e, se
+  quiser, uma linha fina onde cada informação será escrita. Exige o modelo pronto (com o Código
+  na arte, para haver o espaço dele). Auditoria `imprimir_cartoes` no modelo.
+- 🔑 O vale, a prova e os cartões passam pela mesma `_cartao` (`services/vales.py`).
+- **Quem presenteia é opcional** (dono, 02/12/2026; `presenteia` perdeu o NOT NULL na 173). Na lista,
+  "Sem nome de quem presenteia". ⚠️ A limpeza do roteiro de navegador é pelo modelo da rodada, não pelo nome.
+- 🔑 **A validade sai como "Usar até: dd/mm/aaaa"** (dono, 02/12/2026; `ROTULO_VALIDADE`). No cartão em
+  branco, "Usar até:" sai impresso e a linha vem depois dele, para escrever só a data.
+- 🔑 **Venda pelo WhatsApp** (dono, 02/12/2026): a conversa é no **celular da loja (99207-9897, WhatsApp
+  Business no aparelho, fora da API)**; alguém negocia, recebe, emite no Botané e o sistema só entrega o
+  PDF. O dono escolheu o celular da loja, e não o número de Avisos (2510-0971, que pediria modelo
+  aprovado na Meta e chegaria de outro número). Também quis **emitir agora e enviar depois**.
+  - `vales.telefone` (opcional, só números, regra `telefone_valido` das reservas), `enviado_em` e
+    `enviado_por`. "Enviar pelo WhatsApp" em todo vale pago (`vales.emitir`); a busca acha pelo telefone.
+  - No celular: `navigator.share` com o PDF (`api.arquivo`). ⚠️ O PDF é buscado AO ABRIR a janela: no
+    iPhone, o compartilhar só abre chamado direto do toque. Cancelar o compartilhar não conta como enviado.
+  - No computador: salva o PDF e abre o `wa.me` (antes de qualquer espera, senão vira popup barrado);
+    depois a pessoa marca "Já enviei". ⚠️ "Enviado" = a pessoa compartilhou; o sistema não vê a entrega.
+  - ⚠️ O PDF tem o código: nunca vai para link público, só para o compartilhar.
+- No cadastro, a posição também em número ("Da esquerda" e "Do topo", em %), além de arrastar.
+  Tamanho da letra e largura do espaço já existiam.
+- Cobertura: seção 7 da `smoke_vales_emissao.py` (60 no total), `verificar-vales-emissao.mjs` (35) e
+  `verificar-vales.mjs` (20). ⚠️ No roteiro, campo de número não se seleciona com clique triplo: Ctrl+A.
+
+## A venda pelo site (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** *"disponibilizar a venda via app de catálogos, onde o usuário pode criar o seu
+vale disponível, realizar o pagamento via chave Pix que seja configurada, enviar o comprovante à loja
+e esta confirmar o pagamento e enviar o vale para o cliente."*
+
+- **Vales ▸ Venda pelo site** (`vale_site_config`, por loja, chave À PARTE `vales.site`, só o
+  Administrador): liga/desliga, tipo e chave Pix, nome de quem recebe (até 25) e cidade (até 15; são os
+  limites do BR Code: maior, o banco recusa), recado ao cliente. Cada troca vai para a auditoria COM a
+  chave (`vale_site`/`configurar`): trocar a chave decide para onde vai o dinheiro.
+- No cadastro, **"Vender pelo site"** por modelo (`vale_modelos.no_site`). Só aparece o modelo pronto
+  para emitir (a mesma regra do balcão). O site só mostra o atalho com tudo junto (`vales_no_site` em `/casa`).
+- 🔑 **O vale do site é o MESMO vale** (`origem = 'SITE'`, `comprador`, `telefone`, `criado_por` nulo;
+  `ck_vale_autor`). AGUARDANDO até a loja confirmar, como o do balcão; a confirmação e o envio pelo
+  WhatsApp são os de sempre. Na Emissão: etiqueta "pelo site", filtro de origem, "ver o comprovante",
+  referência do Pix, e os que têm comprovante sem confirmação vêm primeiro. Alerta `vales.comprovante`.
+- **Pix estático com valor** (`services/pix.py`): copia e cola + QR (`fidelidade_qr.png`), com o valor e o
+  `txid` `VALE{id}`, que aparece no extrato. CRC conferido com o exemplo do manual do Banco Central.
+  ⚠️ O sistema NÃO vê o pagamento: quem confere é a loja (o aviso da confirmação já dizia que o
+  comprovante pode ser falso).
+- 🔑 **O site nunca recebe o código.** O cliente acompanha pelo `token` (situação, Pix, comprovante,
+  validade, "enviado"); o vale pronto chega pela loja. Um token vazado não gasta o vale.
+- ⚠️ **O comprovante tem dado pessoal** (nome, banco, parte do CPF): nome `vale-comprovante-…`, e a rota
+  pública `/arquivos` recusa esse prefixo (`arquivos.PRIVADOS`). A loja abre por
+  `/vales/emissoes/{id}/comprovante` (com login, `no-store`). Coluna `comprovante_url` (com `url` no nome,
+  para a limpeza de órfãos não o apagar). Trocar o comprovante apaga o anterior; depois de confirmado, não troca.
+- Abuso: só cliente CADASTRADO compra (a identificação do site, pelo telefone); `marcar_tentativa` na
+  compra, em "Meus vales" e no comprovante; no máximo **3 vales esperando pagamento por telefone**
+  (com trava, para dois pedidos juntos não passarem). Toque duplo pela `chave`, como o carrinho.
+- ⚠️ **Em casa, o site fala com a API irmã da porta** (3100→9200, 3101→9201): é o que deixa o ambiente
+  dos vales testar o site sem tocar no principal. Fora de casa o endereço é fixo.
+- Cobertura: seção 10 da `smoke_vales_emissao.py` (116 no total) e `web/scripts/verificar-vales-site.mjs`
+  (28; com `FOTOS=<pasta>` guarda as telas). ⚠️ No roteiro, a aba de fundo não desenha quadro e o clique do
+  puppeteer trava: `bringToFront()` antes de usar a outra aba.
+
+## O uso no caixa: saldo, baixa e estorno (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** *"O cliente chega no caixa e apresenta o código; o caixa verifica se é válido e se
+ainda tem saldo, pois pode haver baixas parciais. No PDV informa a forma de pagamento VALE; depois informa
+no Botané a baixa do saldo, total ou parcial, e em mais de um cupom. Ao realizar a baixa, solicitar o número
+do cupom. Uma tela para informar o código, que apresenta o saldo, permite baixas e lista o histórico."*
+
+- **Vales ▸ Usar vale** (`/vales/uso`): digita o código (formata XXXX-XXXX-XXXX enquanto digita; aceita
+  minúscula e espaço), vê saldo, validade, para quem, loja que vendeu, se pode usar e o histórico.
+- 🔑 **`vale_baixas` é append-only**: saldo = valor − baixas + estornos (`vales_uso.SALDO_SQL`, também na
+  Emissão e no site do cliente). Corrigir é ESTORNAR (linha nova com motivo, `id_estornada` único); a baixa
+  fica no histórico, riscada.
+- Baixa: valor ≤ saldo, **cupom obrigatório**, trava o vale (`FOR UPDATE`: duas juntas não passam do saldo),
+  toque duplo pela `chave`. Recusa: aguardando pagamento, cancelado, **vencido** e sem saldo.
+- 🔑 **Vale em qualquer loja da casa** (o código é único); a baixa guarda a loja onde foi usado. Confirmado
+  pelo dono (02/12/2026): *"pode valer em qualquer loja"*.
+- 🔑 **Vencido não aceita baixa** (dono: *"vencido não aceita mesmo"*), **mas quem tem `vales.prorrogar`
+  (Administrador e Gerente) ajusta o vencimento** (*"caso tenha permissão, pode haver ajuste na data"*):
+  "ajustar vencimento" na tela Usar vale, nova data (de hoje a 5 anos) e motivo obrigatório. Serve para
+  prorrogar e para reativar vencido. `vale_validades` guarda cada ajuste (antes, nova, motivo, quem, loja);
+  auditoria `ajustar_validade`. A reimpressão e o site do cliente já mostram a data nova.
+- **Conferência com o PDV**: cada baixa mostra quanto o cupom (`vendas.documento`, mesma loja) recebeu em
+  VALE (`venda_pagamentos.grupo = 'VALE'`, o "VALE PRESENTE" do PDV), ou "ainda não importado".
+  ⚠️ Supõe que o número que o caixa digita é o `documento` da venda importada: conferir com um cupom real.
+- Permissões: `vales.baixar` (Administrador, Gerente, Salão) e `vales.estornar` (Administrador, Gerente).
+  Auditoria `baixar` e `estornar_baixa` (sem o código). ⚠️ O código vai no corpo (POST), nunca na URL.
+- Cobertura: seções 11 e 12 da `smoke_vales_emissao.py` (155 no total) e `web/scripts/verificar-vales-uso.mjs` (22).
+
+## O relatório dos vales emitidos e usados (migração 173, 02/12/2026)
+
+🔑 **Pedido do dono:** *"cria o relatório dos vales emitidos e usados"*. Chave `vales` no catálogo de
+relatórios (`exportacao_catalogo._vales`, área Portal de Clientes), permissão própria `vales.relatorio`
+(Administrador e Gerente). Botão "Relatório" na Emissão (leva a situação filtrada) e no Usar vale.
+- Dois quadros num arquivo (PDF e planilha): os **emitidos na loja no período** (pela data do pedido: valor,
+  pago, forma, cupom da venda, de/para, usar até, usado, saldo, código só com o fim) e os **usados no período**
+  (baixas e estornos FEITOS nesta loja, com a loja que vendeu, quem e o motivo do estorno).
+- Resumo: emitidos, pagos, valor dos vales pagos, recebido, esperando pagamento, usado no período e o
+  **saldo com os clientes** (a vencer e vencido, hoje), que é o que a casa deve em consumo.
+- ⚠️ Filtro novo de exportação precisa entrar em `routers/exportacoes._Filtros` (senão some calado):
+  `situacao_vale` entrou lá.
+- Cobertura: seção 13 da `smoke_vales_emissao.py` (163 no total) e o botão no `verificar-vales-uso.mjs` (23).
+
 ## O que falta decidir (antes das próximas partes)
 
-- **Excluir modelo:** hoje pode, porque não há vale emitido. Quando houver, só inativar.
-- Emissão (valor, validade, quem compra e quem recebe), código aleatório e difícil de adivinhar, e
-  saldo por lançamentos, com estorno em vez de apagar; a baixa exige login e trava o saldo.
 - ⚠️ **O PDV não diz qual vale foi usado**, só a forma e o valor: a baixa é pelo código, no Botané,
   e o total do dia se confere com o PDV.
 - ⚠️ **A receita pode contar em dobro** (a venda do vale e depois o consumo): existe o produto

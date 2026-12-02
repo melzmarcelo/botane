@@ -12,14 +12,16 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
-import { Aviso, Campo, Carregando, Confirmacao, Etiqueta, SeletorDeArquivo } from "@/components/ui";
+import { Aviso, Campo, CampoMoeda, Carregando, Confirmacao, Etiqueta, SeletorDeArquivo } from "@/components/ui";
+import { moedaParaNumero, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import * as vales from "@/lib/vales";
 import ArteDoVale, { dentro } from "./arte-do-vale";
 
 const soDados = (v: vales.ValeModelo): vales.ValeModeloDados => ({
   nome: v.nome, vigencia_de: v.vigencia_de, vigencia_ate: v.vigencia_ate, ativo: v.ativo,
-  largura_mm: v.largura_mm, campos: v.campos,
+  largura_mm: v.largura_mm, campos: v.campos, valores: v.valores, validade_meses: v.validade_meses,
+  no_site: v.no_site,
 });
 
 export default function PaginaDoVale() {
@@ -36,6 +38,7 @@ export default function PaginaDoVale() {
   const [ok, setOk] = useState("");
   const [ocupado, setOcupado] = useState("");
   const [excluindo, setExcluindo] = useState(false);
+  const [novoValor, setNovoValor] = useState("");
 
   const carregar = useCallback(async () => {
     try {
@@ -88,6 +91,13 @@ export default function PaginaDoVale() {
     });
     setEscolhido(marcado ? nome : null);
   };
+
+  function incluirValor() {
+    const n = moedaParaNumero(novoValor);
+    if (!n || dados!.valores.length >= vales.MAXIMO_DE_VALORES) return;
+    if (!dados!.valores.includes(n)) mudar({ valores: [...dados!.valores, n].sort((a, b) => a - b) });
+    setNovoValor("");
+  }
 
   async function gravar() {
     const v = await vales.salvar(id, dados!);
@@ -197,6 +207,48 @@ export default function PaginaDoVale() {
             </label>
           </section>
 
+          <section className="cartao flex flex-col gap-4 p-5" aria-label="valores e validade">
+            <h2 className="text-[17px] font-bold tracking-tight">Valores e validade</h2>
+            {dados.valores.length ? (
+              <ul className="flex flex-wrap gap-2" id="valores-do-vale">
+                {dados.valores.map((v) => (
+                  <li key={v} data-valor={v} className="flex items-center gap-2 rounded-md border border-linha px-3 py-1.5">
+                    {reais(v)}
+                    {editavel && (
+                      <button type="button" className="link-acao" aria-label={`tirar ${reais(v)}`} disabled={!!ocupado}
+                              onClick={() => mudar({ valores: dados.valores.filter((x) => x !== v) })}>tirar</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[13.5px] text-alerta">⚠ Sem valores, este modelo não pode ser emitido.</p>
+            )}
+            {editavel && dados.valores.length < vales.MAXIMO_DE_VALORES && (
+              <div className="flex items-center gap-2" id="incluir-valor">
+                <CampoMoeda valor={novoValor} aoMudar={setNovoValor} desabilitado={!!ocupado} className="min-w-0 flex-1" />
+                <button type="button" className="btn btn-secundario" disabled={!!ocupado || !moedaParaNumero(novoValor)}
+                        onClick={incluirValor}>Incluir</button>
+              </div>
+            )}
+            <Campo rotulo="Validade de cada vale (meses)" dica="Conta a partir da confirmação do pagamento. Mudar aqui não altera os vales já emitidos.">
+              <input className="campo" id="vale-validade" type="number" min={1} max={60} step={1}
+                     value={dados.validade_meses || ""} disabled={parado}
+                     onChange={(e) => mudar({ validade_meses: Number(e.target.value) })} />
+            </Campo>
+            {/* 173: a venda pelo site. Precisa também da venda ligada e da chave Pix (Venda pelo site). */}
+            <label className="flex items-start gap-2">
+              <input type="checkbox" id="vale-no-site" className="mt-1" checked={dados.no_site} disabled={parado}
+                     onChange={(e) => mudar({ no_site: e.target.checked })} />
+              <span>
+                Vender pelo site
+                <span className="block text-[13px] text-suave">
+                  O cliente escolhe o valor, paga por Pix e envia o comprovante. Liga-se em Vales ▸ Venda pelo site.
+                </span>
+              </span>
+            </label>
+          </section>
+
           <section className="cartao flex flex-col gap-4 p-5" aria-label="informações na arte">
             <h2 className="text-[17px] font-bold tracking-tight">O que aparece na arte</h2>
             <p className="text-[13.5px] text-suave">
@@ -241,6 +293,19 @@ export default function PaginaDoVale() {
                       <option value="CENTRO">No centro</option>
                       <option value="DIREITA">À direita</option>
                     </select>
+                  </Campo>
+                </div>
+                {/* Pedido do dono (02/12/2026): posição e tamanho também em número, além de arrastar. */}
+                <div className="grid grid-cols-2 gap-3">
+                  <Campo rotulo="Da esquerda (%)">
+                    <input className="campo" id="campo-x" type="number" min={0} max={100} step={0.5}
+                           value={Math.round(campo.x * 10) / 10} disabled={parado}
+                           onChange={(e) => e.target.value !== "" && mudarCampo(campo.campo, { x: Number(e.target.value) })} />
+                  </Campo>
+                  <Campo rotulo="Do topo (%)">
+                    <input className="campo" id="campo-y" type="number" min={0} max={100} step={0.5}
+                           value={Math.round(campo.y * 10) / 10} disabled={parado}
+                           onChange={(e) => e.target.value !== "" && mudarCampo(campo.campo, { y: Number(e.target.value) })} />
                   </Campo>
                 </div>
                 <Campo rotulo={`Tamanho da letra: ${campo.tamanho}%`}>

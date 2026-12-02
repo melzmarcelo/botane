@@ -45,6 +45,7 @@ from services import whatsapp
 from services import assistente_equipe
 from services import pedidos as pedidos_servico
 from services import marca
+from services import vales_site
 from models.pedidos import PedidoDoCliente, PedidoDoSite
 from models.fidelidade import CheckinDoSite, CodigoDoCaixa, PedidoDeCodigo
 
@@ -215,6 +216,8 @@ def casa(id_unidade: int) -> dict:
             # marca, o site não desenha o botão. ⚠️ Esconder não desliga: o QR da mesa
             # (check-in) continua abrindo a fidelidade, e a agenda do balcão continua.
             **_botoes_do_site(cur, id_unidade),
+            # 🔑 (173) A venda de vales pelo site: ligada, com chave Pix e algum modelo pronto.
+            "vales_no_site": vales_site.no_site(cur, id_unidade),
         }
 
 

@@ -94,6 +94,9 @@ from routers import (
     tokens_api,
     usuarios,
     vales,
+    vales_emissao,
+    vales_site,
+    vales_uso,
     vendas,
 )
 from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
@@ -444,7 +447,8 @@ def servir_arquivo(nome: str, request: Request,
     nova nunca é servida do cache antigo. Sem isto seria uma consulta ao banco
     por tela aberta.
     """
-    # ⚠️ Comprovante e foto de nota ficam guardados aqui também, mas não saem pela porta pública.
+    # ⚠️ Comprovantes (contas a pagar, nota recebida e o do vale pelo site) ficam guardados aqui
+    # também, mas não saem pela porta pública.
     if nome.startswith(arquivos.PRIVADOS):
         raise HTTPException(status_code=404, detail="Arquivo não encontrado")
     url = f"{arquivos.PREFIXO_URL}/{nome}"
@@ -573,6 +577,13 @@ app.include_router(contas_pagar.router)
 app.include_router(tarefas.router)
 # 🔑 Vales (170, 01/12/2026), no Portal de Clientes. Parte 1: o cadastro.
 app.include_router(vales.router)
+# Parte 2 (171): a emissão, com o pagamento confirmado antes do código.
+app.include_router(vales_emissao.router)
+# 173: a venda pelo site — a configuração (Pix) aqui; as rotas públicas no mesmo arquivo.
+app.include_router(vales_site.router)
+app.include_router(vales_site.publico)
+# 173: o uso no caixa (saldo pelo código, baixa com o cupom e estorno).
+app.include_router(vales_uso.router)
 
 
 @app.get("/saude", tags=["infra"])

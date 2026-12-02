@@ -198,23 +198,24 @@ da loja, módulo no catálogo de permissões); ⚠️ as chaves `reservas.*`/`ca
 as rotas `/reservas/...`, a coluna `parametros.reservas_ligado` e os arquivos
 `reservas.md`/`catalogos.md` ficaram, de propósito. Menu: Portal de Clientes →
 Configuração · Reservas (Agenda, Salão) · Clientes · Fidelidade (Prêmios,
-Configuração) · Vales (Cadastro) · Catálogos · Pedidos (Painel, Lista).
+Configuração) · Vales (Cadastro, Emissão, Usar vale, Venda pelo site) · Catálogos · Pedidos (Painel, Lista).
 
-- **Rotas:** `reservas.py`, `fidelidade.py`, `vales.py` (o modelo do vale), `catalogos.py`, `pedidos.py`, `traducao.py` (o cardápio em EN/DE), `publico.py` (o site do cliente), `cardapio_vivo.py` (o cardápio da mesa, `/publico/cardapio/...` e `/cardapio-vivo/...`), `produto_cardapio.py` (vídeo, restrições e adicionais do produto). Serviços do Cardápio Vivo: `cardapio_vivo.py`, `cardapio_pedido.py` (pedido da mesa, chamados, identificação), `cardapio_atencao.py` (o painel Atenção × Vendas), `cardapio_testes.py` (testes A/B e sugestões de destaque)
+- **Rotas:** `reservas.py`, `fidelidade.py`, `vales.py` (o modelo do vale), `vales_emissao.py`, `vales_site.py` (a chave Pix e as rotas públicas da venda pelo site), `vales_uso.py` (saldo, baixa e estorno no caixa), `catalogos.py`, `pedidos.py`, `traducao.py` (o cardápio em EN/DE), `publico.py` (o site do cliente), `cardapio_vivo.py` (o cardápio da mesa, `/publico/cardapio/...` e `/cardapio-vivo/...`), `produto_cardapio.py` (vídeo, restrições e adicionais do produto). Serviços do Cardápio Vivo: `cardapio_vivo.py`, `cardapio_pedido.py` (pedido da mesa, chamados, identificação), `cardapio_atencao.py` (o painel Atenção × Vendas), `cardapio_testes.py` (testes A/B e sugestões de destaque)
 - **Serviços:** `reservas.py`, `reservas_agenda.py` (a regra de disponibilidade),
   `reserva_clientes.py` (quem reserva pelo site, e o limite de abuso),
   `reservas_plano.py` (o Plano de ação: VIPs, organizadores e adormecidos para chamar de volta),
   `reservas_painel.py` (o Painel: dia da semana, mês, objetivo, horário, grupos grandes, ano contra ano e sazonalidade),
   `clientes_painel.py` (o Painel de clientes: base, novos, idade × gênero, cidades, origem, aniversariantes),
   `importacao_leadsfood.py` (contatos, reservas, selos e prêmios do sistema anterior),
-  `vales.py` (o modelo do vale e o PDF dele),
+  `vales.py` (o modelo do vale e o PDF dele), `vales_emissao.py` (pedido, pagamento e código),
+  `vales_site.py` (a venda pelo site: vitrine, compra, comprovante), `pix.py` (o Pix copia e cola com valor), `vales_uso.py` (o uso: saldo, baixa com cupom, estorno),
   `catalogos.py` (a capa), `catalogo_conteudo.py` (o cardápio montado por produtos),
   `pedidos.py` (o pedido pelo cardápio — NÃO vira venda; a casa lança no PDV),
   `traducao.py` (Claude Haiku traduz ao salvar; corrigido à mão não é sobrescrito)
 - **Telas:** `reservas/agenda/`, `reservas/salao/`, `reservas/configuracoes/`,
   `reservas/clientes/` (o grid dos cadastrados), `reservas/plano-de-acao/`, `reservas/painel/`, `reservas/clientes/painel/`, `reservas/clientes/importar/`, `fidelidade/`, `vales/`, `catalogos/`, `pedidos/`
 - **Permissões:** `reservas.ver`, `reservas.editar`, `reservas.configurar`,
-  `vales.ver`, `vales.editar`, `catalogos.ver`, `catalogos.editar`, `pedidos.ver`, `pedidos.operar`
+  `vales.ver`, `vales.editar`, `vales.emitir`, `vales.confirmar`, `vales.ver_codigo`, `vales.site`, `vales.baixar`, `vales.estornar`, `vales.prorrogar`, `vales.relatorio`, `catalogos.ver`, `catalogos.editar`, `pedidos.ver`, `pedidos.operar`
 
 🔑 **É o primeiro módulo LIGADO POR LOJA** (`parametros.reservas_ligado`,
 migração 068). Desligado, ele não existe: sem grupo no menu, com as rotas

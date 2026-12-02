@@ -2547,6 +2547,112 @@ FILTROS["categorias_financeiro"] = {"tipo": "multipla", "rotulo": "Categorias",
                                     "opcoes": _opcoes_categorias_financeiro}
 
 
+def _vales(cur, id_unidade: int, f: dict) -> Saida:
+    """Vales emitidos e usados no período (migração 173, pedido do dono, 02/12/2026).
+
+    Dois quadros num arquivo: os vales EMITIDOS na loja no período (pela data do pedido) e as baixas e
+    estornos FEITOS na loja no período (o vale pode ter sido vendido em outra loja: vale em todas).
+    🔑 O resumo traz o que interessa ao caixa e ao contador: vendido, recebido, usado e o saldo que
+    ainda está com os clientes (o que a casa deve em consumo).
+    ⚠️ Sem o código: só os quatro últimos, como nas telas.
+    """
+    from services import vales_emissao as emissao
+    from services.vales_uso import SALDO_SQL
+    inicio, fim = _periodo(f)
+    situacoes = _lista(f.get("situacao_vale"))
+    cem = lambda v: None if v is None else Decimal(str(v)).quantize(Decimal("0.01"))  # noqa: E731
+    sql = f"""SELECT v.id, v.criado_em, m.nome AS modelo, v.origem, v.situacao, v.valor, v.valor_pago,
+                     v.forma_pagamento, v.cupom, v.presenteia, v.recebe, v.comprador, v.confirmado_em,
+                     v.validade, v.codigo, {SALDO_SQL} AS saldo
+                FROM vales v JOIN vale_modelos m ON m.id = v.id_modelo
+               WHERE v.id_unidade = %s AND v.criado_em::date BETWEEN %s AND %s"""
+    params: list = [id_unidade, inicio, fim]
+    if situacoes:
+        sql += " AND v.situacao = ANY(%s)"
+        params.append(situacoes)
+    cur.execute(sql + " ORDER BY v.criado_em", params)
+    hoje = relogio.hoje_da_casa()
+    emitidos = []
+    for r in cur.fetchall():
+        pago = r["situacao"] == "ATIVO"
+        emitidos.append({
+            "emitido": r["criado_em"].strftime("%d/%m/%Y %H:%M"), "modelo": r["modelo"],
+            "origem": "site" if r["origem"] == "SITE" else "balcão",
+            "situacao": ("vencido" if pago and r["validade"] < hoje else _SITUACAO_VALE[r["situacao"]]),
+            "valor": cem(r["valor"]), "valor_pago": cem(r["valor_pago"]),
+            "forma": emissao.FORMAS.get(r["forma_pagamento"] or "", ""), "cupom": r["cupom"],
+            "presenteia": r["presenteia"] or r["comprador"], "recebe": r["recebe"],
+            "confirmado": r["confirmado_em"].strftime("%d/%m/%Y") if r["confirmado_em"] else None,
+            "validade": r["validade"], "usado": cem(r["valor"] - r["saldo"]) if pago else None,
+            "saldo": cem(r["saldo"]) if pago else None,
+            "codigo": f"…{r['codigo'][-4:]}" if r["codigo"] else None,
+            "_pago": pago, "_valor": r["valor"], "_recebido": r["valor_pago"] or 0,
+        })
+    cur.execute("""SELECT b.criado_em, b.tipo, b.valor, b.cupom, b.motivo, v.codigo, m.nome AS modelo,
+                          coalesce(uv.apelido, uv.nome) AS loja_venda, us.nome AS quem
+                     FROM vale_baixas b
+                     JOIN vales v ON v.id = b.id_vale
+                     JOIN vale_modelos m ON m.id = v.id_modelo
+                     JOIN unidades uv ON uv.id = v.id_unidade
+                     JOIN usuarios us ON us.id = b.criado_por
+                    WHERE b.id_unidade = %s AND b.criado_em::date BETWEEN %s AND %s
+                    ORDER BY b.criado_em""", (id_unidade, inicio, fim))
+    usados = [{"quando": r["criado_em"].strftime("%d/%m/%Y %H:%M"), "codigo": f"…{r['codigo'][-4:]}",
+               "modelo": r["modelo"], "tipo": "baixa" if r["tipo"] == "BAIXA" else "estorno",
+               "valor": cem(r["valor"] if r["tipo"] == "BAIXA" else -r["valor"]), "cupom": r["cupom"],
+               "loja_venda": r["loja_venda"], "quem": r["quem"], "motivo": r["motivo"]}
+              for r in cur.fetchall()]
+    # O saldo com os clientes: todos os vales pagos DESTA loja, separando os vencidos.
+    cur.execute(f"""SELECT coalesce(sum({SALDO_SQL}) FILTER (WHERE v.validade >= %s), 0) AS aberto,
+                           coalesce(sum({SALDO_SQL}) FILTER (WHERE v.validade < %s), 0) AS vencido
+                      FROM vales v WHERE v.id_unidade = %s AND v.situacao = 'ATIVO'""", (hoje, hoje, id_unidade))
+    s = cur.fetchone()
+    pagos = [e for e in emitidos if e["_pago"]]
+    usado = sum((u["valor"] for u in usados), Decimal("0"))
+    for e in emitidos:
+        for k in ("_pago", "_valor", "_recebido"):
+            e.pop(k)
+    resumo = [
+        ("Período", _intervalo(inicio, fim)),
+        ("Vales emitidos", len(emitidos)),
+        ("Pagos", len(pagos)),
+        ("Valor dos vales pagos", cem(sum((e["valor"] for e in pagos), Decimal("0")))),
+        ("Recebido (pago pelos clientes)", cem(sum((e["valor_pago"] or 0 for e in pagos), Decimal("0")))),
+        ("Esperando pagamento", sum(1 for e in emitidos if e["situacao"] == _SITUACAO_VALE["AGUARDANDO"])),
+        ("Usado nesta loja no período (baixas − estornos)", cem(usado)),
+        ("Saldo com os clientes, a vencer (hoje)", cem(s["aberto"])),
+        ("Saldo vencido (hoje)", cem(s["vencido"])),
+    ]
+    return Saida(
+        emitidos,
+        [("emitido", "Emitido em"), ("codigo", "Código"), ("modelo", "Vale"), ("origem", "Origem"),
+         ("situacao", "Situação"), ("valor", "Valor"), ("valor_pago", "Pago"), ("forma", "Forma"),
+         ("cupom", "Cupom da venda"), ("presenteia", "De"), ("recebe", "Para"), ("confirmado", "Pago em"),
+         ("validade", "Usar até"), ("usado", "Usado"), ("saldo", "Saldo")],
+        f"Vales emitidos e usados — {_intervalo(inicio, fim)}",
+        resumo, inicio, fim,
+        anexos=[(usados,
+                 [("quando", "Quando"), ("codigo", "Código"), ("modelo", "Vale"), ("tipo", "O quê"),
+                  ("valor", "Valor"), ("cupom", "Cupom"), ("loja_venda", "Vendido na loja"), ("quem", "Quem"),
+                  ("motivo", "Motivo do estorno")],
+                 "Usados no período (baixas e estornos nesta loja)",
+                 [("Baixas", sum(1 for u in usados if u["tipo"] == "baixa")),
+                  ("Estornos", sum(1 for u in usados if u["tipo"] == "estorno")),
+                  ("Total usado", cem(usado))])],
+    )
+
+
+# Os rótulos da tela da Emissão (`web/lib/vales-emissao.ts`, ROTULO_SITUACAO).
+_SITUACAO_VALE = {"AGUARDANDO": "aguardando pagamento", "ATIVO": "pago", "CANCELADO": "cancelado"}
+
+
+FILTROS["situacao_vale"] = {
+    "tipo": "multipla", "rotulo": "Situação", "ajuda": "todas",
+    "opcoes": lambda _c, _u: [{"valor": "AGUARDANDO", "nome": "aguardando pagamento"},
+                              {"valor": "ATIVO", "nome": "pago"},
+                              {"valor": "CANCELADO", "nome": "cancelado"}]}
+
+
 def _recebimento_notas(cur, id_unidade: int, f: dict) -> Saida:
     """Recebimento de notas (162): quem recebeu cada nota e se ela já chegou ao sistema.
 
@@ -3855,6 +3961,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "vai sair (contas pagas, a pagar, contas fixas, taxas de cartão), com o saldo acumulado.",
         "financeiro.pagar_ver", "fluxo-de-caixa", ("periodo",), _fluxo_caixa),
     # 🔑 O recebimento de notas (162, pedido do dono de 24/11/2026).
+    # 🔑 (173) Os vales: emitidos e usados no período, com o saldo que está com os clientes.
+    "vales": Relatorio(
+        "Vales emitidos e usados",
+        "Os vales emitidos no período (valor, pagamento, saldo) e as baixas e estornos feitos na loja, "
+        "com o vendido, o recebido, o usado e o saldo que ainda está com os clientes.",
+        "vales.relatorio", "vales", ("periodo", "situacao_vale"), _vales),
     "recebimento-notas": Relatorio(
         "Recebimento de notas",
         "As notas que chegaram com a mercadoria: quem recebeu, quando, e se já estão no sistema.",
@@ -3958,7 +4070,7 @@ GRUPOS = {
     "memoria-produto": "Custos e CMV", "precos": "Custos e CMV", "margem": "Custos e CMV",
     "compras": "Compras", "ordens-compra": "Compras",
     "producao": "Produção", "agenda-producao": "Produção", "fichas": "Produção", "etiquetas": "Produção",
-    "reservas-dia": "Portal de Clientes", "pedidos": "Portal de Clientes", "fidelidade": "Portal de Clientes",
+    "reservas-dia": "Portal de Clientes", "pedidos": "Portal de Clientes", "vales": "Portal de Clientes", "fidelidade": "Portal de Clientes",
     "produtos": "Cadastros", "pessoas": "Cadastros",
     "patrimonio": "Patrimônio", "patrimonio-valor": "Patrimônio", "patrimonio-manutencoes": "Patrimônio",
     "acessos": "Administração", "auditoria": "Administração",

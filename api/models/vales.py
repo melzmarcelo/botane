@@ -1,10 +1,16 @@
-"""Modelos dos vales (Portal de Clientes) — parte 1, o cadastro (migração 170)."""
+"""Modelos dos vales (Portal de Clientes) — o cadastro (170) e a emissão (171)."""
 
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+def _limpo(v):
+    """Espaços de sobra fora; só espaços vira vazio (e vazio opcional vira nulo, na classe)."""
+    return " ".join(v.split()) if isinstance(v, str) else v
+
 
 CampoDoVale = Literal["VALOR", "CODIGO", "VALIDADE", "NOME", "PARA"]
 
@@ -39,6 +45,19 @@ class ValeModeloGravar(BaseModel):
     ativo: bool = True
     largura_mm: Decimal = Field(default=Decimal("148"), ge=40, le=400, decimal_places=2)
     campos: list[CampoNaArte] = Field(default_factory=list, max_length=5)
+    # 171: os valores que se pode emitir, e quantos meses cada vale dura.
+    valores: list[Annotated[Decimal, Field(gt=0, le=100000, decimal_places=2)]] = Field(
+        default_factory=list, max_length=12)
+    validade_meses: int = Field(default=6, ge=1, le=60)
+    # 173: aparece para venda no site (com a venda pelo site ligada na loja).
+    no_site: bool = False
+
+    @field_validator("valores")
+    @classmethod
+    def _valores(cls, v):
+        if len(v) != len(set(v)):
+            raise ValueError("Há valores repetidos na lista.")
+        return sorted(v)
 
     @field_validator("nome", mode="before")
     @classmethod
@@ -53,3 +72,148 @@ class ValeModeloGravar(BaseModel):
         if len(nomes) != len(set(nomes)):
             raise ValueError("Cada informação aparece uma vez só na arte.")
         return self
+
+
+class ValeEmitir(BaseModel):
+    """O pedido do vale. ⚠️ `chave` é uma por janela aberta: o toque duplo não cria outro."""
+    id_modelo: int
+    valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
+    # 173: opcional (pedido do dono, 02/12/2026); no balcão, nem sempre se pergunta.
+    presenteia: str | None = Field(default=None, max_length=80)
+    recebe: str | None = Field(default=None, max_length=80)
+    # 173: o WhatsApp do cliente, opcional (venda pelo WhatsApp; o envio pode ser depois).
+    telefone: str | None = Field(default=None, max_length=30)
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+
+    @field_validator("presenteia", "recebe", "telefone", mode="before")
+    @classmethod
+    def _nomes(cls, v):
+        return _limpo(v) or None
+
+
+class ValeConfirmar(BaseModel):
+    # 173: PDV = vendido no PDV como o produto VALE-PRESENTE (o balcão).
+    forma_pagamento: Literal["PIX", "DINHEIRO", "CREDITO", "DEBITO", "PDV"]
+    # Nulo = pagou o valor do vale. Menor, na promoção; maior, nunca.
+    valor_pago: Decimal | None = Field(default=None, gt=0, le=100000, decimal_places=2)
+    # O número do cupom do PDV, opcional. Só vale com a forma PDV; nas outras, some.
+    cupom: str | None = Field(default=None, max_length=30)
+
+    @field_validator("cupom", mode="before")
+    @classmethod
+    def _cupom(cls, v):
+        return _limpo(v) or None
+
+    @model_validator(mode="after")
+    def _cupom_so_no_pdv(self):
+        if self.forma_pagamento != "PDV":
+            self.cupom = None
+        return self
+
+
+class ValeEnviado(BaseModel):
+    """O vale compartilhado pelo WhatsApp do celular da loja. O telefone, se veio, fica no vale."""
+    telefone: str | None = Field(default=None, max_length=30)
+
+    @field_validator("telefone", mode="before")
+    @classmethod
+    def _telefone(cls, v):
+        return _limpo(v) or None
+
+
+class CartoesImprimir(BaseModel):
+    """Cartões para preencher à mão: sem código, sem data, sem nomes.
+
+    🔑 Pedido do dono (02/12/2026): o caixa imprime vários do modelo e escreve depois o valor e o
+    código de cada vale emitido. Com `valor`, o valor já sai impresso (da lista do modelo).
+    """
+    quantidade: int = Field(default=10, ge=1, le=100)
+    valor: Decimal | None = Field(default=None, gt=0, le=100000, decimal_places=2)
+    # CARTAO: um por página, no tamanho do cadastro. A4: quantos couberem na folha, com a linha de corte.
+    folha: Literal["CARTAO", "A4"] = "CARTAO"
+    # Uma linha fina onde cada informação vai ser escrita.
+    linhas: bool = True
+
+
+class ValeCancelar(BaseModel):
+    motivo: str = Field(min_length=3, max_length=300)
+
+    _m = field_validator("motivo", mode="before")(_limpo)
+
+
+TipoDeChavePix = Literal["CPF", "CNPJ", "TELEFONE", "EMAIL", "ALEATORIA"]
+
+
+class ValeSiteConfig(BaseModel):
+    """A venda pelo site, por loja (173). ⚠️ Os tamanhos do Pix (25 e 15) são conferidos no serviço,
+    que explica em português; aqui o limite é só contra lixo."""
+    ligado: bool = False
+    tipo_chave: TipoDeChavePix | None = None
+    chave_pix: str | None = Field(default=None, max_length=120)
+    recebedor: str | None = Field(default=None, max_length=120)
+    cidade: str | None = Field(default=None, max_length=120)
+    instrucoes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("chave_pix", "recebedor", "cidade", "instrucoes", mode="before")
+    @classmethod
+    def _textos(cls, v):
+        return _limpo(v) or None
+
+
+class ValeDoSite(BaseModel):
+    """O vale que o cliente monta no site. ⚠️ Telefone no CORPO (dado pessoal fora da URL).
+
+    `chave`: uma por montagem, como no carrinho; o toque duplo devolve a mesma compra.
+    """
+    telefone: str = Field(max_length=30)
+    nome: str | None = Field(default=None, min_length=2, max_length=120)
+    id_modelo: int
+    valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
+    presenteia: str | None = Field(default=None, max_length=80)
+    recebe: str | None = Field(default=None, max_length=80)
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+
+    @field_validator("presenteia", "recebe", mode="before")
+    @classmethod
+    def _nomes(cls, v):
+        return _limpo(v) or None
+
+
+class ClienteDosVales(BaseModel):
+    """ "Meus vales" no site: telefone (e nome, se vier) no corpo."""
+    telefone: str = Field(max_length=30)
+    nome: str | None = Field(default=None, max_length=120)
+
+
+class ValeConsultar(BaseModel):
+    """O código que o cliente apresentou. ⚠️ No CORPO: código vale dinheiro e não vai para a URL (log)."""
+    codigo: str = Field(max_length=40)
+
+
+class ValeBaixar(BaseModel):
+    """A baixa do que foi usado no caixa (173). O cupom do PDV é obrigatório (pedido do dono)."""
+    valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
+    cupom: str = Field(max_length=30)
+    chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
+
+    @field_validator("cupom", mode="before")
+    @classmethod
+    def _cupom(cls, v):
+        v = _limpo(v)
+        if not v:
+            raise ValueError("Informe o número do cupom do PDV.")
+        return v
+
+
+class ValeEstornar(BaseModel):
+    motivo: str = Field(min_length=3, max_length=300)
+
+    _m = field_validator("motivo", mode="before")(_limpo)
+
+
+class ValeNovaValidade(BaseModel):
+    """O ajuste do vencimento (173): a nova data e o porquê."""
+    validade: date
+    motivo: str = Field(min_length=3, max_length=300)
+
+    _m = field_validator("motivo", mode="before")(_limpo)

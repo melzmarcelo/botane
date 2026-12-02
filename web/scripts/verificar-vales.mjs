@@ -137,7 +137,17 @@ try {
   console.log("\n4. o texto que não cabe encolhe");
   await p.focus('#arte-do-vale [data-campo="PARA"]');
   await p.waitForSelector("#campo-largura");
-  const letra = () => p.$eval('#arte-do-vale [data-campo="PARA"] [data-texto]', (e) => parseFloat(getComputedStyle(e).fontSize));
+  // 173: a posição também em número (pedido do dono, 02/12/2026).
+  // ⚠️ Em campo de número, o clique triplo não seleciona: Ctrl+A, e digitar por cima.
+  for (const [id, valor] of [["#campo-x", "10"], ["#campo-y", "12"]]) {
+    await p.focus(id);
+    await p.keyboard.down("Control"); await p.keyboard.press("KeyA"); await p.keyboard.up("Control");
+    await p.type(id, valor);
+  }
+  const digitado = await onde("PARA");
+  checar("a posição digitada em número move a informação",
+    Math.abs(digitado.x - 10) < 0.01 && Math.abs(digitado.y - 12) < 0.01, digitado);
+  const letra =() => p.$eval('#arte-do-vale [data-campo="PARA"] [data-texto]', (e) => parseFloat(getComputedStyle(e).fontSize));
   const letraAntes = await letra();
   await p.focus("#campo-largura");
   await p.keyboard.press("Home");

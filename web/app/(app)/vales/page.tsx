@@ -16,7 +16,7 @@ import CabecalhoTela from "@/components/cabecalho-tela";
 import { Paginacao, fatiar, usePaginacao } from "@/components/paginacao";
 import { Aviso, Campo, Carregando, Etiqueta, Modal, Vazio } from "@/components/ui";
 import { urlArquivo } from "@/lib/api";
-import { plural } from "@/lib/numeros";
+import { plural, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import * as vales from "@/lib/vales";
 
@@ -42,6 +42,7 @@ function NovoVale({ aoFechar }: { aoFechar: () => void }) {
       const v = await vales.criar({
         nome, vigencia_de: de, vigencia_ate: ate || null, ativo: true,
         largura_mm: vales.LARGURA_PADRAO_MM, campos: [],
+        valores: [], validade_meses: vales.VALIDADE_PADRAO_MESES, no_site: false,
       });
       router.push(`/vales/${v.id}`);
     } catch (x) {
@@ -131,6 +132,9 @@ export default function PaginaVales() {
               <p className="text-[13.5px] text-suave">
                 {vales.vigenciaEmPalavras(v)} · {v.campos.length
                   ? plural(v.campos.length, "informação na arte", "informações na arte") : "nenhuma informação na arte"}
+              </p>
+              <p className="text-[13.5px] text-suave">
+                {v.valores.length ? v.valores.map((x) => reais(x)).join(" · ") : <span className="text-alerta">⚠ faltam os valores</span>}
               </p>
               <Link href={`/vales/${v.id}`} className="btn btn-secundario mt-auto self-end">Abrir</Link>
             </li>

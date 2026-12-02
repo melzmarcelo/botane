@@ -339,11 +339,38 @@ export const MENU: GrupoMenu[] = [
       },
       {
         // 🔑 **Vales** (pedido do dono, 01/12/2026: *"em Portal de Clientes, vamos criar o
-        // Menu Vales. Dentro dele, Cadastro"*). A emissão e a baixa entram aqui depois.
+        // Menu Vales. Dentro dele, Cadastro"*). A baixa entra aqui depois.
         href: "/vales",
         nome: "Cadastro",
         icone: "presente",
         chave: ["vales.ver", "vales.editar"],
+        soComReservas: true,
+        subgrupo: "Vales",
+      },
+      {
+        // 171: o pedido, o pagamento confirmado (só então nasce o código) e a impressão.
+        href: "/vales/emissao",
+        nome: "Emissão",
+        icone: "etiqueta",
+        chave: ["vales.emitir", "vales.confirmar"],
+        soComReservas: true,
+        subgrupo: "Vales",
+      },
+      {
+        // 173: o uso no caixa — o cliente apresenta o código; saldo, baixa com o cupom e histórico.
+        href: "/vales/uso",
+        nome: "Usar vale",
+        icone: "caixa",
+        chave: ["vales.baixar", "vales.estornar", "vales.prorrogar"],
+        soComReservas: true,
+        subgrupo: "Vales",
+      },
+      {
+        // 173: a venda pelo site (liga/desliga e a chave Pix). Só quem tem `vales.site`.
+        href: "/vales/site",
+        nome: "Venda pelo site",
+        icone: "config",
+        chave: "vales.site",
         soComReservas: true,
         subgrupo: "Vales",
       },
