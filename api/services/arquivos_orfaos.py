@@ -20,7 +20,7 @@ IDADE_MINIMA = "1 day"
 # 02/12/2026): o comprovante das contas a pagar (163) e a foto do recebimento de nota (162). A regra
 # do `*url*` não as via, e a varredura listava o comprovante como órfão: confirmar a limpeza apagava
 # o comprovante de um pagamento. ⚠️ Coluna nova que guarde arquivo: com `url` no nome e o endereço
-# inteiro (`/arquivos/...`), como `vales.comprovante_url`. Só entra aqui o que já nasceu assim.
+# inteiro (`/arquivos/...`), como `bem_anexos.url`. Só entra aqui o que já nasceu assim.
 _SO_O_NOME = (("contas_pagar", "comprovante"), ("recebimentos", "foto"))
 
 

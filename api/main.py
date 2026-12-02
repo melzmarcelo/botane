@@ -446,7 +446,8 @@ def servir_arquivo(nome: str, request: Request,
     nova nunca é servida do cache antigo. Sem isto seria uma consulta ao banco
     por tela aberta.
     """
-    # ⚠️ (173) O comprovante do cliente fica guardado aqui também, mas não sai pela porta pública.
+    # ⚠️ Comprovantes (contas a pagar, nota recebida e o do vale pelo site) ficam guardados aqui
+    # também, mas não saem pela porta pública.
     if nome.startswith(arquivos.PRIVADOS):
         raise HTTPException(status_code=404, detail="Arquivo não encontrado")
     url = f"{arquivos.PREFIXO_URL}/{nome}"
