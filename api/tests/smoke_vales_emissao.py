@@ -325,6 +325,28 @@ with get_cursor() as cur:
     n = cur.fetchone()["n"]
 checar("a impressão dos cartões fica na auditoria", n == 4, n)
 
+print("8. quem presenteia é opcional, e a validade sai como 'Usar até:'")
+import fitz  # noqa: E402  (só aqui: ler o texto do PDF)
+
+VALIDADE_NA_ARTE = {"campo": "VALIDADE", "x": 25, "y": 80, "largura": 50, "tamanho": 5}
+st, r = chamar("PUT", f"/vales/modelos/{modelo}",
+               modelo_com("Emissao pronta", valores=[500], validade_meses=12, campos=[VALOR, CODIGO, VALIDADE_NA_ARTE]), token)
+checar("o modelo ganha a validade na arte", st == 200, (st, r))
+st, sem = chamar("POST", "/vales/emissoes", {"id_modelo": modelo, "valor": 500, "presenteia": "   ",
+                                             "recebe": None, "chave": PREFIXO + uuid.uuid4().hex[:8]}, token)
+checar("emite sem quem presenteia (só espaços vira vazio)", st == 201 and sem["presenteia"] is None, (st, sem))
+st, r = confirmar(sem["id"], forma_pagamento="PDV")
+st, b, _c = pedir("GET", f"/vales/emissoes/{sem['id']}/vale.pdf", token=token)
+texto = fitz.open(stream=b, filetype="pdf")[0].get_text() if st == 200 else ""
+validade = date.fromisoformat(r["validade"])
+checar("e imprime, com 'Usar até: dd/mm/aaaa'", f"Usar até: {validade:%d/%m/%Y}" in texto, texto)
+st, b, _c = pedir("GET", f"{base}?quantidade=1", token=token)
+texto = fitz.open(stream=b, filetype="pdf")[0].get_text() if st == 200 else ""
+checar("o cartão em branco traz 'Usar até:' sem data", "Usar até:" in texto and not re.search(r"\d{2}/\d{2}/\d{4}", texto), texto)
+st, b, _c = pedir("GET", f"/vales/modelos/{modelo}/prova.pdf", token=token)
+texto = fitz.open(stream=b, filetype="pdf")[0].get_text() if st == 200 else ""
+checar("a prova mostra o exemplo com 'Usar até:'", "Usar até: 31/12/2099" in texto, texto)
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)

@@ -29,12 +29,16 @@ import relogio
 CAMPOS = [
     {"campo": "VALOR", "rotulo": "Valor", "exemplo": "R$ 100,00"},
     {"campo": "CODIGO", "rotulo": "Código", "exemplo": "EXEMPLO-0000"},
-    {"campo": "VALIDADE", "rotulo": "Validade", "exemplo": "31/12/2099"},
+    # 🔑 No papel, a validade sai como "Usar até: 31/12/2099" (pedido do dono, 02/12/2026).
+    {"campo": "VALIDADE", "rotulo": "Validade (Usar até)", "exemplo": "Usar até: 31/12/2099"},
     # 🔑 "Nome" no pedido do dono é quem COMPRA o presente (01/12/2026).
     {"campo": "NOME", "rotulo": "Quem presenteia", "exemplo": "Quem presenteia (exemplo)"},
     {"campo": "PARA", "rotulo": "Quem irá receber", "exemplo": "Quem recebe (exemplo)"},
 ]
 EXEMPLOS = {c["campo"]: c["exemplo"] for c in CAMPOS}
+# O que vem antes da data. No cartão em branco, sai sozinho, com a linha para escrever a data.
+ROTULO_VALIDADE = "Usar até:"
+_ROTULOS_DO_CARTAO = {"VALIDADE": ROTULO_VALIDADE}
 
 # 8 MB: a arte vai para o papel, e os 2 MB das fotos de tela são pouco para isso.
 LIMITE_BYTES = 8 * 1024 * 1024
@@ -176,7 +180,7 @@ def _medidas(m: dict) -> tuple[float, float]:
 
 
 def _cartao(c, m: dict, fundo: ImageReader, valores: dict[str, str], x0: float, y0: float,
-            linhas: bool = False) -> None:
+            linhas: bool = False, cartao_em_branco: bool = False) -> None:
     """Um cartão com o canto de baixo, à esquerda, em (x0, y0).
 
     🔑 O vale, a prova e os cartões em branco passam TODOS por aqui: a prova só serve se for igual
@@ -191,15 +195,24 @@ def _cartao(c, m: dict, fundo: ImageReader, valores: dict[str, str], x0: float, 
         caixa = campo["largura"] / 100 * largura
         base = y0 + altura - campo["y"] / 100 * altura - _BASE * tamanho
         x = x0 + campo["x"] / 100 * largura
+        fonte = _FONTES[(campo["fonte"], bool(campo["negrito"]))]
         if not texto:
+            # No cartão em branco, a validade traz o "Usar até:" impresso, e a linha vem depois dele.
+            rotulo = _ROTULOS_DO_CARTAO.get(campo["campo"], "") if cartao_em_branco else ""
+            inicio = x
+            if rotulo:
+                t = min(tamanho, tamanho * 0.5 * caixa / stringWidth(rotulo, fonte, tamanho))
+                c.setFont(fonte, t)
+                c.setFillColor(HexColor(campo["cor"]))
+                c.drawString(x, base, rotulo)
+                inicio = x + stringWidth(rotulo + " ", fonte, t)
             if linhas:
                 c.saveState()
                 c.setStrokeColor(HexColor(campo["cor"]), alpha=0.55)
                 c.setLineWidth(0.6)
-                c.line(x, base - 0.12 * tamanho, x + caixa, base - 0.12 * tamanho)
+                c.line(inicio, base - 0.12 * tamanho, x + caixa, base - 0.12 * tamanho)
                 c.restoreState()
             continue
-        fonte = _FONTES[(campo["fonte"], bool(campo["negrito"]))]
         ocupa = stringWidth(texto, fonte, tamanho)
         if ocupa > caixa:  # nome comprido encolhe em vez de sair da caixa
             tamanho, ocupa = tamanho * caixa / ocupa, caixa
@@ -259,7 +272,7 @@ def cartoes_pdf(m: dict, conteudo: bytes, valores: dict[str, str], quantidade: i
                 c.showPage()
             x = x_ini + (n % cols) * (largura + _VAO)
             y = y_topo - (n // cols + 1) * altura - (n // cols) * _VAO
-            _cartao(c, m, fundo, valores, x, y, linhas)
+            _cartao(c, m, fundo, valores, x, y, linhas, cartao_em_branco=True)
             # A linha de corte: um contorno cinza bem claro, por fora do cartão.
             c.saveState()
             c.setStrokeColor(HexColor("#9A9A9A"), alpha=0.6)
@@ -271,7 +284,7 @@ def cartoes_pdf(m: dict, conteudo: bytes, valores: dict[str, str], quantidade: i
         c = canvas.Canvas(saida, pagesize=(largura, altura))
         c.setTitle(f"Cartões — {m['nome']}")
         for _ in range(quantidade):
-            _cartao(c, m, fundo, valores, 0, 0, linhas)
+            _cartao(c, m, fundo, valores, 0, 0, linhas, cartao_em_branco=True)
             c.showPage()
     c.save()
     return saida.getvalue()

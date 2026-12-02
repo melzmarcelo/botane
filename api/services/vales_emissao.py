@@ -198,8 +198,9 @@ def valores_da_arte(v: dict) -> dict[str, str]:
     """O que se escreve na arte: os mesmos campos do cadastro, agora com os dados do vale."""
     if v["situacao"] != "ATIVO":
         raise HTTPException(status_code=409, detail="Confirme o pagamento antes de imprimir o vale.")
-    return {"VALOR": em_reais(v["valor"]), "CODIGO": v["codigo"], "VALIDADE": f"{v['validade']:%d/%m/%Y}",
-            "NOME": v["presenteia"], "PARA": v["recebe"] or ""}
+    return {"VALOR": em_reais(v["valor"]), "CODIGO": v["codigo"],
+            "VALIDADE": f"{vales.ROTULO_VALIDADE} {v['validade']:%d/%m/%Y}",
+            "NOME": v["presenteia"] or "", "PARA": v["recebe"] or ""}
 
 
 def codigo_completo(cur, id_unidade: int, id_vale: int) -> str:

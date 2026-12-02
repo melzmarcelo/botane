@@ -76,15 +76,14 @@ class ValeEmitir(BaseModel):
     """O pedido do vale. ⚠️ `chave` é uma por janela aberta: o toque duplo não cria outro."""
     id_modelo: int
     valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
-    presenteia: str = Field(min_length=2, max_length=80)
+    # 173: opcional (pedido do dono, 02/12/2026); no balcão, nem sempre se pergunta.
+    presenteia: str | None = Field(default=None, max_length=80)
     recebe: str | None = Field(default=None, max_length=80)
     chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
 
-    _p = field_validator("presenteia", mode="before")(_limpo)
-
-    @field_validator("recebe", mode="before")
+    @field_validator("presenteia", "recebe", mode="before")
     @classmethod
-    def _recebe(cls, v):
+    def _nomes(cls, v):
         return _limpo(v) or None
 
 

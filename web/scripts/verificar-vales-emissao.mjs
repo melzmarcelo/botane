@@ -41,13 +41,16 @@ async function api(metodo, caminho, corpo, token, bruto) {
   return { status: r.status, dados };
 }
 
-/** Apaga, por SQL, os vales do modelo desta rodada (o sistema não apaga vale emitido). */
+/**
+ * Apaga, por SQL, os vales do modelo desta rodada (o sistema não apaga vale emitido).
+ * ⚠️ Pelo modelo, não pelo nome: quem presenteia é opcional, e o modelo nasce e morre nesta rodada.
+ */
 function apagarVales(idModelo) {
   const pastaApi = path.join(import.meta.dirname, "..", "..", "api");
   execFileSync("python", ["-c",
     "import sys; from database import get_cursor\n"
-    + "with get_cursor() as cur: cur.execute('DELETE FROM vales WHERE id_modelo = %s AND presenteia LIKE %s', (int(sys.argv[1]), sys.argv[2]))",
-    String(idModelo), `%${MARCA}%`], { cwd: pastaApi, stdio: "inherit" });
+    + "with get_cursor() as cur: cur.execute('DELETE FROM vales WHERE id_modelo = %s', (int(sys.argv[1]),))",
+    String(idModelo)], { cwd: pastaApi, stdio: "inherit" });
 }
 
 const { dados: login } = await api("POST", "/auth/login", { email: "admin@botane.com.br", senha: "botane123" });
@@ -211,9 +214,13 @@ try {
   await p.select("#emitir-modelo", String(modelo.id));
   await p.waitForSelector('[data-valor="50"]');
   await p.click('[data-valor="50"]');
-  await p.type("#emitir-presenteia", `${QUEM} balcao`);
+  // No balcão, sem quem presenteia (opcional desde 02/12/2026); quem recebe deixa a busca achar.
+  checar("Emitir liga sem quem presenteia", !(await p.$eval("#emitir-gravar", (b) => b.disabled)));
+  await p.type("#emitir-recebe", `${QUEM} balcao`);
   await p.click("#emitir-gravar");
   await p.waitForSelector(cartao("AGUARDANDO"), { timeout: 15000 });
+  checar("o cartão diz que está sem nome de quem presenteia",
+    await p.$eval(cartao("AGUARDANDO"), (e) => /Sem nome de quem presenteia/.test(e.innerText)));
   await p.click(`${cartao("AGUARDANDO")} [data-acao="confirmar"]`);
   await p.waitForSelector("#confirmar-forma", { timeout: 10000 });
   checar("o cupom só aparece com a forma PDV", !(await p.$("#confirmar-cupom")));

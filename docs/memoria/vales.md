@@ -84,6 +84,10 @@ imprimir **com o valor, sem o código**.
   quiser, uma linha fina onde cada informação será escrita. Exige o modelo pronto (com o Código
   na arte, para haver o espaço dele). Auditoria `imprimir_cartoes` no modelo.
 - 🔑 O vale, a prova e os cartões passam pela mesma `_cartao` (`services/vales.py`).
+- **Quem presenteia é opcional** (dono, 02/12/2026; `presenteia` perdeu o NOT NULL na 173). Na lista,
+  "Sem nome de quem presenteia". ⚠️ A limpeza do roteiro de navegador é pelo modelo da rodada, não pelo nome.
+- 🔑 **A validade sai como "Usar até: dd/mm/aaaa"** (dono, 02/12/2026; `ROTULO_VALIDADE`). No cartão em
+  branco, "Usar até:" sai impresso e a linha vem depois dele, para escrever só a data.
 - No cadastro, a posição também em número ("Da esquerda" e "Do topo", em %), além de arrastar.
   Tamanho da letra e largura do espaço já existiam.
 - Cobertura: seção 7 da `smoke_vales_emissao.py` (60 no total), `verificar-vales-emissao.mjs` (35) e

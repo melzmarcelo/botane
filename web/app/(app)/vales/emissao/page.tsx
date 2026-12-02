@@ -20,6 +20,8 @@ import * as emissao from "@/lib/vales-emissao";
 const frase = (e: unknown) => (e instanceof Error ? e.message : "Não foi possível concluir.");
 const dia = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR");
 const momento = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+/** O título das janelas: modelo, valor e, se houver, quem presenteia (opcional desde 02/12/2026). */
+const resumo = (v: emissao.Vale) => [v.modelo, reais(v.valor), v.presenteia].filter(Boolean).join(" · ");
 
 function Botoes({ aoFechar, ocupado, rotulo, id, travado = false }: {
   aoFechar: () => void; ocupado: boolean; rotulo: string; id: string; travado?: boolean;
@@ -55,7 +57,9 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
     setErro("");
     setOcupado(true);
     try {
-      aoGravar(await emissao.emitir({ id_modelo: idModelo, valor, presenteia, recebe: recebe.trim() || null, chave }));
+      aoGravar(await emissao.emitir({
+        id_modelo: idModelo, valor, presenteia: presenteia.trim() || null, recebe: recebe.trim() || null, chave,
+      }));
     } catch (x) {
       setErro(frase(x));
       setOcupado(false);
@@ -98,8 +102,8 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
                 </span>
               </div>
             )}
-            <Campo rotulo="Quem presenteia">
-              <input className="campo" id="emitir-presenteia" value={presenteia} required minLength={2} maxLength={80}
+            <Campo rotulo="Quem presenteia" opcional>
+              <input className="campo" id="emitir-presenteia" value={presenteia} maxLength={80}
                      autoComplete="off" onChange={(e) => setPresenteia(e.target.value)} />
             </Campo>
             <Campo rotulo="Quem irá receber" opcional>
@@ -140,7 +144,7 @@ function ConfirmarPagamento({ vale, aoFechar, aoGravar }: {
   }
 
   return (
-    <Modal titulo="Confirmar pagamento" descricao={`${vale.modelo} · ${reais(vale.valor)} · ${vale.presenteia}`}
+    <Modal titulo="Confirmar pagamento" descricao={resumo(vale)}
            aoFechar={aoFechar} largura="520px">
       <form onSubmit={gravar} className="flex flex-col gap-4">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -193,7 +197,7 @@ function CancelarVale({ vale, aoFechar, aoGravar }: {
   }
 
   return (
-    <Modal titulo="Cancelar vale" descricao={`${vale.modelo} · ${reais(vale.valor)} · ${vale.presenteia}`}
+    <Modal titulo="Cancelar vale" descricao={resumo(vale)}
            aoFechar={aoFechar} largura="480px">
       <form onSubmit={gravar} className="flex flex-col gap-4">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -217,7 +221,7 @@ function VerCodigo({ vale, aoFechar }: { vale: emissao.Vale; aoFechar: () => voi
   }, [vale.id]);
 
   return (
-    <Modal titulo="Código do vale" descricao={`${vale.modelo} · ${reais(vale.valor)} · ${vale.presenteia}`}
+    <Modal titulo="Código do vale" descricao={resumo(vale)}
            aoFechar={aoFechar} largura="480px">
       <div className="flex flex-col gap-4">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -227,7 +231,7 @@ function VerCodigo({ vale, aoFechar }: { vale: emissao.Vale; aoFechar: () => voi
               {codigo}
             </p>
             <p className="text-center text-[13.5px] text-suave">
-              Escreva no cartão junto com o valor ({reais(vale.valor)}) e a validade ({dia(vale.validade!)}).
+              Escreva no cartão junto com o valor ({reais(vale.valor)}) e o “Usar até: {dia(vale.validade!)}”.
             </p>
             <Aviso tipo="info">Quem tem o código usa o vale. Esta consulta fica registrada na auditoria.</Aviso>
           </>
@@ -437,14 +441,15 @@ export default function PaginaEmissao() {
                 </Etiqueta>
               </div>
               <p className="break-words">
-                {v.presenteia}{v.recebe && <> <span className="text-suave">para</span> {v.recebe}</>}
+                {v.presenteia ?? <span className="text-suave">Sem nome de quem presenteia</span>}
+                {v.recebe && <> <span className="text-suave">para</span> {v.recebe}</>}
               </p>
               <p className="text-[13.5px] text-suave">
                 {v.modelo} · emitido em {momento(v.criado_em)} por {v.criado_por}
               </p>
               {v.situacao === "ATIVO" && (
                 <p className="text-[13.5px] text-suave">
-                  Código terminado em <b className="mono">{v.codigo_final}</b> · vale até {dia(v.validade!)} · pago{" "}
+                  Código terminado em <b className="mono">{v.codigo_final}</b> · usar até {dia(v.validade!)} · pago{" "}
                   {reais(v.valor_pago)} em {emissao.FORMAS.find((f) => f.v === v.forma_pagamento)?.r}
                   {v.cupom && <> (cupom {v.cupom})</>}, confirmado por {v.confirmado_por}
                 </p>

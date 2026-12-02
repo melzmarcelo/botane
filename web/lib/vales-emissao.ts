@@ -17,7 +17,7 @@ export type Vale = {
   situacao: SituacaoDoVale;
   valor: number;
   validade_meses: number;
-  presenteia: string;
+  presenteia: string | null;
   recebe: string | null;
   codigo_final: string | null;
   validade: string | null;
@@ -58,7 +58,7 @@ export function listar(parametros: Record<string, string>, filtros: { situacao: 
 
 export const modelos = () => api.get<ModeloParaEmitir[]>("/vales/emissoes/modelos");
 
-export const emitir = (d: { id_modelo: number; valor: number; presenteia: string; recebe: string | null; chave: string }) =>
+export const emitir = (d: { id_modelo: number; valor: number; presenteia: string | null; recebe: string | null; chave: string }) =>
   api.post<Vale>("/vales/emissoes", d);
 
 export const confirmar = (id: number, d: { forma_pagamento: FormaDePagamento; valor_pago: number | null; cupom: string | null }) =>
