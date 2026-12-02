@@ -78,6 +78,8 @@ OPERACAO = [
     # TRUNCATE falha no meio e quem rodou acha que limpou. Foi a guarda do
     # próprio script que avisou — a mensagem do Postgres passa longe disso.
     "inventario_contadores", "inventario_terminos", "inventario_avulsos", "inventario_itens", "inventarios",
+    # (176) O que se lançou nas gôndolas (reposição e encerramento) é operação.
+    "gondola_rodadas",
     # Os envios da equipe (172) apontam para produções, movimentos e pedidos pelo número.
     "tarefa_envios",
     "producao_agenda", "producoes",
@@ -448,6 +450,8 @@ PRESERVADAS = [
     "vale_modelos",
     # A venda pelo site (173): o liga/desliga e a chave Pix da loja.
     "vale_site_config",
+    # (176) O planograma das gôndolas descreve a loja, como os locais.
+    "gondola_itens",
 ]
 
 

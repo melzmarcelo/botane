@@ -753,6 +753,35 @@
   - `/produtos/novo?nome=` já preenche o nome (o "Cadastrar o produto" da janela abre assim, aba nova).
   - Cobertura: `smoke_itens_sem_cadastro.py` (24) e `verificar-itens-sem-cadastro.mjs` (7).
 
+- 🔑 **Gôndolas: planograma, reposição e fim do dia** (migração 176, 02/12/2026). Pedido do dono: *"o usuário
+  configura quais locais de estoque são as gôndolas e os produtos de cada uma; a gôndola é o local de onde o PDV
+  retira o produto na venda. Uns locais com os mesmos produtos sempre (geladeira: 12 cervejas, 12 águas), outros
+  por dia da semana ou período (vitrine), e sazonais. Um painel do que produzir e transferir, com o relatório do
+  dia, e a transferência feita pelo sistema. Ruptura de gôndola."*
+  - **Escolhas do dono:** transfere com UM clique DEPOIS de repor (ajustando o que levou), nunca sozinho em hora
+    marcada (o sistema diria que está na gôndola sem ninguém ter levado); enche até o ALVO, com ponto de reposição
+    opcional (avisa durante o dia); produto em duas gôndolas no mesmo dia baixa da de MENOR prioridade; no fim do
+    dia a pessoa confirma o que FICA, VOLTA (para o abastecimento) e SAI (perda).
+  - `locais_estoque.exposicao / id_local_abastece / prioridade_gondola`; `gondola_itens` em três camadas (FIXO,
+    SEMANA com `dias` 1=seg…7=dom, PERIODO de/até). 🔑 Num dia vale a MAIS específica por gôndola e produto
+    (período > semana > fixo, `_VIGENTE` com DISTINCT ON): "vitrine de segunda" e o panetone não somam com o fixo.
+  - 🔑 **A venda baixa da gôndola** (`routers/vendas._baixar` → `gondolas.local_da_venda` pela DATA da venda): no
+    planograma do dia, a gôndola de menor prioridade; fora dele, o `id_local_venda`/`id_local_padrao` de sempre.
+    Produção na hora (`feito`) continua com o local dela. ⚠️ Venda sem reposição lançada deixa a gôndola negativa:
+    é a ruptura real aparecendo.
+  - **Reposição** (`/gondolas/reposicao`): alvo − saldo da gôndola AGORA; origem = abastecimento da gôndola, depois
+    o `id_local_padrao`, depois o local (não gôndola) com mais saldo; o estoque livre se divide entre gôndolas pela
+    prioridade. Falta → PRODUZIR (tipo PRODUZIDO/KIT ou `producao_propria`) ou COMPRAR. Botões: lançar as
+    transferências (`estoque.transferir`, tudo ou nada, chave contra toque duplo, `gondola_rodadas`), agendar a
+    produção (`producao_agenda.agendar`, origem GONDOLA, falha não derruba), pedir compra (ordem, urgência HOJE) e
+    imprimir a lista (PDF ordenado por onde pegar). Alerta `gondolas.ruptura` (item do dia ≤ ponto, ou zerado).
+  - **Fim do dia** (`/gondolas/encerramento`): sobra por gôndola; sugestão FICA se amanhã continua no planograma,
+    senão VOLTA. VOLTA = transferência (destino = abastecimento, ou o escolhido); SAI = `SAIDA_PERDA` com o motivo
+    "SOBRA DE VITRINE" (criado na 176); FICA só fica registrado.
+  - Permissões `gondolas.configurar` (Administrador, Gerente) e `gondolas.repor` (+ Salão e Conferente/Estoque).
+  - Cobertura: `smoke_gondolas.py` (35) e `verificar-gondolas.mjs` (10).
+  - Etapa 2 combinada (não feita): conferência rápida da gôndola pelo celular e indicadores de ruptura por semana.
+
 ## Armadilhas já pagas
 
 - 🔴 **Inventário por número não conferia a loja** (validação de 29/09/2026): ver, contar,

@@ -1068,6 +1068,9 @@
   animação do `waitForFunction` — a mesma espera vai de 1 s a 15 s. Não era a causa aqui (a aba
   estava visível), mas teste que alterna abas precisa trazer a da vez para a frente.
 
+- 🔑 **A venda baixa da GÔNDOLA do dia** (176, 02/12/2026): `_baixar` pergunta `gondolas.local_da_venda` pela data
+  da venda antes de usar o local de venda do produto. A regra mora em `docs/memoria/estoque.md` (Gôndolas).
+
 ## Armadilhas já pagas
 
 - ⚠️ **`toISOString()` é UTC, e depois das 21h em Brasília ele já diz amanhã.** A tela de

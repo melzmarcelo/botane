@@ -134,6 +134,9 @@ export const MENU: GrupoMenu[] = [
       { href: "/producao", nome: "Produção", icone: "panela",
         chave: ["producao.registrar", "producao.agenda"] },
       { href: "/inventario", nome: "Inventário", icone: "inventario", chave: "estoque.inventario" },
+      // 🔑 Gôndolas (176, pedido do dono, 02/12/2026): o planograma, a reposição do dia e o fim do dia.
+      { href: "/gondolas/reposicao", nome: "Reposição de gôndolas", icone: "caixa", chave: "gondolas.repor" },
+      { href: "/gondolas", nome: "Gôndolas", icone: "config", chave: "gondolas.configurar" },
       // 🔑 **Patrimônio** (139, pedido do dono, 27/10/2026): os bens, a plaqueta e a manutenção.
       // ⚠️ Mora em Estoque por ser "o que a casa tem", mas não mexe no razão.
       {

@@ -51,6 +51,8 @@ CHAVES = {
     "etiquetas.hoje": "etiquetas.imprimir",
     "pedidos.parados": ("pedidos.ver", "pedidos.operar"),
     "pedidos.sem_pdv": ("pedidos.ver", "pedidos.operar"),
+    # (176) A gôndola vazia: quem repõe é quem pode agir.
+    "gondolas.ruptura": "gondolas.repor",
     # (173) O vale comprado pelo site: quem confirma o pagamento é quem pode agir.
     "vales.comprovante": "vales.confirmar",
 }
@@ -202,6 +204,13 @@ def levantar(cur, id_unidade: int) -> list[dict]:
     juntar("pedidos.sem_pdv", ATENCAO, "Pedido confirmado e não lançado no PDV", r.get("sem_pdv"),
            "Lance no PDV e marque aqui — senão a venda não entra no caixa nem no CMV.",
            "ver os pedidos", "/pedidos?situacao=sem_pdv")
+
+    # 🔑 (176) A RUPTURA DE GÔNDOLA: item do planograma de hoje zerado ou no ponto de reposição.
+    from services import gondolas
+    juntar("gondolas.ruptura", ATENCAO, "Gôndola vazia ou no ponto de reposição",
+           gondolas.em_ruptura(cur, id_unidade, relogio.hoje_da_casa()),
+           "Item do planograma de hoje sem saldo na gôndola (ou no ponto): repor antes que o cliente procure.",
+           "ver a reposição", "/gondolas/reposicao")
 
     # 🔑 (173) O VALE comprado pelo site com o comprovante enviado: o cliente pagou e espera o vale.
     r = _um(cur, """

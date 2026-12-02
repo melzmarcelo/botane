@@ -97,6 +97,7 @@ from routers import (
     vales_emissao,
     vales_site,
     vales_uso,
+    gondolas,
     vendas,
 )
 from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
@@ -584,6 +585,8 @@ app.include_router(vales_site.router)
 app.include_router(vales_site.publico)
 # 173: o uso no caixa (saldo pelo código, baixa com o cupom e estorno).
 app.include_router(vales_uso.router)
+# 🔑 Gôndolas (176, 02/12/2026): planograma, reposição e fim do dia.
+app.include_router(gondolas.router)
 
 
 @app.get("/saude", tags=["infra"])

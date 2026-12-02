@@ -29,6 +29,7 @@ from services import venda_pagamentos
 from services import vendas_motivos
 from services import precos
 from services import producao_agenda as agenda
+from services import gondolas
 
 router = APIRouter(prefix="/vendas", tags=["vendas"])
 
@@ -504,6 +505,12 @@ def _baixar(cur, id_unidade: int, id_venda: int, venda, id_produto: int, quantid
         )
         p_venda = cur.fetchone() or {}
         if p_venda.get("controla_estoque"):
+            # 🔑 (176) Se o produto está no planograma de uma gôndola NAQUELE dia, a venda baixa da gôndola
+            # (pedido do dono: "a gôndola deve ser o local que o PDV vai retirar o produto na venda"). Com duas,
+            # a de maior prioridade. Fora do planograma, vale o local de venda de sempre.
+            da_gondola = gondolas.local_da_venda(cur, id_unidade, id_produto, venda.data)
+            if da_gondola:
+                p_venda = {**p_venda, "id_local_padrao": da_gondola}
             feito = agenda.producao_da_venda(
                 cur, id_unidade, id_produto, quantidade, id_usuario,
                 documento=venda.documento, id_venda=id_venda)
