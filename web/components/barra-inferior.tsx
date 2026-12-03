@@ -36,10 +36,8 @@ export default function BarraInferior() {
   return (
     <footer
       id="barra-inferior"
-      className="nao-imprimir fixed inset-x-0 bottom-0 z-30 flex h-8 items-center justify-end gap-3 border-t border-linha bg-superficie/95 px-4 backdrop-blur-sm sm:px-6"
+      className="nao-imprimir fixed inset-x-0 bottom-0 z-30 flex h-8 items-center justify-end border-t border-linha bg-superficie/95 px-4 backdrop-blur-sm sm:px-6"
     >
-      {/* 🔑 Pedido do dono (03/12/2026): o crédito, discreto, no rodapé fino do app. */}
-      <span id="credito" className="truncate text-[11px] text-suave opacity-80">Desenvolvido por Marcelo Melz</span>
       <span className="mono text-[11.5px] text-suave">{versao ? `v${versao}` : ""}</span>
     </footer>
   );

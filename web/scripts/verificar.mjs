@@ -8584,8 +8584,7 @@ try {
     if (!f) return null;
     const r = f.getBoundingClientRect();
     return {
-      // ⚠️ 03/12/2026: o rodape ganhou o credito ("Desenvolvido por..."): a versao e o ultimo span.
-      texto: (f.querySelector("span:last-child")?.innerText ?? f.innerText).trim(),
+      texto: f.innerText.trim(),
       // Fixo no pe da JANELA, nao no fim do documento.
       noPe: Math.abs(r.bottom - window.innerHeight) < 2,
       aDireita: r.width > 0,

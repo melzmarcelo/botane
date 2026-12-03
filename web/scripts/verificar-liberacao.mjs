@@ -1,6 +1,6 @@
 /**
  * Três pedidos do dono de 03/12/2026, na tela:
- * 1. o rodapé fino com "Desenvolvido por Marcelo Melz";
+ * 1. "Desenvolvido por Marcelo Melz", discreto, no pé do SITE do cliente (reserva e catálogo) — não no sistema;
  * 2. Contas a pagar: lançar só com o NOME de quem recebe, sem pessoa do cadastro (179);
  * 3. Administração ▸ Liberação de telas (180): só o programador vê; desligar o Patrimônio tira a tela do menu e
  *    da busca, e a rota passa a recusar; religar devolve.
@@ -66,12 +66,20 @@ try {
     await p.goto(WEB + rota, { waitUntil: "networkidle2", timeout: 120000 });
   };
 
-  console.log("1. o rodapé");
+  console.log("1. o crédito no site do cliente (reserva e catálogo), não no sistema");
+  await p.goto(WEB + "/portal", { waitUntil: "networkidle2", timeout: 120000 });
+  await p.waitForSelector("#credito", { timeout: 30000 }).catch(() => {});
+  const credito = await p.evaluate(() => {
+    const e = document.querySelector("#credito");
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return { texto: e.textContent.trim(), visivel: r.height > 0 && r.width > 0, fonte: parseFloat(getComputedStyle(e).fontSize) };
+  });
+  checar("o site diz Desenvolvido por Marcelo Melz", credito?.texto === "Desenvolvido por Marcelo Melz", credito);
+  checar("visível e discreto (letra até 12 px)", credito?.visivel && credito.fonte <= 12, credito);
   await entrar(login, "/");
-  await p.waitForSelector("#credito", { timeout: 30000 });
-  checar("o rodapé diz Desenvolvido por Marcelo Melz",
-    (await p.$eval("#credito", (e) => e.textContent.trim())) === "Desenvolvido por Marcelo Melz");
-  checar("e é fino (a barra tem até 32 px)", (await p.$eval("#barra-inferior", (e) => e.getBoundingClientRect().height)) <= 32);
+  await p.waitForSelector("#barra-inferior", { timeout: 30000 });
+  checar("o sistema não tem o crédito", !(await p.evaluate(() => document.body.textContent.includes("Desenvolvido por"))));
 
   console.log("\n2. conta a pagar só com o nome");
   await entrar(login, "/financeiro/pagar");
@@ -98,7 +106,7 @@ try {
 
   console.log("\n3. a liberação de telas");
   await entrar(loginComum, "/");
-  await p.waitForSelector("#credito", { timeout: 30000 });
+  await p.waitForSelector("#barra-inferior", { timeout: 30000 });
   checar("o administrador comum NÃO tem a Liberação no menu",
     !(await p.evaluate(() => !!document.querySelector('a[href="/liberacao"]'))));
   await entrar(login, "/liberacao");

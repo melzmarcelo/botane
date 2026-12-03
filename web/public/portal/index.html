@@ -972,6 +972,10 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
 .termo { border: 0; border-radius: 22px; }
 .termo h3 { font: 600 20px/1.25 var(--serif); }
 
+/* 🔑 O crédito (pedido do dono, 03/12/2026): discreto e fino, no pé de toda tela do site. */
+.credito { margin: 28px 0 4px; padding-top: 10px; border-top: 1px solid var(--linha);
+           text-align: center; font: 400 11px/1.4 var(--sans); color: var(--tinta-suave); opacity: .8; }
+
 </style>
 </head>
 <body data-tela-atual="inicio">
@@ -1400,6 +1404,7 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
       <div class="itens" id="bloco-contato"></div>
     </section>
 
+    <p class="credito" id="credito">Desenvolvido por Marcelo Melz</p>
   </div>
 </div>
 <!-- 🔑 As abas de baixo (protótipo, 05/11/2026): o caminho de qualquer tela para as quatro

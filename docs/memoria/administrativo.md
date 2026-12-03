@@ -1081,8 +1081,7 @@ individuais. Assim, caso outro cliente compre o sistema, podemos vendê-lo por p
 - Cobertura: `smoke_liberacao.py` (24) e `verificar-liberacao.mjs` (18, na bateria; religa tudo no
   `finally`). `limpar_dados`: as duas tabelas em PRESERVADAS.
 
-## O crédito no rodapé (03/12/2026)
+## O crédito "Desenvolvido por Marcelo Melz" (03/12/2026)
 
-Pedido do dono: rodapé discreto e fino com "Desenvolvido por Marcelo Melz" — vai no `BarraInferior`
-(a barra fixa de 32 px da versão), `#credito`, à esquerda da versão. A checagem da versão no
-`verificar.mjs` passou a ler o último span.
+⚠️ Vai no SITE do cliente (reserva e catálogo), NÃO no sistema — correção do dono no mesmo dia: *"não é no
+rodapé do sistema, e sim no rodapé do app de reserva e catálogo"*. Ver [`reservas.md`](reservas.md).

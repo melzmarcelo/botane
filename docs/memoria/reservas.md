@@ -1604,3 +1604,11 @@ lembrando que podemos ter N catálogos"*.
 - Movimento: telas entram deslizando, carrinho sobe, selo de "pronto" salta; `prefers-reduced-motion`
   desliga tudo. Fonte do corpo Plus Jakarta Sans (a do sistema); títulos seguem a fonte da casa.
 - Cobertura: `verificar-site-novo.mjs` (18, na bateria) + os de sempre do site.
+
+## O crédito no pé do site (03/12/2026)
+
+Pedido do dono: *"no rodapé do app de reserva e catálogo"*, discreto e fino, "Desenvolvido por Marcelo
+Melz". É um `<p class="credito" id="credito">` no fim do `.corpo` do `site/index.html` (e da cópia em
+`web/public/portal`): aparece embaixo de qualquer tela, rolando com ela (não é barra fixa — as abas já
+ocupam o pé da janela). 11 px, cor `--tinta-suave`, linha fina em cima. ⚠️ Não vai no sistema interno
+(foi lá primeiro, e o dono corrigiu). Cobertura: `verificar-liberacao.mjs` seção 1.
