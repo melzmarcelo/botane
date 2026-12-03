@@ -175,10 +175,10 @@ try {
     checar("sem escolher de onde sai, não deixa transferir", botao.desligado && /de onde sai/.test(botao.texto), botao);
     await p.select(`[data-origem="${dois.id}"]`, String(fria.id));
     await p.click("#transf-enviar");
-    await p.waitForFunction(() => /Transferir 2 produtos/.test(document.body.innerText), { timeout: 5000 }).catch(() => {});
+    await p.waitForFunction(() => /Transferir 2 itens/.test(document.body.innerText), { timeout: 5000 }).catch(() => {});
     checar("a confirmação mostra o resumo", /sai de TELA FRIA/.test(await p.$eval("#transf-resumo", (e) => e.textContent).catch(() => "")));
     await p.evaluate(() => [...document.querySelectorAll("button")]
-      .filter((b) => b.textContent.trim() === "Transferir 2 produtos").pop()?.click());
+      .filter((b) => b.textContent.trim() === "Transferir 2 itens").pop()?.click());
     await esperar(1200);
     const itens = est.enviado?.itens ?? [];
     checar("o enviado é o que está na tela: um destino e cada produto com a sua origem",

@@ -239,13 +239,13 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
                 : !idDestino ? "Escolha para onde vai"
                   : faltaOrigem ? "Falta dizer de onde sai"
                     : faltaQtd ? "Falta a quantidade"
-                      : `Transferir ${plural(itens.length, "produto", "produtos")}`}
+                      : `Transferir ${plural(itens.length, "item", "itens")}`}
           </button>
         </div>
       </div>
 
       {confirmando && (
-        <Confirmacao titulo="Transferir" rotuloConfirmar={`Transferir ${plural(itens.length, "produto", "produtos")}`}
+        <Confirmacao titulo="Transferir" rotuloConfirmar={`Transferir ${plural(itens.length, "item", "itens")}`}
                      ocupado={enviando} aoCancelar={() => setConfirmando(false)} aoConfirmar={() => void transferir()}>
           <p>Para <b>{nomeDestino}</b>:</p>
           <ul className="mt-2 flex flex-col divide-y divide-linha text-[14px]" id="transf-resumo">

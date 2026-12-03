@@ -118,7 +118,7 @@ try {
   await p.waitForSelector("#transf-resumo", { timeout: 5000 });
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote-confirmar.png") });
   await p.evaluate(() => [...document.querySelectorAll("button")]
-    .filter((b) => b.textContent.trim() === "Transferir 4 produtos").pop()?.click());
+    .filter((b) => b.textContent.trim() === "Transferir 4 itens").pop()?.click());
   await p.waitForFunction(() => !document.querySelector("#transf-itens"), { timeout: 15000 }).catch(() => {});
   await esperar(500);
   checar("o saldo andou: cozinha com 2,5 de farinha, 9 de açúcar (6 + 3) e 12 ovos",
