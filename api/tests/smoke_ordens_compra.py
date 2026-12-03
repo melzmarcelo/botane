@@ -278,6 +278,15 @@ if tk:
     s, al = api("GET", "/alertas", tk=tk)
     checar("a cozinha não vê esse alerta",
            not any(x["chave"] == "compras.ordem_aguardando" for x in (al or [])), al)
+    # 🔑 03/12/2026: o urgente para hoje esperando vira CRÍTICO, e o detalhe diz quantos são.
+    s, urgente = api("POST", "/ordens-compra", {"id_produto": outro, "quantidade": 1, "um": "UN",
+                                                "urgencia": "HOJE",
+                                                "observacao": f"urgente {marca}"}, tk=tk)
+    s, al = api("GET", "/alertas")
+    ag = next((x for x in (al or []) if x["chave"] == "compras.ordem_aguardando"), {})
+    checar("com um urgente para hoje aguardando, o alerta de aprovar fica crítico",
+           ag.get("severidade") == "critico" and "urgente" in ag.get("detalhe", ""), ag)
+    api("POST", f"/ordens-compra/{urgente['id']}/cancelar", {}, tk=tk)
     s, _ = api("PUT", f"/ordens-compra/{pd['id']}", {"quantidade": 5, "um": "UN"}, tk=tk)
     checar("enquanto aguarda, quem pediu corrige", s == 200 and igual(linha(pd["id"], "AGUARDANDO")["quantidade"], 5))
 
@@ -286,6 +295,14 @@ if tk:
     l = linha(pd["id"])
     checar("aprovado vai para A comprar, com quem aprovou",
            l and l["aprovado_por_nome"] and l["aprovado_em"], l)
+    # 🔑 03/12/2026: aprovado, quem COMPRA passa a ver o alerta de comprar (e quem só pede, não).
+    s, al = api("GET", "/alertas")
+    ac = next((x for x in (al or []) if x["chave"] == "compras.ordem_a_comprar"), {})
+    checar("quem compra vê o alerta de pedido esperando ser comprado, que abre a aba A comprar",
+           ac.get("quantidade", 0) >= 1 and ac.get("href") == "/compras/ordens?aba=A_COMPRAR", ac)
+    s, al = api("GET", "/alertas", tk=tk)
+    checar("a cozinha (que só pede) não vê o alerta de comprar",
+           not any(x["chave"] == "compras.ordem_a_comprar" for x in (al or [])), al)
     s, r = api("POST", "/ordens-compra/aprovar", {"ids": [pd["id"]]})
     checar("aprovar de novo: 409 dizendo que já foi aprovado",
            s == 409 and "já foi aprovado" in r["detail"], (s, r))

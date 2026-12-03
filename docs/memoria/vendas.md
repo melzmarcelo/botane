@@ -1307,3 +1307,22 @@
 - 🔑 **Renomear o ciclo de consumo** (1.1.114): `PUT /consumo/periodos/{id}` `{nome}` — aberto ou
   fechado, só o nome (`consumo.periodos`). Vazio = sem nome (valem as datas). Cobertura:
   `smoke_consumo_periodo.py` seção 9.
+
+## PDV: "a cada hora" só em dias e horário escolhidos (migração 181, 03/12/2026)
+
+🔑 Pedido do dono: *"na integração com o PDV, uma opção Hora em Hora em dias e horários configurados.
+Exemplo: Ter - Sáb, das 9 às 18."*
+- `integracoes.agenda_dias` (smallint[], 1 = segunda … 7 = domingo), `agenda_hora_de`, `agenda_hora_ate`;
+  CHECK `ck_integracoes_janela` (as três nulas, ou todas válidas com de ≤ até). Comuns ao Omie e ao PDV;
+  só a tela do PDV oferece.
+- Regra em `agenda_integracao.deve_rodar` (a única): HORARIA com janela roda dentro dos dias e das horas, UMA
+  vez por hora DO RELÓGIO (9h, 10h… — não "uma hora depois da última", que escorrega), e o "até" é inclusive.
+  Sem janela, segue "uma hora depois da última". A última rodada do banco é comparada no fuso da casa.
+- `PUT /pdv/config`: `agenda_dias` ausente MANTÉM (cliente antigo não apaga), lista vazia TIRA; validação
+  no modelo (dia 1–7, horário obrigatório com dias, de ≤ até). Auditoria leva a janela.
+- Tela: com "a cada hora", a caixa "Só em alguns dias e horários" (`#pdv-com-janela`), os dias
+  (`[data-dia-janela]`, sugere Ter–Sáb), Das/Até (`#pdv-hora-de`/`#pdv-hora-ate`, sugere 9–18) e a conta
+  (`#pdv-janela-conta`: quando roda e quantas buscas por semana). Outra frequência tira a janela ao salvar.
+- ⚠️ A venda depois da última hora só entra na primeira busca do próximo dia marcado: quem quer o fechamento
+  no mesmo dia põe o "até" uma hora depois de fechar.
+- Cobertura: `smoke_agenda_janela.py` (20) e `verificar-sino-e-janela.mjs` seção 2.

@@ -37,6 +37,10 @@ type Config = {
   agenda_frequencia: string;
   agenda_hora: number;
   agenda_janela_dias: number | null;
+  /** 181: o "a cada hora" só nestes dias (1 = segunda … 7 = domingo) e horário. Nulo = sempre. */
+  agenda_dias: number[] | null;
+  agenda_hora_de: number | null;
+  agenda_hora_ate: number | null;
   /** Quando o agendador RODOU — não é o mesmo que ter trazido venda. */
   agenda_rodou_em: string | null;
   agenda_ultimo_erro: string | null;
@@ -76,7 +80,14 @@ const VAZIO = {
   agenda_frequencia: "MANUAL",
   agenda_hora: "4",
   agenda_janela_dias: "",
+  // 181: a janela do "a cada hora" — desligada = o dia inteiro, todos os dias.
+  com_janela: false,
+  dias: [2, 3, 4, 5, 6] as number[],
+  hora_de: "9",
+  hora_ate: "18",
 };
+
+const DIAS_SEMANA = [[1, "Seg"], [2, "Ter"], [3, "Qua"], [4, "Qui"], [5, "Sex"], [6, "Sáb"], [7, "Dom"]] as const;
 
 export default function PdvLegal() {
   const aviso = useAviso();
@@ -107,6 +118,10 @@ export default function PdvLegal() {
         agenda_frequencia: c.agenda_frequencia ?? "MANUAL",
         agenda_hora: String(c.agenda_hora ?? 4),
         agenda_janela_dias: c.agenda_janela_dias ? String(c.agenda_janela_dias) : "",
+        com_janela: !!c.agenda_dias?.length,
+        dias: c.agenda_dias?.length ? c.agenda_dias : VAZIO.dias,
+        hora_de: c.agenda_hora_de != null ? String(c.agenda_hora_de) : VAZIO.hora_de,
+        hora_ate: c.agenda_hora_ate != null ? String(c.agenda_hora_ate) : VAZIO.hora_ate,
       });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
@@ -117,8 +132,19 @@ export default function PdvLegal() {
     void carregar();
   }, [carregar]);
 
+  // 181: a janela só vale no "a cada hora"; nas outras frequências o salvar a tira.
+  const janelaAtiva = form.agenda_frequencia === "HORARIA" && form.com_janela;
+
   async function salvar(e: FormEvent) {
     e.preventDefault();
+    if (janelaAtiva && !form.dias.length) {
+      aviso.erro("Marque pelo menos um dia da janela.");
+      return;
+    }
+    if (janelaAtiva && Number(form.hora_de) > Number(form.hora_ate)) {
+      aviso.erro("A janela começa depois de terminar: confira o horário (de ≤ até).");
+      return;
+    }
     setOcupado(true);
     try {
       await api.put("/pdv/config", {
@@ -136,6 +162,10 @@ export default function PdvLegal() {
         // Vazio = janela automática. `Number("")` é 0, que o servidor recusa —
         // e a recusa falaria de um campo deixado em branco de propósito.
         agenda_janela_dias: form.agenda_janela_dias ? Number(form.agenda_janela_dias) : null,
+        // 181: lista vazia TIRA a janela (o servidor mantém quando o campo não vem).
+        ...(janelaAtiva
+          ? { agenda_dias: form.dias, agenda_hora_de: Number(form.hora_de), agenda_hora_ate: Number(form.hora_ate) }
+          : { agenda_dias: [] }),
       });
       aviso.sucesso("Credencial do PDV Legal salva, cifrada. Ela não volta pela tela.");
       await carregar();
@@ -521,12 +551,65 @@ export default function PdvLegal() {
             {/* ⚠️ Cada DIA da janela é uma requisição ao PDV — é o único jeito
                 sem teto de 100 cupons. O aviso diz a conta, porque "a cada hora"
                 não parece caro até alguém multiplicar. */}
+            {/* 🔑 181 (03/12/2026, pedido do dono): "Hora em Hora em dias e horários configurados —
+                Ter a Sáb, das 9 às 18". Roda na hora cheia (9h, 10h… 18h); o "até" entra. */}
             {form.agenda_frequencia === "HORARIA" && (
-              <p className="mt-3 text-[13px] leading-snug text-alerta">
-                A cada hora são 24 buscas por dia, e cada busca faz{" "}
-                <b>uma requisição por dia da janela</b>. Se a casa fecha o caixa uma vez, uma
-                vez por dia traz exatamente o mesmo resultado.
-              </p>
+              <div className="mt-3 flex flex-col gap-3 rounded-lg border border-linha p-3" id="pdv-janela">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" id="pdv-com-janela" checked={form.com_janela} disabled={!podeConfigurar}
+                         onChange={(e) => setForm({ ...form, com_janela: e.target.checked })} />
+                  Só em alguns dias e horários
+                </label>
+                {form.com_janela && (
+                  <>
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dias da semana">
+                      {DIAS_SEMANA.map(([n, nome]) => {
+                        const marcado = form.dias.includes(n);
+                        return (
+                          <button key={n} type="button" data-dia-janela={n} aria-pressed={marcado}
+                                  disabled={!podeConfigurar}
+                                  onClick={() => setForm({ ...form, dias: marcado
+                                    ? form.dias.filter((d) => d !== n) : [...form.dias, n].sort((a, b) => a - b) })}
+                                  className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${
+                                    marcado ? "border-erva bg-erva-claro text-erva" : "border-linha text-suave"}`}>
+                            {nome}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <Campo rotulo="Das">
+                        <select className="campo" id="pdv-hora-de" value={form.hora_de} disabled={!podeConfigurar}
+                                onChange={(e) => setForm({ ...form, hora_de: e.target.value })}>
+                          {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}h</option>)}
+                        </select>
+                      </Campo>
+                      <Campo rotulo="Até (inclusive)">
+                        <select className="campo" id="pdv-hora-ate" value={form.hora_ate} disabled={!podeConfigurar}
+                                onChange={(e) => setForm({ ...form, hora_ate: e.target.value })}>
+                          {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}h</option>)}
+                        </select>
+                      </Campo>
+                    </div>
+                  </>
+                )}
+                <p className="text-[13px] leading-snug text-alerta" id="pdv-janela-conta">
+                  {janelaAtiva && form.dias.length && Number(form.hora_de) <= Number(form.hora_ate) ? (
+                    <>
+                      Roda às {form.hora_de}h, {Number(form.hora_de) + 1}h… até {form.hora_ate}h
+                      {" — "}{(Number(form.hora_ate) - Number(form.hora_de) + 1) * form.dias.length} buscas por
+                      semana, cada uma com <b>uma requisição por dia da janela</b>. A venda feita depois da última
+                      hora entra na primeira busca do próximo dia marcado.
+                    </>
+                  ) : (
+                    <>
+                      A cada hora são 24 buscas por dia, e cada busca faz{" "}
+                      <b>uma requisição por dia da janela</b>. Se a casa fecha o caixa uma vez, uma
+                      vez por dia traz exatamente o mesmo resultado.
+                    </>
+                  )}
+                </p>
+              </div>
             )}
 
             {/* ⚠️ Duas datas diferentes: quando o agendador RODOU e quando

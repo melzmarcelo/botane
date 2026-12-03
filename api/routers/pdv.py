@@ -18,7 +18,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from psycopg2.extras import Json
 
@@ -80,6 +80,24 @@ class ConfigPdv(BaseModel):
     # folga). Preencher varre um período fixo a cada rodada — e cada dia a mais
     # é uma requisição a mais.
     agenda_janela_dias: int | None = Field(default=None, ge=1, le=60)
+    # 🔑 181 (03/12/2026): o "a cada hora" só em dias e horário escolhidos ("Ter–Sáb, das 9 às 18").
+    # `None` MANTÉM o que está guardado (a mesma regra do `enviar_ao_pdv`: um cliente antigo que não
+    # manda o campo não apaga a janela); lista VAZIA tira a janela. Dias: 1 = segunda … 7 = domingo.
+    agenda_dias: list[int] | None = Field(default=None, max_length=7)
+    agenda_hora_de: int | None = Field(default=None, ge=0, le=23)
+    agenda_hora_ate: int | None = Field(default=None, ge=0, le=23)
+
+    @model_validator(mode="after")
+    def _janela(self):
+        if self.agenda_dias:
+            if any(d < 1 or d > 7 for d in self.agenda_dias):
+                raise ValueError("Dia da semana vai de 1 (segunda) a 7 (domingo).")
+            self.agenda_dias = sorted(set(self.agenda_dias))
+            if self.agenda_hora_de is None or self.agenda_hora_ate is None:
+                raise ValueError("Diga o horário da janela: de que hora até que hora.")
+            if self.agenda_hora_de > self.agenda_hora_ate:
+                raise ValueError("A janela começa depois de terminar: confira o horário (de ≤ até).")
+        return self
 
 
 def _filial(cur, id_unidade: int) -> int | None:
@@ -144,7 +162,8 @@ def config(ctx: Contexto = Depends(requer_permissao("integracao.pdv", "admin.int
             """SELECT modo, ativa, credenciais, ultima_sincronizacao, ultimo_status,
                       ultima_mensagem, enviar_ao_pdv, trazer_categorias,
                       agenda_frequencia, agenda_hora, agenda_janela_dias,
-                      agenda_rodou_em, agenda_ultimo_erro, agenda_id_usuario
+                      agenda_rodou_em, agenda_ultimo_erro, agenda_id_usuario,
+                      agenda_dias, agenda_hora_de, agenda_hora_ate
                  FROM integracoes WHERE id_unidade = %s AND servico = %s""",
             (id_unidade, SERVICO),
         )
@@ -175,6 +194,10 @@ def config(ctx: Contexto = Depends(requer_permissao("integracao.pdv", "admin.int
         "agenda_frequencia": linha["agenda_frequencia"] if linha else "MANUAL",
         "agenda_hora": linha["agenda_hora"] if linha else 4,
         "agenda_janela_dias": linha["agenda_janela_dias"] if linha else None,
+        # 181: a janela do "a cada hora" (nulo = o dia inteiro, todos os dias).
+        "agenda_dias": list(linha["agenda_dias"]) if linha and linha["agenda_dias"] else None,
+        "agenda_hora_de": linha["agenda_hora_de"] if linha else None,
+        "agenda_hora_ate": linha["agenda_hora_ate"] if linha else None,
         "agenda_rodou_em": linha["agenda_rodou_em"] if linha else None,
         "agenda_ultimo_erro": linha["agenda_ultimo_erro"] if linha else None,
         # ⚠️ A agenda grava VENDA, e venda tem dono. Sem isto o agendador recusa
@@ -195,11 +218,20 @@ def salvar_config(body: ConfigPdv,
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
         cur.execute(
-            "SELECT credenciais FROM integracoes WHERE id_unidade = %s AND servico = %s",
+            """SELECT credenciais, agenda_dias, agenda_hora_de, agenda_hora_ate
+                 FROM integracoes WHERE id_unidade = %s AND servico = %s""",
             (id_unidade, SERVICO),
         )
         atual = cur.fetchone()
         cred = segredos.decifrar(atual["credenciais"]) if atual else {}
+        # 181: a janela — ausente mantém, vazia tira, preenchida troca (já validada no modelo).
+        if body.agenda_dias is None:
+            janela = ((list(atual["agenda_dias"]) if atual["agenda_dias"] else None,
+                       atual["agenda_hora_de"], atual["agenda_hora_ate"]) if atual else (None, None, None))
+        elif not body.agenda_dias:
+            janela = (None, None, None)
+        else:
+            janela = (body.agenda_dias, body.agenda_hora_de, body.agenda_hora_ate)
         for campo in ("username", "password", "client_id", "client_secret"):
             valor = getattr(body, campo)
             if valor:
@@ -259,6 +291,10 @@ def salvar_config(body: ConfigPdv,
              ctx.id_usuario,
              body.enviar_ao_pdv, body.trazer_categorias),
         )
+        cur.execute(
+            """UPDATE integracoes SET agenda_dias = %s, agenda_hora_de = %s, agenda_hora_ate = %s
+                WHERE id_unidade = %s AND servico = %s""",
+            (*janela, id_unidade, SERVICO))
         # ⚠️ Salvar limpa o erro anterior: manter a mensagem velha faria a tela
         # acusar uma falha já tratada, e quem acabou de arrumar a credencial
         # veria o mesmo aviso de antes.
@@ -273,6 +309,8 @@ def salvar_config(body: ConfigPdv,
                                     "enviar_ao_pdv": body.enviar_ao_pdv,
                                     "trazer_categorias": body.trazer_categorias,
                                     "agenda": body.agenda_frequencia,
+                                    "janela": ({"dias": janela[0], "de": janela[1], "ate": janela[2]}
+                                               if janela[0] else None),
                                     "username": segredos.mascarar(cred.get("username"))},
                             id_unidade=id_unidade)
     return {"message": "Integração do PDV Legal salva"}

@@ -71,7 +71,11 @@ def _limpar():
     # Os itens da ordem de compra que estas contagens geraram (a contagem fechada fica, como nas outras suítes).
     with get_cursor() as cur:
         cur.execute("UPDATE inventario_itens SET id_ordem_item = NULL WHERE id_inventario = ANY(%s)", (todas,))
-        cur.execute("DELETE FROM ordem_compra_itens WHERE observacao = ANY(%s)",
+        # ⚠️ A segunda contagem SOMA na mesma linha e a observação vira "Inventário #A · Inventário #B":
+        # o `= ANY` exato deixava uma linha A comprar por rodada, e elas empurravam os pedidos do roteiro
+        # de navegador para fora da primeira página (03/12/2026). Casa cada pedaço da observação.
+        cur.execute("""DELETE FROM ordem_compra_itens
+                        WHERE string_to_array(observacao, ' · ') && %s::text[]""",
                     ([f"Inventário #{i}" for i in todas],))
 
 

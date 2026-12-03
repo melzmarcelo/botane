@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import Icone from "@/components/icone";
+import { api } from "@/lib/api";
 import { abrirBuscaDeTelas } from "@/lib/eventos";
 import { useSessao } from "@/lib/sessao";
 
@@ -40,6 +41,43 @@ export default function BarraSuperior({
   }, [caminho]);
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
+
+  // 🔑 **A contagem no sino** (03/12/2026, pedido do dono: "notificação quando tem ordem de compra
+  // pendente de compra e aprovação"). O sino era só um link, e o alerta ficava à espera de alguém
+  // abrir a tela. Agora diz quantos alertas há PARA ESTA PESSOA (o servidor já filtra pela
+  // permissão) e fica vermelho com algum crítico. Busca ao abrir, a cada 3 min e ao trocar de tela
+  // (no máximo uma vez por minuto). ⚠️ Falhar não mostra nada: é dica, não bloqueio.
+  const [alertas, setAlertas] = useState<{ n: number; critico: boolean; titulos: string[] } | null>(null);
+  const ultimaBusca = useRef(0);
+  const temSessao = !!eu;
+  useEffect(() => {
+    if (!temSessao) return;
+    const buscar = (forcar = false) => {
+      if (!forcar && Date.now() - ultimaBusca.current < 60_000) return;
+      ultimaBusca.current = Date.now();
+      api.get<{ severidade: string; titulo: string; quantidade: number }[]>("/alertas")
+        .then((l) => setAlertas({ n: l.length, critico: l.some((a) => a.severidade === "critico"),
+                                  titulos: l.slice(0, 6).map((a) => `${a.titulo} (${a.quantidade})`) }))
+        .catch(() => {});
+    };
+    buscar(true);
+    const t = setInterval(() => buscar(true), 180_000);
+    return () => clearInterval(t);
+  }, [temSessao]);
+  useEffect(() => {
+    if (!temSessao || !ultimaBusca.current) return;
+    if (Date.now() - ultimaBusca.current < 60_000) return;
+    ultimaBusca.current = Date.now();
+    api.get<{ severidade: string; titulo: string; quantidade: number }[]>("/alertas")
+      .then((l) => setAlertas({ n: l.length, critico: l.some((a) => a.severidade === "critico"),
+                                titulos: l.slice(0, 6).map((a) => `${a.titulo} (${a.quantidade})`) }))
+      .catch(() => {});
+  }, [caminho, temSessao]);
+  const nAlertas = alertas?.n ?? 0;
+  const corSelo = alertas?.critico ? "bg-erro text-white" : "bg-alerta text-white";
+  const dicaSino = nAlertas
+    ? `${nAlertas} ${nAlertas === 1 ? "alerta" : "alertas"}: ${alertas!.titulos.join(" · ")}`
+    : "Alertas";
 
   // Fecha ao clicar fora e no Esc: menu que só fecha pelo próprio botão é menu
   // que fica preso na tela quando a pessoa desiste dele.
@@ -116,10 +154,16 @@ export default function BarraSuperior({
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
              strokeLinejoin="round" aria-hidden><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14 M12 17.5h.01" /></svg>
       </Link>
-      <Link href="/alertas" aria-label="Alertas" title="Alertas"
-            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-superficie2 hover:text-tinta sm:flex">
+      <Link href="/alertas" id="sino-alertas" aria-label={nAlertas ? `Alertas: ${nAlertas}` : "Alertas"} title={dicaSino}
+            className="relative hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-superficie2 hover:text-tinta sm:flex">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
              strokeLinejoin="round" aria-hidden><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z M10 20a2 2 0 0 0 4 0" /></svg>
+        {nAlertas > 0 && (
+          <span id="sino-contagem" data-critico={alertas?.critico ? "1" : "0"}
+                className={`absolute right-0.5 top-0.5 min-w-[18px] rounded-full px-1 text-center text-[10.5px] font-bold leading-[18px] ${corSelo}`}>
+            {nAlertas > 9 ? "9+" : nAlertas}
+          </span>
+        )}
       </Link>
 
       <div className="relative shrink-0" ref={caixa}>
@@ -130,8 +174,14 @@ export default function BarraSuperior({
           onClick={() => setAberto((a) => !a)}
           className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 hover:bg-superficie2 sm:pr-2.5"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-erva-claro text-[12.5px] font-extrabold text-erva">
+          <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-erva-claro text-[12.5px] font-extrabold text-erva">
             {iniciais || "?"}
+            {/* No celular o sino some: o ponto no avatar avisa que há alerta no menu. */}
+            {nAlertas > 0 && (
+              <span id="avatar-ponto" aria-hidden
+                    className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-superficie sm:hidden ${
+                      alertas?.critico ? "bg-erro" : "bg-alerta"}`} />
+            )}
           </span>
           {/* O nome some no celular: 32 caracteres ao lado do avatar empurram a
               marca para fora. O avatar continua sendo o alvo. */}
@@ -165,8 +215,11 @@ export default function BarraSuperior({
               </p>
             </div>
             <div className="pt-1.5">
-              <Link href="/alertas" className={item} onClick={() => setAberto(false)}>
+              <Link href="/alertas" className={`${item} flex items-center justify-between`} onClick={() => setAberto(false)}>
                 Alertas
+                {nAlertas > 0 && (
+                  <span className={`rounded-full px-1.5 text-[11px] font-bold leading-[18px] ${corSelo}`}>{nAlertas}</span>
+                )}
               </Link>
               {/* ⚠️ **A Ajuda vive AQUI, e não no menu lateral.** O manual é de
                   QUEM está usando — como o alerta e o perfil —, e não é assunto

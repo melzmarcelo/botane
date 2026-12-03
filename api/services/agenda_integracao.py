@@ -3,8 +3,8 @@
 Omie e PDV Legal têm o mesmo problema e a mesma resposta: nota que chega na
 sexta e ninguém busca até segunda é nota que não entrou no estoque; venda do
 sábado que ninguém importa é receita que falta no CMV do fim de semana. Os dois
-ganharam três ritmos — ``MANUAL`` (o padrão), ``HORARIA`` e ``DIARIA`` numa hora
-escolhida — e os dois guardam a configuração nas MESMAS colunas de
+ganharam três ritmos — ``MANUAL`` (o padrão), ``HORARIA`` (desde a 181, com uma
+janela opcional de dias e horário) e ``DIARIA`` numa hora escolhida — e os dois guardam a configuração nas MESMAS colunas de
 ``integracoes``, porque desde o começo elas não tinham nada de específico do
 Omie.
 
@@ -76,7 +76,23 @@ def deve_rodar(linha: dict, agora: datetime) -> bool:
 
     ultima = linha["agenda_rodou_em"]
     if freq == "HORARIA":
-        return ultima is None or (agora - ultima) >= timedelta(hours=1)
+        dias = linha.get("agenda_dias")
+        if not dias:
+            return ultima is None or (agora - ultima) >= timedelta(hours=1)
+        # 🔑 **Com janela (181, 03/12/2026): "Ter–Sáb, das 9 às 18"** — fora dela, nada; dentro,
+        # UMA vez por hora do RELÓGIO (9h, 10h… 18h), e não "uma hora depois da última": senão o
+        # horário escorregaria (9h05, 10h06…) e a última passada do dia cairia fora da janela.
+        # ⚠️ `agenda_hora_ate` é INCLUSIVE: 18 roda às 18h. Voltando de uma parada, roda uma vez na
+        # hora em que voltou — a janela adaptativa da busca cobre o que faltou.
+        if agora.isoweekday() not in dias:
+            return False
+        if not (linha["agenda_hora_de"] <= agora.hour <= linha["agenda_hora_ate"]):
+            return False
+        if ultima is None:
+            return True
+        ultima_local = ultima.astimezone(agora.tzinfo)
+        return ultima_local.replace(minute=0, second=0, microsecond=0) \
+            < agora.replace(minute=0, second=0, microsecond=0)
 
     if freq == "DIARIA":
         # ⚠️ **As duas datas no MESMO fuso.** `agenda_rodou_em` volta do banco
@@ -95,7 +111,8 @@ def pendentes(cur, servico: str, agora: datetime) -> list[dict]:
     """As integrações deste serviço que estão devendo uma busca."""
     cur.execute(
         """SELECT id, id_unidade, modo, ativa, credenciais, agenda_frequencia,
-                  agenda_hora, agenda_janela_dias, agenda_rodou_em, agenda_id_usuario
+                  agenda_hora, agenda_janela_dias, agenda_rodou_em, agenda_id_usuario,
+                  agenda_dias, agenda_hora_de, agenda_hora_ate
              FROM integracoes
             WHERE servico = %s AND agenda_frequencia <> 'MANUAL'""",
         (servico,),

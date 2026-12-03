@@ -28,6 +28,8 @@ CHAVES = {
     "compras.nao_lancadas": "compras.notas",
     # A ordem de compra esperando sim (165): só quem pode aprovar.
     "compras.ordem_aguardando": "compras.ordem_aprovar",
+    # E a aprovada esperando a compra (03/12/2026): só quem compra.
+    "compras.ordem_a_comprar": "compras.ordem_comprar",
     "cadastro.rascunho": "cadastros.produtos",
     "fichas.faltando": "fichas.visualizar",
     "cmv.sem_vinculo": "cmv.painel",
@@ -223,12 +225,27 @@ def levantar(cur, id_unidade: int) -> list[dict]:
 
     # 🔑 A ORDEM DE COMPRA aguardando aprovação (165): enquanto ninguém aprova, quem compra
     # não vê o pedido. Só para quem aprova (`CHAVES`, neste arquivo).
+    # 🔑 (03/12/2026, pedido do dono: "alerta quando tem ordem de compra pendente de compra e
+    # aprovação pelas pessoas competentes") Os dois lados da ordem, cada um para quem pode agir:
+    # aguardando → quem APROVA; a comprar (já aprovado, ou de quem não precisa de aprovação) →
+    # quem COMPRA. O "Urgente — hoje" esperando vira CRÍTICO: é o insumo que falta no serviço de hoje.
     r = _um(cur, """
-        SELECT count(*) AS n FROM ordem_compra_itens
-         WHERE id_unidade = %s AND status = 'AGUARDANDO'""", (id_unidade,))
-    juntar("compras.ordem_aguardando", ATENCAO, "Pedido de compra aguardando aprovação",
-           r.get("n"), "Só vai para a lista de quem compra depois de aprovado.",
+        SELECT count(*) FILTER (WHERE status = 'AGUARDANDO') AS aguardando,
+               count(*) FILTER (WHERE status = 'AGUARDANDO' AND urgencia = 'HOJE') AS aguardando_hoje,
+               count(*) FILTER (WHERE status = 'A_COMPRAR') AS a_comprar,
+               count(*) FILTER (WHERE status = 'A_COMPRAR' AND urgencia = 'HOJE') AS a_comprar_hoje
+          FROM ordem_compra_itens
+         WHERE id_unidade = %s AND status IN ('AGUARDANDO', 'A_COMPRAR')""", (id_unidade,))
+    urg = lambda n: f" {n} {'é urgente' if n == 1 else 'são urgentes'} para hoje." if n else ""  # noqa: E731
+    juntar("compras.ordem_aguardando", CRITICO if r.get("aguardando_hoje") else ATENCAO,
+           "Pedido de compra aguardando aprovação", r.get("aguardando"),
+           "Só vai para a lista de quem compra depois de aprovado." + urg(r.get("aguardando_hoje")),
            "aprovar ou recusar", "/compras/ordens?aba=AGUARDANDO")
+    juntar("compras.ordem_a_comprar", CRITICO if r.get("a_comprar_hoje") else ATENCAO,
+           "Pedido de compra esperando ser comprado", r.get("a_comprar"),
+           "Já pode ser comprado: marque como comprado quando fizer o pedido ao fornecedor."
+           + urg(r.get("a_comprar_hoje")),
+           "ver o que comprar", "/compras/ordens?aba=A_COMPRAR")
 
     r = _um(cur, """
         SELECT count(*) AS n FROM inventarios i

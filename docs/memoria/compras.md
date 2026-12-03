@@ -749,3 +749,20 @@
     limpeza da suíte deixa CANCELADA a nota lançada e estornada (tem movimento, não se apaga): recebida,
     ela entrava no "a lançar" e o `verificar.mjs` contava uma nota a mais por rodada.
   - ⚠️ O "a lançar" do `verificar.mjs` passou a somar `status=RECEBIDA` também.
+
+## Alerta da ordem de compra para quem compra, e a contagem no sino (03/12/2026, sem migração)
+
+🔑 Pedido do dono: *"criar a notificação/alerta quando tem ordem de compra pendente de compra e aprovação
+pelas pessoas competentes"*. O alerta de aguardar aprovação já existia (165), mas o sino do topo era só um link.
+- `compras.ordem_a_comprar` (novo, chave `compras.ordem_comprar`): "Pedido de compra esperando ser
+  comprado", abre `/compras/ordens?aba=A_COMPRAR`. `compras.ordem_aguardando` (quem aprova) igual.
+- Os dois ficam CRÍTICOS com pedido "Urgente — hoje" esperando, e o detalhe diz quantos são.
+- 🔑 **O sino conta** (`barra-superior.tsx`, `#sino-contagem`): quantos alertas a pessoa tem (o
+  `/alertas` já filtra pela permissão), vermelho com crítico, título com os nomes. Busca ao abrir, a cada
+  3 min e ao trocar de tela (no máximo 1×/min). No celular, onde o sino não aparece, um ponto no avatar
+  (`#avatar-ponto`) e a contagem ao lado de "Alertas" no menu do usuário.
+- ⚠️ É dentro do sistema (sem WhatsApp/e-mail): mensagem para fora pediria modelo aprovado na Meta.
+- `smoke_inventario_pedir` deixava uma linha A comprar por rodada ("PEDIR COMPRADO NNNNNN"; a 2ª
+  contagem soma e a observação vira "Inventário #A · Inventário #B") — 17 abertas empurravam o roteiro
+  de navegador para fora da página. A limpeza passou a casar cada pedaço da observação.
+- Cobertura: `smoke_ordens_compra.py` (5b) e `verificar-sino-e-janela.mjs` seção 1.
