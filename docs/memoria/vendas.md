@@ -201,6 +201,12 @@
   Blumenau/SC. Primeira chamada de conta nova é sempre `GET /filial/get`, e o que ela devolver
   se compara com o CNPJ que o cliente informou. ⚠️ O CNPJ vem **sem pontuação** nesta conta e
   **com** pontuação na outra — comparar só os dígitos.
+  🔑 **Segunda filial no PDV (03/12/2026): `BOTANE RAIZ`, código 41748**, CNPJ 45.304.800/0002-15,
+  na mesma conta (25527). Botão **"Ver filiais da conta"** em Integrações ▸ PDV Legal
+  (`GET /pdv/filiais`) lista código, nome e CNPJ, a loja daqui com o mesmo CNPJ e as lojas que já
+  têm aquele código no campo Filiais. ⚠️ Loja **sem** credencial consulta com a da matriz: a
+  filial nova nasce sem integração, e é nela que se precisa do código. Cada loja leva só o
+  próprio código.
   🔑 **O catálogo de endpoints não é público, mas apareceu em `GET /help`** — a página de ajuda
   do ASP.NET Web API, que **só responde com o Bearer token** (sem token dá 500). São 173 rotas
   com parâmetros e tipos. O que interessa está em **`docs/pdv-legal-api.md`**, e o HTML cru em

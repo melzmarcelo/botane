@@ -303,6 +303,19 @@ checar("o resultado do último teste fica gravado", c.get("ultimo_status") == "O
        c.get("ultimo_status"))
 checar("com a frase que explica", bool(c.get("ultima_mensagem")), c.get("ultima_mensagem"))
 
+print("\n6b. as filiais da conta, para escolher o codigo do campo Filiais")
+st, r = chamar("GET", "/pdv/filiais", token=token)
+checar("a lista responde", st == 200, (st, r))
+checar("em simulado, diz que e simulado", r.get("modo") == "simulado", r.get("modo"))
+fil = {f.get("codigo"): f for f in (r.get("filiais") or [])}
+checar("traz o codigo da filial (fixture 37622)", "37622" in fil, list(fil))
+checar("com nome e CNPJ", bool(fil.get("37622", {}).get("nome"))
+       and bool(fil.get("37622", {}).get("cnpj")), fil.get("37622"))
+checar("CNPJ de demonstracao nao casa com loja nenhuma daqui",
+       fil.get("37622", {}).get("loja_do_cnpj") is None, fil.get("37622"))
+checar("loja com credencial consulta com a propria conta",
+       r.get("conta_da_loja") is None, r.get("conta_da_loja"))
+
 
 print("\n7. o token é reaproveitado, e renovado quando vence")
 # Sem credencial completa não existe modo real, mesmo pedindo — a mesma regra

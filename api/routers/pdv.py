@@ -301,6 +301,79 @@ def testar(ctx: Contexto = Depends(requer_permissao("integracao.pdv", "admin.int
     return r
 
 
+@router.get("/filiais")
+def filiais(ctx: Contexto = Depends(requer_permissao("integracao.pdv", "admin.integracoes"))
+            ) -> dict:
+    """As filiais da conta do PDV, para escolher o código do campo Filiais.
+
+    🔑 Pedido do dono em 03/12/2026, quando a filial nova abriu no PDV e ninguém
+    sabia o código dela. Só lê: `GET filial/get`.
+
+    ⚠️ **Loja sem credencial consulta com a da matriz.** A filial nova nasce sem
+    integração, e é justamente nela que se precisa do código — pedir as quatro
+    credenciais antes só para descobrir um número seria a volta inteira. É a
+    mesma empresa (o grupo econômico do PDV), e a resposta diz de qual loja veio
+    a conta usada.
+
+    Cada filial volta com a loja daqui de mesmo CNPJ (comparando só os dígitos:
+    esta conta manda sem pontuação) e com as lojas que já a têm no campo Filiais
+    — o código em duas lojas soma a mesma venda nas duas.
+    """
+    so_digitos = lambda v: "".join(c for c in str(v or "") if c.isdigit())  # noqa: E731
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        cur.execute(
+            """SELECT u.id, u.nome, u.cnpj, u.matriz,
+                      i.credenciais, i.modo
+                 FROM unidades u
+                 LEFT JOIN integracoes i ON i.id_unidade = u.id AND i.servico = %s
+                WHERE u.ativo OR u.id = %s""",
+            (SERVICO, id_unidade),
+        )
+        lojas = cur.fetchall()
+
+    def credencial(loja: dict) -> dict:
+        return segredos.decifrar(loja["credenciais"]) if loja["credenciais"] else {}
+
+    def tem_conta(loja: dict) -> bool:
+        c = credencial(loja)
+        return bool(c.get("username") and c.get("client_id"))
+
+    atual = next(l for l in lojas if l["id"] == id_unidade)
+    fonte = atual if tem_conta(atual) else next(
+        (l for l in lojas if l["matriz"] and tem_conta(l)), atual)
+    c = credencial(fonte)
+    cliente = ClientePdv(c.get("username"), c.get("password"), c.get("client_id"),
+                         c.get("client_secret"), fonte["modo"] or "simulado")
+    try:
+        lista = cliente.get("/filial/get") or []
+    except ErroPdv as e:
+        raise HTTPException(status_code=502, detail=f"PDV Legal: {e.mensagem}")
+
+    usos: dict[str, list[str]] = {}
+    for loja in lojas:
+        for cod in (credencial(loja).get("filiais") or "").split(","):
+            if cod.strip():
+                usos.setdefault(cod.strip(), []).append(loja["nome"])
+    por_cnpj = {so_digitos(l["cnpj"]): l["nome"] for l in lojas if so_digitos(l["cnpj"])}
+
+    return {
+        "modo": cliente.modo,
+        "conta_da_loja": None if fonte["id"] == id_unidade else fonte["nome"],
+        "filiais": [
+            {
+                "codigo": str(f.get("codigo")),
+                "nome": f.get("nome") or f.get("razaoSocial"),
+                "cnpj": f.get("cnpj") or f.get("CNPJ"),
+                "cidade": "/".join(str(x) for x in (f.get("cidade"), f.get("uf")) if x),
+                "loja_do_cnpj": por_cnpj.get(so_digitos(f.get("cnpj") or f.get("CNPJ"))),
+                "usada_em": usos.get(str(f.get("codigo")), []),
+            }
+            for f in lista if f.get("codigo")
+        ],
+    }
+
+
 @router.post("/sincronizar")
 def sincronizar(
     dias: int | None = None,

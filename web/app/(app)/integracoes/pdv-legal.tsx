@@ -43,6 +43,25 @@ type Config = {
   agenda_assinada: boolean;
 };
 
+/** Uma filial da conta do PDV (`GET /pdv/filiais`). */
+type FilialPdv = {
+  codigo: string;
+  nome: string | null;
+  cnpj: string | null;
+  cidade: string;
+  /** A loja daqui com o mesmo CNPJ — é ela que deve levar este código. */
+  loja_do_cnpj: string | null;
+  /** As lojas daqui que já têm este código no campo Filiais. */
+  usada_em: string[];
+};
+
+type ListaFiliais = {
+  modo: string;
+  /** Preenchido quando esta loja não tem credencial e a consulta usou a de outra. */
+  conta_da_loja: string | null;
+  filiais: FilialPdv[];
+};
+
 const VAZIO = {
   username: "",
   password: "",
@@ -68,6 +87,7 @@ export default function PdvLegal() {
   const [form, setForm] = useState(VAZIO);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [filiaisDaConta, setFiliaisDaConta] = useState<ListaFiliais | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -220,6 +240,17 @@ export default function PdvLegal() {
       await carregar();
     } catch (err) {
       aviso.erro(err instanceof Error ? err.message : "Não foi possível testar");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function verFiliais() {
+    setOcupado(true);
+    try {
+      setFiliaisDaConta(await api.get<ListaFiliais>("/pdv/filiais"));
+    } catch (err) {
+      aviso.erro(err instanceof Error ? err.message : "Não foi possível listar as filiais");
     } finally {
       setOcupado(false);
     }
@@ -551,6 +582,16 @@ export default function PdvLegal() {
             >
               Testar conexão
             </button>
+            <button
+              className="btn btn-secundario"
+              type="button"
+              id="pdv-ver-filiais"
+              onClick={verFiliais}
+              aria-busy={ocupado} disabled={ocupado}
+              title="Lista as filiais da conta do PDV, com o código de cada uma"
+            >
+              Ver filiais da conta
+            </button>
             {cfg.configurada && (
               <>
                 <button
@@ -589,6 +630,80 @@ export default function PdvLegal() {
             )}
           </div>
         </form>
+
+        {/* 🔑 A lista vem do `filial/get` do PDV. Cada loja daqui leva SÓ o
+            próprio código: o mesmo código em duas lojas soma a mesma venda nas
+            duas, e o preço vem da primeira filial do campo. */}
+        {filiaisDaConta && (
+          <section id="pdv-filiais-da-conta" className="flex flex-col gap-2">
+            <h3 className="text-[14px] font-semibold">Filiais da conta do PDV</h3>
+            {filiaisDaConta.conta_da_loja && (
+              <p className="text-[13px] text-suave">
+                Esta loja ainda não tem credencial; a consulta usou a conta de{" "}
+                <b>{filiaisDaConta.conta_da_loja}</b>.
+              </p>
+            )}
+            {filiaisDaConta.modo !== "real" && (
+              <Aviso tipo="info">
+                Modo simulado: a lista abaixo é de demonstração, não da conta real.
+              </Aviso>
+            )}
+            {filiaisDaConta.filiais.length === 0 ? (
+              <p className="text-[13px] text-suave">A conta não devolveu nenhuma filial.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="tabela w-full text-[13px]">
+                  <thead>
+                    <tr>
+                      <th className="text-left">Código</th>
+                      <th className="text-left">Filial no PDV</th>
+                      <th className="text-left">CNPJ</th>
+                      <th className="text-left">Loja daqui (pelo CNPJ)</th>
+                      <th className="text-left">Já está em</th>
+                      {podeConfigurar && <th />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filiaisDaConta.filiais.map((f) => (
+                      <tr key={f.codigo}>
+                        <td className="mono font-semibold">{f.codigo}</td>
+                        <td>
+                          {f.nome ?? "—"}
+                          {f.cidade && <span className="text-suave"> · {f.cidade}</span>}
+                        </td>
+                        <td className="mono">{f.cnpj ?? "—"}</td>
+                        <td>{f.loja_do_cnpj ?? <span className="text-suave">nenhuma</span>}</td>
+                        <td>
+                          {f.usada_em.length ? (
+                            f.usada_em.join(", ")
+                          ) : (
+                            <span className="text-suave">nenhuma loja</span>
+                          )}
+                        </td>
+                        {podeConfigurar && (
+                          <td className="text-right">
+                            <button
+                              className="btn btn-secundario btn-pequeno"
+                              type="button"
+                              onClick={() => setForm({ ...form, filiais: f.codigo })}
+                              title="Põe este código no campo Filiais (falta Salvar)"
+                            >
+                              Usar nesta loja
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="text-[13px] text-suave">
+              Cada loja leva só o próprio código no campo Filiais. O mesmo código em duas lojas
+              soma a mesma venda nas duas. Depois de escolher, clique em Salvar.
+            </p>
+          </section>
+        )}
 
         {/* ⚠️ O resultado do último teste fica GRAVADO. Quem configurou fecha a
             tela, e a próxima pessoa precisa ver que a última tentativa não
