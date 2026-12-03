@@ -12,7 +12,8 @@ mapeamento previa: *"quando a API abrir, muda a fonte e não o resto"*. Duas
 gravações de venda seriam duas contas de CMV conforme a origem.
 """
 
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Literal
@@ -28,7 +29,7 @@ from seguranca import Contexto, requer_permissao, unidade_atual
 from models.cmv import ImportarVendasRequest, VendaImportar
 from routers import vendas as rota_vendas
 from services import segredos, venda_pagamentos
-from services.pdv import cardapio, envio, importador, mapeadores
+from services.pdv import cardapio, envio, importador, mapeadores, vinculo
 from services.pdv.cliente import ClientePdv, ErroPdv
 
 router = APIRouter(prefix="/pdv", tags=["PDV Legal"])
@@ -541,6 +542,142 @@ def completar_pagamentos(
             (id_unidade,))
         r["ainda_sem"] = cur.fetchone()["n"]
     return {**r, "modo": cliente.modo}
+
+
+class RevisarCancelados(BaseModel):
+    """O período a reler no PDV e se é só a prévia ou a correção."""
+    inicio: date
+    fim: date
+    aplicar: bool = False
+
+
+# Uma chamada ao PDV por dia; acima disso, peça em mais de uma vez.
+TETO_REVISAO_DIAS = 120
+
+
+@router.post("/cancelados/revisar")
+def revisar_cancelados(
+    body: RevisarCancelados,
+    ctx: Contexto = Depends(requer_permissao("integracao.pdv")),
+) -> dict:
+    """Acha (e, com `aplicar`, corrige) os cupons gravados como CANCELADOS que eram válidos.
+
+    🔴 Até 03/12/2026 o cupom com UM item cancelado entrava inteiro como cancelado: o PDV
+    liga `iscancelado` no cabeçalho nesse caso (ver `mapeadores.cupom_cancelado`). A busca
+    de sempre não conserta o que já entrou, porque documento repetido não muda. Esta rota
+    relê o PDV dia a dia, prepara cada cupom pela regra nova e, para cada venda que está
+    cancelada aqui e válida lá, mostra o valor que entra e os itens que ficam de fora.
+    🔑 Sem `aplicar` é só prévia. Com ele, cada venda é reativada num SAVEPOINT pelo mesmo
+    caminho da importação (custo congelado, baixa de estoque na data da venda).
+    ⚠️ Período FECHADO no CMV não se corrige aqui: a venda aparece com o motivo, e quem
+    precisa reabre o período (fica registrado quem foi).
+    """
+    if body.fim < body.inicio:
+        raise HTTPException(status_code=422, detail="A data final é anterior à inicial.")
+    dias = (body.fim - body.inicio).days + 1
+    if dias > TETO_REVISAO_DIAS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"No máximo {TETO_REVISAO_DIAS} dias por vez (pedido: {dias}).")
+
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        cur.execute(
+            "SELECT credenciais FROM integracoes WHERE id_unidade = %s AND servico = %s",
+            (id_unidade, SERVICO))
+        linha = cur.fetchone()
+        cred = segredos.decifrar(linha["credenciais"]) if linha else {}
+        cliente = _cliente(cur, id_unidade)
+        filiais = _filiais_da_busca(cred, cliente)
+
+        cupons: list[dict] = []
+        try:
+            # `importador.buscar` corta em TETO_DE_DIAS; aqui vai em blocos para não cortar.
+            ini = body.inicio
+            while ini <= body.fim:
+                fim_bloco = min(body.fim, ini + timedelta(days=importador.TETO_DE_DIAS - 1))
+                cupons.extend(importador.buscar(cliente, filiais, ini, fim_bloco))
+                ini = fim_bloco + timedelta(days=1)
+        except ErroPdv as e:
+            raise HTTPException(status_code=502, detail=f"PDV Legal: {e.mensagem}")
+
+        preparadas, _ = importador.preparar(cupons, vinculo.de_para(cur))
+        validas = {v["documento"]: v for v in preparadas
+                   if v["documento"] and not v["cancelada"]}
+        por_documento = {c["documento"]: c for c in cupons if c["documento"]}
+
+        cur.execute(
+            """SELECT id, documento, data, origem, cancelada, valor_total FROM vendas
+                WHERE id_unidade = %s AND origem = %s AND cancelada
+                  AND documento = ANY(%s)
+                ORDER BY data, hora, id""",
+            (id_unidade, importador.ORIGEM, list(validas)),
+        )
+        gravadas = cur.fetchall()
+
+        lista, reativadas, valor_reativado, falhas = [], 0, Decimal(0), []
+        custos_cache: dict = {}
+        for g in gravadas:
+            v = validas[g["documento"]]
+            bruto = por_documento.get(g["documento"]) or {}
+            fora = [{"descricao": i["descricao"], "quantidade": float(i["quantidade"]),
+                     "valor": float(i["valor_total"])}
+                    for i in bruto.get("itens", []) if i["cancelado"]]
+            valor = sum(Decimal(str(i["quantidade"])) * Decimal(str(i["valor_unitario"]))
+                        for i in v["itens"]) - Decimal(str(v["desconto"] or 0))
+            linha = {
+                "id_venda": g["id"], "data": g["data"].isoformat(),
+                "documento": g["documento"],
+                "valor_gravado": float(g["valor_total"]), "valor_que_entra": float(valor),
+                "itens_cancelados": fora, "status_nota": bruto.get("status_nota"),
+                "bloqueio": rota_vendas.por_que_nao_reativa_do_pdv(cur, id_unidade, g),
+                "reativada": False,
+            }
+            if body.aplicar and not linha["bloqueio"]:
+                cur.execute("SAVEPOINT reativar")
+                try:
+                    rota_vendas.reativar_cupom_do_pdv(
+                        cur, id_unidade, g["id"], VendaImportar(**v), ctx.id_usuario,
+                        custos_cache)
+                    cur.execute("RELEASE SAVEPOINT reativar")
+                    linha["reativada"] = True
+                    reativadas += 1
+                    valor_reativado += valor
+                except Exception as e:  # noqa: BLE001 — uma venda não derruba as outras
+                    cur.execute("ROLLBACK TO SAVEPOINT reativar")
+                    detalhe = getattr(e, "detail", None) or str(e)
+                    linha["bloqueio"] = str(detalhe)[:300]
+                    falhas.append({"documento": g["documento"], "erro": linha["bloqueio"]})
+            lista.append(linha)
+
+        if body.aplicar:
+            auditoria.registrar(
+                cur, ctx.id_usuario, "integracao", SERVICO, "reativar_cancelados",
+                depois={"inicio": body.inicio.isoformat(), "fim": body.fim.isoformat(),
+                        "reativadas": reativadas, "valor": float(valor_reativado),
+                        "documentos": [x["documento"] for x in lista if x["reativada"]],
+                        "falhas": falhas},
+                id_unidade=id_unidade)
+
+    pendentes = [x for x in lista if not x["reativada"]]
+    valor_total = sum(Decimal(str(x["valor_que_entra"])) for x in lista)
+    return {
+        "inicio": body.inicio.isoformat(), "fim": body.fim.isoformat(),
+        "cupons_lidos": len(cupons), "encontradas": len(lista),
+        "valor_encontrado": float(valor_total),
+        "reativadas": reativadas, "valor_reativado": float(valor_reativado),
+        "bloqueadas": sum(1 for x in pendentes if x["bloqueio"]),
+        "falhas": falhas, "vendas": lista, "modo": cliente.modo,
+        "message": (
+            "Nenhum cupom gravado como cancelado com item cancelado no período."
+            if not lista else
+            (f"{reativadas} venda(s) corrigida(s), R$ {valor_reativado:.2f} de volta à receita"
+             if body.aplicar else
+             f"{len(lista)} venda(s) gravada(s) como canceladas são válidas no PDV "
+             f"(R$ {valor_total:.2f})")
+            + (f"; {sum(1 for x in pendentes if x['bloqueio'])} não podem ser corrigidas "
+               "agora (ver o motivo)" if any(x["bloqueio"] for x in pendentes) else "")),
+    }
 
 
 def _filial_do_preco(cur, id_unidade: int, cliente: ClientePdv) -> str:

@@ -224,6 +224,8 @@
   ⚠️ **Cancelamento em DOIS níveis**: `iscancelado`/`isestornado` no cupom e `iscancelado` no
   item. O segundo é o que passa despercebido — um cupom válido com uma linha cancelada dentro
   infla receita e CMV teórico. Cupom que fica sem item nenhum some.
+  🔴 Mas o `iscancelado` do CUPOM sozinho não cancela: o PDV o liga quando um item é cancelado
+  (03/12/2026). Ver "`iscancelado` no CABEÇALHO" mais abaixo e `mapeadores.cupom_cancelado`.
   ⚠️ **`valortotal` do item é o total da LINHA**, não o unitário — e quantidade zero existe em
   cupom cancelado, então a divisão precisa de guarda.
   ⚠️ **`valorcusto` é o custo que o PDV acha, e NÃO vira o nosso.** O CMV teórico é
@@ -1117,6 +1119,28 @@
   o segundo é o que passa despercebido. Já no cupom cancelado os itens entram como vieram:
   filtrar ali faria a venda cancelada valer menos do que o PDV diz que ela valia, e é contra o
   número do PDV que ela existe para ser conferida.
+
+- 🔴 **`iscancelado` no CABEÇALHO NÃO quer dizer cupom cancelado** (03/12/2026, achado do
+  cliente: 02/12 dava 6.003,50 aqui e 8.084,00 no PDV). O PDV liga esse sinal quando
+  **qualquer item** é cancelado. O cupom segue válido: nota autorizada (`status_sefaz` 100),
+  pago, e `valortotal` já é só a soma dos itens vivos. Conferido no bruto de 26/08 a 02/12:
+  **209 cupons e R$ 42.443,00** tinham saído inteiros da receita, em 61 dias.
+  🔑 O cancelamento de verdade tem outra cara: `isestornado`, nota cancelada (101) e todas as
+  linhas canceladas (só 2 no período). Regra em `mapeadores.cupom_cancelado`: cancela com
+  `isestornado`, nota cancelada (101/135/151/155, `cancelado` ou `chave_acesso_cancel`) ou
+  nenhum item vivo. Nota 0 ou 217 (não transmitida) NÃO cancela.
+  ⚠️ **A nota de 03/09/2026 abaixo ("02/09 fecha no centavo, 154 cupons, 10 cancelados") estava
+  errada**: os 10 eram desse tipo, e o 02/09 certo é 164 cupons e R$ 23.178,00. Os
+  "cancelados" que a tela mostrava eram, quase todos, cupons válidos com um item cancelado.
+  🔑 **Para o que já entrou: `POST /pdv/cancelados/revisar`** (Integrações ▸ PDV Legal ▸
+  "Cupons com item cancelado"). Relê o PDV dia a dia, até 120 dias por vez; a prévia lista a
+  venda, o item que fica de fora e o valor; "Corrigir" a reativa pelo mesmo `_gravar_item` da
+  importação (custo congelado de HOJE, baixa de estoque na DATA da venda). Período fechado no
+  CMV fica de fora com o motivo. A busca de sempre não conserta isso sozinha: documento
+  repetido não muda.
+  ⚠️ Sobra pequena e diferente, sem relação com cancelamento: em 16 dos 99 dias os itens
+  diferem do cabeçalho em R$ 15 a 80. São a **taxa de entrega** (`valorentrega`, que não entra)
+  e o desconto por item. Ainda não tratado.
 
 - 🔑 **O DESCONTO do cupom passou a ser importado** (`vendas.desconto`, 03/09/2026). A coluna
   existia desde o começo e nunca foi preenchida — a mesma história do `usuario_setores`. O

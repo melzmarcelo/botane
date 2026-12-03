@@ -428,6 +428,89 @@ checar("reimportar nao duplica", r2.get("importadas") == 0, r2)
 checar("e conta as repetidas", (r2.get("repetidas") or 0) >= 2, r2)
 
 
+print("\n8b2. item cancelado NAO cancela o cupom (03/12/2026)")
+# 🔴 O PDV liga `iscancelado` no CABECALHO quando um ITEM e cancelado; a nota segue
+# autorizada e o `valortotal` ja e so o que ficou. Tomado por cancelado, o cupom saia
+# inteiro da receita: 02/12 deu 6.003,50 aqui e 8.084,00 no PDV.
+from services.pdv import mapeadores as _mp  # noqa: E402
+
+_viv = {"iscancelado": False, "valortotal": 10}
+_canc = {"iscancelado": True, "valortotal": 5}
+_nota = lambda s: [{"cancelado": False, "status_sefaz": s, "chave_acesso_cancel": ""}]  # noqa: E731
+checar("iscancelado no cabecalho com item vivo e nota 100 = cupom VALIDO",
+       _mp.cupom({"iscancelado": True, "itens": [_viv, _canc], "notas": _nota("100")})
+       ["cancelada"] is False)
+checar("nota com status 217 (nao consta na SEFAZ) tambem nao cancela",
+       _mp.cupom({"iscancelado": True, "itens": [_viv], "notas": _nota("217")})
+       ["cancelada"] is False)
+checar("nota CANCELADA (101) cancela",
+       _mp.cupom({"iscancelado": True, "itens": [_viv], "notas": _nota("101")})
+       ["cancelada"] is True)
+checar("todas as linhas canceladas cancela",
+       _mp.cupom({"iscancelado": True, "itens": [_canc, _canc]})["cancelada"] is True)
+
+with _cur_pdv() as _c:
+    _c.execute("""SELECT id, id_unidade, cancelada, valor_total FROM vendas
+                   WHERE origem = 'PDV_LEGAL' AND documento = '9900000002'""")
+    _v2 = _c.fetchone()
+checar("o cupom da fixture com item cancelado entra VALIDO",
+       _v2 is not None and not _v2["cancelada"], _v2)
+checar("e vale so o item que ficou (11,00)",
+       _v2 is not None and float(_v2["valor_total"]) == 11.0, _v2)
+
+# 🔑 A revisao: simula a venda gravada pela regra antiga (cancelada, com as duas linhas)
+# e confere que a rota acha, mostra e corrige. A venda valida sai do caminho trocando
+# o documento, e no fim e cancelada pela rota de sempre (o estorno devolve o estoque).
+import time as _t  # noqa: E402
+
+_doc_antigo = f"SMOKE-REV-{int(_t.time())}"
+_hoje = date.today().isoformat()
+if _v2:
+    with _cur_pdv() as _c:
+        _c.execute("UPDATE vendas SET documento = %s WHERE id = %s", (_doc_antigo, _v2["id"]))
+        _c.execute(
+            """INSERT INTO vendas (id_unidade, data, hora, origem, canal, documento,
+                                   valor_total, desconto, cancelada)
+               SELECT id_unidade, data, hora, origem, canal, '9900000002', 16.00, 0, true
+                 FROM vendas WHERE id = %s
+               RETURNING id""", (_v2["id"],))
+        _id_rev = _c.fetchone()["id"]
+        _c.execute(
+            """INSERT INTO venda_itens (id_venda, codigo_pdv, descricao_pdv, quantidade,
+                                        valor_unitario, valor_total, origem_custo)
+               VALUES (%s, 'X1', 'CAFE EXPRESSO', 1, 11, 11, 'sem_produto'),
+                      (%s, 'X2', 'AGUA COM GAS', 1, 5, 5, 'sem_produto')""",
+            (_id_rev, _id_rev))
+    _corpo = {"inicio": _hoje, "fim": _hoje}
+    st, _pv = chamar("POST", "/pdv/cancelados/revisar", _corpo, token=token)
+    _achada = next((x for x in (_pv or {}).get("vendas", []) if x["id_venda"] == _id_rev), None)
+    checar("a previa acha a venda cancelada que e valida no PDV", _achada is not None,
+           (st, _pv))
+    checar("com o valor que entra (11,00)",
+           _achada is not None and _achada["valor_que_entra"] == 11.0, _achada)
+    checar("e o item cancelado que fica de fora",
+           _achada is not None
+           and [i["descricao"] for i in _achada["itens_cancelados"]] == ["AGUA COM GAS"],
+           _achada)
+    checar("a previa nao grava nada", (_pv or {}).get("reativadas") == 0, _pv)
+    st, _ap = chamar("POST", "/pdv/cancelados/revisar", {**_corpo, "aplicar": True},
+                     token=token)
+    checar("aplicar corrige", (_ap or {}).get("reativadas", 0) >= 1, (st, _ap))
+    with _cur_pdv() as _c:
+        _c.execute("SELECT cancelada, valor_total FROM vendas WHERE id = %s", (_id_rev,))
+        _depois = _c.fetchone()
+        _c.execute("SELECT descricao_pdv FROM venda_itens WHERE id_venda = %s", (_id_rev,))
+        _itens = [r["descricao_pdv"] for r in _c.fetchall()]
+    checar("a venda fica valida, com 11,00",
+           not _depois["cancelada"] and float(_depois["valor_total"]) == 11.0, _depois)
+    checar("e so com o item que ficou", _itens == ["CAFE EXPRESSO"], _itens)
+    st, _pv2 = chamar("POST", "/pdv/cancelados/revisar", _corpo, token=token)
+    checar("rodar de novo nao acha mais nada",
+           not any(x["id_venda"] == _id_rev for x in (_pv2 or {}).get("vendas", [])), _pv2)
+    st, _ = chamar("DELETE", f"/vendas/{_v2['id']}", token=token)
+    checar("a copia da revisao e cancelada pela rota de sempre", st == 200, st)
+
+
 print("\n8c. a janela e o teto de dias")
 # ⚠️ A busca e DIA A DIA porque o `cupom/get` devolve no maximo 100 registros
 # num intervalo de ate 10 dias — exceto quando data inicial = data final. Uma

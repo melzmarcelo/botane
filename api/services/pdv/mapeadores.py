@@ -59,6 +59,55 @@ def _data(valor) -> date | None:
     return None if d.year <= 1 else d
 
 
+# Status da SEFAZ que querem dizer "a nota foi cancelada": 101 (cancelamento homologado),
+# 135 (evento registrado), 151 e 155 (homologados fora de prazo).
+_STATUS_NOTA_CANCELADA = {"101", "135", "151", "155"}
+
+
+def _status_da_nota(bruto: dict) -> str | None:
+    notas = [n for n in (_pega(bruto, "notas", "Notas", padrao=[]) or []) if isinstance(n, dict)]
+    return str(notas[0].get("status_sefaz")) if notas and notas[0].get("status_sefaz") is not None \
+        else None
+
+
+def _nota_cancelada(bruto: dict) -> bool:
+    for n in _pega(bruto, "notas", "Notas", padrao=[]) or []:
+        if not isinstance(n, dict):
+            continue
+        if n.get("cancelado") or (n.get("chave_acesso_cancel") or "").strip() \
+                or str(n.get("status_sefaz")) in _STATUS_NOTA_CANCELADA:
+            return True
+    return False
+
+
+def cupom_cancelado(bruto: dict) -> bool:
+    """O cupom INTEIRO foi cancelado? Não é o mesmo que `iscancelado` no cabeçalho.
+
+    🔴 **O PDV liga `iscancelado` no CABEÇALHO quando QUALQUER item foi cancelado** (achado
+    em 03/12/2026, conferido contra a conta real de 26/08 a 02/12). O cupom continua
+    válido: nota autorizada (status 100), pago, e `valortotal` já é só a soma dos itens
+    que ficaram. Tratado como cancelado, ele saía INTEIRO da receita: 02/12 ficou em
+    6.003,50 com o PDV em 8.084,00 (três cupons com um item cancelado cada), e no período
+    foram 209 cupons e R$ 42.443,00.
+    🔑 O cancelamento de verdade tem outra cara: `isestornado`, nota cancelada (101) e
+    todos os itens cancelados. Vale então qualquer um destes:
+      - `isestornado`;
+      - a nota fiscal cancelada;
+      - nenhum item vivo (todas as linhas canceladas, ou cupom sem linha).
+    ⚠️ Nota com status 0 ou 217 (não transmitida, não consta na SEFAZ) NÃO é
+    cancelamento: o cupom foi pago e o PDV o conta.
+    """
+    if _pega(bruto, "isestornado", padrao=False):
+        return True
+    if _nota_cancelada(bruto):
+        return True
+    itens = [i for i in (_pega(bruto, "itens", "Itens", padrao=[]) or []) if isinstance(i, dict)]
+    vivos = [i for i in itens if not _pega(i, "iscancelado", padrao=False)]
+    if _pega(bruto, "iscancelado", padrao=False) and not vivos:
+        return True
+    return False
+
+
 def cupom(bruto: dict) -> dict:
     """Um cupom de venda — o cabeçalho.
 
@@ -77,10 +126,11 @@ def cupom(bruto: dict) -> dict:
         "data": _data(_pega(bruto, "dtmovimento", "dtMovimento"))
         or _data(_pega(bruto, "dtabertura", "dtAbertura")),
         "hora": str(_pega(bruto, "dtrecebimento", "dtabertura", padrao="") or "")[11:19] or None,
-        # Cancelado OU estornado: são coisas diferentes lá e a mesma aqui — a
-        # venda não conta.
-        "cancelada": bool(_pega(bruto, "iscancelado", padrao=False))
-        or bool(_pega(bruto, "isestornado", padrao=False)),
+        "cancelada": cupom_cancelado(bruto),
+        # O `iscancelado` do cabeçalho como veio. Sozinho ele NÃO cancela o cupom
+        # (ver `cupom_cancelado`); vai junto para quem precisar conferir.
+        "marcado_cancelado_no_pdv": bool(_pega(bruto, "iscancelado", padrao=False)),
+        "status_nota": _status_da_nota(bruto),
         "canal": CANAIS.get(str(_pega(bruto, "tipovenda", padrao="") or "").upper()[:1]),
         "valor_total": _numero(_pega(bruto, "valortotal", "valorTotal")),
         "desconto": _numero(_pega(bruto, "valordesconto", "valorDesconto")),

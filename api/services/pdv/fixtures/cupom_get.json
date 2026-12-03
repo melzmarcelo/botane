@@ -72,7 +72,7 @@
     "dtabertura": "2026-08-26T09:14:00",
     "dtrecebimento": "2026-08-26T09:15:10",
     "dtestorno": "0001-01-01T00:00:00",
-    "iscancelado": false,
+    "iscancelado": true,
     "isestornado": false,
     "tipovenda": "D",
     "nomeVendedor": "operador",
@@ -129,7 +129,13 @@
         "valortotal": 20.0
       }
     ],
-    "notas": [],
+    "notas": [
+      {
+        "cancelado": false,
+        "status_sefaz": "100",
+        "chave_acesso_cancel": ""
+      }
+    ],
     "clientes": [],
     "modificadores": [],
     "infoAdicionals": []
@@ -142,9 +148,9 @@
     "dtmovimento": "2026-08-26T00:00:00",
     "dtabertura": "2026-08-26T10:02:00",
     "dtrecebimento": "2026-08-26T10:03:00",
-    "dtestorno": "2026-08-26T10:30:00",
-    "iscancelado": true,
-    "isestornado": false,
+    "dtestorno": "2026-08-26T00:00:00",
+    "iscancelado": false,
+    "isestornado": true,
     "tipovenda": "B",
     "nomeVendedor": "operador",
     "terminal_id": "AAAABBBBCCCC",
@@ -163,7 +169,7 @@
         "valortotal": 6.5,
         "valordesconto": 0.0,
         "valorcusto": 1.8,
-        "iscancelado": false,
+        "iscancelado": true,
         "dtmovimento": "2026-08-26T10:02:30"
       }
     ],
@@ -178,7 +184,13 @@
         "valortotal": 6.5
       }
     ],
-    "notas": [],
+    "notas": [
+      {
+        "cancelado": false,
+        "status_sefaz": "101",
+        "chave_acesso_cancel": ""
+      }
+    ],
     "clientes": [],
     "modificadores": [],
     "infoAdicionals": []

@@ -8,6 +8,7 @@ import { useSessao } from "@/lib/sessao";
 import { Aviso, Campo, Carregando, Cartao, Etiqueta } from "@/components/ui";
 
 import { plural } from "@/lib/numeros";
+import RevisarCanceladosPdv from "./pdv-revisar-cancelados";
 /**
  * PDV Legal — a credencial, o teste de conexão e a busca das vendas.
  *
@@ -704,6 +705,8 @@ export default function PdvLegal() {
             </p>
           </section>
         )}
+
+        {cfg.configurada && <RevisarCanceladosPdv />}
 
         {/* ⚠️ O resultado do último teste fica GRAVADO. Quem configurou fecha a
             tela, e a próxima pessoa precisa ver que a última tentativa não

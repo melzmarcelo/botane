@@ -277,6 +277,77 @@ def _motivo(e: Exception) -> str:
     return f"{type(e).__name__}: {str(e).strip().splitlines()[0] if str(e).strip() else ''}"
 
 
+def por_que_nao_reativa_do_pdv(cur, id_unidade: int, venda: dict) -> str | None:
+    """Por que esta venda do PDV gravada como CANCELADA não pode ser reativada — ou nada."""
+    if venda["origem"] != "PDV_LEGAL":
+        return "A venda não veio do PDV."
+    if not venda["cancelada"]:
+        return "A venda já está válida."
+    nome = _periodo_fechado_em(cur, id_unidade, venda["data"])
+    if nome:
+        return f"O período de {nome} está fechado no CMV. Reabra o período para corrigir."
+    cur.execute(
+        """SELECT 1 FROM estoque_movimentos
+            WHERE origem_tipo = 'VENDA' AND origem_id = %s LIMIT 1""",
+        (venda["id"],),
+    )
+    if cur.fetchone():
+        return "A venda já tem movimento de estoque."
+    return None
+
+
+def reativar_cupom_do_pdv(cur, id_unidade: int, id_venda: int, venda, id_usuario: int,
+                          custos_cache: dict) -> dict:
+    """Torna VÁLIDA uma venda do PDV que entrou como cancelada sem ter sido.
+
+    🔴 O PDV liga `iscancelado` no cabeçalho quando um ITEM é cancelado, e a importação
+    tomava o cupom inteiro por cancelado (ver `mapeadores.cupom_cancelado`, 03/12/2026).
+    `venda` é o cupom relido do PDV e já preparado: só os itens vivos.
+    🔑 Mesmo caminho da importação: `_preparar_itens` resolve o produto e `_gravar_item`
+    congela o custo e baixa o estoque na DATA da venda. O id da venda, o documento e as
+    formas de pagamento ficam; só os itens são regravados.
+    ⚠️ Os itens antigos saem com DELETE: a venda cancelada nunca baixou estoque (a guarda
+    confere), então não há razão append-only a preservar.
+    """
+    cur.execute(
+        """SELECT id, origem, cancelada, data FROM vendas
+            WHERE id = %s AND id_unidade = %s FOR UPDATE""",
+        (id_venda, id_unidade),
+    )
+    atual = cur.fetchone()
+    if not atual:
+        raise HTTPException(status_code=404, detail="Venda não encontrada.")
+    motivo = por_que_nao_reativa_do_pdv(cur, id_unidade, atual)
+    if motivo:
+        raise HTTPException(status_code=409, detail=motivo)
+    if venda.cancelada or not venda.itens:
+        raise HTTPException(status_code=409, detail="O PDV diz que este cupom está cancelado.")
+
+    _preparar_itens(cur, id_unidade, venda.origem, atual["data"], venda.itens)
+    bruto = sum(i.quantidade * i.valor_unitario for i in venda.itens)
+    total = bruto - (venda.desconto or 0)
+    cur.execute("DELETE FROM venda_itens WHERE id_venda = %s", (id_venda,))
+    cur.execute(
+        """UPDATE vendas SET cancelada = false, valor_total = %s, desconto = %s
+            WHERE id = %s""",
+        (total, venda.desconto or 0, id_venda),
+    )
+    cabecalho = SimpleNamespace(data=atual["data"], hora=venda.hora,
+                                documento=venda.documento, cancelada=False,
+                                consumo_interno=False, origem=venda.origem,
+                                id_pessoa=None, motivo=None, id_motivo_perda=None)
+    r = {"itens": 0, "baixados": 0, "sem_custo": 0, "valor": float(total)}
+    for item in venda.itens:
+        ri = _gravar_item(cur, id_unidade, id_venda, cabecalho, item, id_usuario, custos_cache)
+        r["itens"] += 1
+        r["baixados"] += ri["baixado"]
+        r["sem_custo"] += ri["sem_custo"]
+    if venda.pagamentos:
+        venda_pagamentos.gravar(cur, id_unidade, id_venda,
+                                [p.model_dump() for p in venda.pagamentos])
+    return r
+
+
 def frase_das_falhas(falhas: list[dict]) -> str:
     """" — N NÃO gravada(s): doc (motivo); …", ou nada quando não houve.
 

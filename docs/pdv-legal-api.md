@@ -135,6 +135,10 @@ contra si mesmo. Ele serve, no máximo, como um segundo par de olhos.
 
 ⚠️ **Cancelamento em dois níveis**: `iscancelado`/`isestornado` no cupom e
 `iscancelado` no item. Um cupom válido pode ter uma linha cancelada dentro.
+🔴 **E o `iscancelado` do cupom liga quando QUALQUER item é cancelado** (conferido em
+03/12/2026, de 26/08 a 02/12): a nota segue autorizada (`notas[].status_sefaz` 100) e o
+`valortotal` já é só o que ficou. O cancelamento do cupom inteiro vem como `isestornado`, com
+`dtestorno` preenchido, nota 101 e todas as linhas canceladas.
 
 ⚠️ **`dtmovimento` do cupom vem com hora zerada** (a data do negócio) e a do
 item vem com a hora do lançamento. Para o CMV vale a do cupom: é ela que diz em
