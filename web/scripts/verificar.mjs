@@ -8525,7 +8525,8 @@ try {
   await p.waitForSelector("#menu-usuario");
   const itensDoMenu = await p.evaluate(() =>
     [...document.querySelectorAll("#menu-usuario a, #menu-usuario button")]
-      .map((e) => e.innerText.trim().toLowerCase()));
+      // ⚠️ 03/12/2026: "Alertas" ganhou a contagem ao lado ("Alertas\n18"): compara só a 1ª linha.
+      .map((e) => e.innerText.trim().toLowerCase().split("\n")[0].trim()));
   for (const esperado of ["alertas", "ajuda", "perfil", "alterar senha", "sair"]) {
     checar(`o menu do usuario tem "${esperado}"`,
       itensDoMenu.some((t) => t === esperado), itensDoMenu);
