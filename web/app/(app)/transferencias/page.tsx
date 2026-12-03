@@ -117,7 +117,7 @@ export default function PaginaTransferencias() {
         ) : !lista.length ? (
           <Vazio>
             {aba === "EM_TRANSITO"
-              ? "Nada em trânsito. Remessas são criadas em Estoque ▸ Ajustes, escolhendo um local de outra loja como destino."
+              ? "Nada em trânsito. Remessas são criadas em Estoque ▸ Transferências, escolhendo um local de outra loja como destino."
               : "Nenhuma remessa aqui."}
           </Vazio>
         ) : (

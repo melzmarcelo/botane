@@ -1,5 +1,6 @@
 /**
- * Ajustes ▸ Transferência em lote (02/12/2026): vários produtos, um destino, de verdade (o saldo anda).
+ * Estoque ▸ Transferências (02 e 03/12/2026): a nova, em lote (vários produtos, um destino, de verdade: o saldo
+ * anda), e a lista, onde ela aparece em cima com os produtos.
  * O que a tela ENVIA está em `verificar-operacional.mjs` (seção 1); a regra do envio, em `smoke_tarefas.py`.
  *
  *    node scripts/verificar-transferencia-lote.mjs     (API na 9200 e o Next na 3100 de pé)
@@ -62,12 +63,13 @@ try {
   await p.goto(WEB + "/login");
   await p.evaluate((a, r) => { localStorage.setItem("botane.access", a); localStorage.setItem("botane.refresh", r); localStorage.setItem("botane.unidade", "1"); },
                    login.access_token, login.refresh_token);
-  await p.goto(`${WEB}/ajustes`, { waitUntil: "networkidle2" });
-  await p.waitForFunction(() => [...document.querySelectorAll("main button[aria-pressed]")]
-    .some((b) => b.textContent.includes("Transferência") && !b.disabled), { timeout: 30000 });
-  await p.evaluate(() => [...document.querySelectorAll("main button[aria-pressed]")]
-    .find((b) => b.querySelector("span")?.textContent.trim() === "Transferência").click());
-  await p.waitForSelector("#transf-destino", { timeout: 10000 });
+  // 🔑 Pelo menu: Estoque ▸ Transferências, e o botão "Nova transferência".
+  await p.goto(`${WEB}/estoque/transferencias`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#nova-transferencia", { timeout: 30000 });
+  checar("o menu tem Estoque ▸ Transferências",
+    await p.evaluate(() => !![...document.querySelectorAll('a[href="/estoque/transferencias"]')].length));
+  await p.click("#nova-transferencia");
+  await p.waitForSelector("#transf-destino", { timeout: 30000 });
   await p.select("#transf-destino", String(cozinha));
   const incluir = async (nome) => {
     const campo = 'input[aria-label="Buscar produto"]';
@@ -119,7 +121,8 @@ try {
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote-confirmar.png") });
   await p.evaluate(() => [...document.querySelectorAll("button")]
     .filter((b) => b.textContent.trim() === "Transferir 4 itens").pop()?.click());
-  await p.waitForFunction(() => !document.querySelector("#transf-itens"), { timeout: 15000 }).catch(() => {});
+  // Feita, volta para a lista.
+  await p.waitForSelector("#lista-transferencias", { timeout: 20000 }).catch(() => {});
   await esperar(500);
   checar("o saldo andou: cozinha com 2,5 de farinha, 9 de açúcar (6 + 3) e 12 ovos",
     saldo(farinha, cozinha) === "2.5" && saldo(acucar, cozinha) === "9.0" && saldo(ovos, cozinha) === "12.0",
@@ -127,22 +130,36 @@ try {
   checar("e saiu de onde a tela dizia (câmara 7,5 de farinha e 1 de açúcar; seco 0 de açúcar e 18 ovos)",
     saldo(farinha, camara) === "7.5" && saldo(acucar, seco) === "0.0" && saldo(ovos, seco) === "18.0"
     && saldo(acucar, camara) === "1.0", [saldo(farinha, camara), saldo(acucar, seco), saldo(ovos, seco), saldo(acucar, camara)]);
-  checar("a lista esvazia e o destino fica escolhido para a próxima",
-    !(await p.$("#transf-itens")) && await p.$eval("#transf-destino", (s) => s.value) === String(cozinha));
+  const topo = await p.evaluate(() => {
+    const l = document.querySelector("#lista-transferencias tbody tr[data-transferencia]");
+    return l ? { id: l.dataset.transferencia, texto: l.innerText } : null;
+  });
+  checar("volta para a lista, com ela em cima: a cozinha e 4 itens",
+    p.url().endsWith("/estoque/transferencias") && !!topo && topo.texto.toUpperCase().includes(`COZINHA LOTE ${MARCA}`) && topo.texto.split(String.fromCharCode(9)).map((x) => x.trim()).includes("4"),
+    [p.url(), topo]);
+  await p.click(`#lista-transferencias tr[data-transferencia="${topo?.id}"]`);
+  await p.waitForSelector(`[data-itens-transferencia="${topo?.id}"]`, { timeout: 5000 }).catch(() => {});
+  // ⚠️ O cadastro grava os nomes em maiúsculas.
+  const abertos = (await p.$eval(`[data-itens-transferencia="${topo?.id}"]`, (e) => e.innerText).catch(() => "")).toUpperCase();
+  checar("clicar abre os produtos, cada um com de onde saiu",
+    abertos.includes(`SAIU DE SECO LOTE ${MARCA}`) && abertos.includes(`SAIU DE CAMARA LOTE ${MARCA}`)
+    && (abertos.match(/ACUCAR LOTE/g) ?? []).length === 2, abertos);
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencias-lista.png"), fullPage: true });
 
   console.log("\n2. no celular");
   // ⚠️ Trocar para o modo celular recarrega a página: abre de novo e escolhe o tipo.
   await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-  await p.goto(`${WEB}/ajustes`, { waitUntil: "networkidle2" });
-  await p.waitForFunction(() => [...document.querySelectorAll("main button[aria-pressed]")]
-    .some((b) => b.textContent.includes("Transferência") && !b.disabled), { timeout: 30000 });
-  await p.evaluate(() => [...document.querySelectorAll("main button[aria-pressed]")]
-    .find((b) => b.querySelector("span")?.textContent.trim() === "Transferência").click());
-  await p.waitForSelector("#transf-destino", { timeout: 10000 });
+  await p.goto(`${WEB}/estoque/transferencias`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("[data-cartao-transferencia]", { timeout: 30000 }).catch(() => {});
+  checar("a lista vira cartões e não rola para o lado",
+    !!(await p.$("[data-cartao-transferencia]")) && await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencias-lista-celular.png"), fullPage: true });
+  await p.goto(`${WEB}/estoque/transferencias/nova`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#transf-destino", { timeout: 30000 });
   await p.select("#transf-destino", String(cozinha));
   await incluir("Farinha");
   await p.waitForSelector(`[data-origem="${farinha}"]`, { timeout: 15000 });
-  checar("não rola para o lado", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  checar("a nova não rola para o lado", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-lote-celular.png"), fullPage: true });
   checar("nenhum erro de JavaScript", !erros.length, erros);
 } finally {

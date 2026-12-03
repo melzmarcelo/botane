@@ -147,10 +147,10 @@ try {
     await esperar(500);
   };
 
-  console.log("1. Ajustes: transferência em lote, e o local mostrado é o enviado");
+  // 🔑 (03/12/2026) A transferência saiu de Ajustes: Estoque ▸ Transferências ▸ Nova.
+  console.log("1. Transferências ▸ Nova: em lote, e o local mostrado é o enviado");
   {
-    const { p, est, ctx } = await abrir(login, "/ajustes", grande);
-    await tipo(p, "Transferência");
+    const { p, est, ctx } = await abrir(login, "/estoque/transferencias/nova", grande);
     await p.waitForSelector("#transf-destino", { timeout: 15000 }).catch(() => {});
     // 🔑 (02/12/2026) Um destino só, escolhido uma vez, para todos os produtos.
     const destino = (await seletor(p, "#transf-destino")).opcoes
@@ -187,6 +187,11 @@ try {
       && itens.some((i) => i.id_produto === um.id && i.id_local_origem === seca.id && i.quantidade === 2), est.enviado);
 
     // O formulário de um produto por vez (Saída) continua com as regras de 169.
+    await p.goto(`${WEB}/ajustes`, { waitUntil: "networkidle2", timeout: 120000 });
+    await esperar(1000);
+    const tipos = await p.$$eval("main button[aria-pressed] span:first-child", (l) => l.map((x) => x.textContent.trim()));
+    checar("Ajustes não oferece mais a transferência, e diz onde ela está",
+      !tipos.includes("Transferência") && !!(await p.$('#ajustes-transferencia-mudou a[href="/estoque/transferencias"]')), tipos);
     await tipo(p, "Saída");
     await buscar(p, "Buscar produto", `TELA EM UM ${MARCA}`);
     s = await seletor(p, "#ajuste-local");
@@ -207,17 +212,10 @@ try {
 
   console.log("1b. com a lista de locais lenta, continua valendo");
   {
-    const { p, ctx } = await abrir(login, "/ajustes", grande, { atrasarLocais: 3000 });
-    const botao = () => p.evaluate(() => {
-      const b = [...document.querySelectorAll("main button[aria-pressed]")]
-        .find((x) => x.querySelector("span")?.textContent?.trim() === "Transferência");
-      return b ? (b.disabled ? "bloqueado" : "livre") : "ausente";
-    });
-    await p.waitForFunction(() => [...document.querySelectorAll("main button[aria-pressed] span")]
-      .some((x) => x.textContent?.trim() === "Transferência"), { timeout: 60000 }).catch(() => {});
-    const antes = await botao();
-    checar("sem os locais, a transferência espera (bloqueada)", antes === "bloqueado", antes);
-    await tipo(p, "Transferência");
+    const { p, ctx } = await abrir(login, "/estoque/transferencias/nova", grande, { atrasarLocais: 3000 });
+    await p.waitForFunction(() => /Nova transferência/.test(document.querySelector("main")?.innerText ?? ""),
+      { timeout: 60000 }).catch(() => {});
+    checar("sem os locais, o formulário espera (sem destino para escolher às cegas)", !(await p.$("#transf-destino")));
     await p.waitForSelector("#transf-destino", { timeout: 15000 }).catch(() => {});
     const d = await seletor(p, "#transf-destino");
     checar("quando chegam, ela abre com os destinos e nada escolhido", d.valor === "" && d.opcoes.length > 2, d);
@@ -226,8 +224,7 @@ try {
 
   console.log("1c. o produto só entra na lista depois de saber onde está");
   {
-    const { p, ctx } = await abrir(login, "/ajustes", grande, { atrasarOndeTem: 5000 });
-    await tipo(p, "Transferência");
+    const { p, ctx } = await abrir(login, "/estoque/transferencias/nova", grande, { atrasarOndeTem: 5000 });
     await p.waitForSelector("#transf-destino", { timeout: 15000 }).catch(() => {});
     const campo = 'input[aria-label="Buscar produto"]';
     await p.type(campo, `TELA EM DOIS ${MARCA}`);
@@ -279,7 +276,7 @@ try {
   console.log("4. no celular, cada tarefa abre sem erro só com a chave dela");
   for (const [nome, chaves, rota, pronto] of [
     ["produzir", ["producao.registrar"], "/producao", 'input[aria-label="Buscar receita"]'],
-    ["transferir", ["estoque.transferencias"], "/ajustes", "#transf-destino"],
+    ["transferir", ["estoque.transferencias"], "/estoque/transferencias/nova", "#transf-destino"],
     ["pedir", ["compras.ordem_solicitar"], "/compras/ordens", "#ordem-produto"],
   ]) {
     const { p, est, ctx } = await abrir(await pessoa(nome, chaves), rota, celular);

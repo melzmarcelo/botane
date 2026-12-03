@@ -1,0 +1,190 @@
+"use client";
+
+import Link from "next/link";
+import { Fragment, useCallback, useEffect, useState } from "react";
+
+import ExplicaTela from "@/components/explica-tela";
+import { Paginacao, usePaginacao } from "@/components/paginacao";
+import { Aviso, Campo, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
+import { useEstadoNaUrl } from "@/lib/estado-na-url";
+import { plural, qtd } from "@/lib/numeros";
+import { useSessao } from "@/lib/sessao";
+import { listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
+
+/**
+ * Estoque ▸ Transferências.
+ *
+ * 🔑 (03/12/2026, dono: "podemos colocar as transferências direto no menu, estoque > transferências. Aí o usuário
+ * pode dar uma nova transferência, selecionar o local que vai receber, selecionar os produtos e informar de onde e a
+ * quantidade") A lista é a das transferências da LOJA, de toda a equipe, cada uma com os produtos dela; "Nova
+ * transferência" abre o lote (`nova/`). Saiu de Ajustes.
+ * ⚠️ A transferência de um produto só, de antes do lote, não está aqui: continua no razão (Saldos e movimentos).
+ */
+
+const quando = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+const SITUACAO: Record<string, string> = { EM_TRANSITO: "em trânsito", RECEBIDA: "recebida", CANCELADA: "cancelada" };
+
+function Situacao({ t }: { t: Transferencia }) {
+  if (t.desfeito_em) return <Etiqueta>desfeita</Etiqueta>;
+  if (!t.outra_loja) return <Etiqueta cor="erva">feita</Etiqueta>;
+  const emTransito = t.itens.some((i) => i.situacao === "EM_TRANSITO");
+  return <Etiqueta cor={emTransito ? "alerta" : "neutro"}>{emTransito ? "remessa em trânsito" : "remessa"}</Etiqueta>;
+}
+
+function Itens({ t }: { t: Transferencia }) {
+  return (
+    <ul className="flex flex-col divide-y divide-linha text-[14px]" data-itens-transferencia={t.id}>
+      {t.itens.map((i, k) => (
+        <li key={k} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-1.5">
+          <span className="min-w-0">
+            <Link href={`/produtos/${i.id_produto}`} className="link-registro">{i.produto}</Link>
+            <span className="text-suave"> · saiu de {i.origem}</span>
+            {i.situacao && <span className="text-suave"> · {SITUACAO[i.situacao] ?? i.situacao}</span>}
+          </span>
+          <b className="mono shrink-0">{qtd(i.quantidade)} {i.um}</b>
+        </li>
+      ))}
+      {t.observacao && <li className="py-1.5 text-[13.5px] text-suave">Observação: {t.observacao}</li>}
+      {!!t.remessas.length && (
+        <li className="py-1.5 text-[13.5px]">
+          {t.remessas.map((r) => (
+            <Link key={r} href={`/transferencias/${r}`} className="link-acao mr-3">ver a remessa #{r}</Link>
+          ))}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+export default function PaginaTransferencias() {
+  const { pode } = useSessao();
+  const [de, setDe] = useEstadoNaUrl<string>("de", "");
+  const [ate, setAte] = useEstadoNaUrl<string>("ate", "");
+  const [lista, setLista] = useState<Transferencia[] | null>(null);
+  const [erro, setErro] = useState("");
+  const [aberta, setAberta] = useState<number | null>(null);
+  const pag = usePaginacao("estoque-transferencias", { filtros: [de, ate] });
+
+  const carregar = useCallback(async () => {
+    // ⚠️ Espera a preferência de "por página": buscar antes traz a página com o tamanho errado.
+    if (!pag.pronto) return;
+    setLista(null);
+    try {
+      const r = await listarTransferencias({ ...pag.parametros, ...(de ? { de } : {}), ...(ate ? { ate } : {}) });
+      setLista(r.itens);
+      pag.setTotal(r.total);
+      setErro("");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao carregar");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pag.pronto, pag.offset, pag.porPagina, de, ate]);
+
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  const alternar = (id: number) => setAberta((a) => (a === id ? null : id));
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="rotulo">Estoque</p>
+          <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[30px]">Transferências</h1>
+          <ExplicaTela>
+            Mudar de local sem mudar de dono: sai de um lado pelo custo médio e entra do outro pelo mesmo. Na mesma
+            loja anda na hora; para outra loja vira remessa, que só entra lá quando alguém confere.
+          </ExplicaTela>
+        </div>
+        {pode("estoque.transferencias") && (
+          <Link href="/estoque/transferencias/nova" className="btn btn-primario" id="nova-transferencia">
+            Nova transferência
+          </Link>
+        )}
+      </header>
+
+      {erro && <Aviso tipo="erro">{erro}</Aviso>}
+
+      <Cartao>
+        <div className="mb-4 grid max-w-md grid-cols-2 gap-3">
+          <Campo rotulo="De">
+            <input type="date" className="campo" id="transf-de" value={de} onChange={(e) => setDe(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Até">
+            <input type="date" className="campo" id="transf-ate" value={ate} onChange={(e) => setAte(e.target.value)} />
+          </Campo>
+        </div>
+        {!lista ? (
+          <Carregando />
+        ) : !lista.length ? (
+          <Vazio>
+            {de || ate ? "Nenhuma transferência nesse período." : "Nenhuma transferência ainda. Use “Nova transferência”."}
+          </Vazio>
+        ) : (
+          <>
+            {/* Tela larga: a tabela, e a linha abre os produtos logo abaixo. */}
+            <div className="grid-rolante hidden sm:block">
+              <table className="tabela" id="lista-transferencias">
+                <thead>
+                  <tr>
+                    <th>Quando</th>
+                    <th>Para</th>
+                    <th style={{ textAlign: "right" }}>Itens</th>
+                    <th>Quem</th>
+                    <th>Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lista.map((t) => (
+                    <Fragment key={t.id}>
+                      <tr data-transferencia={t.id} className="cursor-pointer" onClick={() => alternar(t.id)}>
+                        <td>
+                          <button type="button" className="link-registro font-semibold" aria-expanded={aberta === t.id}>
+                            {quando(t.criado_em)}
+                          </button>
+                        </td>
+                        <td>{t.destino ?? "—"}</td>
+                        <td className="mono" style={{ textAlign: "right" }}>{t.itens.length}</td>
+                        <td>{t.usuario}</td>
+                        <td><Situacao t={t} /></td>
+                      </tr>
+                      {aberta === t.id && (
+                        <tr>
+                          <td colSpan={5} className="bg-fundo">
+                            <Itens t={t} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {/* Celular: um cartão por transferência. */}
+            <ul className="flex flex-col gap-3 sm:hidden">
+              {lista.map((t) => (
+                <li key={t.id} className="rounded border border-linha p-3" data-cartao-transferencia={t.id}>
+                  <button type="button" className="flex w-full flex-col items-start gap-1 text-left"
+                          aria-expanded={aberta === t.id} onClick={() => alternar(t.id)}>
+                    <span className="flex w-full items-center justify-between gap-2">
+                      <b>{t.destino ?? "—"}</b>
+                      <Situacao t={t} />
+                    </span>
+                    <span className="text-[13px] text-suave">
+                      {quando(t.criado_em)} · {t.usuario} · {plural(t.itens.length, "item", "itens")}
+                    </span>
+                  </button>
+                  {aberta === t.id && <div className="mt-2 border-t border-linha pt-1"><Itens t={t} /></div>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <Paginacao p={pag} rotulo="transferências" />
+      </Cartao>
+    </div>
+  );
+}

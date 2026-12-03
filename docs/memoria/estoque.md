@@ -808,7 +808,23 @@
     local livre, o botão some e a busca avisa. As linhas têm `linha` própria (a chave não é mais o produto).
   - Os outros tipos de Ajustes continuam um produto por vez.
   - Cobertura: seção 1/1b/1c de `verificar-operacional.mjs` (o enviado é o que está na tela, POST abortado) e
-    `verificar-transferencia-lote.mjs` (8, de verdade: o saldo anda e sai de onde a tela dizia).
+    `verificar-transferencia-lote.mjs` (de verdade: o saldo anda e sai de onde a tela dizia).
+  - O botão e a mensagem contam **itens** (linhas), não produtos: 3 produtos em 4 linhas = "Transferir 4 itens".
+- 🔑 **Estoque ▸ Transferências no menu** (03/12/2026, dono: *"colocar as transferências direto no menu, estoque >
+  transferências; o usuário pode dar uma nova transferência, selecionar o local que vai receber, selecionar os
+  produtos e informar de onde e a quantidade"*). A transferência **saiu de Ajustes** (lá fica só um aviso com o link).
+  - `/estoque/transferencias`: a lista da LOJA, de toda a equipe, a mais nova em cima (quando, para onde, itens, quem,
+    situação: feita / desfeita / remessa / remessa em trânsito); clicar abre os produtos com de onde saiu e quanto, e
+    o link da remessa. Filtro de datas. No celular, cartões. `/estoque/transferencias/nova`: o lote (componente
+    movido para `estoque/transferencias/transferencia-lote.tsx`, carrega os locais sozinho); feita, volta à lista.
+  - API: `GET /tarefas/transferencias` (chave `estoque.transferencias`, paginada, `de`/`ate`), sem migração: a fonte
+    é `tarefa_envios` tipo TRANSFERENCIA (cada envio = uma transferência). Os itens saem das `referencias`: o par
+    saída/entrada de cada produto (origem e destino) ou as remessas, com a situação. Sem custo na resposta.
+  - ⚠️ A transferência de um produto só, de antes do lote (`POST /estoque/transferencias`), não passa por envio e
+    **não aparece** na lista: continua no razão (Saldos e movimentos). No ar, a lista começa vazia no deploy.
+  - "Remessas entre lojas" continua como estava (só com mais de uma loja).
+  - Cobertura: `smoke_transferencias_historico.py` (10) e `verificar-transferencia-lote.mjs` (14, entra pelo
+    menu, volta para a lista e abre os produtos).
 
 ## Armadilhas já pagas
 

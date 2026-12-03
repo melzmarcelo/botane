@@ -4,7 +4,9 @@
 caminho, não a permissão. ⚠️ Nada aqui devolve custo.
 """
 
-from fastapi import APIRouter, Depends
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query, Response
 
 import auditoria
 from database import get_cursor
@@ -111,6 +113,17 @@ def transferir(body: TarefaTransferir, ctx: Contexto = Depends(_transferir)) -> 
                                     depois={"para": body.id_local_destino, "origem": "tarefas"},
                                     id_unidade=u)
     return r
+
+
+@router.get("/transferencias")
+def historico_de_transferencias(resposta: Response, de: date | None = None, ate: date | None = None,
+                                limite: int = Query(30, ge=1, le=200), offset: int = Query(0, ge=0),
+                                ctx: Contexto = Depends(_transferir)) -> list[dict]:
+    """Estoque ▸ Transferências: as da loja, de toda a equipe, cada uma com os produtos dela."""
+    with get_cursor() as cur:
+        sql, params = servico.consulta_transferencias(unidade_atual(cur, ctx), de, ate)
+        envios = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
+        return servico.itens_das_transferencias(cur, envios)
 
 
 @router.get("/transferir/costume/{id_produto}")

@@ -14,8 +14,8 @@ import CustoGeral from "./custo-geral";
 import CustoReferencia from "./custo-referencia";
 import ExplicaTela from "@/components/explica-tela";
 import BotaoExportar from "@/components/exportar";
+import Link from "next/link";
 import LinkProduto from "@/components/link-produto";
-import TransferenciaEmLote from "./transferencia-lote";
 
 /**
  * Ajuste de estoque — o lançamento feito À MÃO.
@@ -61,7 +61,8 @@ type PreviaCusto = {
   efeito_no_cmv: number;
 };
 
-type Tipo = "entrada" | "saida" | "perda" | "transferencia" | "saldo" | "custo";
+// ⚠️ A transferência saiu daqui em 03/12/2026: virou Estoque ▸ Transferências (pedido do dono).
+type Tipo = "entrada" | "saida" | "perda" | "saldo" | "custo";
 
 type Movimento = {
   id: number;
@@ -105,13 +106,6 @@ const TIPOS: {
     nome: "Perda",
     chave: "estoque.perdas",
     descricao: "Quebra, vencimento, sobra descartada. Perda com nome vira decisão; perda anônima vira desconfiança.",
-  },
-  {
-    id: "transferencia",
-    nome: "Transferência",
-    chave: "estoque.transferencias",
-    descricao:
-      "Mudar de local sem mudar de dono. Não cria nem destrói valor: sai de um lado pelo médio e entra do outro pelo mesmo.",
   },
   {
     id: "saldo",
@@ -163,10 +157,6 @@ export default function PaginaAjustes() {
   const [tipo, setTipo] = useState<Tipo | null>(null);
   const [produto, setProduto] = useState<{ id: number; rotulo: string; um: string } | null>(null);
   const [locais, setLocais] = useState<Local[]>([]);
-  const [locaisTodos, setLocaisTodos] = useState<Local[]>([]);
-  /** Este local é de outra loja que não a atual? Só então o nome dela importa. */
-  const outraLoja = (l: Local) =>
-    !!l.loja && locais.length > 0 && l.id_unidade !== locais[0]?.id_unidade;
   const [motivos, setMotivos] = useState<Motivo[]>([]);
   const [recentes, setRecentes] = useState<Movimento[] | null>(null);
   const [f, setF] = useState({ ...VAZIO });
@@ -192,10 +182,6 @@ export default function PaginaAjustes() {
 
   useEffect(() => {
     api.get<Local[]>("/locais").then(setLocais).catch(() => {});
-    // 🔑 **O destino da transferência pode ser a prateleira da OUTRA loja** — é
-    // o que a casa faz quando a matriz produz e manda para a filial. Só as
-    // lojas que a pessoa enxerga vêm; o servidor barra o resto.
-    api.get<Local[]>("/locais?todas_lojas=true").then(setLocaisTodos).catch(() => {});
     api.get<Motivo[]>("/estoque/motivos-perda").then(setMotivos).catch(() => {});
     void carregarRecentes();
   }, [carregarRecentes]);
@@ -265,7 +251,7 @@ export default function PaginaAjustes() {
 
   // Avisa e não bloqueia: lançar sem saldo é permitido (a entrada pode estar atrasada), mas
   // quase sempre é o local ou a quantidade errada.
-  const tiraDoEstoque = tipo === "saida" || tipo === "perda" || tipo === "transferencia";
+  const tiraDoEstoque = tipo === "saida" || tipo === "perda";
   const pedido = textoParaNumero(f.quantidade) ?? 0;
   const temAqui = Number(quantoTem(Number(localEscolhido))?.quantidade ?? 0);
   const vaiFaltar = tiraDoEstoque && !!produto && !!localEscolhido && ondeTem !== null
@@ -430,7 +416,6 @@ export default function PaginaAjustes() {
         });
         aviso.sucesso(`Entrada lançada. Novo custo médio: ${custo(Number(r.custo_medio))}`);
       } else {
-        // (A transferência tem formulário próprio, em lote: `transferencia-lote.tsx`.)
         const r = await api.post<{
           custo_unitario: number | null;
           custo_provisorio: boolean;
@@ -486,8 +471,6 @@ export default function PaginaAjustes() {
   }
 
   const atual = TIPOS.find((t) => t.id === tipo);
-  // ⚠️ Conta os locais das OUTRAS lojas também: a loja com um local só manda para a outra.
-  const semLocalDestino = Math.max(locais.length, locaisTodos.length) < 2;
   // Quem decide se o custo vem é o servidor; sem ele, a coluna não existe.
   const comCusto = !!recentes?.some((m) => m.custo_total !== null);
 
@@ -510,22 +493,20 @@ export default function PaginaAjustes() {
       </header>
 
       <Cartao titulo="Que ajuste é este?">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {permitidos.map((t) => {
             const escolhido = t.id === tipo;
-            const bloqueado = t.id === "transferencia" && semLocalDestino;
             return (
               <button
                 key={t.id}
                 type="button"
-                disabled={bloqueado}
                 onClick={() => escolher(t.id)}
                 aria-pressed={escolhido}
                 className={`rounded border p-3 text-left transition-colors ${
                   escolhido
                     ? "border-erva bg-erva-claro"
                     : "border-linha2 bg-superficie hover:border-erva"
-                } ${bloqueado ? "cursor-not-allowed opacity-55" : ""}`}
+                }`}
               >
                 <span
                   className={`block text-[15px] font-semibold ${escolhido ? "text-erva" : ""}`}
@@ -533,21 +514,22 @@ export default function PaginaAjustes() {
                   {t.nome}
                 </span>
                 <span className="mt-1 block text-[12.5px] leading-snug text-suave">
-                  {bloqueado ? "Precisa de mais de um local de estoque." : t.descricao}
+                  {t.descricao}
                 </span>
               </button>
             );
           })}
         </div>
+        {/* Quem vinha transferir aqui acha o caminho novo. */}
+        {pode("estoque.transferencias") && (
+          <p className="mt-3 text-[13.5px] text-suave" id="ajustes-transferencia-mudou">
+            Transferência entre locais agora fica em{" "}
+            <Link href="/estoque/transferencias" className="link-acao">Estoque ▸ Transferências</Link>.
+          </p>
+        )}
       </Cartao>
 
-      {/* 🔑 (02/12/2026, pedido do dono) A transferência é em LOTE: um destino, vários produtos, cada um com o
-          local onde TEM saldo. Os outros tipos continuam um produto por vez. */}
-      {atual && tipo === "transferencia" && (
-        <TransferenciaEmLote locais={locais} locaisTodos={locaisTodos} outraLoja={outraLoja}
-                             aoLancar={() => void carregarRecentes()} />
-      )}
-      {atual && tipo !== "transferencia" && (
+      {atual && (
         <Cartao titulo={`Lançar ${atual.nome.toLowerCase()}`}>
           <form onSubmit={lancar} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Campo rotulo="Produto" className="sm:col-span-2" dica="código ou nome, e Tab">

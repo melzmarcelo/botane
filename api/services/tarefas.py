@@ -275,7 +275,8 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
             raise HTTPException(
                 status_code=400,
                 detail=f"{origem['nome']} é de {origem['loja']}. Troque de loja para tirar de lá.")
-    quantos = f"{len(itens)} {'produto' if len(itens) == 1 else 'produtos'}"
+    # Conta LINHAS (o mesmo produto pode sair de dois locais), como o botão da tela: "itens" (03/12/2026).
+    quantos = f"{len(itens)} {'item' if len(itens) == 1 else 'itens'}"
 
     if destino["id_unidade"] != id_unidade:
         por_origem: dict[int, list[dict]] = {}
@@ -315,6 +316,88 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
     return fechar_envio(cur, id_envio, resumo, {"movimentos": movimentos},
                         {"movimentos": movimentos, "negativos": negativos,
                          "message": f"{resumo}.{aviso}"})
+
+
+# ------------------------------------------------------------------ o histórico
+
+def consulta_transferencias(id_unidade: int, de=None, ate=None) -> tuple[str, list]:
+    """As transferências da loja, de TODA a equipe, a mais nova primeiro (Estoque ▸ Transferências).
+
+    🔑 (03/12/2026, dono: "colocar as transferências direto no menu, estoque > transferências")
+    A fonte é `tarefa_envios`: cada envio é UMA transferência, com os produtos juntos, venha da
+    tela simples ou da completa. ⚠️ A transferência de um produto só, de antes do lote, não está
+    aqui (não passava por envio); continua no razão, em Saldos e movimentos.
+    """
+    filtros, params = ["e.id_unidade = %s", "e.tipo = %s", "e.resumo <> ''"], [id_unidade, TRANSFERENCIA]
+    if de:
+        filtros.append("(e.criado_em AT TIME ZONE 'America/Sao_Paulo')::date >= %s")
+        params.append(de)
+    if ate:
+        filtros.append("(e.criado_em AT TIME ZONE 'America/Sao_Paulo')::date <= %s")
+        params.append(ate)
+    sql = f"""SELECT e.id, e.criado_em, e.desfeito_em, e.resumo, e.referencias,
+                     u.nome AS usuario
+                FROM tarefa_envios e JOIN usuarios u ON u.id = e.id_usuario
+               WHERE {' AND '.join(filtros)}
+               ORDER BY e.criado_em DESC, e.id DESC"""
+    return sql, params
+
+
+def itens_das_transferencias(cur, envios: list[dict]) -> list[dict]:
+    """Põe em cada envio o destino e os produtos: o que saiu, de onde e quanto.
+
+    Na mesma loja, pelos movimentos (a saída diz a origem, a entrada diz o destino); para outra
+    loja, pelas remessas, com a situação de cada uma.
+    """
+    # O envio guarda as DUAS pontas de cada produto: a saída diz a origem, a entrada, o destino.
+    pares = [m for e in envios for m in (e["referencias"].get("movimentos") or [])]
+    remessas = [r for e in envios for r in (e["referencias"].get("remessas") or [])]
+    por_saida: dict[int, dict] = {}
+    if pares:
+        cur.execute(
+            """SELECT s.id, s.id_produto, p.nome AS produto, p.um_estoque AS um,
+                      abs(s.quantidade) AS quantidade, lo.nome AS origem, ld.nome AS destino,
+                      s.observacao
+                 FROM unnest(%s::bigint[], %s::bigint[]) AS par(saida, entrada)
+                 JOIN estoque_movimentos s ON s.id = par.saida
+                 JOIN estoque_movimentos en ON en.id = par.entrada
+                 JOIN produtos p ON p.id = s.id_produto
+                 JOIN locais_estoque lo ON lo.id = s.id_local
+                 JOIN locais_estoque ld ON ld.id = en.id_local""",
+            ([m["saida"] for m in pares], [m["entrada"] for m in pares]))
+        por_saida = {r["id"]: r for r in cur.fetchall()}
+    por_remessa: dict[int, list[dict]] = {}
+    if remessas:
+        cur.execute(
+            """SELECT t.id AS id_remessa, t.status, i.id_produto, p.nome AS produto,
+                      p.um_estoque AS um, i.qtd_enviada AS quantidade, lo.nome AS origem,
+                      ud.nome || ' · ' || ld.nome AS destino, t.observacao
+                 FROM transferencias t
+                 JOIN transferencia_itens i ON i.id_transferencia = t.id
+                 JOIN produtos p ON p.id = i.id_produto
+                 JOIN locais_estoque lo ON lo.id = t.id_local_origem
+                 JOIN locais_estoque ld ON ld.id = t.id_local_destino
+                 JOIN unidades ud ON ud.id = t.id_unidade_destino
+                WHERE t.id = ANY(%s) ORDER BY i.id""", (remessas,))
+        for r in cur.fetchall():
+            por_remessa.setdefault(r["id_remessa"], []).append(r)
+    saida = []
+    for e in envios:
+        ref = e.pop("referencias")
+        itens = [por_saida[m["saida"]] for m in (ref.get("movimentos") or []) if m["saida"] in por_saida]
+        itens += [i for r in sorted(ref.get("remessas") or []) for i in por_remessa.get(r, [])]
+        destinos = sorted({i["destino"] for i in itens if i.get("destino")})
+        saida.append({
+            **e,
+            "outra_loja": bool(ref.get("remessas")),
+            "remessas": sorted(ref.get("remessas") or []),
+            "destino": ", ".join(destinos) or None,
+            "observacao": next((i["observacao"] for i in itens if i.get("observacao")), None),
+            "itens": [{"id_produto": i["id_produto"], "produto": i["produto"], "um": i["um"],
+                       "quantidade": float(i["quantidade"]), "origem": i["origem"],
+                       **({"situacao": i["status"]} if "status" in i else {})} for i in itens],
+        })
+    return saida
 
 
 # ------------------------------------------------------------------ perda

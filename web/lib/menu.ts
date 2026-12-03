@@ -117,17 +117,19 @@ export const MENU: GrupoMenu[] = [
         href: "/ajustes",
         nome: "Ajustes",
         icone: "ajustes",
-        // ⚠️ Lista de chaves: a tela serve a cinco tipos, e quem tem só a de
+        // ⚠️ Lista de chaves: a tela serve a vários tipos, e quem tem só a de
         // custo (ou só a de perda) também precisa chegar nela.
         chave: ["estoque.entradas", "estoque.saidas", "estoque.perdas",
-                "estoque.transferencias", "estoque.custo"],
+                "estoque.custo"],
       },
+      // 🔑 (03/12/2026, pedido do dono) Saiu de Ajustes: a lista das transferências e a nova, em lote.
+      { href: "/estoque/transferencias", nome: "Transferências", icone: "caminhao", chave: "estoque.transferencias" },
       {
         href: "/transferencias",
         nome: "Remessas entre lojas",
         icone: "caminhao",
         // ⚠️ Só aparece com mais de uma loja: numa casa só, remessa não existe
-        // — a transferência entre prateleiras é imediata e mora em Ajustes.
+        // — a transferência entre prateleiras é imediata e mora em Estoque ▸ Transferências.
         soComVariasLojas: true,
         chave: ["estoque.transferencias", "estoque.transferencia_receber"],
       },

@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Ajustes ▸ Transferência: VÁRIOS produtos para UM destino, de uma vez.
+ * Estoque ▸ Transferências ▸ Nova: VÁRIOS produtos para UM destino, de uma vez.
+ * (Nasceu em Ajustes; em 03/12/2026 o dono pediu as transferências direto no menu, e ela veio para cá.)
  *
  * 🔑 Pedido do dono (02/12/2026): "hoje estamos fazendo item por item, podemos fazer de uma quantidade maior; quando
  * colocamos o produto, já mostrar onde ele está disponível, e não listar todos os locais; e selecionar o local de
@@ -14,15 +15,15 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import BuscaCadastro from "@/components/busca-cadastro";
-import { Aviso, Campo, Cartao, Confirmacao } from "@/components/ui";
-import { api } from "@/lib/api";
+import { Aviso, Campo, Carregando, Cartao, Confirmacao } from "@/components/ui";
 import { fonteProdutos, type ItemBusca } from "@/lib/busca-cadastro";
 import { type Local } from "@/lib/cadastros";
 import { plural, qtd, textoParaNumero } from "@/lib/numeros";
+import { locaisParaTransferir, ondeTemSaldo, transferirEmLote } from "@/lib/transferencias-estoque";
 import { novaChave } from "@/lib/vales-emissao";
 
 type OndeTem = { id_local: number; local: string; quantidade: number };
@@ -40,11 +41,20 @@ type Item = {
 
 const PRODUTOS = fonteProdutos("controla_estoque=true");
 
-export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, aoLancar }: {
-  locais: Local[]; locaisTodos: Local[]; outraLoja: (l: Local) => boolean; aoLancar: () => void;
-}) {
+export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void }) {
   const router = useRouter();
   const aviso = useAviso();
+  const [locais, setLocais] = useState<Local[] | null>(null);
+  const [locaisTodos, setLocaisTodos] = useState<Local[]>([]);
+  const [erroLocais, setErroLocais] = useState("");
+  useEffect(() => {
+    locaisParaTransferir()
+      .then(({ daLoja, todos }) => { setLocais(daLoja); setLocaisTodos(todos); })
+      .catch((e) => setErroLocais(e instanceof Error ? e.message : "Falha ao carregar os locais"));
+  }, []);
+  /** Este local é de outra loja que não a atual? Só então o nome dela importa. */
+  const outraLoja = useCallback((l: Local) =>
+    !!l.loja && !!locais?.length && l.id_unidade !== locais[0]?.id_unidade, [locais]);
   const [destino, setDestino] = useState("");
   const [itens, setItens] = useState<Item[]>([]);
   const [observacao, setObservacao] = useState("");
@@ -55,7 +65,7 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
   const [enviando, setEnviando] = useState(false);
   // 🔑 A mesma chave até dar certo: tentar de novo (rede, toque duplo) não transfere duas vezes.
   const [chave, setChave] = useState(novaChave);
-  const destinos = locaisTodos.length ? locaisTodos : locais;
+  const destinos = locaisTodos.length ? locaisTodos : (locais ?? []);
   const idDestino = Number(destino) || null;
 
   const n = (i: Item) => textoParaNumero(i.quantidade) ?? 0;
@@ -104,14 +114,14 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
     let com: OndeTem[] = [];
     try {
       // A rota do cadastro diz onde está e quanto tem, sem custo (169): serve a quem só transfere.
-      com = (await api.get<OndeTem[]>(`/produtos/${p.id}/locais`)).filter((l) => Number(l.quantidade) > 0);
+      com = (await ondeTemSaldo(p.id)).filter((l) => Number(l.quantidade) > 0);
     } catch {
       com = []; // sem a resposta, cai para os locais da loja, com a pergunta
     } finally {
       setBuscando(false);
     }
     const semSaldo = !com.length;
-    const opcoes = semSaldo ? locais.map((l) => ({ id_local: l.id, local: l.nome, quantidade: 0 })) : com;
+    const opcoes = semSaldo ? (locais ?? []).map((l) => ({ id_local: l.id, local: l.nome, quantidade: 0 })) : com;
     acrescentar({ id_produto: p.id, nome: p.nome, um: String(p.bruto?.um_estoque ?? ""), opcoes, semSaldo });
   }
 
@@ -128,15 +138,15 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
     setConfirmando(false);
     setEnviando(true);
     try {
-      const r = await api.post<{ message: string; remessas?: number[] }>("/tarefas/transferir", {
-        chave, id_local_destino: idDestino, observacao: observacao.trim() || null,
+      const r = await transferirEmLote({
+        chave, id_local_destino: idDestino!, observacao: observacao.trim() || null,
         itens: itens.map((i) => ({ id_produto: i.id_produto, id_local_origem: Number(i.origem), quantidade: n(i) })),
       });
       aviso.sucesso(r.message, r.remessas?.length
         ? { texto: r.remessas.length === 1 ? "ver a remessa" : "ver as remessas",
             ao: () => router.push(r.remessas!.length === 1 ? `/transferencias/${r.remessas![0]}` : "/transferencias") }
         : undefined);
-      // O destino fica: quem leva para a cozinha costuma levar mais. A lista e a chave recomeçam.
+      // A lista e a chave recomeçam (quem chamou decide para onde ir: a página volta para a lista).
       setItens([]);
       setObservacao("");
       setChave(novaChave());
@@ -148,8 +158,15 @@ export default function TransferenciaEmLote({ locais, locaisTodos, outraLoja, ao
     }
   }
 
+  if (erroLocais) return <Aviso tipo="erro">{erroLocais}</Aviso>;
+  if (!locais) return <Cartao><Carregando /></Cartao>;
+  // ⚠️ Conta os locais das OUTRAS lojas também: a loja com um local só manda para a outra.
+  if (Math.max(locais.length, locaisTodos.length) < 2) {
+    return <Aviso tipo="info">Para transferir é preciso ter mais de um local de estoque (Cadastros ▸ Locais).</Aviso>;
+  }
+
   return (
-    <Cartao titulo="Lançar transferência">
+    <Cartao titulo="Produtos que vão">
       <div className="flex flex-col gap-4" id="transferencia-lote">
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo rotulo="Para qual local" dica="Todos os produtos vão para ele.">
