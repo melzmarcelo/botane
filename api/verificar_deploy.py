@@ -84,7 +84,10 @@ def enderecos_da_api(base):
     if st != 200 or not isinstance(html, str):
         return set()
     achados = set()
-    for src in re.findall(r'src="(/_next/static/[^"]+\.js)"', html):
+    # ⚠️ `src` E `href` (03/12/2026, 1.3.34): o pacote com o endereço passou a chegar por
+    # `<link rel=preload href=…>`, e só com `src` a checagem acusava "nenhum endereço" com o
+    # front certo no ar.
+    for src in set(re.findall(r'(?:src|href)="(/_next/static/[^"]+\.js)"', html)):
         st, txt, _ = pedir(f"{base}{src}")
         if st == 200 and isinstance(txt, str):
             achados |= set(re.findall(r"https?://[a-zA-Z0-9.\-]+(?::\d+)?/api", txt))
