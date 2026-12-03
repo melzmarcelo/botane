@@ -273,6 +273,12 @@ def carregar_contexto(id_usuario: int) -> Contexto:
             (id_usuario,),
         )
         permissoes = {r["chave"] for r in cur.fetchall()}
+        # 🔑 **A liberação da instalação vem ANTES do papel** (180, 03/12/2026): a chave cuja
+        # última tela o programador desligou sai de todo mundo, ele inclusive. É este corte que
+        # faz rota, conector e menu respeitarem a liberação — as permissões do papel valem por
+        # cima do que sobrou.
+        cur.execute("SELECT chave FROM licenca_chaves")
+        permissoes -= {r["chave"] for r in cur.fetchall()}
 
         cur.execute(
             "SELECT id_unidade FROM usuario_papeis WHERE id_usuario = %s", (id_usuario,)

@@ -229,7 +229,16 @@ def me(ctx: Contexto = Depends(contexto_atual)):
         )
         linha_par = cur.fetchone()
 
+        # 🔑 180: o programador vê a tela de liberação; todos recebem as telas desligadas, que o
+        # menu e a busca escondem (a chave já saiu das permissões em `carregar_contexto`).
+        cur.execute("SELECT programador FROM usuarios WHERE id = %s", (ctx.id_usuario,))
+        programador = bool(cur.fetchone()["programador"])
+        cur.execute("SELECT href FROM licenca_telas ORDER BY href")
+        telas_desligadas = [r["href"] for r in cur.fetchall()]
+
     return {
+        "programador": programador,
+        "telas_desligadas": telas_desligadas,
         "id": ctx.id_usuario,
         "nome": u["nome"],
         "email": u["email"],

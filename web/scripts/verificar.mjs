@@ -8584,7 +8584,8 @@ try {
     if (!f) return null;
     const r = f.getBoundingClientRect();
     return {
-      texto: f.innerText.trim(),
+      // ⚠️ 03/12/2026: o rodape ganhou o credito ("Desenvolvido por..."): a versao e o ultimo span.
+      texto: (f.querySelector("span:last-child")?.innerText ?? f.innerText).trim(),
       // Fixo no pe da JANELA, nao no fim do documento.
       noPe: Math.abs(r.bottom - window.innerHeight) < 2,
       aDireita: r.width > 0,
@@ -11218,7 +11219,8 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-inventario-pedir.mjs",
                        "verificar-itens-sem-cadastro.mjs",
                        "verificar-gondolas.mjs", "verificar-vales-desconto-antigos.mjs",
-                       "verificar-transferencia-lote.mjs", "verificar-solicitacoes.mjs"]) {
+                       "verificar-transferencia-lote.mjs", "verificar-solicitacoes.mjs",
+                       "verificar-liberacao.mjs"]) {
   console.log(`\n== ${roteiro}`);
   let saida;
   try {

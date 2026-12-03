@@ -119,6 +119,27 @@
     contas fixas de verdade projetando lá; zera as taxas da loja durante o teste e devolve) e
     `verificar-contas-pagar.mjs` seção 9 (34 no total).
 
+## Sem pessoa cadastrada: só o nome (migração 179, 03/12/2026) e o conector
+
+🔑 Pedido do dono: *"hoje está obrigatório informar a pessoa, mas tem pagamentos que não temos a
+pessoa cadastrada e nem precisamos; podemos disponibilizar somente o nome quando a pessoa não for
+informada"* — e lançar pelo conector do Claude.
+- `contas_pagar.pessoa_nome` e `contas_fixas.pessoa_nome` (varchar 120); `id_pessoa` virou nulo.
+  CHECK `ck_*_quem`: uma das duas. Com as duas no corpo, vale a pessoa (o modelo `_Quem` descarta o
+  nome). A conta fixa passa o nome para cada conta que gera.
+- Leitura: `LEFT JOIN fornecedores` e `coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa`
+  em toda consulta (lista, busca, painel por pessoa, baixadas sozinhas, relatório "Pagamentos por
+  pessoa"). ⚠️ Sem cadastro, o mesmo nome escrito junta numa linha (painel, relatório e o agrupar da
+  aba Pagos, que usa a chave `n<nome>`).
+- Tela: "Não tem cadastro? Escrever só o nome" sob o campo Pessoa (`#conta-sem-cadastro`,
+  `#fixa-sem-cadastro`). A equipe do dia continua exigindo o cadastro (é freelancer com Pix).
+- Conector: `contas_a_pagar` (status em LISTA — o `_query` passou a mandar parâmetro repetido),
+  `resumo_contas_a_pagar`, `categorias_financeiras`, `lancar_conta_a_pagar`,
+  `corrigir_conta_a_pagar`, `agendar_contas_a_pagar`, `cancelar_contas_a_pagar`. ⚠️ Pagar,
+  estornar e comprovante ficam na tela (conferir o banco; arquivo).
+- Cobertura: `smoke_contas_pagar.py` (seção 1b), `smoke_contas_fixas.py` (4b),
+  `smoke_conector_claude.py` e `verificar-liberacao.mjs` seção 2.
+
 ## Etapas seguintes
 
 As quatro do estudo estão feitas. Ideias que ficaram: prazo de depósito do cartão por forma no

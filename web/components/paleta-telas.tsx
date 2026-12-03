@@ -72,6 +72,9 @@ export default function PaletaTelas() {
         enviaAoPdv: !!eu?.enviar_ao_pdv,
         variasLojas: (eu?.unidades.length ?? 0) > 1,
         temReservas: !!eu?.reservas_ligado,
+        // 180: a liberação de telas vale na busca também.
+        programador: !!eu?.programador,
+        desligadas: new Set(eu?.telas_desligadas ?? []),
       }),
     [pode, eu],
   );

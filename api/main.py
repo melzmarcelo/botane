@@ -42,6 +42,7 @@ from config import (
 from database import BancoOcupado, close_pool, get_cursor, init_pool
 from db_updater import run_migrations
 from routers import (
+    licenca,
     ajustes,
     assistente,
     alertas,
@@ -248,8 +249,9 @@ def garantir_admin() -> None:
                 )
 
         cur.execute(
-            """INSERT INTO usuarios (nome, email, senha_hash, ativo, trocar_senha)
-               VALUES (%s, %s, %s, true, true) RETURNING id""",
+            # 🔑 180: o administrador que o start cria é o PROGRAMADOR — quem libera as telas.
+            """INSERT INTO usuarios (nome, email, senha_hash, ativo, trocar_senha, programador)
+               VALUES (%s, %s, %s, true, true, true) RETURNING id""",
             (ADMIN_NOME, ADMIN_EMAIL.lower(), hash_senha(ADMIN_SENHA)),
         )
         id_usuario = cur.fetchone()["id"]
@@ -529,6 +531,7 @@ app.include_router(inventario.router)
 app.include_router(transferencias.router)
 # (178) A filial pede à matriz; a matriz monta a remessa.
 app.include_router(solicitacoes.router)
+app.include_router(licenca.router)  # 180: liberação de telas (só o programador)
 app.include_router(consumo.router)
 app.include_router(receber.router)
 app.include_router(vendas.router)

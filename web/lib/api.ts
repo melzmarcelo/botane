@@ -81,6 +81,10 @@ export type Eu = {
   reservas_ligado: boolean;
   /** Todos os papéis da pessoa pedem a tela de tarefas (172). Dica de interface, não permissão. */
   tela_simples: boolean;
+  /** 180: quem libera as telas da instalação (o usuário que o start criou). */
+  programador?: boolean;
+  /** 180: as telas desligadas para esta instalação — o menu e a busca escondem. */
+  telas_desligadas?: string[];
 };
 
 export class ErroApi extends Error {

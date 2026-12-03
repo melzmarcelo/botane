@@ -1046,3 +1046,43 @@ clientes; as **reservas do dia no bom dia**.
   sem "Bom dia" e com o botão "Parar este aviso") — só aceita Marketing. Decisão do dono: **bom dia
   desligado**; a equipe recebe reserva e pedido na hora, e o resumo do dia se pergunta ao
   assistente. `botane_reserva_nova` e `botane_pedido_novo` foram aceitos para análise como Utilidade.
+
+## Liberação de telas pelo programador (migração 180, 03/12/2026)
+
+🔑 Pedido do dono: *"o meu usuário, o criado na criação do site, que é o administrador/programador,
+pode ter em Administração um menu como todo o menu do sistema, e por ali eu consiga dar permissão em
+todo o menu; aí todo o sistema passa a respeitar esta permissão e depois as demais permissões
+individuais. Assim, caso outro cliente compre o sistema, podemos vendê-lo por partes."*
+- **Programador** = `usuarios.programador` (a 180 marca o primeiro usuário; o `garantir_admin` cria
+  já marcado). ⚠️ NÃO é chave de papel e não há rota que marque outro: muda-se só no banco — senão
+  o administrador da casa se daria a liberação pela tela de Papéis.
+- **Administração ▸ Liberação de telas** (`/liberacao`, item `soProgramador`): o menu inteiro em
+  caixas (grupo e tela), inclusive as telas que dependem de módulo da loja. A tela não se oferece.
+- Duas tabelas, ambas do que está DESLIGADO (instalação que nunca abriu a tela fica com tudo; tela
+  nova de um deploy nasce ligada): `licenca_telas` (o href) e `licenca_chaves`.
+- 🔑 **Quem faz o sistema todo respeitar é `seguranca.carregar_contexto`**: tira as
+  `licenca_chaves` das permissões de TODO MUNDO (o programador inclusive). Rota, conector e Papéis
+  obedecem sem cada router saber. O `/auth/me` traz `programador` e `telas_desligadas`; menu e
+  busca de telas escondem pelo href (`visivel`, em `lib/menu.ts`).
+- **Quais chaves saem** é calculado na tela (`chavesSemTela`, o mapa tela → chave mora no
+  `menu.ts`) e mandado no PUT `/licenca`:
+  - chave que ainda serve a uma tela ligada FICA (o Painel do estoque desligado não tira
+    `estoque.saldos` de Saldos e movimentos);
+  - ⚠️ chave que não abre tela nenhuma acompanha o MÓDULO (prefixo): `patrimonio.conferir` sai
+    quando todas as chaves de tela de `patrimonio.*` saem — sem isto a rota ficava aberta;
+  - ⚠️ tela `hub` (Relatórios, que abre com qualquer relatório) não segura as chaves das outras
+    telas, só as exclusivas dela.
+  - ⚠️ Quando o `menu.ts` muda (tela nova usando uma chave), `licenca_chaves` só é recalculada no
+    próximo Salvar da tela de liberação.
+- Papéis: `/permissoes` não oferece chave desligada, e salvar um papel NÃO apaga dele a chave
+  desligada (o DELETE pula `licenca_chaves`) — religando, o papel volta como estava.
+- Tela desligada cujas chaves todas continuam vivas por outra tela ainda abre pelo endereço digitado
+  (some só do menu); a recusa real é por chave.
+- Cobertura: `smoke_liberacao.py` (24) e `verificar-liberacao.mjs` (18, na bateria; religa tudo no
+  `finally`). `limpar_dados`: as duas tabelas em PRESERVADAS.
+
+## O crédito no rodapé (03/12/2026)
+
+Pedido do dono: rodapé discreto e fino com "Desenvolvido por Marcelo Melz" — vai no `BarraInferior`
+(a barra fixa de 32 px da versão), `#credito`, à esquerda da versão. A checagem da versão no
+`verificar.mjs` passou a ler o último span.

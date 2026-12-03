@@ -33,7 +33,11 @@ def listar_permissoes(ctx: Contexto = Depends(contexto_atual)) -> list[dict]:
     ninguém ter de refazer papel.
     """
     with get_cursor() as cur:
-        cur.execute("SELECT chave, modulo, descricao, ordem FROM permissoes ORDER BY ordem, chave")
+        # 🔑 180: a chave que a instalação não liberou não se oferece a papel nenhum — dá-la não
+        # daria nada (sai em `carregar_contexto`), e a lista mentiria.
+        cur.execute("""SELECT chave, modulo, descricao, ordem FROM permissoes
+                        WHERE chave NOT IN (SELECT chave FROM licenca_chaves)
+                        ORDER BY ordem, chave""")
         todas = [dict(r) for r in cur.fetchall()]
         if reservas.ligado_em_alguma_loja(cur):
             return todas
@@ -109,7 +113,10 @@ def atualizar(id_papel: int, body: PapelUpdate, request: Request,
             cur.execute("UPDATE papeis SET tela_simples = %s WHERE id = %s",
                         (body.tela_simples, id_papel))
         if body.permissoes is not None:
-            cur.execute("DELETE FROM papel_permissoes WHERE id_papel = %s", (id_papel,))
+            # ⚠️ 180: a chave desligada pela liberação NÃO sai do papel — a tela não a mostra, e
+            # apagá-la aqui faria religar a tela depois devolver o papel pela metade.
+            cur.execute("""DELETE FROM papel_permissoes WHERE id_papel = %s
+                             AND chave NOT IN (SELECT chave FROM licenca_chaves)""", (id_papel,))
             for chave in body.permissoes:
                 cur.execute(
                     "INSERT INTO papel_permissoes (id_papel, chave) VALUES (%s, %s) ON CONFLICT DO NOTHING",

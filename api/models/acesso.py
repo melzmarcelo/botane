@@ -76,6 +76,10 @@ class MeResponse(BaseModel):
     # campo voltou nulo na primeira tentativa, e é a mesma armadilha que o
     # `porcao_qtd` da ficha já tinha pago.
     reservas_ligado: bool = False
+    # 🔑 180: quem libera as telas da instalação (o usuário que o start criou), e as telas que
+    # estão desligadas — o menu e a busca de telas as escondem.
+    programador: bool = False
+    telas_desligadas: list[str] = []
 
 
 class PerfilUpdate(BaseModel):

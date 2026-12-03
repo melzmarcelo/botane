@@ -194,6 +194,8 @@ function Casca({ children }: { children: React.ReactNode }) {
       enviaAoPdv={!!eu?.enviar_ao_pdv}
       variasLojas={(eu?.unidades.length ?? 0) > 1}
       temReservas={!!eu?.reservas_ligado}
+      programador={!!eu?.programador}
+      desligadas={eu?.telas_desligadas}
       caminho={caminho}
       pode={pode}
       abertos={abertos}
@@ -339,12 +341,17 @@ function MenuLateral({
   enviaAoPdv,
   variasLojas,
   temReservas,
+  programador,
+  desligadas,
   abertos,
   alternarGrupo,
   aoNavegar,
   recolhido,
   expandir,
 }: {
+  /** 180: a Liberação de telas e as telas que a instalação desligou. */
+  programador: boolean;
+  desligadas?: string[];
   caminho: string;
   pode: (chave: string) => boolean;
   /** Dica de interface: item de menu para recurso desligado é porta que não leva a nada. */
@@ -359,16 +366,18 @@ function MenuLateral({
   recolhido: boolean;
   expandir: () => void;
 }) {
-  const ambiente = { pode, enviaAoPdv, variasLojas, temReservas };
+  const chaveDesligadas = (desligadas ?? []).join("|");
+  const ambiente = { pode, enviaAoPdv, variasLojas, temReservas, programador,
+                     desligadas: new Set(desligadas ?? []) };
   const entradas = useMemo(
     () => montarMenu(ambiente),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pode, enviaAoPdv, variasLojas, temReservas],
+    [pode, enviaAoPdv, variasLojas, temReservas, programador, chaveDesligadas],
   );
   const telas = useMemo(
     () => telasDisponiveis(ambiente),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pode, enviaAoPdv, variasLojas, temReservas],
+    [pode, enviaAoPdv, variasLojas, temReservas, programador, chaveDesligadas],
   );
 
   /**

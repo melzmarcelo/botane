@@ -442,6 +442,8 @@ PRESERVADAS = [
     "whatsapp_avisos",
     # Os números de WhatsApp da loja (143) são o cadastro dela, como o campo que espelham.
     "unidade_whatsapps",
+    # (180) O que a instalação liberou é decisão do programador, não operação.
+    "licenca_telas", "licenca_chaves",
     # O modelo da etiqueta é da impressora da loja, não da operação.
     "etiqueta_config",
     # Se o catálogo aceita pedido é configuração dele, como o próprio catálogo.

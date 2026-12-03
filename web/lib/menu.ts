@@ -34,6 +34,12 @@ export type ItemMenu = {
       `blocosDoGrupo`. Pedido do dono (14/10/2026): "Catálogos › Cadastro" no
       Portal de Clientes, que deve ganhar telas irmãs. */
   manterSubgrupo?: boolean;
+  /** 🔑 180: só o programador vê (a Liberação de telas). Não é chave de papel, e a tela nunca
+      se desliga — senão ninguém conseguiria religar nada. */
+  soProgramador?: boolean;
+  /** 🔑 180: tela que abre com QUALQUER chave de outros módulos (Relatórios). Na liberação, ela não
+      segura as chaves das outras telas ligadas — só as que são só dela. */
+  hub?: boolean;
 };
 
 export type GrupoMenu = { grupo: string; icone: NomeIcone; itens: ItemMenu[] };
@@ -483,7 +489,7 @@ export const MENU: GrupoMenu[] = [
     grupo: "Análise",
     icone: "grafico",
     itens: [
-      { href: "/relatorios", nome: "Relatórios", icone: "exportar",
+      { href: "/relatorios", nome: "Relatórios", icone: "exportar", hub: true,
         chave: ["estoque.saldos", "cmv.painel", "cmv.relatorios", "compras.notas", "reservas.ver",
                 "fichas.visualizar", "cadastros.produtos", "producao.agenda", "etiquetas.imprimir",
                 "pedidos.ver", "fidelidade.operar", "patrimonio.ver", "admin.auditoria",
@@ -503,6 +509,8 @@ export const MENU: GrupoMenu[] = [
       { href: "/papeis", nome: "Papéis e permissões", icone: "chave", chave: "admin.papeis" },
       { href: "/integracoes", nome: "Integrações", icone: "tomada", chave: "admin.integracoes" },
       { href: "/auditoria", nome: "Auditoria", icone: "lupa", chave: "admin.auditoria" },
+      // 🔑 180 (03/12/2026): o menu inteiro, para o programador liberar o que a casa comprou.
+      { href: "/liberacao", nome: "Liberação de telas", icone: "chave", soProgramador: true },
     ],
   },
 ];
@@ -539,6 +547,10 @@ export type Ambiente = {
   /** A casa tem mais de uma loja que esta pessoa enxerga. */
   variasLojas: boolean;
   temReservas: boolean;
+  /** 180: o programador vê a Liberação de telas. */
+  programador?: boolean;
+  /** 180: as telas que esta instalação não liberou. */
+  desligadas?: ReadonlySet<string>;
 };
 
 /** Uma entrada do menu já montado: ou um item solto, ou um grupo com filhos. */
@@ -550,7 +562,42 @@ const visivel = (i: ItemMenu, a: Ambiente) =>
   (!i.chave || (Array.isArray(i.chave) ? i.chave.some(a.pode) : a.pode(i.chave))) &&
   (!i.soComEnvioAoPdv || a.enviaAoPdv) &&
   (!i.soComVariasLojas || a.variasLojas) &&
-  (!i.soComReservas || a.temReservas);
+  (!i.soComReservas || a.temReservas) &&
+  (!i.soProgramador || !!a.programador) &&
+  !a.desligadas?.has(i.href);
+
+/**
+ * 🔑 180: as chaves que ficariam SEM NENHUMA tela ligada se `desligadas` fossem desligadas —
+ * são essas que o servidor tira de todo mundo. Chave que ainda serve a uma tela ligada fica.
+ *
+ * ⚠️ **Chave que não abre tela nenhuma acompanha o MÓDULO** (o prefixo antes do ponto):
+ * `patrimonio.conferir` vive dentro da tela de Patrimônio e não está no menu — sem esta regra,
+ * desligar o Patrimônio deixava a rota aberta por ela. Sai quando todas as chaves de tela do
+ * mesmo módulo saem; módulo sem nenhuma tela (ex.: uma chave técnica) fica sempre.
+ */
+export function chavesSemTela(desligadas: ReadonlySet<string>, todasAsChaves: string[] = []): string[] {
+  const ligadas = new Set<string>();
+  const doMenu = new Set<string>();
+  const chavesDe = (i: ItemMenu) => (!i.chave ? [] : Array.isArray(i.chave) ? i.chave : [i.chave]);
+  const itens = MENU.flatMap((g) => g.itens);
+  // ⚠️ O hub (Relatórios) só segura as chaves que nenhuma outra tela usa: senão o "patrimonio.ver"
+  // da lista dele manteria o Patrimônio aberto com a tela do Patrimônio desligada.
+  const deTela = new Set(itens.filter((i) => !i.hub).flatMap(chavesDe));
+  for (const i of itens) {
+    for (const c of chavesDe(i)) {
+      doMenu.add(c);
+      if (!desligadas.has(i.href) && (!i.hub || !deTela.has(c))) ligadas.add(c);
+    }
+  }
+  const modulo = (c: string) => c.split(".")[0];
+  const modulosDoMenu = new Set([...doMenu].map(modulo));
+  const modulosLigados = new Set([...ligadas].map(modulo));
+  const sai = new Set([...doMenu].filter((c) => !ligadas.has(c)));
+  for (const c of todasAsChaves) {
+    if (!doMenu.has(c) && modulosDoMenu.has(modulo(c)) && !modulosLigados.has(modulo(c))) sai.add(c);
+  }
+  return [...sai].sort();
+}
 
 /**
  * O menu desta pessoa, nesta loja.
