@@ -65,8 +65,20 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
   const [enviando, setEnviando] = useState(false);
   // 🔑 A mesma chave até dar certo: tentar de novo (rede, toque duplo) não transfere duas vezes.
   const [chave, setChave] = useState(novaChave);
-  const destinos = locaisTodos.length ? locaisTodos : (locais ?? []);
-  const idDestino = Number(destino) || null;
+  // 🔑 182 (03/12/2026, pedido do dono): primeiro O TIPO — interna (padrão: escolhe o local desta loja) ou para
+  // uma filial (sem local: quem aponta é a filial, no recebimento). Antes a matriz escolhia o local da filial.
+  const [tipo, setTipo] = useState("interna");
+  const idLojaAtual = locais?.[0]?.id_unidade;
+  const filiais = useMemo(() => {
+    const vistas = new Map<number, string>();
+    for (const l of locaisTodos) {
+      if (l.id_unidade !== idLojaAtual && !vistas.has(l.id_unidade)) vistas.set(l.id_unidade, l.loja ?? `Loja ${l.id_unidade}`);
+    }
+    return [...vistas].map(([id, nome]) => ({ id, nome }));
+  }, [locaisTodos, idLojaAtual]);
+  const idLojaDestino = tipo.startsWith("loja:") ? Number(tipo.slice(5)) : null;
+  const destinos = locais ?? [];
+  const idDestino = idLojaDestino ? null : (Number(destino) || null);
 
   const n = (i: Item) => textoParaNumero(i.quantidade) ?? 0;
   const tem = (i: Item) => Number(i.opcoes.find((o) => String(o.id_local) === i.origem)?.quantidade ?? 0);
@@ -153,23 +165,30 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
   const faltaOrigem = itens.some((i) => !i.origem);
   const faltaQtd = itens.some((i) => n(i) <= 0);
   const vaiFicarNegativo = itens.filter((i) => i.origem && n(i) > tem(i));
-  const pronto = !!idDestino && itens.length > 0 && !faltaOrigem && !faltaQtd;
+  const temDestino = !!idDestino || !!idLojaDestino;
+  const pronto = temDestino && itens.length > 0 && !faltaOrigem && !faltaQtd;
   const nomeDestino = useMemo(() => {
+    if (idLojaDestino) {
+      const f = filiais.find((x) => x.id === idLojaDestino);
+      return `${f?.nome ?? "a filial"} (o local, a filial escolhe ao receber)`;
+    }
     const d = destinos.find((l) => l.id === idDestino);
     return d ? `${d.nome}${outraLoja(d) ? ` · ${d.loja}` : ""}` : "";
-  }, [destinos, idDestino, outraLoja]);
+  }, [destinos, idDestino, idLojaDestino, filiais, outraLoja]);
 
   async function transferir() {
     setConfirmando(false);
     setEnviando(true);
     try {
       const r = await transferirEmLote({
-        chave, id_local_destino: idDestino!, observacao: observacao.trim() || null,
+        chave, ...(idLojaDestino ? { id_unidade_destino: idLojaDestino } : { id_local_destino: idDestino! }),
+        observacao: observacao.trim() || null,
         itens: itens.map((i) => ({ id_produto: i.id_produto, id_local_origem: Number(i.origem), quantidade: n(i) })),
       });
+      // 🔑 (03/12/2026) A remessa sai com a opção de IMPRIMIR: a folha vai junto para a filial conferir pelo número.
       aviso.sucesso(r.message, r.remessas?.length
-        ? { texto: r.remessas.length === 1 ? "ver a remessa" : "ver as remessas",
-            ao: () => router.push(r.remessas!.length === 1 ? `/transferencias/${r.remessas![0]}` : "/transferencias") }
+        ? { texto: r.remessas.length === 1 ? "imprimir a remessa" : "ver as remessas",
+            ao: () => router.push(r.remessas!.length === 1 ? `/transferencias/${r.remessas![0]}?imprimir=1` : "/transferencias") }
         : undefined);
       // A lista e a chave recomeçam (quem chamou decide para onde ir: a página volta para a lista).
       setItens([]);
@@ -194,17 +213,25 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
     <Cartao titulo="Produtos que vão">
       <div className="flex flex-col gap-4" id="transferencia-lote">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Campo rotulo="Para qual local" dica="Todos os produtos vão para ele.">
-            <select className="campo" id="transf-destino" value={destino} onChange={(e) => trocarDestino(e.target.value)}>
-              <option value="">— escolha —</option>
-              {destinos.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {/* ⚠️ O nome da loja entra quando há mais de uma: sem ele haveria dois "Estoque". */}
-                  {l.nome}{outraLoja(l) ? ` · ${l.loja}` : ""}
-                </option>
-              ))}
-            </select>
-          </Campo>
+          <div className="flex flex-col gap-4">
+            {!!filiais.length && (
+              <Campo rotulo="Transferência" dica={idLojaDestino ? "A filial escolhe o local ao receber." : "Entre locais desta loja."}>
+                <select className="campo" id="transf-tipo" value={tipo}
+                        onChange={(e) => { setTipo(e.target.value); setDestino(""); }}>
+                  <option value="interna">Interna (nesta loja)</option>
+                  {filiais.map((f) => <option key={f.id} value={`loja:${f.id}`}>Para {f.nome}</option>)}
+                </select>
+              </Campo>
+            )}
+            {!idLojaDestino && (
+              <Campo rotulo="Para qual local" dica="Todos os produtos vão para ele.">
+                <select className="campo" id="transf-destino" value={destino} onChange={(e) => trocarDestino(e.target.value)}>
+                  <option value="">— escolha —</option>
+                  {destinos.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+                </select>
+              </Campo>
+            )}
+          </div>
           <Campo rotulo={itens.length ? "Mais produtos" : "Produtos"}
                  dica="código ou nome, e Tab; ou na lupa, marque vários de uma vez">
             {/* A busca recomeça vazia depois de cada produto (o `key` novo), com o cursor nela: é o próximo. */}
@@ -281,7 +308,7 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
                   aria-busy={enviando} onClick={() => setConfirmando(true)}>
             {enviando ? "Transferindo…"
               : !itens.length ? "Inclua os produtos"
-                : !idDestino ? "Escolha para onde vai"
+                : !temDestino ? "Escolha para onde vai"
                   : faltaOrigem ? "Falta dizer de onde sai"
                     : faltaQtd ? "Falta a quantidade"
                       : `Transferir ${plural(itens.length, "item", "itens")}`}

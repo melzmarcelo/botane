@@ -35,7 +35,35 @@ def _local(cur, id_local: int) -> dict:
     return linha
 
 
-def enviar(cur, *, id_local_destino: int, itens: list[dict], id_usuario: int,
+def local_sugerido(cur, id_produto: int, id_unidade: int) -> int | None:
+    """Onde o produto entra nesta loja, quando ninguém escolheu (182).
+
+    Em ordem: o local padrão do cadastro, se for DESTA loja; o local onde ele já tem saldo aqui (o principal
+    primeiro, depois o de mais quantidade); o local principal da loja.
+    """
+    cur.execute(
+        """SELECT p.id_local_padrao FROM produtos p
+             JOIN locais_estoque l ON l.id = p.id_local_padrao AND l.id_unidade = %s AND l.ativo
+            WHERE p.id = %s""", (id_unidade, id_produto))
+    r = cur.fetchone()
+    if r:
+        return r["id_local_padrao"]
+    cur.execute(
+        """SELECT s.id_local FROM estoque_saldos s
+             JOIN locais_estoque l ON l.id = s.id_local AND l.ativo
+            WHERE s.id_produto = %s AND s.id_unidade = %s
+            ORDER BY l.principal DESC, s.quantidade DESC, l.id LIMIT 1""", (id_produto, id_unidade))
+    r = cur.fetchone()
+    if r:
+        return r["id_local"]
+    cur.execute("""SELECT id FROM locais_estoque WHERE id_unidade = %s AND ativo
+                    ORDER BY principal DESC, id LIMIT 1""", (id_unidade,))
+    r = cur.fetchone()
+    return r["id"] if r else None
+
+
+def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | None = None,
+           id_unidade_destino: int | None = None,
            id_local_origem: int | None = None, observacao: str | None = None,
            id_solicitacao: int | None = None) -> dict:
     """Cria a remessa. Nenhum movimento de estoque nasce aqui.
@@ -43,6 +71,9 @@ def enviar(cur, *, id_local_destino: int, itens: list[dict], id_usuario: int,
     🔑 (178) **A remessa é UM lote**: cada item diz o seu `id_local_origem` (sem ele, vale o do cabeçalho). Um envio
     com produtos da câmara e do seco é uma remessa só, e não duas. O cabeçalho guarda o primeiro local, para quem
     ainda lê o campo antigo; quem decide de onde sai, no recebimento, é o item.
+    🔑 (182, pedido do dono) **Para a filial, sem local**: basta `id_unidade_destino`. O local é a filial que aponta
+    no recebimento (`receber`, com a sugestão de `local_sugerido`). `id_local_destino` continua aceito (a
+    solicitação da filial já diz onde quer receber).
     """
     if not itens:
         raise HTTPException(status_code=400, detail="Informe ao menos um produto.")
@@ -50,7 +81,17 @@ def enviar(cur, *, id_local_destino: int, itens: list[dict], id_usuario: int,
     if not all(origens):
         raise HTTPException(status_code=400, detail="Diga de que local sai cada produto.")
     locais_origem = {o: _local(cur, o) for o in dict.fromkeys(origens)}
-    origem, destino = locais_origem[origens[0]], _local(cur, id_local_destino)
+    origem = locais_origem[origens[0]]
+    if id_local_destino:
+        destino = _local(cur, id_local_destino)
+    elif id_unidade_destino:
+        cur.execute("SELECT id, nome, ativo FROM unidades WHERE id = %s", (id_unidade_destino,))
+        loja = cur.fetchone()
+        if not loja or not loja["ativo"]:
+            raise HTTPException(status_code=404, detail="Loja de destino não encontrada.")
+        destino = {"id": None, "nome": "local a definir", "id_unidade": loja["id"], "loja": loja["nome"]}
+    else:
+        raise HTTPException(status_code=400, detail="Diga para que loja vai a remessa.")
     if len({l["id_unidade"] for l in locais_origem.values()}) > 1:
         raise HTTPException(status_code=400, detail="Uma remessa sai de uma loja só.")
     if origem["id_unidade"] == destino["id_unidade"]:
@@ -66,7 +107,7 @@ def enviar(cur, *, id_local_destino: int, itens: list[dict], id_usuario: int,
                (id_unidade_origem, id_local_origem, id_unidade_destino, id_local_destino,
                 observacao, id_usuario_envio, id_solicitacao)
            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-        (origem["id_unidade"], origem["id"], destino["id_unidade"], id_local_destino,
+        (origem["id_unidade"], origem["id"], destino["id_unidade"], destino["id"],
          observacao, id_usuario, id_solicitacao))
     id_transferencia = cur.fetchone()["id"]
 
@@ -127,9 +168,11 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
             observacao: str | None = None) -> dict:
     """Confere e dá entrada. É AQUI que o razão se mexe, nas duas lojas.
 
-    `conferido` é `{id_item: {"qtd_recebida": …, "id_motivo_perda": …}}`. Item
+    `conferido` é `{id_item: {"qtd_recebida": …, "id_motivo_perda": …, "id_local_destino": …}}`. Item
     que não vier na lista é recebido pelo que foi enviado — quem confere marca
     a exceção, não o caso comum.
+    🔑 (182) O local de entrada é do ITEM: o escolhido no recebimento; sem escolha, o do cabeçalho (remessa
+    antiga ou vinda de solicitação); sem cabeçalho, o sugerido (`local_sugerido`). Tem de ser da loja de destino.
     """
     r = _remessa(cur, id_transferencia, travar=True)
     if r["status"] != ABERTA:
@@ -160,14 +203,22 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
         # A observação do razão nomeia a remessa: quem cai no movimento pelo
         # razão precisa chegar ao documento, não deduzir que existe um.
         nota = observacao or r["observacao"] or f"Remessa {id_transferencia}"
+        id_local_entrada = (escolha.get("id_local_destino") or r["id_local_destino"]
+                            or local_sugerido(cur, item["id_produto"], r["id_unidade_destino"]))
         if recebida > 0:
+            if not id_local_entrada:
+                raise HTTPException(status_code=400,
+                                    detail="A loja de destino não tem local de estoque cadastrado.")
+            if escolha.get("id_local_destino") and _local(cur, id_local_entrada)["id_unidade"] != r["id_unidade_destino"]:
+                raise HTTPException(status_code=400,
+                                    detail="O local de entrada tem de ser da loja que está recebendo.")
             saida = motor.lancar(
                 cur, id_unidade=r["id_unidade_origem"], id_local=item["id_local_origem"],
                 id_produto=item["id_produto"], tipo="TRANSFERENCIA_SAIDA", quantidade=recebida,
                 origem_tipo="TRANSFERENCIA",
                 observacao=nota, id_usuario=id_usuario)
             entrada = motor.lancar(
-                cur, id_unidade=r["id_unidade_destino"], id_local=r["id_local_destino"],
+                cur, id_unidade=r["id_unidade_destino"], id_local=id_local_entrada,
                 id_produto=item["id_produto"], tipo="TRANSFERENCIA_ENTRADA", quantidade=recebida,
                 # 🔑 O custo ATRAVESSA a fronteira: a entrada usa o médio que a
                 # saída apurou. É o que faz a origem perder exatamente o valor
@@ -212,10 +263,11 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
             """UPDATE transferencia_itens
                   SET qtd_recebida = %s, id_movimento_saida = %s,
                       id_movimento_entrada = %s, id_movimento_perda = %s,
-                      observacao = coalesce(%s, observacao)
+                      observacao = coalesce(%s, observacao), id_local_destino = %s
                 WHERE id = %s""",
             (recebida, saida and saida["id"], entrada and entrada["id"],
-             perda and perda["id"], escolha.get("observacao"), item["id"]))
+             perda and perda["id"], escolha.get("observacao"),
+             id_local_entrada if recebida > 0 else None, item["id"]))
         resultado.append({"id_produto": item["id_produto"], "produto": item["nome"],
                           "enviada": float(enviada), "recebida": float(recebida),
                           "falta": float(falta)})
@@ -261,7 +313,9 @@ SELECT t.id, t.status, t.enviada_em, t.recebida_em, t.observacao,
             THEN (SELECT count(DISTINCT i.id_local_origem) FROM transferencia_itens i
                    WHERE i.id_transferencia = t.id) || ' locais'
             ELSE lo.nome END AS local_origem,
-       ld.nome AS local_destino, t.id_solicitacao,
+       -- 182: remessa para a filial sem local: quem aponta é a filial, no recebimento.
+       coalesce(ld.nome, CASE WHEN t.status = 'RECEBIDA' THEN 'no recebimento' ELSE 'a definir na filial' END)
+           AS local_destino, t.id_solicitacao,
        ue.nome AS enviada_por,
        (SELECT count(*) FROM transferencia_itens i WHERE i.id_transferencia = t.id) AS itens,
        (SELECT coalesce(sum(i.qtd_enviada), 0) FROM transferencia_itens i
@@ -270,7 +324,7 @@ SELECT t.id, t.status, t.enviada_em, t.recebida_em, t.observacao,
   JOIN unidades uo ON uo.id = t.id_unidade_origem
   JOIN unidades ud ON ud.id = t.id_unidade_destino
   JOIN locais_estoque lo ON lo.id = t.id_local_origem
-  JOIN locais_estoque ld ON ld.id = t.id_local_destino
+  LEFT JOIN locais_estoque ld ON ld.id = t.id_local_destino
   LEFT JOIN usuarios ue ON ue.id = t.id_usuario_envio
  WHERE (%s::text IS NULL OR t.status = %s)
    -- ⚠️ **A loja atual vê os dois lados**: o que ela mandou e o que ela
@@ -292,15 +346,16 @@ def obter(cur, id_transferencia: int) -> dict:
              JOIN unidades uo ON uo.id = t.id_unidade_origem
              JOIN unidades ud ON ud.id = t.id_unidade_destino
              JOIN locais_estoque lo ON lo.id = t.id_local_origem
-             JOIN locais_estoque ld ON ld.id = t.id_local_destino
+             LEFT JOIN locais_estoque ld ON ld.id = t.id_local_destino
              LEFT JOIN usuarios ue ON ue.id = t.id_usuario_envio
              LEFT JOIN usuarios ur ON ur.id = t.id_usuario_recebimento
             WHERE t.id = %s""", (id_transferencia,))
-    cabecalho = cur.fetchone()
+    cabecalho = dict(cur.fetchone())
     cur.execute(
         """SELECT i.id, i.id_produto, i.qtd_enviada, i.qtd_recebida, i.observacao,
                   i.id_movimento_saida, i.id_movimento_entrada, i.id_movimento_perda,
                   p.nome, p.codigo, p.um_estoque, i.id_local_origem, lio.nome AS local_origem_item,
+                  i.id_local_destino, lid.nome AS local_destino_item,
                   -- O saldo de HOJE na prateleira de onde vai sair: quem
                   -- confere precisa saber se a baixa vai deixar a origem
                   -- negativa antes de apertar o botão.
@@ -309,9 +364,19 @@ def obter(cur, id_transferencia: int) -> dict:
                                AND s.id_local = i.id_local_origem), 0) AS saldo_origem
              FROM transferencia_itens i JOIN produtos p ON p.id = i.id_produto
              JOIN locais_estoque lio ON lio.id = i.id_local_origem
+             LEFT JOIN locais_estoque lid ON lid.id = i.id_local_destino
             WHERE i.id_transferencia = %(t)s ORDER BY p.nome, i.id""",
         {"t": id_transferencia})
-    return {**cabecalho, "itens": cur.fetchall()}
+    itens = [dict(i) for i in cur.fetchall()]
+    # 🔑 182: em trânsito, cada item já vem com o local SUGERIDO para entrar — a tela de receber pré-escolhe.
+    if cabecalho["status"] == ABERTA:
+        for i in itens:
+            i["id_local_sugerido"] = (cabecalho["id_local_destino"]
+                                      or local_sugerido(cur, i["id_produto"], cabecalho["id_unidade_destino"]))
+    if not cabecalho.get("local_destino"):
+        cabecalho["local_destino"] = ("no recebimento" if cabecalho["status"] == "RECEBIDA"
+                                      else "a definir na filial")
+    return {**cabecalho, "itens": itens}
 
 
 def em_transito_por_local(cur, id_unidade: int) -> dict[tuple[int, int], float]:

@@ -260,9 +260,21 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
     id_envio, pronta = abrir_envio(cur, ctx, id_unidade, TRANSFERENCIA, corpo)
     if pronta:
         return pronta
-    destino = _local(cur, ctx, corpo["id_local_destino"])
-    if not destino["ativo"]:
-        raise HTTPException(status_code=400, detail=f"{destino['nome']} está desativado.")
+    # 🔑 182 (pedido do dono): para a FILIAL não se escolhe local — a remessa vai para a loja, e quem aponta o
+    # local é ela, no recebimento. INTERNA continua com o local.
+    if corpo.get("id_unidade_destino") and not corpo.get("id_local_destino"):
+        cur.execute("""SELECT id, coalesce(apelido, nome) AS loja, ativo FROM unidades WHERE id = %s""",
+                    (corpo["id_unidade_destino"],))
+        loja = cur.fetchone()
+        if not loja or not loja["ativo"]:
+            raise HTTPException(status_code=404, detail="Loja de destino não encontrada.")
+        if loja["id"] == id_unidade:
+            raise HTTPException(status_code=400, detail="Dentro desta loja, escolha o local de destino.")
+        destino = {"id": None, "id_unidade": loja["id"], "loja": loja["loja"], "nome": None, "ativo": True}
+    else:
+        destino = _local(cur, ctx, corpo["id_local_destino"])
+        if not destino["ativo"]:
+            raise HTTPException(status_code=400, detail=f"{destino['nome']} está desativado.")
     itens = corpo["itens"]
     pares = [(i["id_produto"], i["id_local_origem"]) for i in itens]
     if len(set(pares)) != len(pares):
@@ -281,9 +293,10 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
     if destino["id_unidade"] != id_unidade:
         # 🔑 (178) UMA remessa, com a origem em cada item: era uma por local de origem.
         remessas = [transferencias.enviar(
-            cur, id_local_destino=destino["id"], itens=itens,
+            cur, id_local_destino=destino["id"], id_unidade_destino=destino["id_unidade"], itens=itens,
             id_usuario=ctx.id_usuario, observacao=corpo.get("observacao"))["id"]]
-        resumo = f"Enviei {quantos} para {destino['loja']} · {destino['nome']}"
+        resumo = (f"Enviei {quantos} para {destino['loja']} · {destino['nome']}" if destino["nome"]
+                  else f"Enviei {quantos} para {destino['loja']} (remessa nº {remessas[0]})")
         return fechar_envio(
             cur, id_envio, resumo, {"remessas": remessas},
             {"remessas": remessas, "negativos": [],
@@ -368,12 +381,14 @@ def itens_das_transferencias(cur, envios: list[dict]) -> list[dict]:
         cur.execute(
             """SELECT t.id AS id_remessa, t.status, i.id_produto, p.nome AS produto,
                       p.um_estoque AS um, i.qtd_enviada AS quantidade, lo.nome AS origem,
-                      ud.nome || ' · ' || ld.nome AS destino, t.observacao
+                      ud.nome || ' · ' || coalesce(lid.nome, ld.nome, 'local a definir na filial') AS destino,
+                      t.observacao
                  FROM transferencias t
                  JOIN transferencia_itens i ON i.id_transferencia = t.id
                  JOIN produtos p ON p.id = i.id_produto
-                 JOIN locais_estoque lo ON lo.id = t.id_local_origem
-                 JOIN locais_estoque ld ON ld.id = t.id_local_destino
+                 JOIN locais_estoque lo ON lo.id = coalesce(i.id_local_origem, t.id_local_origem)
+                 LEFT JOIN locais_estoque ld ON ld.id = t.id_local_destino
+                 LEFT JOIN locais_estoque lid ON lid.id = i.id_local_destino
                  JOIN unidades ud ON ud.id = t.id_unidade_destino
                 WHERE t.id = ANY(%s) ORDER BY i.id""", (remessas,))
         for r in cur.fetchall():
@@ -566,6 +581,40 @@ def desfazer(cur, ctx, id_unidade: int, id_envio: int) -> dict:
     cur.execute("UPDATE tarefa_envios SET desfeito_em = now() WHERE id = %s", (id_envio,))
     return {"id": id_envio, "tipo": envio["tipo"], "referencias": ref,
             "message": f"Desfeito: {envio['resumo']}.{extra}"}
+
+
+def cancelar_transferencia(cur, ctx, id_unidade: int, id_envio: int) -> dict:
+    """Cancela uma transferência da lista de Estoque ▸ Transferências (03/12/2026, pedido do dono).
+
+    🔑 Remessa em trânsito: cancela (nada tinha entrado). Interna: estorna as duas pontas — quem lançou, por
+    `MINUTOS_PARA_DESFAZER`; quem tem `estoque.ajuste`, a qualquer momento (e ainda com o que entrou no lugar).
+    ⚠️ Nada se APAGA: o razão é append-only e o envio fica na lista marcado como desfeito, com quem e quando.
+    """
+    cur.execute(
+        """SELECT *, criado_em > now() - make_interval(mins => %s) AS no_prazo
+             FROM tarefa_envios WHERE id = %s AND id_unidade = %s AND tipo = %s FOR UPDATE""",
+        (MINUTOS_PARA_DESFAZER, id_envio, id_unidade, TRANSFERENCIA))
+    envio = cur.fetchone()
+    if not envio:
+        raise HTTPException(status_code=404, detail="Transferência não encontrada nesta loja.")
+    if envio["desfeito_em"]:
+        raise HTTPException(status_code=409, detail="Esta transferência já foi cancelada.")
+    ref = envio["referencias"]
+    if ref.get("remessas"):
+        for id_remessa in sorted(ref["remessas"]):
+            transferencias.cancelar(cur, id_transferencia=id_remessa, id_usuario=ctx.id_usuario)
+        mensagem = "Remessa cancelada. Nada tinha entrado no estoque."
+    else:
+        do_proprio = envio["id_usuario"] == ctx.id_usuario and envio["no_prazo"]
+        if not (do_proprio or ctx.pode("estoque.ajuste")):
+            raise HTTPException(
+                status_code=403,
+                detail=(f"Só quem lançou cancela, e nos primeiros {MINUTOS_PARA_DESFAZER} minutos. Depois disso, "
+                        "quem tem a permissão de ajuste de estoque (estoque.ajuste)."))
+        _desfazer_transferencia(cur, ctx, ref["movimentos"], "Transferência cancelada")
+        mensagem = "Transferência cancelada: os produtos voltaram ao local de onde saíram."
+    cur.execute("UPDATE tarefa_envios SET desfeito_em = now() WHERE id = %s", (id_envio,))
+    return {"id": id_envio, "referencias": ref, "message": mensagem}
 
 
 def _desfazer_producao(cur, ctx, id_unidade: int, ref: dict, motivo: str) -> str:

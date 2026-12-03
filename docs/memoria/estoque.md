@@ -990,3 +990,31 @@
     produto". Tudo na URL (`situacao`, `leitura`, `busca`). Imprimir → relatório `entradas-por-nota`.
   - ⚠️ A quarta aba fez a fila de abas passar da tela do celular: o `nav` ganhou `flex-wrap`.
   - Cobertura: `smoke_painel_entradas.py` (20, janela de abril/2033) e `verificar-entradas-nota.mjs`.
+
+## Transferência: interna ou para a filial (sem local), imprimir e cancelar (migração 182, 03/12/2026)
+
+🔑 Pedidos do dono: *"hoje a matriz seleciona o local do estoque da filial, o que é errado. Selecionar se é
+interno (padrão) ou para alguma filial; interno seleciona o local, filial não — o local fica a cargo da filial
+apontar no recebimento, pode selecionar ou considerar o padrão do estoque do produto na filial"*; *"ao gerar uma
+remessa, permitir a impressão, para mandar junto e a filial conferir pelo número"*; *"permitir cancelar e/ou
+excluir"*.
+- 182: `transferencias.id_local_destino` OPCIONAL; `transferencia_itens.id_local_destino` = onde o item ENTROU
+  (as recebidas antes da 182 foram preenchidas com o do cabeçalho).
+- `POST /tarefas/transferir`: `id_local_destino` (interna) OU `id_unidade_destino` (filial, sem local); o
+  `transferencias.enviar` aceita os dois. A solicitação da filial continua mandando o local (ela já escolheu).
+- `transferencias.local_sugerido(produto, loja)`: o `id_local_padrao` se for da loja → onde já tem saldo
+  (principal, depois mais quantidade) → o principal da loja. O detalhe da remessa em trânsito traz
+  `id_local_sugerido` por item; o recebimento aceita `id_local_destino` por item (recusa local de outra loja).
+- Tela Nova transferência: `#transf-tipo` ("Interna (nesta loja)" / "Para <filial>") só com outra loja; o
+  `#transf-destino` só na interna. Tela da remessa: coluna "Entra em" (`[data-local-entrada]`, pré-escolhida)
+  e "Entrou em" depois.
+- **Imprimir** (`#remessa-imprimir`, e `?imprimir=1` abre e chama a impressão — o aviso de sucesso do envio
+  leva para lá): folha só de papel (`#remessa-folha`, `print:` do Tailwind) com o Nº grande, de/para, coluna
+  "Conferido" para marcar à mão e as assinaturas; o que é de tela tem `print:hidden`/`nao-imprimir`.
+- **Cancelar pela lista** (`POST /tarefas/transferencias/{id_envio}/cancelar`, `estoque.transferencias`):
+  remessa em trânsito cancela; interna estorna as duas pontas (quem lançou, 15 min; com `estoque.ajuste`, a
+  qualquer momento; e o que entrou tem de estar lá). Recebida: 409. ⚠️ **"Excluir" não existe** — o razão é
+  append-only; fica na lista como "cancelada".
+- Cobertura: `smoke_remessa_filial.py` (16) e `verificar-remessa-filial.mjs` (15).
+- Lista suspensa em TODA busca de cadastro (03/12/2026, pedido do dono): o `BuscaCadastro` passou a ter
+  `sugerirAoDigitar = true` por padrão (era só na ordem de compra, gôndola e vincular).

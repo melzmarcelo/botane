@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import Voltar from "@/components/voltar";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
@@ -39,7 +39,14 @@ type Item = {
   id_movimento_saida: number | null;
   id_movimento_entrada: number | null;
   id_movimento_perda: number | null;
+  /** 182: onde o item ENTROU na loja que recebeu (escolhido no recebimento). */
+  id_local_destino: number | null;
+  local_destino_item: string | null;
+  /** 182: em trânsito, onde o servidor sugere que ele entre (padrão do produto na loja). */
+  id_local_sugerido?: number | null;
 };
+
+type LocalLoja = { id: number; nome: string; id_unidade: number; ativo?: boolean };
 
 type Remessa = {
   id: number;
@@ -86,10 +93,18 @@ export default function PaginaRemessa() {
   const [observacao, setObservacao] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [confirmar, setConfirmar] = useState<"receber" | "cancelar" | null>(null);
+  // 🔑 182: onde cada item entra na loja que recebe — vem com a sugestão do servidor (o padrão do produto lá).
+  const [localItem, setLocalItem] = useState<Record<number, string>>({});
+  const [locaisDestino, setLocaisDestino] = useState<LocalLoja[]>([]);
+  const busca = useSearchParams();
+  const imprimirAoAbrir = busca.get("imprimir") === "1";
 
   const carregar = useCallback(async () => {
     try {
-      setR(await api.get<Remessa>(`/transferencias/${id}`));
+      const rem = await api.get<Remessa>(`/transferencias/${id}`);
+      setR(rem);
+      setLocalItem(Object.fromEntries(rem.itens.filter((i) => i.id_local_sugerido)
+        .map((i) => [i.id, String(i.id_local_sugerido)])));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
@@ -99,6 +114,23 @@ export default function PaginaRemessa() {
     void carregar();
     api.get<Motivo[]>("/estoque/motivos-perda").then(setMotivos).catch(() => {});
   }, [carregar]);
+
+  // Os locais da loja que RECEBE — só quando é ela a loja atual (é quem escolhe onde entra).
+  const destinoAtual = r && r.status === "EM_TRANSITO" && minhaLoja === r.id_unidade_destino;
+  useEffect(() => {
+    if (!destinoAtual || !r) return;
+    api.get<LocalLoja[]>("/locais").then((l) => setLocaisDestino(
+      l.filter((x) => x.id_unidade === r.id_unidade_destino && x.ativo !== false))).catch(() => {});
+  }, [destinoAtual, r]);
+
+  // 🔑 (03/12/2026, pedido do dono) "Imprimir a remessa" ao gerar: abre aqui com ?imprimir=1 e chama a impressão.
+  const jaImprimiu = useRef(false);
+  useEffect(() => {
+    if (!r || !imprimirAoAbrir || jaImprimiu.current) return;
+    jaImprimiu.current = true;
+    const t = setTimeout(() => window.print(), 400);
+    return () => clearTimeout(t);
+  }, [r, imprimirAoAbrir]);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
   if (!r) return <Carregando />;
@@ -138,6 +170,8 @@ export default function PaginaRemessa() {
           id_item: i.id,
           qtd_recebida: recebidaDe(i),
           id_motivo_perda: motivoPerda ? Number(motivoPerda) : null,
+          // 182: onde entra (a escolha, ou a sugestão que já veio marcada).
+          id_local_destino: localItem[i.id] ? Number(localItem[i.id]) : null,
         })),
         observacao: observacao || null,
       });
@@ -168,15 +202,26 @@ export default function PaginaRemessa() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Voltar href="/transferencias" className="self-start">
+      <Voltar href="/transferencias" className="nao-imprimir self-start">
         ← Remessas
       </Voltar>
 
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      {/* 🔑 Só no PAPEL: a folha que vai junto com a mercadoria para a filial conferir pelo número. */}
+      <div className="hidden print:block" id="remessa-folha">
+        <p className="text-[12pt]">Remessa de estoque entre lojas</p>
+        <p className="text-[30pt] font-bold leading-tight">Nº {r.id}</p>
+        <p className="mt-1 text-[12pt]">
+          De <b>{r.loja_origem}</b> para <b>{r.loja_destino}</b> · enviada em {quando(r.enviada_em)}
+          {r.enviada_por ? ` por ${r.enviada_por}` : ""}
+        </p>
+        {r.observacao && <p className="mt-1">Observação: {r.observacao}</p>}
+      </div>
+
+      <header className="flex flex-wrap items-start justify-between gap-3 print:hidden">
         <div>
           <p className="rotulo">Estoque</p>
           <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[30px]">
-            Remessa #{r.id}
+            Remessa nº {r.id}
           </h1>
           <p className="mt-1 text-suave">
             {/* Com itens de vários locais, o cabeçalho diz a loja; cada linha diz o local. */}
@@ -187,20 +232,26 @@ export default function PaginaRemessa() {
             )}
           </p>
         </div>
-        <Etiqueta cor={aberta ? "alerta" : r.status === "RECEBIDA" ? "erva" : "neutro"}>
-          {aberta ? "em trânsito" : r.status === "RECEBIDA" ? "recebida" : "cancelada"}
-        </Etiqueta>
+        <div className="flex items-center gap-3">
+          <Etiqueta cor={aberta ? "alerta" : r.status === "RECEBIDA" ? "erva" : "neutro"}>
+            {aberta ? "em trânsito" : r.status === "RECEBIDA" ? "recebida" : "cancelada"}
+          </Etiqueta>
+          {/* 🔑 (03/12/2026, pedido do dono) A folha vai junto para a filial conferir e achar pelo número. */}
+          <button type="button" className="btn btn-secundario" id="remessa-imprimir" onClick={() => window.print()}>
+            Imprimir
+          </button>
+        </div>
       </header>
 
       {aberta && (
-        <Aviso tipo="info">
+        <div className="nao-imprimir"><Aviso tipo="info">
           Nada foi lançado no estoque ainda: a quantidade{" "}
           <strong>continua contando em {r.loja_origem}</strong>. Ela sai de lá e entra em{" "}
           {r.loja_destino} no instante em que esta remessa for recebida.
-        </Aviso>
+        </Aviso></div>
       )}
 
-      <Cartao>
+      <Cartao className="print:hidden">
         <dl className="grid gap-4 sm:grid-cols-3">
           <div>
             <dt className="rotulo">Enviada</dt>
@@ -244,10 +295,14 @@ export default function PaginaRemessa() {
                   <th className="text-right" style={{ width: 130, minWidth: 130 }}>
                     {podeReceber ? "Chegou" : "Recebido"}
                   </th>
-                  <th className="text-right" style={{ width: 120, minWidth: 120 }}>
+                  <th className="text-right print:hidden" style={{ width: 120, minWidth: 120 }}>
                     Diferença
                   </th>
-                  {!aberta && <th>Movimentos</th>}
+                  {/* 182: onde entra (quem recebe escolhe) ou onde entrou. */}
+                  <th className="print:hidden" style={{ minWidth: 170 }}>{aberta ? "Entra em" : "Entrou em"}</th>
+                  {!aberta && <th className="print:hidden">Movimentos</th>}
+                  {/* No papel: o espaço para quem recebe marcar à mão. */}
+                  <th className="hidden print:table-cell" style={{ width: 110 }}>Conferido</th>
                 </tr>
               </thead>
               <tbody>
@@ -288,7 +343,7 @@ export default function PaginaRemessa() {
                           </span>
                         )}
                       </td>
-                      <td className="mono text-right">
+                      <td className="mono text-right print:hidden">
                         {aberta
                           ? falta > 0
                             ? `−${qtd(falta)}`
@@ -299,8 +354,23 @@ export default function PaginaRemessa() {
                             ? `−${qtd(item.qtd_enviada - (item.qtd_recebida ?? 0))}`
                             : "—"}
                       </td>
+                      <td className="print:hidden">
+                        {podeReceber && locaisDestino.length ? (
+                          <select className="campo" data-local-entrada={item.id_produto}
+                                  aria-label={`Onde ${item.nome} entra`}
+                                  value={localItem[item.id] ?? ""}
+                                  onChange={(e) => setLocalItem({ ...localItem, [item.id]: e.target.value })}>
+                            <option value="">— o padrão do produto —</option>
+                            {locaisDestino.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+                          </select>
+                        ) : (
+                          <span className="text-[13px] text-suave">
+                            {item.local_destino_item ?? (aberta ? "a filial escolhe ao receber" : "—")}
+                          </span>
+                        )}
+                      </td>
                       {!aberta && (
-                        <td className="text-[12.5px] text-suave">
+                        <td className="text-[12.5px] text-suave print:hidden">
                           {item.id_movimento_saida ? `saída #${item.id_movimento_saida}` : ""}
                           {item.id_movimento_entrada
                             ? ` · entrada #${item.id_movimento_entrada}`
@@ -310,6 +380,7 @@ export default function PaginaRemessa() {
                           {item.id_movimento_perda ? ` · perda #${item.id_movimento_perda}` : ""}
                         </td>
                       )}
+                      <td className="hidden print:table-cell">☐ ________</td>
                     </tr>
                   );
                 })}
@@ -319,8 +390,14 @@ export default function PaginaRemessa() {
         )}
       </Cartao>
 
+      {/* No papel: quem mandou e quem recebeu assinam; a filial guarda pelo número. */}
+      <div className="hidden print:mt-10 print:grid print:grid-cols-2 print:gap-10">
+        <p className="border-t border-black pt-1 text-[10pt]">Enviado por (nome e assinatura)</p>
+        <p className="border-t border-black pt-1 text-[10pt]">Recebido por (nome, data e assinatura)</p>
+      </div>
+
       {recebeNaOutraLoja && (
-        <Cartao>
+        <Cartao className="print:hidden">
           <h2 className="text-[17px] font-semibold">Quem recebe é {r.loja_destino}</h2>
           <p className="mt-1 text-suave">
             Você está em outra loja. Troque para {r.loja_destino} se a mercadoria chegou lá.
@@ -333,7 +410,7 @@ export default function PaginaRemessa() {
       )}
 
       {podeReceber && (
-        <Cartao>
+        <Cartao className="print:hidden">
           <h2 className="text-[17px] font-semibold">Conferir e receber</h2>
           <p className="mt-1 max-w-[72ch] prosa text-suave">
             Deixe o campo em branco no que chegou completo. O que vier a menos é lançado como{" "}
@@ -390,7 +467,7 @@ export default function PaginaRemessa() {
       )}
 
       {podeCancelar && (
-        <Cartao>
+        <Cartao className="print:hidden">
           <h2 className="text-[17px] font-semibold">Cancelar a remessa</h2>
           <p className="mt-1 max-w-[72ch] prosa text-suave">
             A mercadoria volta a ser só de {r.loja_origem} — que é onde ela nunca deixou de contar.{" "}

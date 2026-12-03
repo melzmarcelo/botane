@@ -45,6 +45,11 @@ export const listarTransferencias = (parametros: Record<string, string>) =>
   api.listar<Transferencia>(`/tarefas/transferencias?${new URLSearchParams(parametros)}`);
 
 export const transferirEmLote = (corpo: {
-  chave: string; id_local_destino: number; observacao: string | null;
+  /** 182: INTERNA = `id_local_destino`; para a FILIAL = `id_unidade_destino`, sem local (ela escolhe ao receber). */
+  chave: string; id_local_destino?: number; id_unidade_destino?: number; observacao: string | null;
   itens: { id_produto: number; id_local_origem: number; quantidade: number }[];
 }) => api.post<RespostaTransferir>("/tarefas/transferir", corpo);
+
+/** 03/12/2026: cancela pela lista — a remessa em trânsito, ou a interna (estorna as duas pontas). */
+export const cancelarTransferencia = (idEnvio: number) =>
+  api.post<{ id: number; message: string }>(`/tarefas/transferencias/${idEnvio}/cancelar`, {});

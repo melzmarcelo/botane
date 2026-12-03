@@ -396,6 +396,8 @@ class ItemConferido(BaseModel):
     qtd_recebida: float | None = Field(default=None, ge=0)
     id_motivo_perda: int | None = None
     observacao: str | None = None
+    # 🔑 182: onde o item ENTRA na loja que recebe (local dela). Nulo = o da remessa, ou o sugerido.
+    id_local_destino: int | None = None
 
 
 class RecebimentoRequest(BaseModel):

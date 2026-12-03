@@ -5,11 +5,12 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 
 import ExplicaTela from "@/components/explica-tela";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
-import { Aviso, Campo, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
+import { useAviso } from "@/components/aviso-flutuante";
+import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { plural, qtd } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
-import { listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
+import { cancelarTransferencia, listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
 
 /**
  * Estoque ▸ Transferências.
@@ -27,13 +28,17 @@ const quando = (iso: string) =>
 const SITUACAO: Record<string, string> = { EM_TRANSITO: "em trânsito", RECEBIDA: "recebida", CANCELADA: "cancelada" };
 
 function Situacao({ t }: { t: Transferencia }) {
-  if (t.desfeito_em) return <Etiqueta>desfeita</Etiqueta>;
+  if (t.desfeito_em) return <Etiqueta>cancelada</Etiqueta>;
   if (!t.outra_loja) return <Etiqueta cor="erva">feita</Etiqueta>;
   const emTransito = t.itens.some((i) => i.situacao === "EM_TRANSITO");
   return <Etiqueta cor={emTransito ? "alerta" : "neutro"}>{emTransito ? "remessa em trânsito" : "remessa"}</Etiqueta>;
 }
 
-function Itens({ t }: { t: Transferencia }) {
+/** Dá para cancelar? A interna (estorna) e a remessa ainda em trânsito; a recebida, não (o caminho é estornar). */
+const cancelavel = (t: Transferencia) =>
+  !t.desfeito_em && (!t.outra_loja || t.itens.some((i) => i.situacao === "EM_TRANSITO"));
+
+function Itens({ t, aoCancelar }: { t: Transferencia; aoCancelar?: (t: Transferencia) => void }) {
   return (
     <ul className="flex flex-col divide-y divide-linha text-[14px]" data-itens-transferencia={t.id}>
       {t.itens.map((i, k) => (
@@ -47,11 +52,21 @@ function Itens({ t }: { t: Transferencia }) {
         </li>
       ))}
       {t.observacao && <li className="py-1.5 text-[13.5px] text-suave">Observação: {t.observacao}</li>}
-      {!!t.remessas.length && (
-        <li className="py-1.5 text-[13.5px]">
+      {(!!t.remessas.length || (aoCancelar && cancelavel(t))) && (
+        <li className="flex flex-wrap gap-x-4 gap-y-1 py-1.5 text-[13.5px]">
           {t.remessas.map((r) => (
-            <Link key={r} href={`/transferencias/${r}`} className="link-acao mr-3">ver a remessa #{r}</Link>
+            <Fragment key={r}>
+              <Link href={`/transferencias/${r}`} className="link-acao">ver a remessa nº {r}</Link>
+              {/* 🔑 (03/12/2026) A folha vai junto para a filial conferir pelo número. */}
+              <Link href={`/transferencias/${r}?imprimir=1`} className="link-acao" data-imprimir-remessa={r}>imprimir</Link>
+            </Fragment>
           ))}
+          {aoCancelar && cancelavel(t) && (
+            <button type="button" className="link-acao link-acao-erro" data-cancelar-transferencia={t.id}
+                    onClick={(e) => { e.stopPropagation(); aoCancelar(t); }}>
+              cancelar
+            </button>
+          )}
         </li>
       )}
     </ul>
@@ -87,6 +102,26 @@ export default function PaginaTransferencias() {
   }, [carregar]);
 
   const alternar = (id: number) => setAberta((a) => (a === id ? null : id));
+  // 🔑 (03/12/2026, pedido do dono: "permitir cancelar a transferência/remessa") Nada se apaga: a remessa em
+  // trânsito cancela, a interna estorna, e as duas ficam na lista marcadas como canceladas.
+  const aviso = useAviso();
+  const [cancelando, setCancelando] = useState<Transferencia | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const podeCancelar = pode("estoque.transferencias");
+  async function cancelar() {
+    if (!cancelando) return;
+    setOcupado(true);
+    try {
+      const r = await cancelarTransferencia(cancelando.id);
+      aviso.sucesso(r.message);
+      setCancelando(null);
+      await carregar();
+    } catch (e) {
+      aviso.erro(e instanceof Error ? e.message : "Não foi possível cancelar");
+    } finally {
+      setOcupado(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -154,7 +189,7 @@ export default function PaginaTransferencias() {
                       {aberta === t.id && (
                         <tr>
                           <td colSpan={5} className="bg-fundo">
-                            <Itens t={t} />
+                            <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} />
                           </td>
                         </tr>
                       )}
@@ -177,7 +212,11 @@ export default function PaginaTransferencias() {
                       {quando(t.criado_em)} · {t.usuario} · {plural(t.itens.length, "item", "itens")}
                     </span>
                   </button>
-                  {aberta === t.id && <div className="mt-2 border-t border-linha pt-1"><Itens t={t} /></div>}
+                  {aberta === t.id && (
+                    <div className="mt-2 border-t border-linha pt-1">
+                      <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -185,6 +224,20 @@ export default function PaginaTransferencias() {
         )}
         <Paginacao p={pag} rotulo="transferências" />
       </Cartao>
+
+      {cancelando && (
+        <Confirmacao titulo="Cancelar a transferência?" rotuloConfirmar="Cancelar a transferência" perigo
+                     ocupado={ocupado} aoCancelar={() => setCancelando(null)} aoConfirmar={() => void cancelar()}>
+          <p>
+            {cancelando.outra_loja
+              ? "A remessa ainda não foi recebida: ela é cancelada e nada entra no estoque da filial."
+              : "Os produtos voltam ao local de onde saíram (estorno das duas pontas)."}
+          </p>
+          <p className="mt-2 text-[13.5px] text-suave">
+            Ela continua na lista, marcada como cancelada — o estoque não apaga lançamento.
+          </p>
+        </Confirmacao>
+      )}
     </div>
   );
 }

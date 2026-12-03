@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from models.ordens_compra import OrdemItemCreate
 
@@ -36,9 +36,18 @@ class ItemTransferir(BaseModel):
 
 
 class TarefaTransferir(Envio):
-    id_local_destino: int
+    # 🔑 182 (03/12/2026, pedido do dono): INTERNA = `id_local_destino` (um local desta loja); para a FILIAL =
+    # `id_unidade_destino`, sem local — quem aponta o local é a filial, no recebimento. Um dos dois.
+    id_local_destino: int | None = None
+    id_unidade_destino: int | None = None
     itens: list[ItemTransferir] = Field(min_length=1, max_length=60)
     observacao: str | None = Field(default=None, max_length=240)
+
+    @model_validator(mode="after")
+    def _um_destino(self):
+        if not self.id_local_destino and not self.id_unidade_destino:
+            raise ValueError("Diga o destino: um local desta loja, ou a filial.")
+        return self
 
 
 class TarefaPerda(Envio):

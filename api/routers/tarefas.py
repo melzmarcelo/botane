@@ -126,6 +126,17 @@ def historico_de_transferencias(resposta: Response, de: date | None = None, ate:
         return servico.itens_das_transferencias(cur, envios)
 
 
+@router.post("/transferencias/{id_envio}/cancelar", status_code=201)
+def cancelar_transferencia(id_envio: int, ctx: Contexto = Depends(_transferir)) -> dict:
+    """Cancela uma transferência da lista (03/12/2026): remessa em trânsito, ou a interna estornada."""
+    with get_cursor() as cur:
+        u = unidade_atual(cur, ctx)
+        r = servico.cancelar_transferencia(cur, ctx, u, id_envio)
+        auditoria.registrar(cur, ctx.id_usuario, "tarefa", id_envio, "cancelar_transferencia",
+                            antes=r.pop("referencias"), id_unidade=u)
+    return r
+
+
 @router.get("/transferir/costume/{id_produto}")
 def costume_de_transferir(id_produto: int, ctx: Contexto = Depends(_transferir)) -> dict:
     with get_cursor() as cur:

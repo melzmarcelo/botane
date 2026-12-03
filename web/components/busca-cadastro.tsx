@@ -52,7 +52,9 @@ export default function BuscaCadastro({
   id,
   aoEscolherVarios,
   jaEscolhidos,
-  sugerirAoDigitar = false,
+  // 🔑 03/12/2026, pedido do dono: "a lista suspensa em todas as buscas de produto e demais no
+  // sistema, igual à ordem de compra" — ligada por padrão; quem precisar do Tab antigo passa `false`.
+  sugerirAoDigitar = true,
 }: {
   fonte: FonteBusca;
   selecionado: { id: number; rotulo: string } | null;
