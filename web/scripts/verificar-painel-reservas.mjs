@@ -97,7 +97,8 @@ try {
 
   console.log("\n5. medida e período");
   await p.evaluate(() => [...document.querySelectorAll('main [role=tab]')].find((b) => b.textContent === "Pessoas")?.click());
-  await esperar(500);
+  // ⚠️ Esperar pela URL, não por um tempo fixo: com a bateria inteira rodando, 500 ms não bastavam (03/12/2026).
+  await p.waitForFunction(() => location.href.includes("medida=pessoas"), { timeout: 10000 }).catch(() => {});
   checar("Pessoas vai para a URL", p.url().includes("medida=pessoas"), p.url());
   checar("o eixo do mês passa a contar pessoas", await p.evaluate(() =>
     !!document.querySelector('main svg[aria-label="Pessoas por mês"]')));

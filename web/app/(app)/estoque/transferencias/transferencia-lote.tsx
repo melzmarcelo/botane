@@ -111,18 +111,43 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
       return;
     }
     setBuscando(true);
+    try {
+      acrescentar(await baseDe(p));
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  /** O produto com os locais onde tem saldo (a linha só nasce depois de saber: nada para escolher às cegas). */
+  async function baseDe(p: ItemBusca): Promise<Omit<Item, "linha" | "origem" | "quantidade">> {
     let com: OndeTem[] = [];
     try {
       // A rota do cadastro diz onde está e quanto tem, sem custo (169): serve a quem só transfere.
       com = (await ondeTemSaldo(p.id)).filter((l) => Number(l.quantidade) > 0);
     } catch {
       com = []; // sem a resposta, cai para os locais da loja, com a pergunta
-    } finally {
-      setBuscando(false);
     }
     const semSaldo = !com.length;
     const opcoes = semSaldo ? (locais ?? []).map((l) => ({ id_local: l.id, local: l.nome, quantidade: 0 })) : com;
-    acrescentar({ id_produto: p.id, nome: p.nome, um: String(p.bruto?.um_estoque ?? ""), opcoes, semSaldo });
+    return { id_produto: p.id, nome: p.nome, um: String(p.bruto?.um_estoque ?? ""), opcoes, semSaldo };
+  }
+
+  /**
+   * 🔑 (03/12/2026, dono: "na busca de produto pode colocar uma multisseleção") A janela da lupa ganha caixinhas e
+   * devolve vários de uma vez; cada um vira uma linha, na ordem em que veio. O que já está na lista aparece marcado
+   * e não se soma de novo (para tirar de outro local, é o "+ tirar também de outro local" da linha).
+   */
+  async function incluirVarios(escolhidos: ItemBusca[]) {
+    const novos = escolhidos.filter((p) => !itens.some((i) => i.id_produto === p.id));
+    if (!novos.length) return;
+    setIncluidos((x) => x + 1);
+    setBuscando(true);
+    try {
+      const bases = await Promise.all(novos.map(baseDe));
+      bases.forEach((b) => acrescentar(b));
+    } finally {
+      setBuscando(false);
+    }
   }
 
   const faltaOrigem = itens.some((i) => !i.origem);
@@ -180,10 +205,13 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
               ))}
             </select>
           </Campo>
-          <Campo rotulo={itens.length ? "Mais um produto" : "Produto"} dica="código ou nome, e Tab">
+          <Campo rotulo={itens.length ? "Mais produtos" : "Produtos"}
+                 dica="código ou nome, e Tab; ou na lupa, marque vários de uma vez">
             {/* A busca recomeça vazia depois de cada produto (o `key` novo), com o cursor nela: é o próximo. */}
             <BuscaCadastro key={incluidos} fonte={PRODUTOS} selecionado={null} autoFocus={incluidos > 0}
-                           aoEscolher={(i) => void incluir(i)} />
+                           aoEscolher={(i) => void incluir(i)}
+                           aoEscolherVarios={(l) => void incluirVarios(l)}
+                           jaEscolhidos={[...new Set(itens.map((i) => i.id_produto))]} />
           </Campo>
         </div>
         {buscando && <p className="text-[13.5px] text-suave">Vendo onde o produto está…</p>}

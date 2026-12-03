@@ -146,6 +146,39 @@ try {
     && (abertos.match(/ACUCAR LOTE/g) ?? []).length === 2, abertos);
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencias-lista.png"), fullPage: true });
 
+  // 🔑 (03/12/2026, dono: "na busca de produto pode colocar uma multisseleção") A lupa marca vários de uma vez.
+  console.log("\n1b. vários produtos de uma vez, pela lupa");
+  await p.goto(`${WEB}/estoque/transferencias/nova`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#transf-destino", { timeout: 30000 });
+  await p.select("#transf-destino", String(cozinha));
+  await incluir("Farinha");
+  await p.waitForSelector(`[data-origem="${farinha}"]`, { timeout: 15000 });
+  await p.click('button[aria-label="Buscar produto"]');
+  await p.waitForSelector('[role="dialog"] input.campo', { timeout: 10000 });
+  await p.type('[role="dialog"] input.campo', `lote ${MARCA}`);
+  await p.waitForFunction((m) => [...document.querySelectorAll('[role="dialog"] label')]
+    .filter((l) => l.textContent.toUpperCase().includes(m)).length === 3, { timeout: 15000 }, `LOTE ${MARCA}`).catch(() => {});
+  const janela = await p.$$eval('[role="dialog"] label', (ls) => ls.map((l) => ({
+    nome: l.textContent.toUpperCase(), travado: l.querySelector("input").disabled, marcado: l.querySelector("input").checked })));
+  const daFarinha = janela.find((l) => l.nome.includes("FARINHA"));
+  checar("a janela tem caixinhas, e o que já está na lista vem marcado e travado",
+    janela.length === 3 && !!daFarinha?.travado && daFarinha?.marcado && /JÁ NA LISTA/.test(daFarinha?.nome ?? ""), janela);
+  await p.evaluate(() => [...document.querySelectorAll('[role="dialog"] label')]
+    .filter((l) => !l.querySelector("input").disabled).forEach((l) => l.querySelector("input").click()));
+  const botaoJanela = await p.evaluate(() => [...document.querySelectorAll('[role="dialog"] button')]
+    .find((b) => /^Acrescentar/.test(b.textContent.trim()))?.textContent.trim());
+  checar("marcar os outros dois: 'Acrescentar 2'", botaoJanela === "Acrescentar 2", botaoJanela);
+  await p.evaluate(() => [...document.querySelectorAll('[role="dialog"] button')]
+    .find((b) => /^Acrescentar/.test(b.textContent.trim()))?.click());
+  await p.waitForFunction((a, o) => !!document.querySelector(`[data-item="${a}"]`) && !!document.querySelector(`[data-item="${o}"]`),
+    { timeout: 15000 }, acucar, ovos).catch(() => {});
+  const linhas = await p.$$eval("#transf-itens [data-item]", (ls) => ls.map((l) => Number(l.dataset.item)));
+  checar("viram uma linha cada, e a farinha não se repete",
+    linhas.length === 3 && linhas.filter((x) => x === farinha).length === 1 && linhas.includes(acucar) && linhas.includes(ovos), linhas);
+  checar("cada uma já com os locais onde tem saldo (ovos: só o seco, já escolhido)",
+    await p.$eval(`[data-origem="${ovos}"]`, (s) => s.value).catch(() => "") === String(seco));
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "transferencia-varios.png"), fullPage: true });
+
   console.log("\n2. no celular");
   // ⚠️ Trocar para o modo celular recarrega a página: abre de novo e escolhe o tipo.
   await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
