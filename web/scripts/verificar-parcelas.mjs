@@ -63,6 +63,8 @@ try {
   console.log("1. a primeira parcela e o somar");
   checar("há o '+ somar outra unidade'", !!(await p.$("[data-somar-parcela]")));
   await p.type("input[data-parcela='0']", "3");
+  // ⚠️ A barra do topo é fixa (e a de ações do inventário empurrou a lista): o botão vai ao meio antes do clique.
+  await p.$eval("[data-somar-parcela]", (b) => b.scrollIntoView({ block: "center" }));
   await p.click("[data-somar-parcela]");
   await p.waitForSelector("input[data-parcela='1']", { timeout: 10000 }).catch(() => {});
   await esperar(1500);
