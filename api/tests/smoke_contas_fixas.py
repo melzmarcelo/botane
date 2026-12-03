@@ -233,6 +233,25 @@ checar("nasce AGENDADA para o vencimento, por boleto, com baixa automática",
        and c2[0]["forma"] == "BOLETO" and c2[0]["baixa_automatica"], c2)
 checar("e avisa que o valor é previsão", "valor previsto" in (c2[0]["observacao"] or ""), c2)
 
+print("4b. conta fixa só com o nome de quem recebe (179)")
+s, fx4 = chamar("POST", "/contas-pagar/fixas", {
+    "pessoa_nome": f"Companhia de água {marca}", "descricao": f"Água {marca}", "valor": 130,
+    "dia_vencimento": 12, "inicio": "2031-01-01", "antecedencia_dias": 0}, token=token)
+checar("cria sem pessoa do cadastro", s == 201, (s, fx4))
+fixas.append(fx4["id"])
+gerar(date(2031, 1, 12), fx4["id"])
+with get_cursor() as cur:
+    cur.execute("SELECT id_pessoa, pessoa_nome FROM contas_pagar WHERE id_conta_fixa = %s", (fx4["id"],))
+    c4 = [dict(x) for x in cur.fetchall()]
+checar("e a conta do mês nasce com o mesmo nome, sem pessoa",
+       len(c4) == 1 and c4[0]["id_pessoa"] is None and c4[0]["pessoa_nome"] == f"Companhia de água {marca}", c4)
+s, lf = chamar("GET", "/contas-pagar/fixas", token=token)
+checar("a lista das fixas mostra o nome como pessoa",
+       any(x["id"] == fx4["id"] and x["pessoa"] == f"Companhia de água {marca}" for x in lf or []), lf)
+s, _ = chamar("POST", "/contas-pagar/fixas", {
+    "descricao": "sem ninguém", "valor": 1, "dia_vencimento": 1, "inicio": "2031-01-01"}, token=token)
+checar("sem pessoa nem nome: 422", s == 422, s)
+
 print("5. validação, geração na hora, permissão e relatórios")
 s, _ = chamar("POST", "/contas-pagar/fixas", {**fixa, "agendar": True}, token=token)
 checar("agendar sem forma: 400", s == 400, s)

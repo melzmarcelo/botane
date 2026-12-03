@@ -612,7 +612,10 @@ checar("e o do portal de clientes",
         "atualizar_subsecao_do_catalogo", "remover_subsecao_do_catalogo",
         "marcar_item_do_catalogo", "mover_item_do_catalogo", "reordenar_itens_do_catalogo",
         "horario_da_secao", "criar_item_de_escolha", "atualizar_item_de_escolha",
-        "enviar_foto_do_item_de_escolha"} <= nomes_gravam,
+        "enviar_foto_do_item_de_escolha",
+        # 03/12/2026: contas a pagar
+        "lancar_conta_a_pagar", "corrigir_conta_a_pagar", "agendar_contas_a_pagar",
+        "cancelar_contas_a_pagar"} <= nomes_gravam,
        sorted(nomes_gravam))
 # ⚠️ O que fica FORA, e a ausência é decisão: quem abre acesso, guarda credencial ou
 # fala com sistema de fora não se opera por conversa.
@@ -654,6 +657,43 @@ erro, r = chamar_ferramenta("cancelar_venda", id_venda=_venda.get("id"))
 checar("cancelar_venda cancela e devolve o estoque", not erro and r.get("estornados") == 1, r)
 erro, r = chamar_ferramenta("simular_preco", id_produto=id_novo, preco=10)
 checar("simular_preco faz a conta sem gravar", not erro, r)
+
+# 🔑 Contas a pagar pelo conector (03/12/2026), com a pessoa OU só o nome (179).
+_hoje = time.strftime("%Y-%m-%d")
+erro, cp = chamar_ferramenta("lancar_conta_a_pagar", pessoa_nome=f"Chaveiro {marca_p}",
+                             descricao="cópia de chave", valor=35.5, vencimento=_hoje,
+                             competencia=_hoje)
+checar("lancar_conta_a_pagar lança só com o nome", not erro and cp.get("id"), cp)
+erro, r = chamar_ferramenta("lancar_conta_a_pagar", descricao="sem ninguém", valor=10,
+                            vencimento=_hoje, competencia=_hoje)
+checar("e sem pessoa nem nome vira isError", erro, r)
+erro, r = chamar_ferramenta("contas_a_pagar", status=["A_PAGAR", "AGENDADO"],
+                            busca=f"Chaveiro {marca_p}")
+_achada = next((x for x in (r.get("itens") or []) if x.get("id") == cp.get("id")), {})
+checar("contas_a_pagar acha a conta (status em lista vai na consulta)",
+       not erro and _achada.get("pessoa") == f"Chaveiro {marca_p}", r)
+erro, r = chamar_ferramenta("corrigir_conta_a_pagar", id_conta=cp.get("id"),
+                            pessoa_nome=f"Chaveiro {marca_p}", descricao="cópia de duas chaves",
+                            valor=71, vencimento=_hoje, competencia=_hoje)
+checar("corrigir_conta_a_pagar regrava", not erro, r)
+erro, r = chamar_ferramenta("agendar_contas_a_pagar", ids=[cp.get("id")], data=_hoje,
+                            forma="PIX", baixa_automatica=False)
+checar("agendar_contas_a_pagar agenda", not erro, r)
+erro, r = chamar_ferramenta("contas_a_pagar", status=["AGENDADO"], busca=f"Chaveiro {marca_p}")
+checar("e ela aparece como agendada, com o valor corrigido",
+       not erro and any(x.get("id") == cp.get("id") and float(x.get("valor")) == 71
+                        for x in r.get("itens") or []), r)
+for _n, _a in (("resumo_contas_a_pagar", {}), ("categorias_financeiras", {})):
+    erro, r = chamar_ferramenta(_n, **_a)
+    checar(f"{_n} responde", not erro, r if erro else "")
+erro, r = chamar_ferramenta("cancelar_contas_a_pagar", ids=[cp.get("id")])
+checar("cancelar_contas_a_pagar cancela", not erro, r)
+try:
+    from database import get_cursor as _gc
+    with _gc() as _cur:
+        _cur.execute("DELETE FROM contas_pagar WHERE id = %s", (cp.get("id"),))
+except Exception:
+    pass
 
 # O catálogo: nasce em rascunho, ganha seção e produto, e sai sem deixar rastro.
 erro, cat_site = chamar_ferramenta("criar_catalogo", nome=f"Cardapio do Claude {marca_p}",

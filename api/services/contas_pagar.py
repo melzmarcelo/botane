@@ -31,14 +31,14 @@ _COLUNAS = """
     c.id, c.id_unidade, c.id_pessoa, c.id_categoria, c.descricao, c.funcao, c.competencia,
     c.vencimento, c.valor, c.observacao, c.status, c.agendado_para, c.forma, c.baixa_automatica,
     c.pago_em, c.valor_pago, c.baixado_automaticamente, (c.comprovante IS NOT NULL) AS tem_comprovante,
-    c.lote, c.criado_em, c.id_conta_fixa, c.parcela, c.parcelas,
-    coalesce(f.nome_fantasia, f.nome) AS pessoa, f.chave_pix, f.cnpj AS documento,
+    c.lote, c.criado_em, c.id_conta_fixa, c.parcela, c.parcelas, c.pessoa_nome,
+    coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, f.chave_pix, f.cnpj AS documento,
     cat.nome AS categoria, uc.nome AS criado_por_nome, up.nome AS pago_por_nome,
     (c.status IN ('A_PAGAR', 'AGENDADO') AND c.vencimento < %(hoje)s) AS atrasada"""
 
 _JUNTAS = """
     FROM contas_pagar c
-    JOIN fornecedores f ON f.id = c.id_pessoa
+    LEFT JOIN fornecedores f ON f.id = c.id_pessoa  -- 179: sem pessoa, vale c.pessoa_nome
     LEFT JOIN financeiro_categorias cat ON cat.id = c.id_categoria
     LEFT JOIN usuarios uc ON uc.id = c.criado_por
     LEFT JOIN usuarios up ON up.id = c.pago_por"""
@@ -61,10 +61,10 @@ def consulta(id_unidade: int, status: list[str], de: date | None = None, ate: da
           AND (%(cat)s::int IS NULL OR c.id_categoria = %(cat)s)
           AND (NOT %(atrasadas)s OR (c.status IN ('A_PAGAR', 'AGENDADO') AND c.vencimento < %(hoje)s))
           AND (%(busca)s::text IS NULL OR c.descricao ILIKE '%%' || %(busca)s || '%%'
-               OR coalesce(f.nome_fantasia, f.nome) ILIKE '%%' || %(busca)s || '%%'
+               OR coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) ILIKE '%%' || %(busca)s || '%%'
                OR coalesce(c.funcao, '') ILIKE '%%' || %(busca)s || '%%')
         ORDER BY CASE WHEN c.status = 'PAGO' THEN NULL ELSE c.vencimento END,
-                 c.pago_em DESC NULLS LAST, lower(coalesce(f.nome_fantasia, f.nome)), c.id"""
+                 c.pago_em DESC NULLS LAST, lower(coalesce(f.nome_fantasia, f.nome, c.pessoa_nome)), c.id"""
     return sql, {"u": id_unidade, "status": status, "de": de, "ate": ate, "pessoa": id_pessoa,
                  "cat": id_categoria, "busca": termo, "atrasadas": atrasadas,
                  "hoje": relogio.hoje_da_casa()}
@@ -129,12 +129,12 @@ def painel(cur, id_unidade: int, inicio: date, fim: date) -> dict:
                "agendado": float(r["agendado"])} for r in cur.fetchall()]
 
     cur.execute(
-        f"""SELECT c.id, coalesce(f.nome_fantasia, f.nome) AS pessoa, c.descricao,
+        f"""SELECT c.id, coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, c.descricao,
                    c.valor_pago AS valor, c.pago_em, c.forma
               {_JUNTAS}
              WHERE c.id_unidade = %(u)s AND c.status = 'PAGO' AND c.baixado_automaticamente
                AND c.pago_em BETWEEN %(h)s - 6 AND %(h)s
-             ORDER BY c.pago_em DESC, lower(coalesce(f.nome_fantasia, f.nome)), c.id""", p)
+             ORDER BY c.pago_em DESC, lower(coalesce(f.nome_fantasia, f.nome, c.pessoa_nome)), c.id""", p)
     sozinhas = [dict(r) | {"valor": float(r["valor"])} for r in cur.fetchall()]
 
     # O período: pago pela data do pagamento, em aberto pelo vencimento — a mesma regra da tela.
@@ -161,10 +161,10 @@ def painel(cur, id_unidade: int, inicio: date, fim: date) -> dict:
     por_categoria = [{"categoria": r["categoria"], **_numeros(r)} for r in cur.fetchall()]
 
     cur.execute(
-        f"""SELECT c.id_pessoa, coalesce(f.nome_fantasia, f.nome) AS pessoa, {_somas}
-              FROM contas_pagar c JOIN fornecedores f ON f.id = c.id_pessoa
+        f"""SELECT c.id_pessoa, coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, {_somas}
+              FROM contas_pagar c LEFT JOIN fornecedores f ON f.id = c.id_pessoa
              WHERE c.id_unidade = %(u)s AND {_no_periodo}
-             GROUP BY c.id_pessoa, f.nome_fantasia, f.nome
+             GROUP BY c.id_pessoa, coalesce(f.nome_fantasia, f.nome, c.pessoa_nome)
              ORDER BY sum(coalesce(c.valor_pago, c.valor)) DESC""", p)
     por_pessoa = [{"id_pessoa": r["id_pessoa"], "pessoa": r["pessoa"], **_numeros(r)}
                   for r in cur.fetchall()]
@@ -193,6 +193,19 @@ def _pessoa(cur, id_pessoa: int) -> dict:
     return dict(p)
 
 
+def quem(cur, dados: dict) -> dict:
+    """🔑 179: a pessoa do cadastro OU só o nome. Devolve `id` (ou None), `pessoa_nome` (o texto
+    livre, só sem cadastro) e `nome` (o que se mostra). O modelo já garantiu uma das duas."""
+    if dados.get("id_pessoa") is not None:
+        p = _pessoa(cur, dados["id_pessoa"])
+        return {"id": p["id"], "pessoa_nome": None, "nome": p["nome"]}
+    nome = (dados.get("pessoa_nome") or "").strip()
+    if not nome:
+        raise HTTPException(status_code=400,
+                            detail="Escolha a pessoa do cadastro ou escreva o nome de quem recebe.")
+    return {"id": None, "pessoa_nome": nome[:120], "nome": nome[:120]}
+
+
 def _categoria(cur, id_categoria: int | None) -> None:
     if id_categoria is None:
         return
@@ -202,13 +215,14 @@ def _categoria(cur, id_categoria: int | None) -> None:
 
 
 def lancar(cur, id_unidade: int, id_usuario: int, dados: dict, lote: str | None = None) -> dict:
-    p = _pessoa(cur, dados["id_pessoa"])
+    p = quem(cur, dados)
     _categoria(cur, dados.get("id_categoria"))
     cur.execute(
-        """INSERT INTO contas_pagar (id_unidade, id_pessoa, id_categoria, descricao, funcao,
-                                     competencia, vencimento, valor, observacao, lote, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-        (id_unidade, p["id"], dados.get("id_categoria"), dados["descricao"].strip(),
+        """INSERT INTO contas_pagar (id_unidade, id_pessoa, pessoa_nome, id_categoria, descricao,
+                                     funcao, competencia, vencimento, valor, observacao, lote,
+                                     criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (id_unidade, p["id"], p["pessoa_nome"], dados.get("id_categoria"), dados["descricao"].strip(),
          (dados.get("funcao") or "").strip() or None, dados["competencia"], dados["vencimento"],
          dados["valor"], (dados.get("observacao") or "").strip() or None, lote, id_usuario))
     return {"id": cur.fetchone()["id"], "pessoa": p["nome"]}
@@ -294,15 +308,17 @@ def _exigir(linhas: dict[int, dict], permitidos: tuple[str, ...], acao: str) -> 
 def corrigir(cur, id_unidade: int, id_conta: int, dados: dict) -> dict:
     c = _travar(cur, id_unidade, [id_conta])[id_conta]
     _exigir({id_conta: c}, ("A_PAGAR", "AGENDADO"), "corrigir")
-    p = _pessoa(cur, dados["id_pessoa"])
+    p = quem(cur, dados)
     _categoria(cur, dados.get("id_categoria"))
     cur.execute(
-        """UPDATE contas_pagar SET id_pessoa = %s, id_categoria = %s, descricao = %s, funcao = %s,
-                  competencia = %s, vencimento = %s, valor = %s, observacao = %s WHERE id = %s""",
-        (p["id"], dados.get("id_categoria"), dados["descricao"].strip(),
+        """UPDATE contas_pagar SET id_pessoa = %s, pessoa_nome = %s, id_categoria = %s,
+                  descricao = %s, funcao = %s, competencia = %s, vencimento = %s, valor = %s,
+                  observacao = %s WHERE id = %s""",
+        (p["id"], p["pessoa_nome"], dados.get("id_categoria"), dados["descricao"].strip(),
          (dados.get("funcao") or "").strip() or None, dados["competencia"], dados["vencimento"],
          dados["valor"], (dados.get("observacao") or "").strip() or None, id_conta))
-    return {"antes": {k: str(c[k]) for k in ("id_pessoa", "valor", "vencimento", "descricao")}}
+    return {"antes": {k: str(c[k]) for k in ("id_pessoa", "pessoa_nome", "valor", "vencimento",
+                                             "descricao")}}
 
 
 def agendar(cur, id_unidade: int, id_usuario: int, ids: list[int], data: date, forma: str,

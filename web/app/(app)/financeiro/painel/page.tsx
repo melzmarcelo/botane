@@ -204,7 +204,7 @@ export default function PaginaPainelFinanceiro() {
                 <section>
                   <h3 className="text-[14px] font-semibold">Por pessoa</h3>
                   <ul id="painel-pessoas">
-                    {dados.por_pessoa.slice(0, 10).map((p) => <Barra key={p.id_pessoa} nome={p.pessoa} n={p} maior={maiorPessoa} />)}
+                    {dados.por_pessoa.slice(0, 10).map((p) => <Barra key={p.id_pessoa ?? `n-${p.pessoa}`} nome={p.pessoa} n={p} maior={maiorPessoa} />)}
                   </ul>
                   {dados.por_pessoa.length > 10 && (
                     <p className="mt-1 text-[12.5px] text-suave">e mais {dados.por_pessoa.length - 10} pessoa(s) no relatório</p>

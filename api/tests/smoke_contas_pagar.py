@@ -151,6 +151,43 @@ checar("valor zero: 422", s == 422, s)
 s, _ = chamar("POST", "/contas-pagar", {**base, "id_categoria": 999999}, token=token)
 checar("categoria inventada: 400", s == 400, s)
 
+print("1b. sem pessoa cadastrada: só o nome (179)")
+sem = {k: v for k, v in base.items() if k != "id_pessoa"}
+s, r = chamar("POST", "/contas-pagar", sem, token=token)
+checar("sem pessoa e sem nome: 422", s == 422, (s, r))
+s, r = chamar("POST", "/contas-pagar", {**sem, "pessoa_nome": "   "}, token=token)
+checar("nome em branco: 422", s == 422, (s, r))
+s, ln = chamar("POST", "/contas-pagar", {**sem, "pessoa_nome": f"Chaveiro {marca}"}, token=token)
+checar("só com o nome, lança", s == 201 and ln.get("pessoa") == f"Chaveiro {marca}", (s, ln))
+criadas.append(ln["id"])
+c_ln = conta(ln["id"])
+checar("e grava sem id_pessoa, com o nome",
+       c_ln["id_pessoa"] is None and c_ln["pessoa_nome"] == f"Chaveiro {marca}", c_ln)
+s, lst = chamar("GET", f"/contas-pagar?busca=Chaveiro%20{marca}", token=token)
+achada = next((x for x in lst.get("itens", []) if x["id"] == ln["id"]), {})
+checar("a lista mostra o nome como pessoa, e a busca acha pelo nome",
+       achada.get("pessoa") == f"Chaveiro {marca}" and achada.get("id_pessoa") is None, lst)
+s, r = chamar("POST", "/contas-pagar", {**base, "pessoa_nome": "ignorado"}, token=token)
+checar("com as duas, vale a pessoa do cadastro (o nome é descartado)",
+       s == 201 and conta(r["id"])["pessoa_nome"] is None, (s, r))
+criadas.append(r["id"])
+s, r = chamar("PUT", f"/contas-pagar/{ln['id']}", {**base, "valor": 80}, token=token)
+checar("corrigir: passar para uma pessoa do cadastro limpa o nome",
+       s == 200 and conta(ln["id"])["id_pessoa"] == pessoas[0]
+       and conta(ln["id"])["pessoa_nome"] is None, (s, r))
+s, r = chamar("PUT", f"/contas-pagar/{ln['id']}", {**sem, "pessoa_nome": "Taxa da prefeitura"},
+              token=token)
+checar("e voltar para só o nome também",
+       s == 200 and conta(ln["id"])["id_pessoa"] is None
+       and conta(ln["id"])["pessoa_nome"] == "Taxa da prefeitura", (s, r))
+s, pl = chamar("POST", "/contas-pagar", {**sem, "pessoa_nome": f"Loja de panelas {marca}",
+                                          "valor": 90, "parcelas": 3}, token=token)
+checar("parcelado só com o nome: 3 contas", s == 201 and len(pl.get("ids", [])) == 3, (s, pl))
+criadas.extend(pl.get("ids", []))
+_do_1b = [x for x in criadas if x != a["id"]]
+s, r = chamar("POST", "/contas-pagar/cancelar", {"ids": _do_1b}, token=token)
+checar("(as contas do 1b saem do caminho: canceladas)", s == 200, (s, r))
+
 print("2. a equipe do dia")
 s, eq = chamar("POST", "/contas-pagar/equipe", {
     "data": str(hoje), "vencimento": str(hoje + timedelta(days=2)), "id_categoria": freela,

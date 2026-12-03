@@ -4,15 +4,33 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # ⚠️ Decimal: é dinheiro (regra 2 do CLAUDE.md).
 Valor = Field(gt=0, max_digits=14, decimal_places=2)
 Forma = Literal["PIX", "TRANSFERENCIA", "BOLETO", "DINHEIRO", "CARTAO", "OUTRO"]
 
 
-class _ContaBase(BaseModel):
-    id_pessoa: int
+class _Quem(BaseModel):
+    """🔑 179 (03/12/2026): a pessoa do cadastro OU só o nome — pagamento a quem a casa não
+    cadastra (e nem precisa). Com as duas, vale a pessoa; o nome é descartado."""
+
+    id_pessoa: int | None = None
+    pessoa_nome: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def _uma_das_duas(self):
+        nome = (self.pessoa_nome or "").strip()
+        if self.id_pessoa is not None:
+            self.pessoa_nome = None
+        elif nome:
+            self.pessoa_nome = nome
+        else:
+            raise ValueError("Escolha a pessoa do cadastro ou escreva o nome de quem recebe.")
+        return self
+
+
+class _ContaBase(_Quem):
     id_categoria: int | None = None
     descricao: str = Field(min_length=1, max_length=200)
     funcao: str | None = Field(default=None, max_length=60)
@@ -32,10 +50,9 @@ class ContaUpdate(_ContaBase):
     pass
 
 
-class ContaFixaRequest(BaseModel):
+class ContaFixaRequest(_Quem):
     """A conta fixa (migração 167): o molde que gera a conta de cada mês."""
 
-    id_pessoa: int
     id_categoria: int | None = None
     descricao: str = Field(min_length=1, max_length=180)
     valor: Decimal = Valor

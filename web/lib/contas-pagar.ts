@@ -18,7 +18,9 @@ export const FORMAS: Record<Forma, string> = {
 
 export type Conta = {
   id: number;
-  id_pessoa: number;
+  /** 179: nulo quando a conta é só pelo nome (`pessoa_nome`). `pessoa` é sempre o que se mostra. */
+  id_pessoa: number | null;
+  pessoa_nome: string | null;
   pessoa: string;
   chave_pix: string | null;
   documento: string | null;
@@ -64,12 +66,12 @@ export type Painel = {
   baixadas_sozinhas: { id: number; pessoa: string; descricao: string; valor: number; pago_em: string; forma: Forma | null }[];
   periodo: NumerosPainel;
   por_categoria: (NumerosPainel & { categoria: string })[];
-  por_pessoa: (NumerosPainel & { id_pessoa: number; pessoa: string })[];
+  por_pessoa: (NumerosPainel & { id_pessoa: number | null; pessoa: string })[];
   por_forma: { forma: Forma; rotulo: string; contas: number; valor: number }[];
 };
 
 export type NovaConta = {
-  id_pessoa: number; id_categoria: number | null; descricao: string; funcao: string | null;
+  id_pessoa: number | null; pessoa_nome?: string | null; id_categoria: number | null; descricao: string; funcao: string | null;
   competencia: string; vencimento: string; valor: number; observacao: string | null;
   /** Com 2 ou mais, `valor` é o TOTAL e `vencimento` o da primeira parcela (167). */
   parcelas?: number;
@@ -77,14 +79,15 @@ export type NovaConta = {
 
 /** A conta fixa (167): o molde que gera a conta de cada mês. */
 export type ContaFixa = {
-  id: number; id_pessoa: number; pessoa: string; id_categoria: number | null; categoria: string | null;
+  id: number; id_pessoa: number | null; pessoa_nome: string | null; pessoa: string;
+  id_categoria: number | null; categoria: string | null;
   descricao: string; valor: number | string; valor_variavel: boolean; dia_vencimento: number;
   inicio: string; fim: string | null; antecedencia_dias: number; agendar: boolean; forma: Forma | null;
   observacao: string | null; ativo: boolean; ultimo_mes: string | null; em_aberto: number;
   proxima: { mes: string; vencimento: string; gera_em: string } | null;
 };
 export type NovaContaFixa = {
-  id_pessoa: number; id_categoria: number | null; descricao: string; valor: number;
+  id_pessoa: number | null; pessoa_nome?: string | null; id_categoria: number | null; descricao: string; valor: number;
   valor_variavel: boolean; dia_vencimento: number; inicio: string; fim: string | null;
   antecedencia_dias: number; agendar: boolean; forma: Forma | null; observacao: string | null;
 };

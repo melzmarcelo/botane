@@ -173,7 +173,10 @@ function FormFixa({ fixa, categorias, aoVoltar, aoSalvar }: {
 }) {
   const fonte = useMemo(() => fontePessoas(), []);
   const [pessoa, setPessoa] = useState<{ id: number; rotulo: string } | null>(
-    fixa ? { id: fixa.id_pessoa, rotulo: fixa.pessoa } : null);
+    fixa?.id_pessoa ? { id: fixa.id_pessoa, rotulo: fixa.pessoa } : null);
+  // 🔑 179: aluguel, luz, taxa — quem recebe nem sempre está no cadastro.
+  const [semCadastro, setSemCadastro] = useState(!!fixa && !fixa.id_pessoa);
+  const [nomeLivre, setNomeLivre] = useState(fixa?.pessoa_nome ?? "");
   const [categoria, setCategoria] = useState<number | null>(fixa?.id_categoria ?? null);
   const [descricao, setDescricao] = useState(fixa?.descricao ?? "");
   const [valor, setValor] = useState(fixa ? Number(fixa.valor).toFixed(2).replace(".", ",") : "");
@@ -192,7 +195,8 @@ function FormFixa({ fixa, categorias, aoVoltar, aoSalvar }: {
     const n = textoParaNumero(valor);
     const d = Number(dia);
     const a = Number(antecedencia);
-    if (!pessoa) return setErro("Escolha a pessoa (a quem se paga).");
+    if (semCadastro ? !nomeLivre.trim() : !pessoa)
+      return setErro(semCadastro ? "Escreva o nome de quem recebe." : "Escolha a pessoa (a quem se paga).");
     if (!descricao.trim()) return setErro("Diga o que é: aluguel, internet, luz…");
     if (!n || n <= 0) return setErro("Informe o valor.");
     if (!Number.isInteger(d) || d < 1 || d > 31) return setErro("O dia do vencimento vai de 1 a 31.");
@@ -201,7 +205,8 @@ function FormFixa({ fixa, categorias, aoVoltar, aoSalvar }: {
     if (fim && fim < inicio) return setErro("O último mês vem antes do primeiro.");
     setOcupado(true);
     const corpo: NovaContaFixa = {
-      id_pessoa: pessoa.id, id_categoria: categoria, descricao: descricao.trim(), valor: n,
+      id_pessoa: semCadastro ? null : pessoa!.id, pessoa_nome: semCadastro ? nomeLivre.trim() : null,
+      id_categoria: categoria, descricao: descricao.trim(), valor: n,
       valor_variavel: variavel, dia_vencimento: d, inicio: `${inicio}-01`, fim: fim ? `${fim}-01` : null,
       antecedencia_dias: a, agendar, forma: agendar ? forma : null, observacao: obs.trim() || null,
     };
@@ -227,9 +232,19 @@ function FormFixa({ fixa, categorias, aoVoltar, aoSalvar }: {
             Vale para os meses que ainda não nasceram. A conta já gerada se corrige nela, em Contas a pagar.
           </p>
         )}
-        <Campo rotulo="Pessoa" className="sm:col-span-2">
-          <BuscaCadastro id="fixa-pessoa" fonte={fonte} selecionado={pessoa}
-                         aoEscolher={(p) => setPessoa(p ? { id: p.id, rotulo: p.nome } : null)} />
+        <Campo rotulo={semCadastro ? "Quem recebe" : "Pessoa"} className="sm:col-span-2">
+          {semCadastro ? (
+            <input className="campo" id="fixa-pessoa-nome" maxLength={120}
+                   placeholder="Ex.: imobiliária, companhia de energia" value={nomeLivre}
+                   onChange={(e) => setNomeLivre(e.target.value)} />
+          ) : (
+            <BuscaCadastro id="fixa-pessoa" fonte={fonte} selecionado={pessoa}
+                           aoEscolher={(p) => setPessoa(p ? { id: p.id, rotulo: p.nome } : null)} />
+          )}
+          <button type="button" id="fixa-sem-cadastro" className="mt-1 text-[12px] text-suave underline"
+                  onClick={() => setSemCadastro((v) => !v)}>
+            {semCadastro ? "Escolher do cadastro de Pessoas" : "Não tem cadastro? Escrever só o nome"}
+          </button>
         </Campo>
         <Campo rotulo="O que é">
           <input className="campo" id="fixa-descricao" maxLength={180} placeholder="Ex.: aluguel da loja, internet"

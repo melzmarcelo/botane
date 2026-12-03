@@ -66,7 +66,10 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
   const fonte = useMemo(() => fontePessoas(), []);
   const freelancer = categorias.find((c) => c.nome.toLowerCase() === "freelancer")?.id ?? null;
   const [pessoa, setPessoa] = useState<{ id: number; rotulo: string } | null>(
-    conta ? { id: conta.id_pessoa, rotulo: conta.pessoa } : null);
+    conta?.id_pessoa ? { id: conta.id_pessoa, rotulo: conta.pessoa } : null);
+  // 🔑 179: quem a casa não cadastra (e nem precisa) entra só pelo nome.
+  const [semCadastro, setSemCadastro] = useState(!!conta && !conta.id_pessoa);
+  const [nomeLivre, setNomeLivre] = useState(conta?.pessoa_nome ?? "");
   const [categoria, setCategoria] = useState<number | null>(conta ? conta.id_categoria : freelancer);
   const [descricao, setDescricao] = useState(conta?.descricao ?? "");
   const [funcao, setFuncao] = useState(conta?.funcao ?? "");
@@ -98,12 +101,15 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
   async function salvar(e?: FormEvent) {
     e?.preventDefault();
     const n = textoParaNumero(valor);
-    if (!pessoa) return setErro("Escolha a pessoa.");
+    if (semCadastro ? !nomeLivre.trim() : !pessoa)
+      return setErro(semCadastro ? "Escreva o nome de quem recebe." : "Escolha a pessoa.");
     if (!descricao.trim()) return setErro("Diga o que é (a descrição).");
     if (!n || n <= 0) return setErro("Informe o valor.");
     setOcupado(true);
     try {
-      const corpo = { id_pessoa: pessoa.id, id_categoria: categoria, descricao: descricao.trim(),
+      const quem = semCadastro ? { id_pessoa: null, pessoa_nome: nomeLivre.trim() }
+                               : { id_pessoa: pessoa!.id, pessoa_nome: null };
+      const corpo = { ...quem, id_categoria: categoria, descricao: descricao.trim(),
                       funcao: funcao.trim() || null, competencia, vencimento, valor: n,
                       observacao: obs.trim() || null };
       const r = conta ? await corrigirConta(conta.id, corpo)
@@ -125,9 +131,19 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
            </div>}>
       <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2">
         {erro && <div className="sm:col-span-2"><Aviso tipo="erro">{erro}</Aviso></div>}
-        <Campo rotulo="Pessoa" className="sm:col-span-2">
-          <BuscaCadastro id="conta-pessoa" fonte={fonte} selecionado={pessoa}
-                         aoEscolher={(p) => (p ? void escolherPessoa(p.id, p.nome) : setPessoa(null))} />
+        <Campo rotulo={semCadastro ? "Quem recebe" : "Pessoa"} className="sm:col-span-2">
+          {semCadastro ? (
+            <input className="campo" id="conta-pessoa-nome" maxLength={120}
+                   placeholder="Ex.: chaveiro, taxa da prefeitura" value={nomeLivre}
+                   onChange={(e) => setNomeLivre(e.target.value)} />
+          ) : (
+            <BuscaCadastro id="conta-pessoa" fonte={fonte} selecionado={pessoa}
+                           aoEscolher={(p) => (p ? void escolherPessoa(p.id, p.nome) : setPessoa(null))} />
+          )}
+          <button type="button" id="conta-sem-cadastro" className="mt-1 text-[12px] text-suave underline"
+                  onClick={() => setSemCadastro((v) => !v)}>
+            {semCadastro ? "Escolher do cadastro de Pessoas" : "Não tem cadastro? Escrever só o nome"}
+          </button>
         </Campo>
         <Campo rotulo="Categoria">
           <SeletorCategoria id="conta-categoria" categorias={categorias} valor={categoria} aoMudar={setCategoria} />

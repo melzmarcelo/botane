@@ -117,12 +117,14 @@ export default function PaginaContasPagar() {
   useEffect(() => { void carregar(); }, [carregar]);
 
   const grupos = useMemo(() => {
-    const m = new Map<number, { pessoa: string; pix: string | null; contas: Conta[]; total: number }>();
+    // 179: sem cadastro, agrupa pelo nome escrito (mesmo nome, mesmo grupo).
+    const m = new Map<string, { pessoa: string; pix: string | null; contas: Conta[]; total: number }>();
     for (const c of lista ?? []) {
-      const g = m.get(c.id_pessoa) ?? { pessoa: c.pessoa, pix: c.chave_pix, contas: [], total: 0 };
+      const chave = c.id_pessoa ? `p${c.id_pessoa}` : `n${c.pessoa.trim().toLowerCase()}`;
+      const g = m.get(chave) ?? { pessoa: c.pessoa, pix: c.chave_pix, contas: [], total: 0 };
       g.contas.push(c);
       g.total += Number(c.valor_pago ?? c.valor);
-      m.set(c.id_pessoa, g);
+      m.set(chave, g);
     }
     return [...m.values()].sort((a, b) => b.total - a.total);
   }, [lista]);

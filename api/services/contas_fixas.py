@@ -90,13 +90,13 @@ def gerar(cur, hoje: date | None = None, so_ids: list[int] | None = None) -> lis
                     obs = " · ".join(x for x in (obs, "valor previsto: corrija quando a fatura chegar") if x)
                 cur.execute(
                     """INSERT INTO contas_pagar
-                           (id_unidade, id_pessoa, id_categoria, descricao, competencia, vencimento,
-                            valor, observacao, id_conta_fixa, status, agendado_para, forma,
-                            baixa_automatica, criado_por)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, NULL)
+                           (id_unidade, id_pessoa, pessoa_nome, id_categoria, descricao,
+                            competencia, vencimento, valor, observacao, id_conta_fixa, status,
+                            agendado_para, forma, baixa_automatica, criado_por)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, NULL)
                        ON CONFLICT (id_conta_fixa, competencia) WHERE id_conta_fixa IS NOT NULL
                        DO NOTHING RETURNING id""",
-                    (f["id_unidade"], f["id_pessoa"], f["id_categoria"],
+                    (f["id_unidade"], f["id_pessoa"], f["pessoa_nome"], f["id_categoria"],
                      f"{f['descricao']} — {_rotulo_mes(mes)}", mes, venc, f["valor"],
                      obs[:300] if obs else None, f["id"],
                      "AGENDADO" if f["agendar"] else "A_PAGAR",
@@ -110,7 +110,7 @@ def gerar(cur, hoje: date | None = None, so_ids: list[int] | None = None) -> lis
 
 
 _COLUNAS = """
-    f.*, coalesce(p.nome_fantasia, p.nome) AS pessoa, cat.nome AS categoria,
+    f.*, coalesce(p.nome_fantasia, p.nome, f.pessoa_nome) AS pessoa, cat.nome AS categoria,
     (SELECT max(c.competencia) FROM contas_pagar c WHERE c.id_conta_fixa = f.id) AS ultimo_mes,
     (SELECT count(*) FROM contas_pagar c WHERE c.id_conta_fixa = f.id
                                          AND c.status IN ('A_PAGAR', 'AGENDADO')) AS em_aberto"""
@@ -120,7 +120,7 @@ def listar(cur, id_unidade: int, incluir_encerradas: bool = False) -> list[dict]
     hoje = relogio.hoje_da_casa()
     cur.execute(f"""SELECT {_COLUNAS}
                       FROM contas_fixas f
-                      JOIN fornecedores p ON p.id = f.id_pessoa
+                      LEFT JOIN fornecedores p ON p.id = f.id_pessoa  -- 179: ou f.pessoa_nome
                       LEFT JOIN financeiro_categorias cat ON cat.id = f.id_categoria
                      WHERE f.id_unidade = %s AND (f.ativo OR %s)
                      ORDER BY NOT f.ativo, f.dia_vencimento, lower(f.descricao)""",
@@ -134,8 +134,9 @@ def listar(cur, id_unidade: int, incluir_encerradas: bool = False) -> list[dict]
 
 
 def _validar(cur, dados: dict) -> None:
-    from services.contas_pagar import _categoria, _pessoa
-    _pessoa(cur, dados["id_pessoa"])
+    from services.contas_pagar import _categoria, quem
+    q = quem(cur, dados)
+    dados["id_pessoa"], dados["pessoa_nome"] = q["id"], q["pessoa_nome"]
     _categoria(cur, dados.get("id_categoria"))
     if dados.get("agendar") and not dados.get("forma"):
         raise HTTPException(status_code=400,
@@ -145,7 +146,8 @@ def _validar(cur, dados: dict) -> None:
 
 
 def _campos(dados: dict) -> tuple:
-    return (dados["id_pessoa"], dados.get("id_categoria"), dados["descricao"].strip(), dados["valor"],
+    return (dados["id_pessoa"], dados.get("pessoa_nome"), dados.get("id_categoria"),
+            dados["descricao"].strip(), dados["valor"],
             bool(dados.get("valor_variavel")), dados["dia_vencimento"], mes_da(dados["inicio"]),
             mes_da(dados["fim"]) if dados.get("fim") else None, dados.get("antecedencia_dias", 10),
             bool(dados.get("agendar")), dados.get("forma"),
@@ -155,10 +157,11 @@ def _campos(dados: dict) -> tuple:
 def criar(cur, id_unidade: int, id_usuario: int, dados: dict) -> dict:
     _validar(cur, dados)
     cur.execute(
-        """INSERT INTO contas_fixas (id_pessoa, id_categoria, descricao, valor, valor_variavel,
-                                     dia_vencimento, inicio, fim, antecedencia_dias, agendar,
-                                     forma, observacao, id_unidade, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        """INSERT INTO contas_fixas (id_pessoa, pessoa_nome, id_categoria, descricao, valor,
+                                     valor_variavel, dia_vencimento, inicio, fim,
+                                     antecedencia_dias, agendar, forma, observacao, id_unidade,
+                                     criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (*_campos(dados), id_unidade, id_usuario))
     novo = cur.fetchone()["id"]
     _gerar_registrando(cur)
@@ -186,7 +189,8 @@ def alterar(cur, id_unidade: int, id_fixa: int, dados: dict) -> dict:
         raise HTTPException(status_code=409, detail="Esta conta fixa está encerrada: reative antes.")
     _validar(cur, dados)
     cur.execute(
-        """UPDATE contas_fixas SET id_pessoa = %s, id_categoria = %s, descricao = %s, valor = %s,
+        """UPDATE contas_fixas SET id_pessoa = %s, pessoa_nome = %s, id_categoria = %s,
+                  descricao = %s, valor = %s,
                   valor_variavel = %s, dia_vencimento = %s, inicio = %s, fim = %s,
                   antecedencia_dias = %s, agendar = %s, forma = %s, observacao = %s
             WHERE id = %s""", (*_campos(dados), id_fixa))

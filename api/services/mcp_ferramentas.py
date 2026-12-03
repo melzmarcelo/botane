@@ -399,6 +399,92 @@ FERRAMENTAS: list[Ferramenta] = [
         "Um lote: valor, situação, baixa e os documentos com os itens.",
         "/receber/lotes/{id_lote}",
         {"id_lote": Param("integer", "Id do lote.", obrigatorio=True)}),
+
+    # ----------------------------------------------------- contas a pagar (03/12/2026)
+    # 🔑 Pedido do dono: "disponibiliza o lançamento no contas a pagar no mcp também", com a
+    # pessoa OU só o nome (179). ⚠️ Pagar, estornar e anexar comprovante ficam na tela: mexer em
+    # "pago" é conferir o banco, e o comprovante é arquivo.
+    Ferramenta(
+        "contas_a_pagar", "Contas a pagar",
+        "As contas a pagar da loja, com os totais do recorte. O período é pelo vencimento nas "
+        "em aberto e pela data do pagamento nas pagas.",
+        "/contas-pagar",
+        {"status": Param("array", "Situações (padrão: A_PAGAR).",
+                         itens={"type": "string",
+                                "enum": ["A_PAGAR", "AGENDADO", "PAGO", "CANCELADO"]}),
+         "de": Param("string", _DATA), "ate": Param("string", _DATA),
+         "id_pessoa": Param("integer", "Só esta pessoa do cadastro."),
+         "id_categoria": Param("integer", "Só esta categoria (de `categorias_financeiras`)."),
+         "atrasadas": Param("boolean", "Só as atrasadas."),
+         "busca": Param("string", "Descrição, nome de quem recebe ou função."),
+         "limite": _lim(100, 500), "offset": _OFFSET}),
+    Ferramenta(
+        "resumo_contas_a_pagar", "Resumo das contas a pagar",
+        "Atrasado, vence hoje, na semana, a pagar, agendado e o que foi baixado sozinho hoje.",
+        "/contas-pagar/resumo"),
+    Ferramenta(
+        "categorias_financeiras", "Categorias do contas a pagar",
+        "As categorias das contas (Freelancer, Aluguel, Manutenção…).",
+        "/contas-pagar/categorias"),
+    Ferramenta(
+        "lancar_conta_a_pagar", "Lançar uma conta a pagar",
+        "Lança uma conta a pagar. Quem recebe: `id_pessoa` (de `buscar_pessoas`) OU, quando a "
+        "pessoa não está cadastrada (e não precisa estar), só `pessoa_nome`. Procure no cadastro "
+        "antes; se não achar, pergunte se pode ir só com o nome. Com `parcelas` ≥ 2, `valor` é o "
+        "TOTAL e `vencimento` o da primeira (as outras, um mês depois cada).",
+        "/contas-pagar",
+        {"id_pessoa": Param("integer", "Pessoa do cadastro (de `buscar_pessoas`).", no_corpo=True),
+         "pessoa_nome": Param("string", "Só o nome de quem recebe, sem cadastro.", no_corpo=True),
+         "descricao": Param("string", "O que é (\"conserto da coifa\").", obrigatorio=True,
+                            no_corpo=True),
+         "valor": Param("number", "Valor em reais (o total, se parcelado).", obrigatorio=True,
+                        no_corpo=True),
+         "vencimento": Param("string", _DATA + " Quando vence.", obrigatorio=True, no_corpo=True),
+         "competencia": Param("string", _DATA + " O dia do trabalho ou do serviço.",
+                              obrigatorio=True, no_corpo=True),
+         "id_categoria": Param("integer", "Categoria (de `categorias_financeiras`).",
+                               no_corpo=True),
+         "funcao": Param("string", "Função (garçom, cozinha), para freelancer.", no_corpo=True),
+         "observacao": Param("string", "Observação.", no_corpo=True),
+         "parcelas": Param("integer", "Em quantas vezes (1 = à vista).", no_corpo=True,
+                           minimo=1, maximo=60)},
+        metodo="POST"),
+    Ferramenta(
+        "corrigir_conta_a_pagar", "Corrigir uma conta a pagar",
+        "Regrava uma conta ainda não paga (a pagar ou agendada). ⚠️ Manda a conta INTEIRA: leia "
+        "em `contas_a_pagar` e repita o que não muda. Quem recebe: `id_pessoa` OU `pessoa_nome`.",
+        "/contas-pagar/{id_conta}",
+        {"id_conta": Param("integer", "Id da conta.", obrigatorio=True),
+         "id_pessoa": Param("integer", "Pessoa do cadastro.", no_corpo=True),
+         "pessoa_nome": Param("string", "Só o nome, sem cadastro.", no_corpo=True),
+         "descricao": Param("string", "O que é.", obrigatorio=True, no_corpo=True),
+         "valor": Param("number", "Valor em reais.", obrigatorio=True, no_corpo=True),
+         "vencimento": Param("string", _DATA, obrigatorio=True, no_corpo=True),
+         "competencia": Param("string", _DATA, obrigatorio=True, no_corpo=True),
+         "id_categoria": Param("integer", "Categoria.", no_corpo=True),
+         "funcao": Param("string", "Função.", no_corpo=True),
+         "observacao": Param("string", "Observação.", no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "agendar_contas_a_pagar", "Agendar o pagamento de contas",
+        "Marca contas como agendadas para uma data e forma. Com `baixa_automatica`, a conta vira "
+        "paga sozinha na data (sem conferir o banco).",
+        "/contas-pagar/agendar",
+        {"ids": Param("array", "As contas.", obrigatorio=True, no_corpo=True,
+                      itens={"type": "integer"}),
+         "data": Param("string", _DATA + " Dia do pagamento.", obrigatorio=True, no_corpo=True),
+         "forma": Param("string", "Forma de pagamento.", obrigatorio=True, no_corpo=True,
+                        enum=["PIX", "TRANSFERENCIA", "BOLETO", "DINHEIRO", "CARTAO", "OUTRO"]),
+         "baixa_automatica": Param("boolean", "Baixar sozinha na data.", padrao=True,
+                                   no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "cancelar_contas_a_pagar", "Cancelar contas a pagar",
+        "Cancela contas ainda não pagas. Elas ficam na lista de canceladas.",
+        "/contas-pagar/cancelar",
+        {"ids": Param("array", "As contas.", obrigatorio=True, no_corpo=True,
+                      itens={"type": "integer"})},
+        metodo="POST"),
     Ferramenta(
         "meu_consumo", "O meu consumo",
         "O consumo da própria pessoa conectada: em aberto, em cobrança e o que já pagou.",
@@ -2641,10 +2727,15 @@ def _caminho(f: Ferramenta, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     return caminho, resto
 
 
-def _query(valores: dict[str, Any]) -> dict[str, str]:
-    q: dict[str, str] = {}
+def _query(valores: dict[str, Any]) -> dict[str, str | list[str]]:
+    q: dict[str, str | list[str]] = {}
     for k, v in valores.items():
         if v is None or v == "":
+            continue
+        if isinstance(v, (list, tuple)):
+            # 03/12/2026: filtro de vários valores (`?status=A_PAGAR&status=AGENDADO`).
+            if v:
+                q[k] = [str(x) for x in v]
             continue
         q[k] = ("true" if v else "false") if isinstance(v, bool) else str(v)
     return q

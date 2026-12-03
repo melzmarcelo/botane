@@ -2385,13 +2385,14 @@ def _pagamentos_pessoa(cur, id_unidade: int, f: dict) -> Saida:
     inicio, fim = _periodo(f)
     cats = _lista(f.get("categorias_financeiro"))
     cur.execute(
-        """SELECT coalesce(fo.nome_fantasia, fo.nome) AS pessoa, fo.chave_pix,
+        """SELECT coalesce(fo.nome_fantasia, fo.nome, c.pessoa_nome) AS pessoa, fo.chave_pix,
                   count(*) AS pagamentos, count(DISTINCT c.competencia) AS dias,
                   sum(c.valor_pago) AS total, max(c.pago_em) AS ultimo
-             FROM contas_pagar c JOIN fornecedores fo ON fo.id = c.id_pessoa
+             FROM contas_pagar c LEFT JOIN fornecedores fo ON fo.id = c.id_pessoa
             WHERE c.id_unidade = %s AND c.status = 'PAGO' AND c.pago_em BETWEEN %s AND %s
               AND (%s::int[] IS NULL OR c.id_categoria = ANY(%s))
-            GROUP BY fo.id, fo.nome_fantasia, fo.nome, fo.chave_pix
+            -- 179: sem cadastro, quem tem o mesmo nome escrito junta numa linha só
+            GROUP BY fo.id, coalesce(fo.nome_fantasia, fo.nome, c.pessoa_nome), fo.chave_pix
             ORDER BY sum(c.valor_pago) DESC""",
         (id_unidade, inicio, fim, cats, cats))
     linhas = [dict(r) | {"total": Decimal(r["total"]).quantize(Decimal("0.01"))}
