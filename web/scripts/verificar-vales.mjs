@@ -155,6 +155,26 @@ try {
                           { timeout: 5000 }, letraAntes).catch(() => {});
   checar("no menor espaço, a letra diminui", (await letra()) < letraAntes / 2, { letraAntes, agora: await letra() });
 
+  console.log("\n4b. as cores (pedido do dono, 03/12/2026)");
+  const corDe = (campo) => p.$eval(`#arte-do-vale [data-campo="${campo}"] [data-texto]`, (e) => getComputedStyle(e).color);
+  checar("cada informação marcada tem a cor na própria linha da lista",
+    !!(await p.$('[data-cor="VALOR"]')) && !!(await p.$('[data-cor="PARA"]')));
+  await p.$eval('[data-cor-rapida="#8C2F39"]', (x) => x.click());
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('#arte-do-vale [data-campo="PARA"] [data-texto]')).color === "rgb(140, 47, 57)",
+                          { timeout: 5000 }).catch(() => {});
+  checar("a cor rápida pinta a informação na arte", (await corDe("PARA")) === "rgb(140, 47, 57)", await corDe("PARA"));
+  await p.focus("#campo-cor-codigo");
+  await p.keyboard.down("Control"); await p.keyboard.press("KeyA"); await p.keyboard.up("Control");
+  await p.type("#campo-cor-codigo", "2f6b4f");
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('#arte-do-vale [data-campo="PARA"] [data-texto]')).color === "rgb(47, 107, 79)",
+                          { timeout: 5000 }).catch(() => {});
+  checar("o código digitado (sem o #) também pinta", (await corDe("PARA")) === "rgb(47, 107, 79)", await corDe("PARA"));
+  checar("a amostra da linha acompanha", (await p.$eval('[data-cor="PARA"]', (e) => e.value.toLowerCase())) === "#2f6b4f");
+  await p.$eval("#cor-em-todas", (x) => x.click());
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('#arte-do-vale [data-campo="VALOR"] [data-texto]')).color === "rgb(47, 107, 79)",
+                          { timeout: 5000 }).catch(() => {});
+  checar("Usar esta cor em todas pinta o Valor também", (await corDe("VALOR")) === "rgb(47, 107, 79)", await corDe("VALOR"));
+
   console.log("\n5. gravar, reabrir e imprimir a prova");
   const naTela = await parado("VALOR");
   await p.$eval("#gravar-vale", (x) => x.click());
@@ -163,6 +183,8 @@ try {
   const v = gravado.campos.find((c) => c.campo === "VALOR");
   checar("grava as duas informações na posição da tela",
     gravado.campos.length === 2 && Math.abs(v.x - naTela.x) < 0.02 && Math.abs(v.y - naTela.y) < 0.02, { v, naTela });
+  checar("e grava a cor das duas", gravado.campos.every((c) => c.cor.toUpperCase() === "#2F6B4F"),
+    gravado.campos.map((c) => c.cor));
   checar("e o botão de gravar desliga", await p.$eval("#gravar-vale", (x) => x.disabled));
   await p.reload({ waitUntil: "networkidle2" });
   await p.waitForSelector('#arte-do-vale [data-campo="VALOR"]', { timeout: 30000 });

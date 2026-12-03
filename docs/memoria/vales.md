@@ -218,3 +218,16 @@ percentual. Opção para cadastrar os códigos já gerados anteriormente."* (A 1
 - ⚠️ **A receita pode contar em dobro** (a venda do vale e depois o consumo): existe o produto
   VALE-PRESENTE no PDV. Falta saber como a casa registra hoje e o que o contador orienta.
 - Quantos vales já foram vendidos, onde estão anotados, e as regras de vencimento e reembolso.
+
+## A cor de cada informação, à vista (03/12/2026, sem migração)
+
+🔑 Pedido do dono: *"as variáveis disponíveis para colocar no cadastro dos vales poderem ter as cores
+configuráveis também"*. ⚠️ A cor JÁ existia por informação desde a 170 (`CampoNaArte.cor`, `#RRGGBB`,
+usada na tela e no PDF), mas só como o quadradinho nativo dentro do "ajustar" — o dono não achou.
+- Na lista "O que aparece na arte", cada informação marcada tem a amostra de cor na própria linha
+  (`[data-cor=CAMPO]`), sem abrir o ajuste.
+- No ajuste, `seletor-de-cor.tsx`: o seletor maior, o código (`#campo-cor-codigo`, aceita sem o `#`; só
+  aplica com 6 dígitos válidos, e volta ao gravado se sair do campo pela metade) e as cores rápidas
+  (grafite padrão, preto, branco, verde, dourado, vinho; `[data-cor-rapida]`).
+- "Usar esta cor em todas" (`#cor-em-todas`), com mais de uma informação marcada.
+- Nada mudou na API nem no PDF. Cobertura: `verificar-vales.mjs` seção 4b (26 no total).

@@ -17,6 +17,7 @@ import { moedaParaNumero, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import * as vales from "@/lib/vales";
 import ArteDoVale, { dentro } from "./arte-do-vale";
+import SeletorDeCor from "./seletor-de-cor";
 
 const soDados = (v: vales.ValeModelo): vales.ValeModeloDados => ({
   nome: v.nome, vigencia_de: v.vigencia_de, vigencia_ate: v.vigencia_ate, ativo: v.ativo,
@@ -304,7 +305,8 @@ export default function PaginaDoVale() {
             </p>
             <div className="flex flex-col gap-2">
               {opcoes.map((o) => {
-                const marcado = dados.campos.some((c) => c.campo === o.campo);
+                const doCampo = dados.campos.find((c) => c.campo === o.campo);
+                const marcado = !!doCampo;
                 return (
                   <div key={o.campo} className="flex items-center justify-between gap-2">
                     <label className="flex items-center gap-2">
@@ -312,11 +314,18 @@ export default function PaginaDoVale() {
                              onChange={(e) => marcar(o.campo, e.target.checked)} />
                       {o.rotulo}
                     </label>
-                    {marcado && (
-                      <button type="button" className="link-acao" aria-pressed={escolhido === o.campo}
-                              onClick={() => setEscolhido(o.campo)}>
-                        {escolhido === o.campo ? "escolhido" : "ajustar"}
-                      </button>
+                    {doCampo && (
+                      <span className="flex items-center gap-3">
+                        {/* 🔑 03/12/2026: a cor à vista na própria linha, sem precisar abrir o ajuste. */}
+                        <input type="color" data-cor={o.campo} aria-label={`Cor de ${o.rotulo}`} title="Cor"
+                               value={doCampo.cor} disabled={parado}
+                               className="h-7 w-9 cursor-pointer rounded border border-linha bg-transparent p-0.5"
+                               onChange={(e) => mudarCampo(o.campo, { cor: e.target.value.toUpperCase() })} />
+                        <button type="button" className="link-acao" aria-pressed={escolhido === o.campo}
+                                onClick={() => setEscolhido(o.campo)}>
+                          {escolhido === o.campo ? "escolhido" : "ajustar"}
+                        </button>
+                      </span>
                     )}
                   </div>
                 );
@@ -366,12 +375,17 @@ export default function PaginaDoVale() {
                          value={campo.largura} disabled={parado}
                          onChange={(e) => mudarCampo(campo.campo, { largura: Number(e.target.value) })} />
                 </Campo>
+                <Campo rotulo="Cor">
+                  <SeletorDeCor id="campo-cor" valor={campo.cor} desligado={parado}
+                                aoMudar={(cor) => mudarCampo(campo.campo, { cor })} />
+                </Campo>
                 <div className="flex flex-wrap items-center gap-5">
-                  <label className="flex items-center gap-2">
-                    Cor
-                    <input type="color" id="campo-cor" value={campo.cor} disabled={parado}
-                           onChange={(e) => mudarCampo(campo.campo, { cor: e.target.value })} />
-                  </label>
+                  {dados.campos.length > 1 && (
+                    <button type="button" className="link-acao" id="cor-em-todas" disabled={parado}
+                            onClick={() => mudar({ campos: dados.campos.map((c) => ({ ...c, cor: campo.cor })) })}>
+                      Usar esta cor em todas
+                    </button>
+                  )}
                   <label className="flex items-center gap-2">
                     <input type="checkbox" id="campo-negrito" checked={campo.negrito} disabled={parado}
                            onChange={(e) => mudarCampo(campo.campo, { negrito: e.target.checked })} />
