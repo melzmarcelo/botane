@@ -255,7 +255,7 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
     """Vários produtos para um destino: entra tudo ou nada.
 
     🔑 **Na mesma loja anda na hora; para outra loja vira REMESSA**, que só entra lá quando
-    alguém confere. A remessa sai de um local só, então dois locais de origem dão duas.
+    alguém confere. Desde a 178 é UMA remessa, com a origem em cada item.
     """
     id_envio, pronta = abrir_envio(cur, ctx, id_unidade, TRANSFERENCIA, corpo)
     if pronta:
@@ -279,13 +279,10 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
     quantos = f"{len(itens)} {'item' if len(itens) == 1 else 'itens'}"
 
     if destino["id_unidade"] != id_unidade:
-        por_origem: dict[int, list[dict]] = {}
-        for i in itens:
-            por_origem.setdefault(i["id_local_origem"], []).append(i)
+        # 🔑 (178) UMA remessa, com a origem em cada item: era uma por local de origem.
         remessas = [transferencias.enviar(
-            cur, id_local_origem=o, id_local_destino=destino["id"], itens=lista,
-            id_usuario=ctx.id_usuario, observacao=corpo.get("observacao"))["id"]
-            for o, lista in sorted(por_origem.items())]
+            cur, id_local_destino=destino["id"], itens=itens,
+            id_usuario=ctx.id_usuario, observacao=corpo.get("observacao"))["id"]]
         resumo = f"Enviei {quantos} para {destino['loja']} · {destino['nome']}"
         return fechar_envio(
             cur, id_envio, resumo, {"remessas": remessas},

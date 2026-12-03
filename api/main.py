@@ -90,6 +90,7 @@ from routers import (
     produtos,
     publico,
     receber,
+    solicitacoes,
     transferencias,
     tokens_api,
     usuarios,
@@ -526,6 +527,8 @@ app.include_router(fichas.router)
 app.include_router(estoque.router)
 app.include_router(inventario.router)
 app.include_router(transferencias.router)
+# (178) A filial pede à matriz; a matriz monta a remessa.
+app.include_router(solicitacoes.router)
 app.include_router(consumo.router)
 app.include_router(receber.router)
 app.include_router(vendas.router)

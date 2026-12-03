@@ -32,6 +32,9 @@ type Item = {
   qtd_enviada: number;
   qtd_recebida: number | null;
   saldo_origem: number;
+  /** (178) A remessa é um lote: cada item diz de que local sai. */
+  id_local_origem: number;
+  local_origem_item: string;
   observacao: string | null;
   id_movimento_saida: number | null;
   id_movimento_entrada: number | null;
@@ -53,6 +56,8 @@ type Remessa = {
   local_destino: string;
   enviada_por: string | null;
   recebida_por: string | null;
+  /** A solicitação que esta remessa atendeu (178); nula na remessa avulsa. */
+  id_solicitacao: number | null;
   itens: Item[];
 };
 
@@ -174,7 +179,12 @@ export default function PaginaRemessa() {
             Remessa #{r.id}
           </h1>
           <p className="mt-1 text-suave">
-            {r.loja_origem} · {r.local_origem} → {r.loja_destino} · {r.local_destino}
+            {/* Com itens de vários locais, o cabeçalho diz a loja; cada linha diz o local. */}
+            {r.loja_origem}{new Set(r.itens.map((i) => i.id_local_origem)).size > 1 ? "" : ` · ${r.local_origem}`}
+            {" → "}{r.loja_destino} · {r.local_destino}
+            {r.id_solicitacao && (
+              <> · <Link href={`/estoque/solicitacoes/${r.id_solicitacao}`} className="link-acao">solicitação #{r.id_solicitacao}</Link></>
+            )}
           </p>
         </div>
         <Etiqueta cor={aberta ? "alerta" : r.status === "RECEBIDA" ? "erva" : "neutro"}>
@@ -249,7 +259,9 @@ export default function PaginaRemessa() {
                         <Link href={`/produtos/${item.id_produto}`} className="link-registro">
                           {item.nome}
                         </Link>
-                        <div className="text-suave mono text-[12px]">{item.codigo}</div>
+                        <div className="text-suave text-[12px]">
+                          <span className="mono">{item.codigo}</span> · sai de {item.local_origem_item}
+                        </div>
                       </td>
                       <td className="mono text-right">
                         {qtd(item.qtd_enviada)} {item.um_estoque}

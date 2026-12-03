@@ -86,6 +86,8 @@ OPERACAO = [
     # remessa entre lojas: os itens apontam para movimentos do razão, e a
     # cabeça aponta para locais e usuários
     "transferencia_itens", "transferencias",
+    # (178) A solicitação da filial e a remessa apontam uma para a outra: saem juntas.
+    "transferencia_solicitacao_itens", "transferencia_solicitacoes",
     # compras
     "nota_itens", "notas_entrada", "codigos_externos", "sync_log",
     # vendas e apuração

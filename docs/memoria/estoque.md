@@ -825,6 +825,34 @@
   - "Remessas entre lojas" continua como estava (só com mais de uma loja).
   - Cobertura: `smoke_transferencias_historico.py` (10) e `verificar-transferencia-lote.mjs` (14, entra pelo
     menu, volta para a lista e abre os produtos).
+  - A busca de produtos da nova transferência tem multisseleção (03/12, dono): a lupa abre com caixinhas
+    (`aoEscolherVarios` do `BuscaCadastro`); o que já está na lista vem marcado e travado.
+- 🔑 **Solicitação entre lojas e remessa como UM lote** (migração 178, 03/12/2026, dono: *"a filial solicita os
+  produtos para a matriz; a matriz gera um lote de transferência com os produtos que serão mandados, podendo
+  adicionar novos e apontar quais não vão, e os pendentes ficam para um novo lote gerado automaticamente. E a
+  transferência sem solicitação, sempre tratar como um lote."*).
+  - **Remessa = um lote**: `transferencia_itens.id_local_origem` (o local é do ITEM; o do cabeçalho fica como o
+    primeiro, para quem lê o campo antigo). Único por (remessa, produto, origem): o mesmo produto pode vir de dois
+    locais. O recebimento lança a saída e a perda no local do item. `POST /tarefas/transferir` para outra loja
+    gera UMA remessa (era uma por local de origem). A lista de remessas mostra "N locais" quando são vários.
+  - **Solicitação** (`transferencia_solicitacoes` + `_itens`, `services/solicitacoes.py`, rotas `/solicitacoes`):
+    ABERTA → ATENDIDA | CANCELADA. Não mexe no estoque. A filial pede (chave `estoque.solicitar`, nova; quem já tinha
+    `estoque.transferencias` ganhou) para a matriz por padrão, num local DELA; a mesma `chave` devolve a mesma.
+  - **Atender** (`estoque.transferencias`, só com a loja FORNECEDORA no seletor): cria UMA remessa
+    (`id_solicitacao` nela) com a origem em cada item; produto acrescentado vai junto e não vira pendência. Por
+    produto pedido, `qtd_atendida` = o que foi; **o que faltou (não foi, ou foi a menos) vira uma solicitação NOVA,
+    ABERTA**, em nome de quem pediu, mesma loja e local, `id_solicitacao_origem` apontando para a atendida. A mesma
+    `chave_atendimento` devolve o mesmo atendimento; outra chave numa atendida é 409.
+  - Cancelar: quem pediu (desiste) ou quem fornece (recusa), só ABERTA. Recusar as pendências é cancelar.
+  - Decisões tomadas sem perguntar (autonomia do dono): a solicitação nasce já enviada (sem rascunho); a quantidade
+    a menos também fica pendente; a matriz é a fornecedora padrão (dá para escolher outra loja).
+  - Telas: Estoque ▸ Solicitações entre lojas (`/estoque/solicitacoes`, só com mais de uma loja): abas
+    Abertas/Atendidas/Canceladas, "a atender" quando é a loja atual que fornece; `nova/` (de quem pedir, local,
+    produtos com multisseleção, quantidade); `[id]/`: quem pediu acompanha; quem fornece monta a remessa (cada
+    produto com os locais onde tem saldo NA loja que fornece, um só já escolhido, quantidade pedida preenchida,
+    "não vai", "+ tirar também de outro local", "acrescentar produto"; diz quantos itens ficam pendentes antes de
+    enviar). A remessa mostra de que local sai cada item e a solicitação de onde veio.
+  - Cobertura: `smoke_solicitacoes.py` e `verificar-solicitacoes.mjs`.
 
 ## Armadilhas já pagas
 

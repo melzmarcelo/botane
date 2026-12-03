@@ -133,6 +133,14 @@ export const MENU: GrupoMenu[] = [
         soComVariasLojas: true,
         chave: ["estoque.transferencias", "estoque.transferencia_receber"],
       },
+      // 🔑 (178, 03/12/2026, pedido do dono) A filial pede à matriz; a matriz monta a remessa.
+      {
+        href: "/estoque/solicitacoes",
+        nome: "Solicitações entre lojas",
+        icone: "loja",
+        soComVariasLojas: true,
+        chave: ["estoque.solicitar", "estoque.transferencias"],
+      },
       { href: "/producao", nome: "Produção", icone: "panela",
         chave: ["producao.registrar", "producao.agenda"] },
       { href: "/inventario", nome: "Inventário", icone: "inventario", chave: "estoque.inventario" },

@@ -35,10 +35,24 @@ def _local(cur, id_local: int) -> dict:
     return linha
 
 
-def enviar(cur, *, id_local_origem: int, id_local_destino: int, itens: list[dict],
-           id_usuario: int, observacao: str | None = None) -> dict:
-    """Cria a remessa. Nenhum movimento de estoque nasce aqui."""
-    origem, destino = _local(cur, id_local_origem), _local(cur, id_local_destino)
+def enviar(cur, *, id_local_destino: int, itens: list[dict], id_usuario: int,
+           id_local_origem: int | None = None, observacao: str | None = None,
+           id_solicitacao: int | None = None) -> dict:
+    """Cria a remessa. Nenhum movimento de estoque nasce aqui.
+
+    🔑 (178) **A remessa é UM lote**: cada item diz o seu `id_local_origem` (sem ele, vale o do cabeçalho). Um envio
+    com produtos da câmara e do seco é uma remessa só, e não duas. O cabeçalho guarda o primeiro local, para quem
+    ainda lê o campo antigo; quem decide de onde sai, no recebimento, é o item.
+    """
+    if not itens:
+        raise HTTPException(status_code=400, detail="Informe ao menos um produto.")
+    origens = [int(i.get("id_local_origem") or id_local_origem or 0) for i in itens]
+    if not all(origens):
+        raise HTTPException(status_code=400, detail="Diga de que local sai cada produto.")
+    locais_origem = {o: _local(cur, o) for o in dict.fromkeys(origens)}
+    origem, destino = locais_origem[origens[0]], _local(cur, id_local_destino)
+    if len({l["id_unidade"] for l in locais_origem.values()}) > 1:
+        raise HTTPException(status_code=400, detail="Uma remessa sai de uma loja só.")
     if origem["id_unidade"] == destino["id_unidade"]:
         # Quem chama é que decide o caminho; chegar aqui é erro de programação,
         # e uma remessa dentro da mesma loja ficaria esperando um recebimento
@@ -46,30 +60,28 @@ def enviar(cur, *, id_local_origem: int, id_local_destino: int, itens: list[dict
         raise HTTPException(
             status_code=400,
             detail="Remessa é entre LOJAS. Dentro da mesma loja a transferência é imediata.")
-    if not itens:
-        raise HTTPException(status_code=400, detail="Informe ao menos um produto.")
 
     cur.execute(
         """INSERT INTO transferencias
                (id_unidade_origem, id_local_origem, id_unidade_destino, id_local_destino,
-                observacao, id_usuario_envio)
-           VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-        (origem["id_unidade"], id_local_origem, destino["id_unidade"], id_local_destino,
-         observacao, id_usuario))
+                observacao, id_usuario_envio, id_solicitacao)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (origem["id_unidade"], origem["id"], destino["id_unidade"], id_local_destino,
+         observacao, id_usuario, id_solicitacao))
     id_transferencia = cur.fetchone()["id"]
 
-    vistos: set[int] = set()
-    for item in itens:
+    vistos: set[tuple[int, int]] = set()
+    for item, id_origem in zip(itens, origens):
         id_produto, qtd = int(item["id_produto"]), dec(item["quantidade"])
         if qtd <= 0:
             raise HTTPException(status_code=400, detail="Quantidade precisa ser maior que zero.")
-        if id_produto in vistos:
+        if (id_produto, id_origem) in vistos:
             # A unicidade é do banco; conferir antes devolve uma frase em vez
             # de deixar a constraint estourar como 500.
             raise HTTPException(
                 status_code=400,
-                detail="O mesmo produto aparece duas vezes na remessa. Some as quantidades.")
-        vistos.add(id_produto)
+                detail="O mesmo produto aparece duas vezes saindo do mesmo local. Some as quantidades.")
+        vistos.add((id_produto, id_origem))
         cur.execute("SELECT nome, controla_estoque FROM produtos WHERE id = %s", (id_produto,))
         p = cur.fetchone()
         if not p:
@@ -81,14 +93,15 @@ def enviar(cur, *, id_local_origem: int, id_local_destino: int, itens: list[dict
                 detail=f"{nome} não controla estoque — não há o que transferir.")
         cur.execute(
             """INSERT INTO transferencia_itens
-                   (id_transferencia, id_produto, qtd_enviada, observacao)
-               VALUES (%s, %s, %s, %s)""",
-            (id_transferencia, id_produto, qtd, item.get("observacao")))
+                   (id_transferencia, id_produto, id_local_origem, qtd_enviada, observacao)
+               VALUES (%s, %s, %s, %s, %s)""",
+            (id_transferencia, id_produto, id_origem, qtd, item.get("observacao")))
 
     return {"id": id_transferencia, "status": ABERTA,
             "id_unidade_origem": origem["id_unidade"],
             "id_unidade_destino": destino["id_unidade"],
-            "origem": f"{origem['nome']} · {origem['loja']}",
+            "origem": f"{origem['nome']} · {origem['loja']}" if len(locais_origem) == 1
+                      else f"{len(locais_origem)} locais · {origem['loja']}",
             "destino": f"{destino['nome']} · {destino['loja']}"}
 
 
@@ -130,7 +143,7 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
     cur.execute(
         """SELECT i.*, p.nome, p.um_estoque
              FROM transferencia_itens i JOIN produtos p ON p.id = i.id_produto
-            WHERE i.id_transferencia = %s ORDER BY p.nome""", (id_transferencia,))
+            WHERE i.id_transferencia = %s ORDER BY p.nome, i.id""", (id_transferencia,))
     itens = cur.fetchall()
 
     resultado, faltas = [], []
@@ -149,7 +162,7 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
         nota = observacao or r["observacao"] or f"Remessa {id_transferencia}"
         if recebida > 0:
             saida = motor.lancar(
-                cur, id_unidade=r["id_unidade_origem"], id_local=r["id_local_origem"],
+                cur, id_unidade=r["id_unidade_origem"], id_local=item["id_local_origem"],
                 id_produto=item["id_produto"], tipo="TRANSFERENCIA_SAIDA", quantidade=recebida,
                 origem_tipo="TRANSFERENCIA",
                 observacao=nota, id_usuario=id_usuario)
@@ -182,7 +195,7 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
             # inventário, que é onde a diferença some sem nome. Como PERDA ela
             # tem nome, dono e uma linha própria no CMV de quem mandou.
             perda = motor.lancar(
-                cur, id_unidade=r["id_unidade_origem"], id_local=r["id_local_origem"],
+                cur, id_unidade=r["id_unidade_origem"], id_local=item["id_local_origem"],
                 id_produto=item["id_produto"], tipo="SAIDA_PERDA", quantidade=falta,
                 id_motivo_perda=escolha.get("id_motivo_perda"),
                 # ⚠️ **`REMESSA`, não `TRANSFERENCIA`.** Naquele vocabulário o
@@ -243,7 +256,12 @@ def consulta_da_lista(*, id_unidade: int, status: str | None = None) -> tuple[st
 SELECT t.id, t.status, t.enviada_em, t.recebida_em, t.observacao,
        t.id_unidade_origem, t.id_unidade_destino,
        uo.nome AS loja_origem, ud.nome AS loja_destino,
-       lo.nome AS local_origem, ld.nome AS local_destino,
+       CASE WHEN (SELECT count(DISTINCT i.id_local_origem) FROM transferencia_itens i
+                   WHERE i.id_transferencia = t.id) > 1
+            THEN (SELECT count(DISTINCT i.id_local_origem) FROM transferencia_itens i
+                   WHERE i.id_transferencia = t.id) || ' locais'
+            ELSE lo.nome END AS local_origem,
+       ld.nome AS local_destino, t.id_solicitacao,
        ue.nome AS enviada_por,
        (SELECT count(*) FROM transferencia_itens i WHERE i.id_transferencia = t.id) AS itens,
        (SELECT coalesce(sum(i.qtd_enviada), 0) FROM transferencia_itens i
@@ -265,7 +283,7 @@ SELECT t.id, t.status, t.enviada_em, t.recebida_em, t.observacao,
 
 
 def obter(cur, id_transferencia: int) -> dict:
-    r = _remessa(cur, id_transferencia)
+    _remessa(cur, id_transferencia)
     cur.execute(
         """SELECT t.*, uo.nome AS loja_origem, ud.nome AS loja_destino,
                   lo.nome AS local_origem, ld.nome AS local_destino,
@@ -282,16 +300,17 @@ def obter(cur, id_transferencia: int) -> dict:
     cur.execute(
         """SELECT i.id, i.id_produto, i.qtd_enviada, i.qtd_recebida, i.observacao,
                   i.id_movimento_saida, i.id_movimento_entrada, i.id_movimento_perda,
-                  p.nome, p.codigo, p.um_estoque,
+                  p.nome, p.codigo, p.um_estoque, i.id_local_origem, lio.nome AS local_origem_item,
                   -- O saldo de HOJE na prateleira de onde vai sair: quem
                   -- confere precisa saber se a baixa vai deixar a origem
                   -- negativa antes de apertar o botão.
                   coalesce((SELECT s.quantidade FROM estoque_saldos s
                              WHERE s.id_produto = i.id_produto
-                               AND s.id_local = %(lo)s), 0) AS saldo_origem
+                               AND s.id_local = i.id_local_origem), 0) AS saldo_origem
              FROM transferencia_itens i JOIN produtos p ON p.id = i.id_produto
-            WHERE i.id_transferencia = %(t)s ORDER BY p.nome""",
-        {"t": id_transferencia, "lo": r["id_local_origem"]})
+             JOIN locais_estoque lio ON lio.id = i.id_local_origem
+            WHERE i.id_transferencia = %(t)s ORDER BY p.nome, i.id""",
+        {"t": id_transferencia})
     return {**cabecalho, "itens": cur.fetchall()}
 
 
@@ -304,7 +323,7 @@ def em_transito_por_local(cur, id_unidade: int) -> dict[tuple[int, int], float]:
     do dia despacharia mercadoria que já está na estrada.
     """
     cur.execute(
-        """SELECT i.id_produto, t.id_local_origem, sum(i.qtd_enviada) AS qtd
+        """SELECT i.id_produto, i.id_local_origem, sum(i.qtd_enviada) AS qtd
              FROM transferencia_itens i JOIN transferencias t ON t.id = i.id_transferencia
             WHERE t.status = %s AND t.id_unidade_origem = %s
             GROUP BY 1, 2""", (ABERTA, id_unidade))

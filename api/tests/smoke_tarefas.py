@@ -381,10 +381,14 @@ checar("a filial tem local próprio", la not in local.values() and l[0]["id_unid
 a0 = saldo(farinha, local["A"])
 st, rem = chamar("POST", "/tarefas/transferir", {"chave": nova(), "id_local_destino": la,
                  "itens": itens}, token=leva)
-checar("vira remessa, uma por local de origem, e o estoque ainda não anda",
-       st == 201 and len(rem["remessas"]) == 2 and saldo(farinha, local["A"]) == a0, (st, rem))
+# 🔑 (178) UMA remessa, com a origem em cada item (era uma por local de origem).
+checar("vira UMA remessa, com a origem em cada item, e o estoque ainda não anda",
+       st == 201 and len(rem["remessas"]) == 1 and saldo(farinha, local["A"]) == a0, (st, rem))
+st, x0 = chamar("GET", f"/transferencias/{rem['remessas'][0]}", token=leva)
+checar("cada item diz de que local sai",
+       sorted(i["id_local_origem"] for i in x0["itens"]) == sorted(i["id_local_origem"] for i in itens), x0)
 st, tela = chamar("GET", "/tarefas", token=leva, unidade=filial["id"])
-checar("a outra loja vê o que está chegando", tela["receber"] == 2, tela)
+checar("a outra loja vê o que está chegando", tela["receber"] == 1, tela)
 checar("e o meu envio não aparece na lista da outra loja", tela["feitos"] == [], tela["feitos"])
 st, r = chamar("POST", f"/tarefas/{rem['id_envio']}/desfazer", {}, token=leva)
 st2, x = chamar("GET", f"/transferencias/{rem['remessas'][0]}", token=leva)
@@ -396,10 +400,8 @@ chamar("POST", f"/transferencias/{x['id']}/receber", {"itens": [
     {"id_item": i["id"], "qtd_recebida": i["qtd_enviada"]} for i in x["itens"]]},
     token=leva, unidade=filial["id"])
 st, r = chamar("POST", f"/tarefas/{rem['id_envio']}/desfazer", {}, token=leva)
-st2, y = chamar("GET", f"/transferencias/{rem['remessas'][1]}", token=leva)
-checar("uma já recebida: não desfaz, e a outra continua em trânsito",
-       st == 409 and y["status"] == "EM_TRANSITO", (st, r, y["status"]))
-chamar("POST", f"/transferencias/{y['id']}/cancelar", {}, token=leva)
+st2, y = chamar("GET", f"/transferencias/{rem['remessas'][0]}", token=leva)
+checar("já recebida: não desfaz", st == 409 and y["status"] == "RECEBIDA", (st, r, y["status"]))
 st, r = chamar("POST", "/tarefas/transferir", {"chave": nova(), "id_local_destino": local["A"],
                "itens": [{"id_produto": farinha, "id_local_origem": la, "quantidade": 1}]},
                token=leva)
