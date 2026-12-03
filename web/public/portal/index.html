@@ -1881,6 +1881,8 @@ const TRADUCOES = {
   "Pagamento confirmado! A casa vai enviar o vale no seu WhatsApp.":
     ["Payment confirmed! We will send the card to your WhatsApp.", "Zahlung bestätigt! Wir schicken den Gutschein per WhatsApp."],
   "Usar até {dia}.": ["Use by {dia}.", "Einlösbar bis {dia}."],
+  "pague R$ {preco}": ["pay R$ {preco}", "zahlen Sie R$ {preco}"],
+  "Você paga R$ {preco}": ["You pay R$ {preco}", "Sie zahlen R$ {preco}"],
   "Saldo: R$ {saldo}.": ["Balance: R$ {saldo}.", "Guthaben: R$ {saldo}."],
   "Este pedido foi cancelado pela casa.": ["This order was cancelled.", "Diese Bestellung wurde storniert."],
   "Para {nome}": ["To {nome}", "Für {nome}"],
@@ -3459,8 +3461,11 @@ function escolherModeloDoVale(id, valor = null) {
     arte.alt = m.nome;
   }
   const valores = $("#vale-valores");
-  valores.innerHTML = m.valores.map((v) =>
-    `<button class="hora" type="button" data-valor="${v}">R$ ${dinheiro(v)}</button>`).join("");
+  // 177: com desconto no modelo, o botão diz quanto se paga ("R$ 100 · pague R$ 90").
+  const precos = m.precos || m.valores;
+  valores.innerHTML = m.valores.map((v, i) =>
+    `<button class="hora" type="button" data-valor="${v}">R$ ${dinheiro(v)}${precos[i] < v
+      ? ` <small>· ${esc(t("pague R$ {preco}", { preco: dinheiro(precos[i]) }))}</small>` : ""}</button>`).join("");
   valores.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     valeEscolha.valor = Number(b.dataset.valor);
     escolher(valores, b.dataset.valor);
@@ -3532,6 +3537,7 @@ function mostrarCompra(c) {
   const aguardando = c.situacao === "AGUARDANDO";
   $("#t-vale-pix").textContent = aguardando ? t("Pague com Pix") : t("Seu vale-presente");
   $("#recibo-vale").innerHTML = `<span>${esc(c.modelo)}</span><b>R$ ${dinheiro(c.valor)}</b>
+    ${c.preco && c.preco < c.valor ? `<span>${esc(t("Você paga R$ {preco}", { preco: dinheiro(c.preco) }))}</span>` : ""}
     ${c.recebe ? `<span>${esc(t("Para {nome}", { nome: c.recebe }))}</span>` : ""}
     <span>${esc(t("Referência {ref}", { ref: c.referencia }))}</span>`;
   avisar("#situacao-vale", textoDaCompra(c), c.situacao === "CANCELADO");
