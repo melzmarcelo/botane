@@ -1127,3 +1127,26 @@ copiado do LeadsFood).
   quatro sucos saíram de "Soft" para a subseção nova "Sucos" (id 29), dentro de Bebidas.
 - Cobertura: `web/scripts/verificar-cardapio-layout.mjs` (46, na bateria), sem servidor nenhum: o
   HTML e a API saem por interceptação. `--capturas pasta` grava as telas.
+
+## Fotos e informações do catálogo pelo conector do Claude (03/12/2026, sem migração)
+
+🔑 **Pedido do dono:** *"vamos liberar o cadastro de fotos e outras informações do catálogo de
+produtos via mcp"*. O conector já tinha o catálogo (capa, seções, pôr/tirar produto) e o nome no
+cardápio e a informação adicional (em `atualizar_produto`); faltavam as fotos e o resto da gaveta.
+- **Fotos em base64**, como a da ficha (`arquivos.ler_base64`, as mesmas regras: PNG/JPG/WEBP,
+  até 2 MB, conferida pelo conteúdo). Três rotas novas, só para o conector, com a gravação da tela:
+  `PUT /produtos/{id}/foto-base64` (`_gravar_foto_do_produto`, compartilhada com o multipart),
+  `PUT /catalogos/secoes/{tipo}/{id}/foto-base64` e `PUT /catalogos/itens/{id}/foto-base64` (só o
+  item de ESCOLHA; prato comum usa a foto do produto). `FotoBase64` ganhou `nome_arquivo` opcional.
+  Auditoria com `origem: base64`.
+- **Ferramentas novas (15 de escrita + 1 de leitura):** `enviar_foto_do_produto`,
+  `remover_foto_do_produto`, `cardapio_do_produto`, `gravar_restricoes_do_produto`,
+  `gravar_adicionais_do_produto`, `enviar_foto_da_secao`, `remover_foto_da_secao`,
+  `atualizar_subsecao_do_catalogo`, `remover_subsecao_do_catalogo`, `marcar_item_do_catalogo`,
+  `mover_item_do_catalogo`, `reordenar_itens_do_catalogo`, `horario_da_secao`,
+  `criar_item_de_escolha`, `atualizar_item_de_escolha`, `enviar_foto_do_item_de_escolha`.
+- 🔑 **`Ferramenta.corpo_lista`**: rota cujo corpo é uma LISTA (adicionais, ordem dos itens) —
+  o valor do parâmetro vai inteiro como corpo. Antes o executor só montava objeto.
+- ⚠️ **Vídeo fica fora**: a conversão (ffmpeg) é da tela. E o modelo só consegue mandar foto com a
+  execução de código do claude.ai (`_COMO_BASE64` diz isso na descrição, para ele não inventar base64).
+- Cobertura: `smoke_conector_claude.py` (+20, 255 no total).

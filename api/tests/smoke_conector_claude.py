@@ -605,7 +605,14 @@ checar("e o do portal de clientes",
         "criar_catalogo", "atualizar_catalogo", "remover_catalogo",
         "criar_secao_do_catalogo", "atualizar_secao_do_catalogo",
         "remover_secao_do_catalogo", "criar_subsecao_do_catalogo",
-        "por_produto_no_catalogo", "tirar_produto_do_catalogo"} <= nomes_gravam,
+        "por_produto_no_catalogo", "tirar_produto_do_catalogo",
+        # 03/12/2026: fotos e informações do catálogo
+        "enviar_foto_do_produto", "remover_foto_do_produto", "gravar_restricoes_do_produto",
+        "gravar_adicionais_do_produto", "enviar_foto_da_secao", "remover_foto_da_secao",
+        "atualizar_subsecao_do_catalogo", "remover_subsecao_do_catalogo",
+        "marcar_item_do_catalogo", "mover_item_do_catalogo", "reordenar_itens_do_catalogo",
+        "horario_da_secao", "criar_item_de_escolha", "atualizar_item_de_escolha",
+        "enviar_foto_do_item_de_escolha"} <= nomes_gravam,
        sorted(nomes_gravam))
 # ⚠️ O que fica FORA, e a ausência é decisão: quem abre acesso, guarda credencial ou
 # fala com sistema de fora não se opera por conversa.
@@ -659,10 +666,111 @@ erro, secao = chamar_ferramenta("criar_secao_do_catalogo", id_catalogo=cat_site.
 checar("criar_secao_do_catalogo cria a seção", not erro and secao.get("id"), secao)
 erro, r = chamar_ferramenta("conteudo_do_catalogo", id_catalogo=cat_site.get("id"))
 checar("conteudo_do_catalogo mostra a seção", not erro and "Bebidas" in str(r), r)
+
+# 🔑 **Fotos e informações do catálogo pelo conector** (pedido do dono, 03/12/2026).
+from io import BytesIO as _BytesIO  # noqa: E402
+
+from PIL import Image as _Image  # noqa: E402
+
+_b = _BytesIO()
+_Image.new("RGB", (60, 40), (40, 120, 200)).save(_b, format="JPEG", quality=80)
+_foto = base64.b64encode(_b.getvalue()).decode()
+_pratos = []
+for _n in ("Cafe do catalogo", "Cha do catalogo", "Suco do catalogo"):
+    erro, _p = chamar_ferramenta("criar_produto", nome=f"{_n} {marca_p}", tipo="INSUMO",
+                                 um_estoque="UN", controla_estoque=False)
+    chamar_ferramenta("atualizar_produto", id_produto=_p.get("id"), integrado_pdv=True)
+    _pratos.append(_p.get("id"))
+_p1, _p2, _p3 = _pratos
+erro, r = chamar_ferramenta("enviar_foto_do_produto", id_produto=_p1,
+                            imagem_base64="data:image/jpeg;base64," + _foto,
+                            nome_arquivo="cafe.jpg")
+checar("enviar_foto_do_produto grava a foto do cardápio",
+       not erro and str(r.get("foto_url") or "").strip(), r)
+erro, d = chamar_ferramenta("detalhe_produto", id_produto=_p1)
+checar("e detalhe_produto mostra a foto", not erro and d.get("foto_url") == r.get("foto_url"),
+       d.get("foto_url"))
+erro, r = chamar_ferramenta("enviar_foto_do_produto", id_produto=_p1,
+                            imagem_base64="@@@ nao e base64 @@@@")
+checar("foto do produto com base64 inválido é recusada", erro and "400" in str(r), r)
+erro, r = chamar_ferramenta("gravar_restricoes_do_produto", id_produto=_p1,
+                            restricoes=["SEM_LACTOSE", "VEGANO"])
+checar("gravar_restricoes_do_produto grava (na ordem da casa)",
+       not erro and r.get("restricoes") == ["VEGANO", "SEM_LACTOSE"], r)
+erro, r = chamar_ferramenta("gravar_adicionais_do_produto", id_produto=_p1, grupos=[
+    {"nome": "Leite", "minimo": 0, "maximo": 1,
+     "opcoes": [{"nome": "Aveia", "preco": 2.5}, {"nome": "Integral", "incluso": True}]},
+    {"nome": "Extras", "minimo": 0, "maximo": 2,
+     "opcoes": [{"nome": "Chantilly", "preco": 3}]}])
+checar("gravar_adicionais_do_produto manda a LISTA como corpo",
+       not erro and [g["nome"] for g in r.get("adicionais", [])] == ["Leite", "Extras"], r)
+erro, r = chamar_ferramenta("cardapio_do_produto", id_produto=_p1)
+checar("cardapio_do_produto lê restrições e adicionais",
+       not erro and r.get("restricoes") == ["VEGANO", "SEM_LACTOSE"]
+       and len(r.get("adicionais", [])) == 2
+       and r["adicionais"][0]["opcoes"][0]["nome"] == "Aveia", r)
+erro, r = chamar_ferramenta("remover_foto_do_produto", id_produto=_p1)
+checar("remover_foto_do_produto tira a foto", not erro and r.get("foto_url") is None, r)
+
+erro, r = chamar_ferramenta("enviar_foto_da_secao", tipo="categoria",
+                            id_secao=secao.get("id"), imagem_base64=_foto)
+_url_secao = r.get("foto_url") if isinstance(r, dict) else None
+checar("enviar_foto_da_secao grava a foto da seção", not erro and _url_secao, r)
+erro, r = chamar_ferramenta("conteudo_do_catalogo", id_catalogo=cat_site.get("id"))
+checar("e o conteúdo do catálogo mostra a foto da seção",
+       not erro and _url_secao and _url_secao in str(r), r)
+erro, r = chamar_ferramenta("horario_da_secao", tipo="categoria", id_secao=secao.get("id"),
+                            dias=[1, 2, 3, 4, 5], hora_de="07:00", hora_ate="11:00")
+checar("horario_da_secao grava dias e horário", not erro, r)
+erro, sub = chamar_ferramenta("criar_subsecao_do_catalogo", id_categoria=secao.get("id"),
+                              nome="Quentes")
+erro, r = chamar_ferramenta("atualizar_subsecao_do_catalogo", id_sub=sub.get("id"),
+                            nome="Bebidas quentes", descricao="Feitas na hora")
+checar("atualizar_subsecao_do_catalogo renomeia", not erro, r)
+erro, r = chamar_ferramenta("enviar_foto_da_secao", tipo="subcategoria", id_secao=sub.get("id"),
+                            imagem_base64=_foto)
+checar("e a subseção também ganha foto", not erro, r)
+erro, r = chamar_ferramenta("remover_foto_da_secao", tipo="subcategoria", id_secao=sub.get("id"))
+checar("remover_foto_da_secao tira a foto", not erro, r)
+erro, it1 = chamar_ferramenta("por_produto_no_catalogo", id_categoria=secao.get("id"),
+                              id_produto=_p1)
+erro, it2 = chamar_ferramenta("por_produto_no_catalogo", id_categoria=secao.get("id"),
+                              id_produto=_p2)
+checar("os produtos entram na seção", it1.get("id") and it2.get("id"), (it1, it2))
+erro, r = chamar_ferramenta("marcar_item_do_catalogo", id_item=it1.get("id"), destaque=True,
+                            esgotado=True, esgotado_volta="AMANHA")
+checar("marcar_item_do_catalogo marca destaque e esgotado",
+       not erro and r.get("destaque") is True and r.get("esgotado") is True, r)
+erro, r = chamar_ferramenta("mover_item_do_catalogo", id_item=it2.get("id"),
+                            id_categoria=secao.get("id"), id_subcategoria=sub.get("id"))
+checar("mover_item_do_catalogo leva o item para a subseção", not erro, r)
+erro, r = chamar_ferramenta("reordenar_itens_do_catalogo",
+                            itens=[{"id": it1.get("id"), "ordem": 5}])
+checar("reordenar_itens_do_catalogo manda a LISTA como corpo", not erro, r)
+erro, esc = chamar_ferramenta("criar_item_de_escolha", id_categoria=secao.get("id"),
+                              nome="Chá ou suco", opcoes=[{"id_produto": _p2, "rotulo": "Chá"},
+                                                         {"id_produto": _p3, "rotulo": "Suco"}])
+checar("criar_item_de_escolha cria o item", not erro and esc.get("id"), esc)
+erro, r = chamar_ferramenta("atualizar_item_de_escolha", id_item=esc.get("id"),
+                            nome="Chá ou suco gelado", descricao="Escolha um",
+                            opcoes=[{"id_produto": _p3}, {"id_produto": _p2}])
+checar("atualizar_item_de_escolha regrava", not erro, r)
+erro, r = chamar_ferramenta("enviar_foto_do_item_de_escolha", id_item=esc.get("id"),
+                            imagem_base64=_foto)
+checar("enviar_foto_do_item_de_escolha grava a foto", not erro, r)
+erro, r = chamar_ferramenta("conteudo_do_catalogo", id_catalogo=cat_site.get("id"))
+_txt = str(r)
+checar("o conteúdo mostra tudo: subseção renomeada, item movido e a escolha",
+       not erro and "Bebidas quentes" in _txt and "Chá ou suco gelado" in _txt, r)
+erro, r = chamar_ferramenta("remover_subsecao_do_catalogo", id_sub=sub.get("id"))
+checar("remover_subsecao_do_catalogo tira a subseção", not erro, r)
+
 erro, r = chamar_ferramenta("remover_secao_do_catalogo", id_categoria=secao.get("id"))
 checar("remover_secao_do_catalogo tira a seção", not erro, r)
 erro, r = chamar_ferramenta("remover_catalogo", id_catalogo=cat_site.get("id"))
 checar("remover_catalogo apaga o rascunho", not erro, r)
+for _p in _pratos:
+    chamar_ferramenta("desativar_produto", id_produto=_p)
 
 # 🔑 A DATA vai no caminho da rota (`/reservas/dias/2030-01-01`): o hífen passa, a
 # barra e o ponto continuam recusados antes de virar caminho.

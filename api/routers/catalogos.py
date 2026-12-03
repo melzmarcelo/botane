@@ -34,6 +34,7 @@ from models.catalogos import (
     ORIGEM_PRODUTOS, ORIGENS, SITUACOES, SubcategoriaCreate,
 )
 from models.cardapio_vivo import ExibicaoDaSecao, MarcasDoItem
+from models.fichas import FotoBase64
 from models.pedidos import PedidoDeTeste
 from seguranca import Contexto, requer_permissao, unidade_atual
 from services import traducao
@@ -430,6 +431,25 @@ def remover_foto_da_secao(tipo: str, id_secao: int,
         return fora
 
 
+# 🔑 **As portas do conector do Claude (MCP), que só fala JSON** — pedido do dono
+# (03/12/2026): cadastrar pelo conector as fotos do catálogo. Mesmas regras e mesma
+# gravação da tela (`conteudo.guardar_foto`); só a chegada dos bytes muda.
+@router.put("/secoes/{tipo}/{id_secao}/foto-base64")
+def enviar_foto_da_secao_base64(tipo: str, id_secao: int, body: FotoBase64,
+                                ctx: Contexto = Depends(_EDITAR)) -> dict:
+    _tipo_valido(tipo)
+    dados, mime, extensao = arquivos.ler_base64(body.imagem_base64)
+    nome = (body.nome_arquivo or "").strip() or f"foto-{tipo}-{id_secao}{extensao}"
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        posta = conteudo.guardar_foto(cur, id_unidade, tipo, id_secao, dados, mime,
+                                      extensao, nome)
+        auditoria.registrar(cur, ctx.id_usuario, f"catalogo_{tipo}", id_secao,
+                            "enviar_foto", depois={"foto_nome": nome, "origem": "base64"},
+                            id_unidade=id_unidade)
+        return posta
+
+
 # ------------------------------------------------------- os produtos -------
 
 @router.post("/categorias/{id_categoria}/itens", status_code=201)
@@ -530,6 +550,22 @@ def remover_foto_do_item(id_item: int, ctx: Contexto = Depends(_EDITAR)) -> dict
         auditoria.registrar(cur, ctx.id_usuario, "catalogo_item", id_item, "remover_foto",
                             id_unidade=id_unidade)
         return fora
+
+
+@router.put("/itens/{id_item}/foto-base64")
+def enviar_foto_do_item_base64(id_item: int, body: FotoBase64,
+                               ctx: Contexto = Depends(_EDITAR)) -> dict:
+    """A foto do item de ESCOLHA pelo conector (base64). O prato comum usa a do produto."""
+    dados, mime, extensao = arquivos.ler_base64(body.imagem_base64)
+    nome = (body.nome_arquivo or "").strip() or f"foto-item-{id_item}{extensao}"
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        posta = conteudo.guardar_foto(cur, id_unidade, "item", id_item, dados, mime,
+                                      extensao, nome)
+        auditoria.registrar(cur, ctx.id_usuario, "catalogo_item", id_item, "enviar_foto",
+                            depois={"foto_nome": nome, "origem": "base64"},
+                            id_unidade=id_unidade)
+        return posta
 
 
 @router.delete("/itens/{id_item}")

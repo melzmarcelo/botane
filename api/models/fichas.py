@@ -217,3 +217,5 @@ class FotoBase64(BaseModel):
     é conferido de novo em `arquivos.ler_base64`, depois de decodificar.
     """
     imagem_base64: str = Field(min_length=16, max_length=2_900_000)
+    # O nome que aparece na tela (03/12/2026: produto e seções do catálogo usam o mesmo modelo).
+    nome_arquivo: str | None = Field(default=None, max_length=255)

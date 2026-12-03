@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 import arquivos
 import auditoria
 from database import get_cursor
+from models.fichas import FotoBase64
 from models.produtos import (
     AlteracaoMultiplaRequest,
     ColherEanRequest,
@@ -1510,6 +1511,12 @@ async def enviar_foto(id_produto: int, arquivo: UploadFile = File(...),
     link quebra e nada explica.
     """
     conteudo, tipo, extensao = await arquivos.ler_enviada(arquivo)
+    return _gravar_foto_do_produto(id_produto, conteudo, tipo, extensao, arquivo.filename, ctx)
+
+
+def _gravar_foto_do_produto(id_produto: int, conteudo: bytes, tipo: str, extensao: str,
+                            nome: str | None, ctx: Contexto, origem: str | None = None) -> dict:
+    """A gravação da foto, a mesma para a tela (multipart) e o conector (base64)."""
     with get_cursor() as cur:
         antes = _produto_existe(cur, id_produto)
         antiga = antes.get("foto_url")
@@ -1518,17 +1525,32 @@ async def enviar_foto(id_produto: int, arquivo: UploadFile = File(...),
             """UPDATE produtos
                   SET foto_url = %s, foto_nome = %s, foto_bytes = %s, foto_em = now()
                 WHERE id = %s""",
-            (url, (arquivo.filename or "").strip()[:255] or None, len(conteudo),
-             id_produto),
+            (url, (nome or "").strip()[:255] or None, len(conteudo), id_produto),
         )
         if antiga and antiga != url:
             arquivos.remover(antiga, cur)
         auditoria.registrar(
             cur, ctx.id_usuario, "produto", id_produto, "enviar_foto",
             antes={"foto_nome": antes.get("foto_nome")},
-            depois={"foto_nome": arquivo.filename, "bytes": len(conteudo)})
-        return {"foto_url": url, "foto_nome": arquivo.filename,
+            depois={"foto_nome": nome, "bytes": len(conteudo),
+                    **({"origem": origem} if origem else {})})
+        return {"foto_url": url, "foto_nome": nome,
                 "foto_bytes": len(conteudo), "message": "Foto atualizada"}
+
+
+@router.put("/{id_produto}/foto-base64")
+def enviar_foto_base64(id_produto: int, body: FotoBase64,
+                       ctx: Contexto = Depends(requer_permissao("cadastros.produtos"))
+                       ) -> dict:
+    """A foto do produto em BASE64 — a porta do conector do Claude (MCP), que só fala JSON.
+
+    🔑 Pedido do dono (03/12/2026): cadastrar pelo conector as fotos e as informações do
+    catálogo. Mesmas regras (tipo, 2 MB) e mesma gravação da foto pela tela.
+    """
+    conteudo, tipo, extensao = arquivos.ler_base64(body.imagem_base64)
+    nome = (body.nome_arquivo or "").strip() or f"foto-produto-{id_produto}{extensao}"
+    return _gravar_foto_do_produto(id_produto, conteudo, tipo, extensao, nome, ctx,
+                                   origem="base64")
 
 
 @router.delete("/{id_produto}/foto")

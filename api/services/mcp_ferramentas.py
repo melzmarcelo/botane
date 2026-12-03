@@ -65,6 +65,9 @@ class Ferramenta:
     # Vão sempre na query, sem o modelo escolher (ex.: `agrupar=true`).
     fixos: dict[str, Any] = field(default_factory=dict)
     metodo: str = "GET"
+    # 🔑 Rota cujo corpo é uma LISTA (adicionais do produto, ordem dos itens): o nome do
+    # parâmetro (array, `no_corpo`) cujo valor vai INTEIRO como corpo, sem embrulho.
+    corpo_lista: str | None = None
 
     @property
     def grava(self) -> bool:
@@ -119,6 +122,44 @@ _ITEM_DA_FICHA = {
     "required": ["qtd_bruta"],
 }
 
+
+# 🔑 **Como uma foto chega pelo conector** (03/12/2026: produto, seção e item de escolha;
+# a da ficha tem o mesmo texto). ⚠️ O modelo NÃO consegue reescrever os bytes de uma imagem
+# que só viu: precisa da execução de código para ler o arquivo anexado.
+_COMO_BASE64 = (
+    "Como obter o `imagem_base64`: com a execução de código, abra a imagem que a pessoa "
+    "anexou (ou extraia do PDF com PyMuPDF `extract_image`), reduza para no máximo 1200 px "
+    "no lado maior, JPEG qualidade ~80, e codifique em base64. ⚠️ NUNCA escreva um base64 "
+    "de memória ou de uma imagem que você só viu — ele sai corrompido. Sem execução de "
+    "código, diga à pessoa para anexar a foto na tela.")
+_IMAGEM_BASE64 = Param("string", "A imagem em base64 (PNG, JPG ou WEBP, até 2 MB). Aceita o "
+                                 "prefixo data:image/...;base64,.",
+                       obrigatorio=True, no_corpo=True)
+_NOME_ARQUIVO = Param("string", "Nome do arquivo, como aparece na tela (opcional).",
+                      no_corpo=True)
+
+# Um grupo de adicionais do produto, com o contrato de `models.cardapio_vivo.GrupoAdicional`.
+_GRUPO_ADICIONAL = {
+    "type": "object",
+    "properties": {
+        "nome": {"type": "string", "description": "Nome do grupo (\"Escolha o pão\")."},
+        "minimo": {"type": "integer", "description": "Mínimo de escolhas (0 = opcional)."},
+        "maximo": {"type": "integer", "description": "Máximo de escolhas (1 a 30)."},
+        "permite_repetir": {"type": "boolean",
+                            "description": "A mesma opção mais de uma vez (\"2 geleias\")."},
+        "opcoes": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "nome": {"type": "string"},
+                "preco": {"type": "number",
+                          "description": "Acréscimo em reais; ignorado com `id_produto_ref`."},
+                "id_produto_ref": {"type": "integer",
+                                   "description": "Produto da casa (o preço é o dele)."},
+                "ativo": {"type": "boolean"},
+                "incluso": {"type": "boolean", "description": "Já vem no prato."}},
+            "required": ["nome"]}}},
+    "required": ["nome", "opcoes"],
+}
 
 _ID_LOJA = Param("integer", "Loja a consultar (id, de `quem_sou`). Sem ele, a loja "
                             "padrão do usuário.")
@@ -1339,6 +1380,188 @@ FERRAMENTAS: list[Ferramenta] = [
                           obrigatorio=True)},
         metodo="DELETE"),
 
+    # ------------------------------------- fotos e informações do catálogo (03/12/2026)
+    # 🔑 Pedido do dono: "liberar o cadastro de fotos e outras informações do catálogo de
+    # produtos via mcp". O que o cliente vê de um prato mora no PRODUTO (foto, nome no
+    # cardápio, texto, restrições, adicionais — o mesmo em todos os catálogos); o que é do
+    # catálogo (destaque, esgotado, seção, ordem, foto da seção) mora no item ou na seção.
+    # ⚠️ Vídeo fica FORA: a conversão (ffmpeg, até 15 s) é da tela.
+    Ferramenta(
+        "enviar_foto_do_produto", "Gravar a foto do produto (a do cardápio)",
+        "Grava a foto do produto — a que o cliente vê no cardápio do site e no Cardápio Vivo, "
+        "em todos os catálogos (substitui a que houver). " + _COMO_BASE64 +
+        " Na tela: Produtos → o produto → aba Catálogo.",
+        "/produtos/{id_produto}/foto-base64",
+        {"id_produto": Param("integer", "Id do produto (de `buscar_produtos`).",
+                             obrigatorio=True),
+         "imagem_base64": _IMAGEM_BASE64, "nome_arquivo": _NOME_ARQUIVO},
+        metodo="PUT"),
+    Ferramenta(
+        "remover_foto_do_produto", "Tirar a foto do produto",
+        "Apaga a foto do produto; o cardápio passa a mostrá-lo sem imagem.",
+        "/produtos/{id_produto}/foto",
+        {"id_produto": Param("integer", "Id do produto.", obrigatorio=True)},
+        metodo="DELETE"),
+    Ferramenta(
+        "cardapio_do_produto", "O que o cardápio mostra de um produto",
+        "Restrições (vegano, sem glúten, sem lactose), adicionais e vídeo do produto. A foto, "
+        "o nome no cardápio e a informação adicional vêm em `detalhe_produto`.",
+        "/produtos/{id_produto}/cardapio",
+        {"id_produto": Param("integer", "Id do produto.", obrigatorio=True)}),
+    Ferramenta(
+        "gravar_restricoes_do_produto", "Marcar vegano, sem glúten, sem lactose",
+        "Grava as restrições alimentares do produto, que o cardápio mostra como selo. "
+        "⚠️ Substitui a lista: mande TODAS as que valem (lista vazia tira todas).",
+        "/produtos/{id_produto}/restricoes",
+        {"id_produto": Param("integer", "Id do produto.", obrigatorio=True),
+         "restricoes": Param("array", "As que valem.", obrigatorio=True, no_corpo=True,
+                             itens={"type": "string",
+                                    "enum": ["VEGANO", "SEM_GLUTEN", "SEM_LACTOSE"]})},
+        metodo="PUT"),
+    Ferramenta(
+        "gravar_adicionais_do_produto", "Gravar os adicionais do produto",
+        "Grava os grupos de adicionais que o cliente escolhe no pedido pelo cardápio "
+        "(\"Escolha o pão\", \"Extras\"). ⚠️ Substitui TODOS os grupos, na ordem enviada: "
+        "leia `cardapio_do_produto` antes e mande os que ficam. Opção ligada a um produto "
+        "da casa usa o preço dele. Até 15 grupos, 40 opções por grupo.",
+        "/produtos/{id_produto}/adicionais",
+        {"id_produto": Param("integer", "Id do produto.", obrigatorio=True),
+         "grupos": Param("array", "Os grupos, na ordem.", obrigatorio=True, no_corpo=True,
+                         itens=_GRUPO_ADICIONAL)},
+        metodo="PUT", corpo_lista="grupos"),
+    Ferramenta(
+        "enviar_foto_da_secao", "Gravar a foto de uma seção do catálogo",
+        "Grava a foto de uma seção (categoria) ou subseção do catálogo (substitui a que "
+        "houver). " + _COMO_BASE64,
+        "/catalogos/secoes/{tipo}/{id_secao}/foto-base64",
+        {"tipo": Param("string", "categoria (seção) ou subcategoria (subseção).",
+                       obrigatorio=True, enum=["categoria", "subcategoria"]),
+         "id_secao": Param("integer", "Id (de `conteudo_do_catalogo`).", obrigatorio=True),
+         "imagem_base64": _IMAGEM_BASE64, "nome_arquivo": _NOME_ARQUIVO},
+        metodo="PUT"),
+    Ferramenta(
+        "remover_foto_da_secao", "Tirar a foto de uma seção do catálogo",
+        "Apaga a foto da seção ou subseção.",
+        "/catalogos/secoes/{tipo}/{id_secao}/foto",
+        {"tipo": Param("string", "categoria ou subcategoria.", obrigatorio=True,
+                       enum=["categoria", "subcategoria"]),
+         "id_secao": Param("integer", "Id da seção.", obrigatorio=True)},
+        metodo="DELETE"),
+    Ferramenta(
+        "atualizar_subsecao_do_catalogo", "Corrigir uma subseção do catálogo",
+        "Regrava o nome, o texto e a posição de uma subseção.",
+        "/catalogos/subcategorias/{id_sub}",
+        {"id_sub": Param("integer", "Id da subseção (de `conteudo_do_catalogo`).",
+                         obrigatorio=True),
+         "nome": Param("string", "Nome da subseção.", obrigatorio=True, no_corpo=True),
+         "descricao": Param("string", "Texto abaixo do nome.", no_corpo=True),
+         "ordem": Param("integer", "Posição.", no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "remover_subsecao_do_catalogo", "Remover uma subseção do catálogo",
+        "Tira uma subseção do catálogo, com os itens dela.",
+        "/catalogos/subcategorias/{id_sub}",
+        {"id_sub": Param("integer", "Id da subseção.", obrigatorio=True)},
+        metodo="DELETE"),
+    Ferramenta(
+        "marcar_item_do_catalogo", "Destaque e esgotado de um item do catálogo",
+        "Marca um item NESTE catálogo: destaque, esgotado (e quando volta), objetivo e "
+        "nível de margem. Só o que for mandado muda. ⚠️ Num catálogo ativo, aparece no site "
+        "na hora.",
+        "/catalogos/itens/{id_item}/marcas",
+        {"id_item": Param("integer", "Id do item (de `conteudo_do_catalogo`).",
+                          obrigatorio=True),
+         "destaque": Param("boolean", "Em destaque.", no_corpo=True),
+         "esgotado": Param("boolean", "Esgotado.", no_corpo=True),
+         "esgotado_volta": Param("string", "Ao marcar esgotado: AMANHA (volta às 4h do dia "
+                                           "seguinte) ou MANUAL (até alguém tirar).",
+                                 no_corpo=True, enum=["AMANHA", "MANUAL"]),
+         "objetivo": Param("string", "Objetivo do item; vazio limpa.", no_corpo=True,
+                           enum=["AUMENTAR_VENDA", "GIRAR_ESTOQUE", "LANCAMENTO", "MANTER",
+                                 ""]),
+         "margem_nivel": Param("string", "Nível de margem; vazio volta ao calculado.",
+                               no_corpo=True, enum=["ALTA", "MEDIA", "BAIXA", ""])},
+        metodo="PUT"),
+    Ferramenta(
+        "mover_item_do_catalogo", "Levar um item para outra seção",
+        "Leva o item para outra seção ou subseção do MESMO catálogo, com destaque, esgotado "
+        "e objetivo junto.",
+        "/catalogos/itens/{id_item}/lugar",
+        {"id_item": Param("integer", "Id do item.", obrigatorio=True),
+         "id_categoria": Param("integer", "Seção de destino.", obrigatorio=True,
+                               no_corpo=True),
+         "id_subcategoria": Param("integer", "Subseção de destino (sem ela, direto na "
+                                             "seção).", no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "reordenar_itens_do_catalogo", "Mudar a ordem dos itens do catálogo",
+        "Grava a posição de cada item mandado (os outros não mudam).",
+        "/catalogos/itens/ordem",
+        {"itens": Param("array", "Pares id do item + nova posição (0 a 999).",
+                        obrigatorio=True, no_corpo=True,
+                        itens={"type": "object",
+                               "properties": {"id": {"type": "integer"},
+                                              "ordem": {"type": "integer"}},
+                               "required": ["id", "ordem"]})},
+        metodo="PUT", corpo_lista="itens"),
+    Ferramenta(
+        "horario_da_secao", "Em que dias e horário uma seção aparece",
+        "Define quando a seção aparece no Cardápio Vivo (\"Café da manhã: 7h às 11h\"). "
+        "Tudo vazio = sempre.",
+        "/catalogos/secoes/{tipo}/{id_secao}/exibicao",
+        {"tipo": Param("string", "categoria ou subcategoria.", obrigatorio=True,
+                       enum=["categoria", "subcategoria"]),
+         "id_secao": Param("integer", "Id da seção.", obrigatorio=True),
+         "dias": Param("array", "Dias da semana, 1 (segunda) a 7 (domingo).", no_corpo=True,
+                       itens={"type": "integer", "minimum": 1, "maximum": 7}),
+         "hora_de": Param("string", "Começa às HH:MM.", no_corpo=True),
+         "hora_ate": Param("string", "Termina às HH:MM.", no_corpo=True),
+         "horario_especial": Param("boolean", "Marca de horário especial.", no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "criar_item_de_escolha", "Criar um item de escolha no catálogo",
+        "Cria um item em que o cliente escolhe UMA das opções (\"Chocolate quente → preto "
+        "ou branco\"). Cada opção é um produto da casa (de `produtos_para_o_catalogo`).",
+        "/catalogos/categorias/{id_categoria}/escolhas",
+        {"id_categoria": Param("integer", "Id da seção.", obrigatorio=True),
+         "nome": Param("string", "Nome do item.", obrigatorio=True, no_corpo=True),
+         "descricao": Param("string", "Texto para o cliente.", no_corpo=True),
+         "id_subcategoria": Param("integer", "Subseção, se houver.", no_corpo=True),
+         "opcoes": Param("array", "De 2 a 30 opções, na ordem.", obrigatorio=True,
+                         no_corpo=True, itens={
+                             "type": "object",
+                             "properties": {"id_produto": {"type": "integer"},
+                                            "rotulo": {"type": "string",
+                                                       "description": "Rótulo curto."}},
+                             "required": ["id_produto"]}),
+         "nao_cobrar": Param("boolean", "A opção escolhida sai de graça.", no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "atualizar_item_de_escolha", "Corrigir um item de escolha",
+        "Regrava nome, texto e opções de um item de escolha. ⚠️ `opcoes` substitui a lista "
+        "inteira. Não muda de seção (isso é `mover_item_do_catalogo`).",
+        "/catalogos/itens/{id_item}/escolha",
+        {"id_item": Param("integer", "Id do item.", obrigatorio=True),
+         "nome": Param("string", "Nome do item.", obrigatorio=True, no_corpo=True),
+         "descricao": Param("string", "Texto para o cliente.", no_corpo=True),
+         "id_subcategoria": Param("integer", "Subseção.", no_corpo=True),
+         "opcoes": Param("array", "TODAS as opções (2 a 30).", obrigatorio=True,
+                         no_corpo=True, itens={
+                             "type": "object",
+                             "properties": {"id_produto": {"type": "integer"},
+                                            "rotulo": {"type": "string"}},
+                             "required": ["id_produto"]}),
+         "nao_cobrar": Param("boolean", "A opção escolhida sai de graça.", no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "enviar_foto_do_item_de_escolha", "Gravar a foto de um item de escolha",
+        "Grava a foto de um item de ESCOLHA do catálogo. ⚠️ Prato comum usa a foto do "
+        "produto (`enviar_foto_do_produto`). " + _COMO_BASE64,
+        "/catalogos/itens/{id_item}/foto-base64",
+        {"id_item": Param("integer", "Id do item de escolha.", obrigatorio=True),
+         "imagem_base64": _IMAGEM_BASE64, "nome_arquivo": _NOME_ARQUIVO},
+        metodo="PUT"),
+
     # ------------------------------------------- lote 2: cadastros de apoio
     # 🔑 Segundo lote do pedido de 09/10/2026. As tabelas que o produto usa — categoria,
     # setor, prateleira, fornecedor, unidade — e três campos do próprio produto que
@@ -2452,6 +2675,8 @@ async def chamar(app, credencial: str, nome: str, args: dict[str, Any] | None,
     corpo = {k: resto.pop(k) for k in list(resto)
              if f.params.get(k) and f.params[k].no_corpo}
     corpo = {k: v for k, v in corpo.items() if v is not None}
+    if f.corpo_lista:
+        corpo = corpo.get(f.corpo_lista) or []
 
     transporte = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transporte, base_url="http://botane.interno",
