@@ -43,6 +43,7 @@ function NovoVale({ aoFechar }: { aoFechar: () => void }) {
         nome, vigencia_de: de, vigencia_ate: ate || null, ativo: true,
         largura_mm: vales.LARGURA_PADRAO_MM, campos: [],
         valores: [], validade_meses: vales.VALIDADE_PADRAO_MESES, no_site: false,
+        codigo_mascara: vales.MASCARA_PADRAO,
         desconto_tipo: null, desconto: null,
       });
       router.push(`/vales/${v.id}`);

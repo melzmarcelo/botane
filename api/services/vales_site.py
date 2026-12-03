@@ -114,6 +114,8 @@ def para_o_site(cur, v: dict) -> dict:
         "preco": float(_cobrar(v)),
         "criado_em": v["criado_em"], "comprovante_enviado": bool(v["comprovante_url"]),
         "comprovante_em": v["comprovante_em"], "referencia": _txid(v["id"]),
+        # ⚠️ 03/12/2026: o dono pediu o código em Meus vales — AGUARDA a decisão dele sobre a segurança (o site
+        # identifica só pelo telefone; ver o cabeçalho). A tela já sabe mostrar `codigo_final` quando vier.
         "validade": v["validade"] if v["situacao"] == "ATIVO" else None,
         # 173: o cliente vê quanto ainda tem (as baixas são do caixa).
         "saldo": float(v["saldo"]) if v["situacao"] == "ATIVO" else None,

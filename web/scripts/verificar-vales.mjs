@@ -76,8 +76,8 @@ try {
   await p.waitForSelector('[data-marcar="VALOR"]', { timeout: 30000 });
   checar("criar abre o vale para montar a arte", id > 0);
   checar("sem imagem, a prova fica desligada", await p.$eval("#imprimir-prova", (b) => b.disabled));
-  checar("as cinco informações, com 'Quem presenteia' e 'Quem irá receber'",
-    (await p.$$("[data-marcar]")).length === 5
+  checar("as seis informações (com a data de emissão), 'Quem presenteia' e 'Quem irá receber'",
+    (await p.$$("[data-marcar]")).length === 6 && !!(await p.$('[data-marcar="EMISSAO"]'))
       && await p.evaluate(() => /Quem presenteia/.test(document.body.innerText) && /Quem irá receber/.test(document.body.innerText)));
 
   console.log("\n2. a imagem e as informações");
@@ -196,6 +196,36 @@ try {
   const prova = await resposta;
   checar("Imprimir prova pede o PDF", prova?.status() === 200 && (prova.headers()["content-type"] ?? "").includes("pdf"), prova?.status());
   await p.bringToFront();
+
+  console.log("\n5b. texto livre e a máscara do código (03/12/2026)");
+  await p.$eval("#mais-texto-livre", (x) => x.click());
+  await p.waitForSelector('[data-texto-livre="TEXTO1"]', { timeout: 5000 }).catch(() => {});
+  checar("'+ texto livre' acrescenta um texto na lista", !!(await p.$('[data-texto-livre="TEXTO1"]')));
+  await p.waitForSelector("#campo-texto", { timeout: 5000 });
+  await p.focus("#campo-texto");
+  await p.keyboard.down("Control"); await p.keyboard.press("KeyA"); await p.keyboard.up("Control");
+  await p.type("#campo-texto", "Usar até:");
+  await p.waitForFunction(() => document.querySelector('#arte-do-vale [data-campo="TEXTO1"]')?.textContent.includes("Usar até:"),
+                          { timeout: 5000 }).catch(() => {});
+  checar("o texto aparece na arte como foi escrito",
+    await p.evaluate(() => !!document.querySelector('#arte-do-vale [data-campo="TEXTO1"]')?.textContent.includes("Usar até:")));
+  await p.focus("#vale-mascara");
+  await p.keyboard.down("Control"); await p.keyboard.press("KeyA"); await p.keyboard.up("Control");
+  await p.type("#vale-mascara", "xx");
+  checar("máscara curta avisa (menos de 6 posições)",
+    await p.$eval("#vale-mascara-exemplo", (e) => /de 6 a 20/.test(e.textContent)));
+  await p.focus("#vale-mascara");
+  await p.keyboard.down("Control"); await p.keyboard.press("KeyA"); await p.keyboard.up("Control");
+  await p.type("#vale-mascara", "bot-9999-xxxx");
+  checar("a máscara vira maiúscula e mostra um exemplo",
+    (await p.$eval("#vale-mascara", (e) => e.value)) === "BOT-9999-XXXX"
+      && /^Exemplo: BOT-\d{4}-[A-Z0-9]{4}/.test(await p.$eval("#vale-mascara-exemplo", (e) => e.textContent.trim())));
+  await p.$eval("#gravar-vale", (x) => x.click());
+  await p.waitForFunction(() => /Vale gravado/.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
+  const { dados: comTexto } = await api("GET", `/vales/modelos/${id}`, undefined, token);
+  checar("grava a máscara e o texto livre",
+    comTexto.codigo_mascara === "BOT-9999-XXXX" && comTexto.campos.some((c) => c.campo === "TEXTO1" && c.texto === "Usar até:"),
+    { mascara: comTexto.codigo_mascara, campos: comTexto.campos.map((c) => c.campo) });
 
   console.log("\n6. no celular, e a exclusão");
   await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });

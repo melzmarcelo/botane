@@ -30,16 +30,20 @@ import relogio
 CAMPOS = [
     {"campo": "VALOR", "rotulo": "Valor", "exemplo": "R$ 100,00"},
     {"campo": "CODIGO", "rotulo": "Código", "exemplo": "EXEMPLO-0000"},
-    # 🔑 No papel, a validade sai como "Usar até: 31/12/2099" (pedido do dono, 02/12/2026).
-    {"campo": "VALIDADE", "rotulo": "Validade (Usar até)", "exemplo": "Usar até: 31/12/2099"},
+    # 🔑 03/12/2026 (dono): a validade sai SÓ com a data — o "Usar até:" de antes vira um texto livre, se a arte
+    # quiser. E a data de EMISSÃO = o dia em que o pagamento foi aprovado.
+    {"campo": "VALIDADE", "rotulo": "Data de vencimento", "exemplo": "31/12/2099"},
+    {"campo": "EMISSAO", "rotulo": "Data de emissão", "exemplo": "01/12/2026"},
     # 🔑 "Nome" no pedido do dono é quem COMPRA o presente (01/12/2026).
     {"campo": "NOME", "rotulo": "Quem presenteia", "exemplo": "Quem presenteia (exemplo)"},
     {"campo": "PARA", "rotulo": "Quem irá receber", "exemplo": "Quem recebe (exemplo)"},
 ]
 EXEMPLOS = {c["campo"]: c["exemplo"] for c in CAMPOS}
-# O que vem antes da data. No cartão em branco, sai sozinho, com a linha para escrever a data.
-ROTULO_VALIDADE = "Usar até:"
-_ROTULOS_DO_CARTAO = {"VALIDADE": ROTULO_VALIDADE}
+# Quantos textos livres a arte aceita (TEXTO1…TEXTO9).
+TEXTOS_LIVRES = 9
+# ⚠️ 03/12/2026: o cartão em branco não imprime mais rótulo antes da linha (o "Usar até:" saiu, a pedido do
+# dono): quem quer a frase põe um texto livre na arte.
+_ROTULOS_DO_CARTAO: dict[str, str] = {}
 
 # 8 MB: a arte vai para o papel, e os 2 MB das fotos de tela são pouco para isso.
 LIMITE_BYTES = 8 * 1024 * 1024
@@ -91,7 +95,7 @@ def _saida(m: dict) -> dict:
 
 _COLUNAS = """id, id_unidade, nome, vigencia_de, vigencia_ate, ativo, imagem_url, imagem_largura,
               imagem_altura, largura_mm, campos, valores, validade_meses, no_site, desconto_tipo, desconto,
-              criado_em, atualizado_em"""
+              codigo_mascara, criado_em, atualizado_em"""
 
 
 def listar(cur, id_unidade: int) -> list[dict]:
@@ -125,11 +129,11 @@ def criar(cur, id_unidade: int, d: dict, id_usuario: int) -> dict:
     cur.execute(
         """INSERT INTO vale_modelos (id_unidade, nome, vigencia_de, vigencia_ate, ativo,
                                      largura_mm, campos, valores, validade_meses, no_site,
-                                     desconto_tipo, desconto, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s::numeric[], %s, %s, %s, %s, %s) RETURNING id""",
+                                     desconto_tipo, desconto, codigo_mascara, criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s::numeric[], %s, %s, %s, %s, %s, %s) RETURNING id""",
         (id_unidade, d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"],
          d["largura_mm"], Json(d["campos"]), d["valores"], d["validade_meses"], d.get("no_site", False),
-         *_desconto(d), id_usuario))
+         *_desconto(d), d.get("codigo_mascara") or "XXXX-XXXX-XXXX", id_usuario))
     return obter(cur, id_unidade, cur.fetchone()["id"])
 
 
@@ -140,11 +144,11 @@ def atualizar(cur, id_unidade: int, id_modelo: int, d: dict) -> dict:
         """UPDATE vale_modelos SET nome = %s, vigencia_de = %s, vigencia_ate = %s, ativo = %s,
                                    largura_mm = %s, campos = %s, valores = %s::numeric[],
                                    validade_meses = %s, no_site = %s, desconto_tipo = %s, desconto = %s,
-                                   atualizado_em = now()
+                                   codigo_mascara = %s, atualizado_em = now()
             WHERE id = %s""",
         (d["nome"], d["vigencia_de"], d["vigencia_ate"], d["ativo"], d["largura_mm"],
          Json(d["campos"]), d["valores"], d["validade_meses"], d.get("no_site", False), *_desconto(d),
-         id_modelo))
+         d.get("codigo_mascara") or "XXXX-XXXX-XXXX", id_modelo))
     return obter(cur, id_unidade, id_modelo)
 
 
@@ -231,7 +235,8 @@ def _cartao(c, m: dict, fundo: ImageReader, valores: dict[str, str], x0: float, 
     largura, altura = _medidas(m)
     c.drawImage(fundo, x0, y0, width=largura, height=altura)
     for campo in m["campos"]:
-        texto = valores.get(campo["campo"]) or ""
+        # O texto livre sai igual em todo vale (e na prova, e no cartão em branco).
+        texto = (campo.get("texto") or "") if campo["campo"].startswith("TEXTO") else (valores.get(campo["campo"]) or "")
         tamanho = campo["tamanho"] / 100 * altura
         caixa = campo["largura"] / 100 * largura
         base = y0 + altura - campo["y"] / 100 * altura - _BASE * tamanho

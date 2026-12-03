@@ -151,10 +151,16 @@ def criar(d):
     return s, v
 
 
+# 03/12/2026: o campo ganhou 	exto (só dos textos livres; nulo nos outros) — compara sem ele.
+def sem_texto(campos):
+    return [{k: v for k, v in c.items() if not (k == "texto" and v is None)} for c in campos]
+
+
 print("1. criar")
 st, campos = chamar("GET", "/vales/modelos/campos", token=token)
-checar("as cinco informações, na ordem da tela",
-       st == 200 and [c["campo"] for c in campos] == ["VALOR", "CODIGO", "VALIDADE", "NOME", "PARA"], (st, campos))
+checar("as seis informações, na ordem da tela (03/12/2026: + a data de emissão)",
+       st == 200 and [c["campo"] for c in campos] == ["VALOR", "CODIGO", "VALIDADE", "EMISSAO", "NOME", "PARA"],
+       (st, campos))
 checar("o nome é de quem presenteia",
        st == 200 and next((c["rotulo"] for c in campos if c["campo"] == "NOME"), "") == "Quem presenteia", campos)
 st, v = criar({**dados("Vale Natal"), "nome": f"  Vale   Natal  {marca} "})
@@ -199,9 +205,9 @@ arte = [
 ]
 st, r = chamar("PUT", f"/vales/modelos/{vale}",
                {**dados("Vale Natal"), "largura_mm": 200, "campos": arte}, token)
-checar("grava posição, letra, cor e alinhamento", st == 200 and r["campos"] == arte, (st, r))
+checar("grava posição, letra, cor e alinhamento", st == 200 and sem_texto(r["campos"]) == arte, (st, r))
 st, r = chamar("GET", f"/vales/modelos/{vale}", token=token)
-checar("e voltam iguais, com a largura impressa", st == 200 and r["campos"] == arte and r["largura_mm"] == 200, r)
+checar("e voltam iguais, com a largura impressa", st == 200 and sem_texto(r["campos"]) == arte and r["largura_mm"] == 200, r)
 checar("manter o próprio nome não é repetição", r.get("nome") == f"Vale Natal {marca}", r)
 
 print("5. a imagem")
@@ -218,7 +224,7 @@ st, r = enviar(vale, imagem(1280, 905), token=token)
 primeira = r.get("imagem_url")
 checar("PNG entra, com as medidas",
        st == 200 and (r.get("imagem_largura"), r.get("imagem_altura")) == (1280, 905), (st, r))
-checar("e os campos continuam", r.get("campos") == arte, r)
+checar("e os campos continuam", sem_texto(r.get("campos") or []) == arte, r)
 st, _b, tipo = baixar(primeira or "/nada")
 checar("a arte abre", st == 200 and tipo.startswith("image/"), (st, tipo))
 st, r = enviar(vale, imagem(800, 400, girada=True), "image/jpeg", "foto.jpg", token)

@@ -592,6 +592,8 @@ label.campo input, label.campo select, label.campo textarea {
   width: 100%; max-width: var(--largura); padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
   background: var(--superficie); border-top: 1px solid var(--linha);
 }
+/* 🔑 (03/12/2026) Em Meus vales, o saldo é o que o cliente procura: em destaque. */
+.saldo-vale { font: 800 20px/1.2 var(--sans); color: var(--erva-texto); }
 .abas-botoes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 /* 🔑 O crédito (pedido do dono, 03/12/2026): DENTRO da barra das abas, um traço fino e o texto.
    ⚠️ Ele soma ~16 px à barra: as folgas que dependem da altura dela (corpo, carrinho, confirmar,
@@ -1531,6 +1533,11 @@ document.documentElement.lang = LOCALE;
 
 /* O dicionário: "frase em português": ["inglês", "alemão"]. */
 const TRADUCOES = {
+  // ---- Meus vales mais à vista (03/12/2026)
+  "Seus vales e o saldo": ["Your gift cards and balance", "Ihre Gutscheine und das Guthaben"],
+  "Saldo: R$ {saldo}": ["Balance: R$ {saldo}", "Guthaben: R$ {saldo}"],
+  "Código terminado em {fim}": ["Code ending in {fim}", "Code endet auf {fim}"],
+  "Pedido em {dia}": ["Ordered on {dia}", "Bestellt am {dia}"],
   // ---- layout novo (protótipo aprovado pelo dono, 05/11/2026)
   "Bom dia!": ["Good morning!", "Guten Morgen!"],
   "Boa tarde!": ["Good afternoon!", "Guten Tag!"],
@@ -2234,6 +2241,15 @@ function montarPortaDoVale() {
   b.innerHTML = `<span class="ico">${ICONES.presente}</span><span class="texto-atalho"><strong>${esc(t("Vale-presente"))}</strong><small>${esc(t("Compre e pague por Pix"))}</small></span>`;
   b.addEventListener("click", () => abrirVale());
   $("#atalhos").appendChild(b);
+  // 🔑 (03/12/2026, pedido do dono) "Meus vales" mais à vista: um atalho próprio no início, e não só dentro do
+  // vale-presente — é onde o cliente volta para ver o saldo.
+  const m = document.createElement("button");
+  m.type = "button";
+  m.className = "atalho atalho-vale";
+  m.id = "ir-meus-vales";
+  m.innerHTML = `<span class="ico">${ICONES.presente}</span><span class="texto-atalho"><strong>${esc(t("Meus vales"))}</strong><small>${esc(t("Seus vales e o saldo"))}</small></span>`;
+  m.addEventListener("click", () => mostrarMeusVales());
+  $("#atalhos").appendChild(m);
 }
 
 /* ===========================================================================
@@ -3548,7 +3564,9 @@ function mostrarCompra(c) {
   $("#recibo-vale").innerHTML = `<span>${esc(c.modelo)}</span><b>R$ ${dinheiro(c.valor)}</b>
     ${c.preco && c.preco < c.valor ? `<span>${esc(t("Você paga R$ {preco}", { preco: dinheiro(c.preco) }))}</span>` : ""}
     ${c.recebe ? `<span>${esc(t("Para {nome}", { nome: c.recebe }))}</span>` : ""}
-    <span>${esc(t("Referência {ref}", { ref: c.referencia }))}</span>`;
+    ${c.situacao === "ATIVO" && c.saldo !== null ? `<span class="saldo-vale">${esc(t("Saldo: R$ {saldo}", { saldo: dinheiro(c.saldo) }))}</span>` : ""}
+    ${c.codigo_final ? `<span>${esc(t("Código terminado em {fim}", { fim: c.codigo_final }))}</span>` : ""}
+    ${aguardando ? `<span>${esc(t("Referência {ref}", { ref: c.referencia }))}</span>` : ""}`;
   avisar("#situacao-vale", textoDaCompra(c), c.situacao === "CANCELADO");
   const comPix = aguardando && !!c.pix;
   $("#bloco-pix").hidden = !comPix;
@@ -3653,9 +3671,16 @@ async function mostrarMeusVales() {
     const el = document.createElement("div");
     el.className = "pedido-meu";
     el.dataset.vale = c.referencia;
-    el.innerHTML = `<span class="situacao">${esc(t("R$ {valor} · {situacao}", { valor: dinheiro(c.valor), situacao: t(situacao) }))}</span>
+    // 🔑 (03/12/2026, pedido do dono) O SALDO em destaque e o código; a referência do Pix (VALE…) não aparece aqui
+    // — ela só serve para a casa achar o Pix no extrato, e fica na tela de pagamento.
+    const pago = c.situacao === "ATIVO";
+    el.innerHTML = `${pago && c.saldo !== null
+        ? `<span class="saldo-vale">${esc(t("Saldo: R$ {saldo}", { saldo: dinheiro(c.saldo) }))}</span>` : ""}
+      <span class="situacao">${esc(t("R$ {valor} · {situacao}", { valor: dinheiro(c.valor), situacao: t(situacao) }))}</span>
       <span>${esc(c.modelo)}${c.recebe ? " · " + esc(t("para {nome}", { nome: c.recebe })) : ""}</span>
-      <small>${esc(t("Pedido em {dia} · {ref}", { dia: diaDoVale(c.criado_em), ref: c.referencia }))}</small>`;
+      ${c.codigo_final ? `<span>${esc(t("Código terminado em {fim}", { fim: c.codigo_final }))}</span>` : ""}
+      <small>${pago && c.validade ? esc(t("Usar até {dia}.", { dia: diaDoVale(c.validade) }))
+        : esc(t("Pedido em {dia}", { dia: diaDoVale(c.criado_em) }))}</small>`;
     const b = document.createElement("button");
     b.className = "item";
     b.textContent = c.situacao === "AGUARDANDO" ? t("Pagar e enviar o comprovante") : t("Ver");

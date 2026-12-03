@@ -660,6 +660,17 @@ export default function PaginaEmissao() {
                   {v.origem === "ANTIGO" && v.motivo && <> · {v.motivo}</>}
                 </p>
               )}
+              {/* 🔑 (03/12/2026, pedido do dono) Depois de aprovado, o comprovante que o cliente anexou no site
+                  continua à vista no vale comprado — para conferir depois. */}
+              {v.situacao !== "AGUARDANDO" && v.tem_comprovante && (
+                <p className="text-[13.5px] text-suave" data-comprovante-pago>
+                  Comprovante do Pix enviado pelo cliente em {momento(v.comprovante_em!)} ·{" "}
+                  <button type="button" className="link-acao" data-acao="comprovante"
+                          onClick={() => void emissao.abrirComprovante(v.id).catch((e) => setErro(frase(e)))}>
+                    ver o comprovante
+                  </button>
+                </p>
+              )}
               {v.situacao === "ATIVO" && (v.telefone || v.enviado_em) && (
                 <p className="text-[13.5px] text-suave" data-envio>
                   {v.telefone && <>WhatsApp {telefoneNaTela(v.telefone)}</>}

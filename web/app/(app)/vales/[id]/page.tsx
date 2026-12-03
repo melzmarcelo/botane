@@ -22,6 +22,7 @@ import SeletorDeCor from "./seletor-de-cor";
 const soDados = (v: vales.ValeModelo): vales.ValeModeloDados => ({
   nome: v.nome, vigencia_de: v.vigencia_de, vigencia_ate: v.vigencia_ate, ativo: v.ativo,
   largura_mm: v.largura_mm, campos: v.campos, valores: v.valores, validade_meses: v.validade_meses,
+  codigo_mascara: v.codigo_mascara || vales.MASCARA_PADRAO,
   no_site: v.no_site, desconto_tipo: v.desconto_tipo, desconto: v.desconto,
 });
 
@@ -109,7 +110,14 @@ export default function PaginaDoVale() {
   }
 
   const campo = dados.campos.find((c) => c.campo === escolhido) ?? null;
-  const rotulo = (n: vales.NomeDoCampo) => opcoes.find((o) => o.campo === n)?.rotulo ?? n;
+  const rotulo = (n: vales.NomeDoCampo) => vales.ehTextoLivre(n)
+    ? `Texto livre: ${dados.campos.find((c) => c.campo === n)?.texto ?? ""}`
+    : opcoes.find((o) => o.campo === n)?.rotulo ?? n;
+  // 🔑 03/12/2026 (pedido do dono): textos livres, quantos a arte quiser (até 9) — o "Usar até:" de antes vira um.
+  const textosNaArte = dados.campos.filter((c) => vales.ehTextoLivre(c.campo));
+  const proximoTexto = vales.TEXTOS_LIVRES.find((t) => !dados.campos.some((c) => c.campo === t));
+  const mascaraOk = vales.sorteadosDaMascara(dados.codigo_mascara) >= 6 && vales.sorteadosDaMascara(dados.codigo_mascara) <= 20
+    && /^[A-Za-z0-9 .\-/]+$/.test(dados.codigo_mascara);
   const dpi = vale.imagem_largura ? vales.pontosPorPolegada(vale.imagem_largura, dados.largura_mm || 1) : 0;
   const alturaMm = vale.imagem_largura && vale.imagem_altura
     ? Math.round((dados.largura_mm * vale.imagem_altura) / vale.imagem_largura) : 0;
@@ -285,6 +293,23 @@ export default function PaginaDoVale() {
                      value={dados.validade_meses || ""} disabled={parado}
                      onChange={(e) => mudar({ validade_meses: Number(e.target.value) })} />
             </Campo>
+            {/* 🔑 183 (03/12/2026, pedido do dono): o tamanho e a máscara do código. */}
+            <Campo rotulo="Máscara do código"
+                   dica="X = letra ou número, 9 = só número; traço, espaço e letras fixas saem como estão. De 6 a 20 posições. Vale para os próximos vales.">
+              <input className={`campo mono uppercase ${mascaraOk ? "" : "border-alerta"}`} id="vale-mascara" maxLength={40}
+                     value={dados.codigo_mascara} disabled={parado}
+                     onChange={(e) => mudar({ codigo_mascara: e.target.value.toUpperCase() })} />
+            </Campo>
+            <p className="-mt-2 text-[13px]" id="vale-mascara-exemplo">
+              {mascaraOk ? (
+                <>Exemplo: <b className="mono">{vales.exemploDaMascara(dados.codigo_mascara)}</b>{" "}
+                  <span className="text-suave">({vales.sorteadosDaMascara(dados.codigo_mascara)} posições sorteadas)</span></>
+              ) : (
+                <span className="text-alerta">
+                  Use de 6 a 20 posições sorteadas (X ou 9) — agora são {vales.sorteadosDaMascara(dados.codigo_mascara)}.
+                </span>
+              )}
+            </p>
             {/* 173: a venda pelo site. Precisa também da venda ligada e da chave Pix (Venda pelo site). */}
             <label className="flex items-start gap-2">
               <input type="checkbox" id="vale-no-site" className="mt-1" checked={dados.no_site} disabled={parado}
@@ -330,11 +355,43 @@ export default function PaginaDoVale() {
                   </div>
                 );
               })}
+              {/* 🔑 03/12/2026 (pedido do dono): textos livres — escritos aqui, iguais em todo vale do modelo. */}
+              {textosNaArte.map((t) => (
+                <div key={t.campo} className="flex items-center justify-between gap-2" data-texto-livre={t.campo}>
+                  <span className="min-w-0 truncate">
+                    <span className="text-suave">Texto:</span> “{t.texto}”
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3">
+                    <input type="color" data-cor={t.campo} aria-label="Cor do texto livre" title="Cor"
+                           value={t.cor} disabled={parado}
+                           className="h-7 w-9 cursor-pointer rounded border border-linha bg-transparent p-0.5"
+                           onChange={(e) => mudarCampo(t.campo, { cor: e.target.value.toUpperCase() })} />
+                    <button type="button" className="link-acao" aria-pressed={escolhido === t.campo}
+                            onClick={() => setEscolhido(t.campo)}>
+                      {escolhido === t.campo ? "escolhido" : "ajustar"}
+                    </button>
+                    <button type="button" className="link-acao link-acao-erro" disabled={parado}
+                            onClick={() => marcar(t.campo, false)}>tirar</button>
+                  </span>
+                </div>
+              ))}
+              {proximoTexto && (
+                <button type="button" className="link-acao self-start" id="mais-texto-livre" disabled={parado}
+                        onClick={() => marcar(proximoTexto, true)}>
+                  + texto livre (ex.: “Usar até:”, “Emitido em:”)
+                </button>
+              )}
             </div>
 
             {campo && (
               <div className="flex flex-col gap-3 border-t border-linha pt-4" id="ajustes-do-campo">
                 <h3 className="font-bold">{rotulo(campo.campo)}</h3>
+                {vales.ehTextoLivre(campo.campo) && (
+                  <Campo rotulo="Texto">
+                    <input className="campo" id="campo-texto" maxLength={120} value={campo.texto ?? ""} disabled={parado}
+                           onChange={(e) => mudarCampo(campo.campo, { texto: e.target.value })} />
+                  </Campo>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <Campo rotulo="Letra">
                     <select className="campo" value={campo.fonte} disabled={parado}

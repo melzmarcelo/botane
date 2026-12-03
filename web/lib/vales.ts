@@ -5,7 +5,13 @@
  */
 import { api } from "@/lib/api";
 
-export type NomeDoCampo = "VALOR" | "CODIGO" | "VALIDADE" | "NOME" | "PARA";
+/** 03/12/2026: + EMISSAO (o dia em que o pagamento foi aprovado) e TEXTO1…TEXTO9 (textos livres). */
+export type TextoLivre = `TEXTO${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
+export type NomeDoCampo = "VALOR" | "CODIGO" | "VALIDADE" | "EMISSAO" | "NOME" | "PARA" | TextoLivre;
+export const TEXTOS_LIVRES: TextoLivre[] = ["TEXTO1", "TEXTO2", "TEXTO3", "TEXTO4", "TEXTO5", "TEXTO6", "TEXTO7", "TEXTO8", "TEXTO9"];
+export const ehTextoLivre = (c: NomeDoCampo): c is TextoLivre => c.startsWith("TEXTO");
+/** A máscara de sempre do código: X = letra ou número, 9 = número (183). */
+export const MASCARA_PADRAO = "XXXX-XXXX-XXXX";
 
 /** Onde uma informação aparece. ⚠️ Posição, largura e letra em % da imagem, nunca em pixel. */
 export type CampoNaArte = {
@@ -19,6 +25,8 @@ export type CampoNaArte = {
   fonte: "SERIFA" | "SEM_SERIFA";
   negrito: boolean;
   alinhamento: "ESQUERDA" | "CENTRO" | "DIREITA";
+  /** Só nos textos livres: o que sai escrito, igual em todo vale do modelo. */
+  texto?: string | null;
 };
 
 export type Situacao = "VIGENTE" | "FUTURO" | "ENCERRADO" | "INATIVO";
@@ -40,6 +48,8 @@ export type ValeModeloDados = {
   /** 177: desconto para todos os valores ("vale de R$ 100, pague R$ 90"), em % ou em reais. */
   desconto_tipo: TipoDesconto | null;
   desconto: number | null;
+  /** 183: a máscara do código (X = letra ou número, 9 = número; o resto sai como está). */
+  codigo_mascara: string;
 };
 
 export type TipoDesconto = "PERCENTUAL" | "VALOR";
@@ -93,9 +103,24 @@ export const imprimirProva = (id: number) => api.abrir(`/vales/modelos/${id}/pro
 
 /** O lugar em que uma informação recém-marcada aparece: uma embaixo da outra, sem se cobrir. */
 export const campoNovo = (campo: NomeDoCampo, ordem: number): CampoNaArte => ({
-  campo, x: 25, y: 10 + ordem * 16, largura: 50, tamanho: 7, cor: "#2F2A22",
+  campo, x: 25, y: Math.min(90, 10 + ordem * 12), largura: 50, tamanho: 7, cor: "#2F2A22",
   fonte: "SERIFA", negrito: false, alinhamento: "CENTRO",
+  ...(ehTextoLivre(campo) ? { texto: "Texto livre" } : {}),
 });
+
+/** Um exemplo de código na máscara (só para a tela mostrar como fica). */
+export function exemploDaMascara(mascara: string): string {
+  const letras = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let i = 0;
+  return mascara.toUpperCase().split("").map((ch) => {
+    if (ch === "X") return letras[(i++ * 7) % letras.length];
+    if (ch === "9") return String(2 + ((i++ * 3) % 8));
+    return ch;
+  }).join("");
+}
+
+/** Quantas posições sorteadas (X ou 9) a máscara tem — o servidor aceita de 6 a 20. */
+export const sorteadosDaMascara = (mascara: string) => mascara.toUpperCase().split("").filter((c) => c === "X" || c === "9").length;
 
 export function vigenciaEmPalavras(v: Pick<ValeModeloDados, "vigencia_de" | "vigencia_ate">): string {
   const dia = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR");

@@ -44,11 +44,11 @@ def normalizar(codigo: str) -> str:
     no papel.
     """
     c = _SO_LETRAS.sub("", (codigo or "").upper())
-    if len(c) == emissao.TAMANHO:
-        return "-".join(c[i:i + 4] for i in range(0, emissao.TAMANHO, 4))
+    # 🔑 183: a busca é pela `codigo_chave` (só letras e números), seja qual for a máscara do modelo — então
+    # aqui não se formata mais: o vale do sistema (XXXX-XXXX-XXXX ou outra máscara) e o antigo casam igual.
     if not ANTIGO_MIN <= len(c) <= ANTIGO_MAX:
-        raise HTTPException(status_code=422, detail=f"O código tem {emissao.TAMANHO} letras e números "
-                                                    "(XXXX-XXXX-XXXX). Confira o que foi digitado.")
+        raise HTTPException(status_code=422, detail="O código tem de 4 a 20 letras e números. "
+                                                    "Confira o que foi digitado.")
     return c
 
 
@@ -166,7 +166,7 @@ def ajustar_validade(cur, id_unidade: int, id_vale: int, nova: date, motivo: str
 
 def por_codigo(cur, codigo: str) -> int:
     """O id do vale deste código. Código que não existe: 404 com a mesma frase para todos."""
-    cur.execute("SELECT id FROM vales WHERE codigo = %s", (normalizar(codigo),))
+    cur.execute("SELECT id FROM vales WHERE codigo_chave = %s", (normalizar(codigo),))
     r = cur.fetchone()
     if not r:
         raise HTTPException(status_code=404, detail="Nenhum vale com este código. Confira as letras e os números.")

@@ -231,3 +231,33 @@ usada na tela e no PDF), mas só como o quadradinho nativo dentro do "ajustar" �
   (grafite padrão, preto, branco, verde, dourado, vinho; `[data-cor-rapida]`).
 - "Usar esta cor em todas" (`#cor-em-todas`), com mais de uma informação marcada.
 - Nada mudou na API nem no PDF. Cobertura: `verificar-vales.mjs` seção 4b (26 no total).
+
+## Máscara do código, data de emissão, textos livres, comprovante e Meus vales (migração 183, 03/12/2026)
+
+🔑 Pedidos do dono (03/12/2026), quatro de uma vez:
+- **Comprovante depois de aprovado** (*"manter a visualização do comprovante no vale comprado"*): na Emissão, o
+  vale pago pelo site mostra "Comprovante do Pix enviado pelo cliente em … · ver o comprovante"
+  (`[data-comprovante-pago]`); a rota `GET /vales/emissoes/{id}/comprovante` já servia qualquer situação.
+- **Tamanho e máscara do código** (183): `vale_modelos.codigo_mascara` (padrão `XXXX-XXXX-XXXX`; X = letra ou
+  número do ALFABETO sem 0/O/1/I/L, 9 = número 2–9, o resto sai como está — letras fixas, traço, ponto, barra,
+  espaço). De 6 a 20 posições sorteadas (CHECK + modelo, que passa a máscara para maiúscula). Tela: `#vale-mascara`
+  com exemplo ao vivo (`#vale-mascara-exemplo`). Vale para os PRÓXIMOS vales.
+  - 🔑 `vales.codigo_chave` (coluna GERADA: só letras e números, em maiúscula) com índice único: a busca do caixa
+    (`vales_uso.por_codigo`) e o "já existe" do vale antigo passaram a ser pela chave — digita com ou sem traço, em
+    minúscula, qualquer máscara. `normalizar` não formata mais (devolve a chave, 4 a 20).
+- **Data de emissão e textos livres** (*"disponibilizar a variável data de emissão — a data em que aprova o vale
+  pelo pagamento. Na data de vencimento retirar o Usar até e disponibilizar variável de texto livre, N destas"*):
+  - `EMISSAO` = `confirmado_em` no dia da casa; `VALIDADE` sai só com a data (o `ROTULO_VALIDADE` saiu, também do
+    cartão em branco).
+  - `TEXTO1…TEXTO9` com `texto` (até 120): iguais em todo vale, na prova e no cartão em branco. O modelo recusa
+    texto vazio. Tela: "+ texto livre" (`#mais-texto-livre`), linha `[data-texto-livre]` com cor, ajustar e tirar;
+    no ajuste, `#campo-texto`. Até 15 informações por arte.
+  - ⚠️ Modelos que já tinham a VALIDADE contando com o "Usar até:" passam a imprimir só a data: quem quiser a
+    frase põe um texto livre ao lado.
+- **Meus vales no site** (*"mais visíveis, o código, destacar o saldo, e não precisa a referência VALE1"*): atalho
+  próprio no início (`#ir-meus-vales`), saldo em destaque (`.saldo-vale`) na lista e no recibo, "Usar até" no
+  pago; a referência `VALE…` só no Pix (é por ela que a casa acha o pagamento no extrato).
+  - ⚠️ **O código NÃO foi para o site** — o site identifica só pelo telefone digitado, e o código vale dinheiro
+    (regra do cabeçalho de `vales_site.py`, cobrada pela `smoke_vales_emissao`). Perguntado ao dono; a tela já
+    mostra `codigo_final` se a API passar a mandar.
+- Cobertura: `smoke_vales_emissao.py` seção 8 (169), `smoke_vales_cadastro.py` (36), `verificar-vales.mjs` 5b (31).

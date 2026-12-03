@@ -98,7 +98,8 @@ export default function ArteDoVale({ vale, campos, opcoes, escolhido, editavel, 
            className="absolute inset-0 h-full w-full" />
       {campos.map((c) => {
         const op = opcoes.find((o) => o.campo === c.campo);
-        const texto = op?.exemplo ?? c.campo;
+        // 03/12/2026: o texto livre aparece como foi escrito (é igual em todo vale).
+        const texto = c.campo.startsWith("TEXTO") ? (c.texto || "Texto livre") : (op?.exemplo ?? c.campo);
         const px = letra(c, texto);
         return (
           <button key={c.campo} type="button" data-campo={c.campo} aria-pressed={escolhido === c.campo}

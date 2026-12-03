@@ -343,13 +343,26 @@ with get_cursor() as cur:
     n = cur.fetchone()["n"]
 checar("a impressão dos cartões fica na auditoria", n == 4, n)
 
-print("8. quem presenteia é opcional, e a validade sai como 'Usar até:'")
+print("8. quem presenteia é opcional; a validade sai só com a data; emissão e textos livres (03/12/2026)")
 import fitz  # noqa: E402  (só aqui: ler o texto do PDF)
 
 VALIDADE_NA_ARTE = {"campo": "VALIDADE", "x": 25, "y": 80, "largura": 50, "tamanho": 5}
-st, r = chamar("PUT", f"/vales/modelos/{modelo}",
-               modelo_com("Emissao pronta", valores=[500], validade_meses=12, campos=[VALOR, CODIGO, VALIDADE_NA_ARTE]), token)
-checar("o modelo ganha a validade na arte", st == 200, (st, r))
+EMISSAO_NA_ARTE = {"campo": "EMISSAO", "x": 25, "y": 88, "largura": 50, "tamanho": 4}
+USAR_ATE = {"campo": "TEXTO1", "texto": "Valido ate:", "x": 2, "y": 80, "largura": 20, "tamanho": 4}
+st, r = chamar("PUT", f"/vales/modelos/{modelo}", modelo_com(
+    "Emissao pronta", valores=[500], validade_meses=12,
+    campos=[VALOR, CODIGO, VALIDADE_NA_ARTE, {**USAR_ATE, "texto": "   "}]), token)
+checar("texto livre vazio é recusado (422)", st == 422, (st, r))
+st, r = chamar("PUT", f"/vales/modelos/{modelo}", modelo_com(
+    "Emissao pronta", valores=[500], validade_meses=12, codigo_mascara="xxx",
+    campos=[VALOR, CODIGO, VALIDADE_NA_ARTE]), token)
+checar("máscara com menos de 6 posições sorteadas: 422", st == 422, (st, r))
+st, r = chamar("PUT", f"/vales/modelos/{modelo}", modelo_com(
+    "Emissao pronta", valores=[500], validade_meses=12, codigo_mascara="bot-9999-xxxx",
+    campos=[VALOR, CODIGO, VALIDADE_NA_ARTE, EMISSAO_NA_ARTE, USAR_ATE]), token)
+checar("o modelo ganha validade, emissão, um texto livre e a máscara (em maiúscula)",
+       st == 200 and r.get("codigo_mascara") == "BOT-9999-XXXX"
+       and any(c.get("texto") == "Valido ate:" for c in r.get("campos", [])), (st, r))
 st, sem = chamar("POST", "/vales/emissoes", {"id_modelo": modelo, "valor": 500, "presenteia": "   ",
                                              "recebe": None, "chave": PREFIXO + uuid.uuid4().hex[:8]}, token)
 checar("emite sem quem presenteia (só espaços vira vazio)", st == 201 and sem["presenteia"] is None, (st, sem))
@@ -357,13 +370,24 @@ st, r = confirmar(sem["id"], forma_pagamento="PDV")
 st, b, _c = pedir("GET", f"/vales/emissoes/{sem['id']}/vale.pdf", token=token)
 texto = fitz.open(stream=b, filetype="pdf")[0].get_text() if st == 200 else ""
 validade = date.fromisoformat(r["validade"])
-checar("e imprime, com 'Usar até: dd/mm/aaaa'", f"Usar até: {validade:%d/%m/%Y}" in texto, texto)
+checar("e imprime a validade só com a data (sem 'Usar até:')",
+       f"{validade:%d/%m/%Y}" in texto and "Usar até" not in texto, texto)
+checar("a data de emissão é a da aprovação (hoje)", f"{date.today():%d/%m/%Y}" in texto, texto)
+checar("e o texto livre sai escrito", "Valido ate:" in texto, texto)
+cod = codigo_no_banco(sem["id"])
+checar("o código segue a máscara BOT-9999-XXXX",
+       bool(re.fullmatch(r"BOT-[2-9]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}", cod or "")), cod)
+st, achado = chamar("POST", "/vales/uso/consultar", {"codigo": (cod or "").replace("-", "").lower()}, token)
+checar("o caixa acha o vale digitando sem traço e em minúscula", st == 200 and achado.get("id") == sem["id"],
+       (st, achado))
 st, b, _c = pedir("GET", f"{base}?quantidade=1", token=token)
 texto = fitz.open(stream=b, filetype="pdf")[0].get_text() if st == 200 else ""
-checar("o cartão em branco traz 'Usar até:' sem data", "Usar até:" in texto and not re.search(r"\d{2}/\d{2}/\d{4}", texto), texto)
+checar("o cartão em branco não traz data nem 'Usar até:', e traz o texto livre",
+       "Usar até" not in texto and not re.search(r"\d{2}/\d{2}/\d{4}", texto) and "Valido ate:" in texto, texto)
 st, b, _c = pedir("GET", f"/vales/modelos/{modelo}/prova.pdf", token=token)
 texto = fitz.open(stream=b, filetype="pdf")[0].get_text() if st == 200 else ""
-checar("a prova mostra o exemplo com 'Usar até:'", "Usar até: 31/12/2099" in texto, texto)
+checar("a prova mostra os exemplos (vencimento e emissão) e o texto livre",
+       "31/12/2099" in texto and "01/12/2026" in texto and "Valido ate:" in texto, texto)
 
 # Venda pelo WhatsApp (dono, 02/12/2026): a conversa é no celular da loja; o sistema guarda o telefone
 # e registra o envio, que pode ser depois.

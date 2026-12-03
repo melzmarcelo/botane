@@ -46,10 +46,29 @@ def _telefone(v: str | None) -> str | None:
     return clientes.telefone_valido(v) if v else None
 
 
-def gerar_codigo() -> str:
-    """Aleatório do sistema (`secrets`), em três grupos: XXXX-XXXX-XXXX."""
-    c = "".join(secrets.choice(ALFABETO) for _ in range(TAMANHO))
-    return "-".join(c[i:i + 4] for i in range(0, TAMANHO, 4))
+MASCARA_PADRAO = "XXXX-XXXX-XXXX"
+
+
+def gerar_codigo(mascara: str | None = None) -> str:
+    """Aleatório do sistema (`secrets`), na máscara do modelo (183): X = letra ou número, 9 = número.
+
+    🔑 Pedido do dono (03/12/2026): "permitir o tamanho e máscara do código do vale". O resto da máscara
+    (traço, espaço, letras fixas) sai como está. Sem máscara, a de sempre: XXXX-XXXX-XXXX.
+    """
+    saida = []
+    for ch in (mascara or MASCARA_PADRAO):
+        if ch == "X":
+            saida.append(secrets.choice(ALFABETO))
+        elif ch == "9":
+            saida.append(secrets.choice("23456789"))
+        else:
+            saida.append(ch)
+    return "".join(saida)
+
+
+def chave_do_codigo(codigo: str) -> str:
+    """O código só com letras e números, em maiúscula — é a `vales.codigo_chave` (183)."""
+    return "".join(ch for ch in (codigo or "").upper() if ch.isascii() and ch.isalnum())
 
 
 def em_reais(v: Decimal) -> str:
@@ -198,8 +217,10 @@ def confirmar(cur, id_unidade: int, id_vale: int, valor_pago: Decimal | None, fo
         raise HTTPException(status_code=409, detail="Este vale foi cancelado.")
     # 🔑 A validade conta de HOJE, o dia da confirmação: antes disso o vale não servia para nada.
     validade = somar_meses(relogio.hoje_da_casa(), v["validade_meses"])
+    cur.execute("SELECT codigo_mascara FROM vale_modelos WHERE id = %s", (v["id_modelo"],))
+    mascara = (cur.fetchone() or {}).get("codigo_mascara")
     for _ in range(5):
-        codigo = gerar_codigo()
+        codigo = gerar_codigo(mascara)
         # ⚠️ A colisão é quase impossível, e o índice único é a garantia. O SAVEPOINT deixa tentar
         # de novo sem perder a transação.
         cur.execute("SAVEPOINT codigo_do_vale")
@@ -212,7 +233,8 @@ def confirmar(cur, id_unidade: int, id_vale: int, valor_pago: Decimal | None, fo
                 (codigo, validade, pago, forma, cupom if forma == "PDV" else None, id_usuario, id_vale))
         except Exception as e:
             cur.execute("ROLLBACK TO SAVEPOINT codigo_do_vale")
-            if getattr(getattr(e, "diag", None), "constraint_name", None) != "ux_vale_codigo":
+            if getattr(getattr(e, "diag", None), "constraint_name", None) not in ("ux_vale_codigo",
+                                                                                 "ux_vale_codigo_chave"):
                 raise
             continue
         cur.execute("RELEASE SAVEPOINT codigo_do_vale")
@@ -244,12 +266,12 @@ def cadastrar_antigo(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[di
     r = cur.fetchone()
     if r:
         v = obter(cur, id_unidade, r["id"])
-        if v["codigo"] != codigo or v["valor"] != d["valor"]:
+        if chave_do_codigo(v["codigo"]) != chave_do_codigo(codigo) or v["valor"] != d["valor"]:
             raise HTTPException(status_code=409, detail="Este cadastro já foi gravado com outros dados. "
                                                         "Feche a janela e confira a lista.")
         return v, False
     m = vales.obter(cur, id_unidade, d["id_modelo"])
-    cur.execute("SELECT 1 FROM vales WHERE codigo = %s", (codigo,))
+    cur.execute("SELECT 1 FROM vales WHERE codigo_chave = %s", (chave_do_codigo(codigo),))
     if cur.fetchone():
         raise HTTPException(status_code=409, detail="Já existe um vale com este código no sistema.")
     cur.execute("SAVEPOINT vale_antigo")
@@ -266,7 +288,7 @@ def cadastrar_antigo(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[di
         id_vale = cur.fetchone()["id"]
     except Exception as e:
         cur.execute("ROLLBACK TO SAVEPOINT vale_antigo")
-        if getattr(getattr(e, "diag", None), "constraint_name", None) == "ux_vale_codigo":
+        if getattr(getattr(e, "diag", None), "constraint_name", None) in ("ux_vale_codigo", "ux_vale_codigo_chave"):
             raise HTTPException(status_code=409, detail="Já existe um vale com este código no sistema.") from None
         raise
     cur.execute("RELEASE SAVEPOINT vale_antigo")
@@ -292,8 +314,13 @@ def valores_da_arte(v: dict) -> dict[str, str]:
     """O que se escreve na arte: os mesmos campos do cadastro, agora com os dados do vale."""
     if v["situacao"] != "ATIVO":
         raise HTTPException(status_code=409, detail="Confirme o pagamento antes de imprimir o vale.")
+    # 🔑 03/12/2026 (dono): a validade é só a data; EMISSAO = o dia em que o pagamento foi aprovado (na casa).
+    from zoneinfo import ZoneInfo
+    emissao_dia = (v["confirmado_em"].astimezone(ZoneInfo(relogio.FUSO_DA_CASA)).date()
+                   if v.get("confirmado_em") else None)
     return {"VALOR": em_reais(v["valor"]), "CODIGO": v["codigo"],
-            "VALIDADE": f"{vales.ROTULO_VALIDADE} {v['validade']:%d/%m/%Y}",
+            "VALIDADE": f"{v['validade']:%d/%m/%Y}",
+            "EMISSAO": f"{emissao_dia:%d/%m/%Y}" if emissao_dia else "",
             "NOME": v["presenteia"] or "", "PARA": v["recebe"] or ""}
 
 
