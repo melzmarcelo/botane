@@ -73,9 +73,13 @@ try {
     const e = document.querySelector("#credito");
     if (!e) return null;
     const r = e.getBoundingClientRect();
-    return { texto: e.textContent.trim(), visivel: r.height > 0 && r.width > 0, fonte: parseFloat(getComputedStyle(e).fontSize) };
+    const abas = document.querySelector("#abas");
+    return { texto: e.textContent.trim(), visivel: r.height > 0 && r.width > 0, fonte: parseFloat(getComputedStyle(e).fontSize),
+             naBarra: !!abas?.contains(e), traco: getComputedStyle(e).borderTopStyle === "solid",
+             embaixoDosBotoes: r.top >= (abas?.querySelector(".abas-botoes")?.getBoundingClientRect().bottom ?? 1e9) - 1 };
   });
   checar("o site diz Desenvolvido por Marcelo Melz", credito?.texto === "Desenvolvido por Marcelo Melz", credito);
+  checar("dentro da barra das abas, embaixo dos botões, com um traço", credito?.naBarra && credito.embaixoDosBotoes && credito.traco, credito);
   checar("visível e discreto (letra até 12 px)", credito?.visivel && credito.fonte <= 12, credito);
   await entrar(login, "/");
   await p.waitForSelector("#barra-inferior", { timeout: 30000 });

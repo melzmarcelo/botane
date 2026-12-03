@@ -1605,10 +1605,14 @@ lembrando que podemos ter N catálogos"*.
   desliga tudo. Fonte do corpo Plus Jakarta Sans (a do sistema); títulos seguem a fonte da casa.
 - Cobertura: `verificar-site-novo.mjs` (18, na bateria) + os de sempre do site.
 
-## O crédito no pé do site (03/12/2026)
+## O crédito na barra das abas (03/12/2026)
 
-Pedido do dono: *"no rodapé do app de reserva e catálogo"*, discreto e fino, "Desenvolvido por Marcelo
-Melz". É um `<p class="credito" id="credito">` no fim do `.corpo` do `site/index.html` (e da cópia em
-`web/public/portal`): aparece embaixo de qualquer tela, rolando com ela (não é barra fixa — as abas já
-ocupam o pé da janela). 11 px, cor `--tinta-suave`, linha fina em cima. ⚠️ Não vai no sistema interno
-(foi lá primeiro, e o dono corrigiu). Cobertura: `verificar-liberacao.mjs` seção 1.
+Pedido do dono: *"coloca o rodapé dentro da parte que tem os botões de início, reserva, fidelidade. Um
+traço e o texto."* "Desenvolvido por Marcelo Melz" é um `<p class="credito" id="credito">` DENTRO do
+`nav#abas`, embaixo de `.abas-botoes` (o grid dos botões saiu do `nav` para esse miolo), com
+`border-top` fino e 10,5 px na `--tinta-suave`. Vale no `site/index.html` e na cópia em `web/public/portal`.
+- ⚠️ A barra cresceu ~16 px: subiram junto a folga da `.folha` (112), o `scroll-padding-bottom` (126),
+  a barra do carrinho (104), o `#confirmar` (108) e o botão de subir (170).
+- ⚠️ Casa só com o Início não mostra a barra — e então nem o crédito (a regra de `montarAbas`).
+- ⚠️ Não vai no sistema interno (foi lá primeiro, e o dono corrigiu); antes disso, chegou a ficar no pé do
+  conteúdo, e o dono pediu dentro da barra. Cobertura: `verificar-liberacao.mjs` seção 1.
