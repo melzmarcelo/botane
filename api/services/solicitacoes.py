@@ -95,13 +95,10 @@ def criar(cur, *, id_unidade: int, corpo: dict, id_usuario: int) -> tuple[dict, 
                       observacao=(corpo.get("observacao") or "").strip() or None, chave=corpo["chave"])
     # 184: o WhatsApp da loja que ATENDE, se ela marcou "solicitação de outra loja" em Notificações da loja.
     from services import notificacoes_loja
-    cur.execute("SELECT coalesce(nullif(apelido, ''), nome) AS n FROM unidades WHERE id = %s", (id_unidade,))
-    quem = (cur.fetchone() or {}).get("n", "outra loja")
-    n_itens = len(corpo["itens"])
     notificacoes_loja.avisar(
         cur, fornecedora["id"], "solicitacao_recebida",
-        f"Solicitação nº {id_sol} de {quem}: {n_itens} {'item' if n_itens == 1 else 'itens'}. "
-        "Veja em Estoque › Transferência › Solicitação.", str(id_sol))
+        [notificacoes_loja.loja(cur, id_unidade), id_sol, notificacoes_loja.loja(cur, fornecedora["id"]),
+         len(corpo["itens"])], str(id_sol))
     return obter(cur, id_sol), True
 
 

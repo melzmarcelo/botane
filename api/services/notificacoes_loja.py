@@ -4,8 +4,9 @@
 sendo tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, ordem de compra, transferências
 etc."*
 
-- **Um modelo só** (`ALERTA_LOJA` em `whatsapp.EVENTOS`, "Aviso automático do {{1}}: {{2}}. Confira…"): o liga/desliga, o nome do modelo e o
-  número por onde sai ficam na aba WhatsApp, como os outros avisos. Aqui: os TELEFONES que recebem e os TIPOS.
+- **Um aviso** (`ALERTA_LOJA` em `whatsapp.EVENTOS`: o liga/desliga e o número por onde sai, na aba WhatsApp) e
+  **um modelo de Utilidade por tipo** (`MODELOS`, 185 — o modelo único de texto livre a Meta via como Marketing).
+  Aqui: os TELEFONES que recebem, os TIPOS e o texto de cada modelo.
 - Dois jeitos de nascer um aviso:
   * **na hora** (`avisar`): reserva nova pelo site, pedido novo pelo site, remessa a caminho, solicitação de outra loja;
   * **pela central de alertas** (`varrer`, a cada 10 min no laço do WhatsApp): o mesmo `alertas.levantar` da tela de
@@ -49,15 +50,80 @@ DA_CENTRAL = {
 TIPOS = {**NA_HORA, **DA_CENTRAL}
 MAX_TELEFONES = 5
 
+# 🔑 (185, 04/12/2026) UM MODELO DE UTILIDADE POR TIPO, com o texto fixo. O modelo único de texto livre ("Aviso do
+# {{1}}: {{2}}") a Meta classificava como Marketing, mesmo reescrito — decisão do dono: um por tipo.
+# ⚠️ Regras da Meta: não começar nem terminar em variável; poucas variáveis para o tamanho. O texto aqui é o MESMO
+# cadastrado na Meta (o nome do modelo é a chave); mudar um pede mudar o outro.
+_ALERTA = "Alerta da loja {{1}}: {{2}} "
+MODELOS: dict[str, dict] = {
+    "reserva_nova": {"modelo": "botane_loja_reserva_nova", "variaveis": ["loja", "cliente", "dia", "hora", "pessoas"],
+                     "texto": "Nova reserva pelo site na loja {{1}}: {{2}}, dia {{3}} às {{4}}, {{5}} pessoa(s). "
+                              "Veja os detalhes na agenda de reservas do sistema."},
+    "pedido_novo": {"modelo": "botane_loja_pedido_novo", "variaveis": ["numero", "loja", "cliente", "total"],
+                    "texto": "Novo pedido nº {{1}} pelo site na loja {{2}}: cliente {{3}}, total de R$ {{4}}. "
+                             "Confirme o pedido no painel de pedidos do sistema."},
+    "remessa_a_caminho": {"modelo": "botane_loja_remessa", "variaveis": ["numero", "origem", "destino", "itens"],
+                          "texto": "A remessa de estoque nº {{1}} saiu da loja {{2}} para a loja {{3}} com {{4}} "
+                                   "item(ns). Confira e registre o recebimento no sistema."},
+    "solicitacao_recebida": {"modelo": "botane_loja_solicitacao", "variaveis": ["solicitante", "numero", "loja", "itens"],
+                             "texto": "A loja {{1}} enviou a solicitação de produtos nº {{2}} para a loja {{3}}, com "
+                                      "{{4}} item(ns). Atenda a solicitação no sistema."},
+    "gondolas.ruptura": {"modelo": "botane_loja_gondola",
+                         "texto": _ALERTA + "produto(s) estão com a gôndola vazia ou no ponto de reposição. Faça a "
+                                            "reposição pelo sistema."},
+    "compras.ordem_aguardando": {"modelo": "botane_loja_ordem_aprovar",
+                                 "texto": _ALERTA + "item(ns) da ordem de compra aguardam aprovação. Aprove ou recuse "
+                                                    "no sistema."},
+    "compras.ordem_a_comprar": {"modelo": "botane_loja_ordem_comprar",
+                                "texto": _ALERTA + "item(ns) aprovados da ordem de compra aguardam a compra. Registre a "
+                                                   "compra no sistema."},
+    "vales.comprovante": {"modelo": "botane_loja_vale_comprovante",
+                          "texto": _ALERTA + "vale(s) vendido(s) pelo site têm comprovante de pagamento para conferir. "
+                                             "Confira no sistema."},
+    "pedidos.parados": {"modelo": "botane_loja_pedido_parado",
+                        "texto": _ALERTA + "pedido(s) do site aguardam confirmação há mais de 15 minutos. Responda no "
+                                           "painel de pedidos."},
+    "pedidos.sem_pdv": {"modelo": "botane_loja_pedido_sem_pdv",
+                        "texto": _ALERTA + "pedido(s) confirmado(s) ainda não foram lançados no PDV. Lance no PDV e "
+                                           "marque no sistema."},
+    "estoque.negativo": {"modelo": "botane_loja_estoque_negativo",
+                         "texto": _ALERTA + "produto(s) estão com saldo negativo no estoque. Confira os saldos no "
+                                            "sistema."},
+    "estoque.minimo": {"modelo": "botane_loja_estoque_minimo",
+                       "texto": _ALERTA + "produto(s) estão abaixo do estoque mínimo. Confira a reposição no sistema."},
+    "estoque.vencido": {"modelo": "botane_loja_lote_vencido",
+                        "texto": _ALERTA + "lote(s) no estoque passaram da validade. Confira os lotes no sistema."},
+    "etiquetas.vencidas": {"modelo": "botane_loja_etiqueta_vencida",
+                           "texto": _ALERTA + "etiqueta(s) de validade venceram. Confira as etiquetas no sistema."},
+    "patrimonio.critico_parado": {"modelo": "botane_loja_equipamento_parado",
+                                  "texto": _ALERTA + "equipamento(s) crítico(s) estão parados. Confira o patrimônio "
+                                                     "no sistema."},
+    "inventario.terminado": {"modelo": "botane_loja_inventario",
+                             "texto": _ALERTA + "contagem(ns) de inventário terminaram e aguardam o fechamento. Feche "
+                                                "a contagem no sistema."},
+    "integracao.pdv": {"modelo": "botane_loja_pdv_falhou",
+                       "texto": "Alerta da loja {{1}}: a busca das vendas no PDV falhou {{2}} vez(es). Confira a "
+                                "integração no sistema."},
+}
+for _m in MODELOS.values():
+    _m.setdefault("variaveis", ["loja", "quantidade"])
+
+
+def montar(tipo: str, variaveis: list) -> str:
+    texto = MODELOS[tipo]["texto"]
+    for n, v in enumerate(variaveis, start=1):
+        texto = texto.replace("{{%d}}" % n, str(v))
+    return texto
+
 
 def configuracao(cur, id_unidade: int) -> dict:
     cur.execute("SELECT telefones, tipos FROM loja_notificacoes WHERE id_unidade = %s", (id_unidade,))
     r = cur.fetchone() or {}
     aviso = whatsapp._avisos(cur, id_unidade)[EVENTO]
-    return {"ligado": aviso["ativo"], "modelo": aviso["modelo"],
-            "texto_do_modelo": whatsapp.EVENTOS[EVENTO]["texto"],
+    return {"ligado": aviso["ativo"],
             "telefones": list(r.get("telefones") or []), "tipos": list(r.get("tipos") or []),
-            "opcoes": [{"tipo": k, "nome": v, "quando": "na hora" if k in NA_HORA else "central de alertas"}
+            "opcoes": [{"tipo": k, "nome": v, "quando": "na hora" if k in NA_HORA else "central de alertas",
+                        "modelo": MODELOS[k]["modelo"], "texto_do_modelo": MODELOS[k]["texto"]}
                        for k, v in TIPOS.items()]}
 
 
@@ -98,9 +164,15 @@ def _texto(t: str, limite: int = 900) -> str:
     return t if len(t) <= limite else t[:limite - 1].rstrip() + "…"
 
 
-def avisar(cur, id_unidade: int, tipo: str, texto: str, chave: str) -> int:
+def loja(cur, id_unidade: int) -> str:
+    """O nome curto da loja, já limpo para variável de modelo."""
+    return _texto(_loja(cur, id_unidade), 60)
+
+
+def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str) -> int:
     """Põe o aviso na fila para cada telefone da loja — se o tipo está marcado e o aviso ALERTA_LOJA, ligado.
 
+    `variaveis` na ordem de `MODELOS[tipo]["variaveis"]` (185: cada tipo tem o seu modelo na Meta).
     `chave` identifica o fato (a reserva 12, a remessa 30): a mesma não entra duas vezes. Devolve quantas entraram.
     ⚠️ Nunca levanta: é chamado na transação de outra coisa (a reserva, a remessa), e um aviso que falha não pode
     desfazer o fato.
@@ -113,10 +185,12 @@ def avisar(cur, id_unidade: int, tipo: str, texto: str, chave: str) -> int:
         r = cur.fetchone()
         n = 0
         if r and tipo in (r["tipos"] or []) and r["telefones"]:
-            loja = _texto(_loja(cur, id_unidade), 60)
+            vs = [_texto(str(v), 200) for v in variaveis]
+            if len(vs) != len(MODELOS[tipo]["variaveis"]):
+                raise ValueError(f"{tipo}: {len(vs)} variáveis, o modelo pede {len(MODELOS[tipo]['variaveis'])}")
             for tel in r["telefones"]:
-                n += whatsapp.enfileirar(cur, id_unidade, EVENTO, f"{tipo}:{chave}:{tel}", tel,
-                                         [loja, _texto(texto)])
+                n += whatsapp.enfileirar(cur, id_unidade, EVENTO, f"{tipo}:{chave}:{tel}", tel, vs,
+                                         modelo=MODELOS[tipo]["modelo"], texto=montar(tipo, vs))
         cur.execute("RELEASE SAVEPOINT notificacao_loja")
         return n
     except Exception as e:  # noqa: BLE001
@@ -147,8 +221,8 @@ def varrer(cur) -> int:
             a = atuais.get(chave)
             q = int(a["quantidade"]) if a else 0
             if a and q > antes.get(chave, 0):
-                texto = f"{a['titulo']}: {q}. {a['detalhe']}"
-                n += avisar(cur, l["id_unidade"], chave, texto, f"{q}:{whatsapp.agora_da_casa():%Y%m%d%H%M}")
+                n += avisar(cur, l["id_unidade"], chave, [loja(cur, l["id_unidade"]), q],
+                            f"{q}:{whatsapp.agora_da_casa():%Y%m%d%H%M}")
             if q != antes.get(chave, 0):
                 cur.execute(
                     """INSERT INTO loja_notificacoes_estado (id_unidade, chave, quantidade, notificado_em)

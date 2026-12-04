@@ -978,9 +978,8 @@ def marcar_reserva(id_unidade: int, corpo: ReservaDoSite, pedido: Request) -> di
         # 184: e o WhatsApp da LOJA, se ela marcou "reserva nova" em Notificações da loja.
         notificacoes_loja.avisar(
             cur, id_unidade, "reserva_nova",
-            f"Nova reserva pelo site: {cliente['nome']}, {corpo.data:%d/%m} às {corpo.hora:%H:%M}, "
-            f"{corpo.pessoas} pessoa(s), {'confirmada' if feita['status'] == 'CONFIRMADA' else 'aguardando a casa confirmar'}. "
-            f"Telefone {cliente['telefone']}.", str(feita["id"]))
+            [notificacoes_loja.loja(cur, id_unidade), cliente["nome"], f"{corpo.data:%d/%m}", f"{corpo.hora:%H:%M}",
+             corpo.pessoas], str(feita["id"]))
 
         return {
             "status": feita["status"],

@@ -61,7 +61,7 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
 
   return (
     <Cartao titulo="Notificações da loja"
-            descricao={`Avisos para os telefones da equipe, todos num modelo só (${dados.modelo}: "${dados.texto_do_modelo}").`}>
+            descricao="Avisos para os telefones da equipe. Cada aviso sai pelo seu modelo aprovado na Meta (lista no fim do cartão).">
       <div className="flex flex-col gap-5" id="notificacoes-loja">
         {!dados.ligado && (
           <Aviso tipo="info">
@@ -109,6 +109,23 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
           <Etiqueta cor="neutro">dica</Etiqueta> Use &quot;Testar&quot; no aviso &quot;Notificações da loja&quot; para ver
           a mensagem chegar antes de ligar tudo.
         </p>
+        <details id="notif-modelos">
+          <summary className="cursor-pointer text-[13.5px]">Modelos na Meta (Utilidade, Português BR) — um por aviso</summary>
+          <div className="grid-rolante mt-2">
+            <table className="tabela">
+              <thead><tr><th>Aviso</th><th>Modelo</th><th>Texto</th></tr></thead>
+              <tbody>
+                {dados.opcoes.map((o) => (
+                  <tr key={o.tipo}>
+                    <td>{o.nome}</td>
+                    <td className="mono text-[12.5px]">{o.modelo}</td>
+                    <td className="text-[12.5px]">{o.texto_do_modelo}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
         {podeEditar && (
           <div className="flex justify-end">
             <button className="btn btn-primario" id="notif-salvar" onClick={() => void salvar()} aria-busy={ocupado}

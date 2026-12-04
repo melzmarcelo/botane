@@ -113,11 +113,10 @@ export const testarWhatsapp = (idLoja: number, telefone: string, evento: string)
 /** 184: as notificações para o WhatsApp da LOJA (o liga/desliga é o aviso ALERTA_LOJA). */
 export type NotificacoesDaLoja = {
   ligado: boolean;
-  modelo: string;
-  texto_do_modelo: string;
   telefones: string[];
   tipos: string[];
-  opcoes: { tipo: string; nome: string; quando: "na hora" | "central de alertas" }[];
+  // 185: cada tipo tem o seu modelo de Utilidade na Meta (nome e texto exatos).
+  opcoes: { tipo: string; nome: string; quando: "na hora" | "central de alertas"; modelo: string; texto_do_modelo: string }[];
 };
 
 export const obterNotificacoesDaLoja = (idLoja: number) =>

@@ -361,11 +361,9 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
     if modo != "MESA":
         from services import notificacoes_loja
         total = f"{tot['total']:.2f}".replace(".", ",")
-        como = "retirada na loja" if modo == "RETIRADA" else "entrega"
         notificacoes_loja.avisar(
             cur, id_unidade, "pedido_novo",
-            f"Novo pedido nº {numero} pelo site: {cliente['nome']}, {como}, total R$ {total}. "
-            "Confirme no painel de pedidos.", str(id_pedido))
+            [numero, notificacoes_loja.loja(cur, id_unidade), cliente["nome"], total], str(id_pedido))
     return publico(cur, id_pedido) | {"repetido": False}
 
 

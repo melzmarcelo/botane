@@ -118,15 +118,16 @@ EVENTOS: dict[str, dict] = {
         "variaveis": ["nome", "numero", "casa", "retirada/entrega", "quando", "total"],
         "categoria": "Utilidade",
     },
-    # 🔑 (184, 04/12/2026, pedido do dono) As notificações para o WhatsApp da LOJA, todas num modelo só: o texto
-    # do aviso vai em {{2}}. Quais avisos e para quais telefones: `services/notificacoes_loja.py`.
+    # 🔑 (184/185, 04/12/2026, pedido do dono) As notificações para o WhatsApp da LOJA. Este aviso é o liga/desliga
+    # e o número por onde saem; o MODELO é um por tipo de aviso (`notificacoes_loja.MODELOS`): o modelo único de
+    # texto livre a Meta classificava como Marketing. O `modelo` aqui é só o do botão Testar.
     "ALERTA_LOJA": {
         "nome": "Notificações da loja (reserva, gôndola, ordem de compra, transferência…)",
-        "quando": "Quando acontece um dos avisos marcados em Notificações da loja",
-        "modelo": "botane_alerta_loja",
-        # ⚠️ A Meta recusa modelo que começa ou termina em variável: daí o fecho fixo.
-        "texto": "Aviso automático do {{1}}: {{2}}. Confira os detalhes no sistema de gestão.",
-        "variaveis": ["loja", "aviso"],
+        "quando": "Quando acontece um dos avisos marcados em Notificações da loja — um modelo por tipo (veja o cartão)",
+        "modelo": "botane_loja_estoque_minimo",
+        "texto": "Alerta da loja {{1}}: {{2}} produto(s) estão abaixo do estoque mínimo. Confira a reposição "
+                 "no sistema.",
+        "variaveis": ["loja", "quantidade"],
         "categoria": "Utilidade",
     },
     "ANIVERSARIO": {
@@ -352,12 +353,15 @@ def enfileirar(cur, id_unidade: int, evento: str, chave: str, telefone: str | No
                variaveis: list, *, nome: str | None = None, id_reserva: int | None = None,
                id_cliente: int | None = None, agendada_para: datetime | None = None,
                ignorar_aviso: bool = False, id_pedido: int | None = None,
-               id_whatsapp: int | None = None) -> bool:
+               id_whatsapp: int | None = None, modelo: str | None = None,
+               texto: str | None = None) -> bool:
     """Põe a mensagem na fila — se a loja tem número conectado e o aviso está ligado.
 
     ⚠️ **A mesma mensagem não entra duas vezes** (índice único em evento + chave): o
     disparo pode ser chamado de novo sem medo.
     🔑 O número por onde sai é decidido AQUI e gravado na mensagem (`_por_onde`).
+    🔑 (185) `modelo`/`texto`: a mensagem com modelo PRÓPRIO (as notificações da loja, um por tipo de aviso); sem
+    eles, vale o modelo e o texto do aviso.
     """
     if not ignorar_aviso and not _avisos(cur, id_unidade)[evento]["ativo"]:
         return False
@@ -371,12 +375,12 @@ def enfileirar(cur, id_unidade: int, evento: str, chave: str, telefone: str | No
     cur.execute(
         """INSERT INTO whatsapp_mensagens (id_unidade, evento, chave, id_reserva, id_cliente,
                                            telefone, nome, variaveis, texto, agendada_para,
-                                           id_pedido, id_whatsapp)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, now()), %s, %s)
+                                           id_pedido, id_whatsapp, modelo)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, now()), %s, %s, %s)
            ON CONFLICT (id_unidade, evento, chave) DO NOTHING RETURNING id""",
         (id_unidade, evento, chave, id_reserva, id_cliente, fone, nome, json.dumps(vs),
-         _montar(evento, vs) if evento != RESPOSTA else vs[0], agendada_para, id_pedido,
-         numero["id"]),
+         texto or (_montar(evento, vs) if evento != RESPOSTA else vs[0]), agendada_para, id_pedido,
+         numero["id"], modelo),
     )
     return cur.fetchone() is not None
 
@@ -519,7 +523,7 @@ def _payload(msg: dict, aviso: dict | None) -> dict:
         componentes.append({"type": "button", "sub_type": "quick_reply", "index": str(i),
                             "parameters": [{"type": "payload", "payload": f"{acao}:{msg['id']}"}]})
     return {"messaging_product": "whatsapp", "to": msg["telefone"], "type": "template",
-            "template": {"name": aviso["modelo"], "language": {"code": aviso["idioma"]},
+            "template": {"name": msg.get("modelo") or aviso["modelo"], "language": {"code": aviso["idioma"]},
                          "components": componentes}}
 
 
@@ -568,7 +572,7 @@ def processar_fila(limite: int = 20) -> int:
     """Envia o que venceu. ⚠️ `SKIP LOCKED`: dois processos nunca pegam a mesma mensagem."""
     with get_cursor() as cur:
         cur.execute(
-            """SELECT id, id_unidade, evento, telefone, variaveis, texto, tentativas, id_whatsapp
+            """SELECT id, id_unidade, evento, telefone, variaveis, texto, tentativas, id_whatsapp, modelo
                  FROM whatsapp_mensagens
                 WHERE status = 'FILA' AND agendada_para <= now()
                 ORDER BY agendada_para, id LIMIT %s FOR UPDATE SKIP LOCKED""",

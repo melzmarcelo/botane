@@ -50,13 +50,24 @@ class Desfazer(Exception):
 
 
 def mensagens(cur):
-    cur.execute("""SELECT telefone, texto, chave FROM whatsapp_mensagens
+    cur.execute("""SELECT telefone, texto, chave, modelo FROM whatsapp_mensagens
                     WHERE id_unidade = %s AND evento = 'ALERTA_LOJA' ORDER BY id""", (LOJA,))
     return [dict(r) for r in cur.fetchall()]
 
 
-print("1. a regra, numa transação desfeita no fim")
+print("0. os modelos (185): um por tipo, dentro das regras da Meta")
+import re as _re  # noqa: E402
+checar("todo tipo tem o seu modelo, e os nomes não se repetem",
+       set(nl.MODELOS) == set(nl.TIPOS) and len({m["modelo"] for m in nl.MODELOS.values()}) == len(nl.MODELOS))
+ruins = [k for k, m in nl.MODELOS.items()
+         if _re.match(r"\s*\{\{", m["texto"]) or _re.search(r"\}\}\W*$", m["texto"])
+         or _re.findall(r"\{\{(\d+)\}\}", m["texto"]) != [str(i) for i in range(1, len(m["variaveis"]) + 1)]
+         or not _re.fullmatch(r"[a-z0-9_]{1,80}", m["modelo"])]
+checar("nenhum começa ou termina em variável, e as variáveis vão 1, 2, 3… na ordem", not ruins, ruins)
+
+print("\n1. a regra, numa transação desfeita no fim")
 levantar_original = alertas.levantar
+RES = ["Loja", "Ana", "12/12", "20:00", 2]
 try:
     with get_cursor() as cur:
         cur.execute("DELETE FROM whatsapp_mensagens WHERE id_unidade = %s AND evento = 'ALERTA_LOJA'", (LOJA,))
@@ -66,7 +77,7 @@ try:
         cur.execute("""INSERT INTO unidade_whatsapps (id_unidade, rotulo, numero, principal, conectado, modo)
                        VALUES (%s, 'Teste', '(47) 90000-0001', true, true, 'simulado')""", (LOJA,))
 
-        checar("sem configuração, nada entra", nl.avisar(cur, LOJA, "reserva_nova", "x", "1") == 0)
+        checar("sem configuração, nada entra", nl.avisar(cur, LOJA, "reserva_nova", RES, "1") == 0)
         try:
             nl.salvar(cur, LOJA, ["123"], [], 1)
             checar("telefone sem DDD é recusado", False)
@@ -83,24 +94,24 @@ try:
                cfg["telefones"] == ["47999990001", "47999990002"] and cfg["tipos"] == ["reserva_nova", "gondolas.ruptura"],
                cfg)
 
-        checar("com o aviso ALERTA_LOJA desligado, nada entra", nl.avisar(cur, LOJA, "reserva_nova", "x", "1") == 0)
+        checar("com o aviso ALERTA_LOJA desligado, nada entra", nl.avisar(cur, LOJA, "reserva_nova", RES, "1") == 0)
         cur.execute("""INSERT INTO whatsapp_avisos (id_unidade, evento, ativo) VALUES (%s, 'ALERTA_LOJA', true)
                        ON CONFLICT (id_unidade, evento) DO UPDATE SET ativo = true""", (LOJA,))
 
-        checar("aviso não marcado (pedido novo) não entra", nl.avisar(cur, LOJA, "pedido_novo", "x", "1") == 0)
-        n = nl.avisar(cur, LOJA, "reserva_nova", "Nova reserva:\n Ana,  12/12 às 20:00", "77")
+        checar("aviso não marcado (pedido novo) não entra", nl.avisar(cur, LOJA, "pedido_novo", ["1", "Loja", "Ana", "10,00"], "1") == 0)
+        n = nl.avisar(cur, LOJA, "reserva_nova", ["Loja X", "Ana\n  Souza", "12/12", "20:00", 4], "77")
         checar("marcado: uma mensagem para cada telefone", n == 2, n)
         m = mensagens(cur)
-        checar("o texto é o modelo único, numa linha só",
-               bool(m) and m[0]["texto"].startswith("Aviso automático do ") and "Nova reserva: Ana, 12/12 às 20:00" in m[0]["texto"]
-               and "\n" not in m[0]["texto"], m[:1])
-        checar("a mesma reserva não avisa duas vezes", nl.avisar(cur, LOJA, "reserva_nova", "de novo", "77") == 0)
+        checar("o texto é o do modelo da reserva, numa linha só",
+               bool(m) and m[0]["texto"] == "Nova reserva pelo site na loja Loja X: Ana Souza, dia 12/12 às 20:00, 4 pessoa(s). Veja os detalhes na agenda de reservas do sistema."
+               and m[0]["modelo"] == "botane_loja_reserva_nova", m[:1])
+        checar("a mesma reserva não avisa duas vezes", nl.avisar(cur, LOJA, "reserva_nova", RES, "77") == 0)
 
         # Um erro lá dentro não pode deixar a transação abortada (é a da reserva).
         enfileirar_original = whatsapp.enfileirar
         whatsapp.enfileirar = lambda c, *a, **k: c.execute("SELECT * FROM tabela_que_nao_existe")
         try:
-            r = nl.avisar(cur, LOJA, "reserva_nova", "x", "78")
+            r = nl.avisar(cur, LOJA, "reserva_nova", RES, "78")
         finally:
             whatsapp.enfileirar = enfileirar_original
         cur.execute("SELECT 1 AS um")
@@ -116,7 +127,7 @@ try:
         nl.varrer(cur)
         depois = mensagens(cur)
         checar("primeira varredura: avisa a gôndola (marcada) e não o negativo (não marcado)",
-               len(depois) - antes == 2 and all("Gôndola" in x["texto"] for x in depois[antes:]), depois[antes:])
+               len(depois) - antes == 2 and all(x["modelo"] == "botane_loja_gondola" and ": 2 produto(s) estão com a gôndola" in x["texto"] for x in depois[antes:]), depois[antes:])
         antes = len(depois)
         nl.varrer(cur)
         checar("a mesma quantidade não avisa de novo", len(mensagens(cur)) == antes)
@@ -152,7 +163,7 @@ try:
     st, c = chamar("GET", f"/unidades/{LOJA}/whatsapp/notificacoes", token=token)
     checar("lê pela rota, com as opções e o texto do modelo",
            st == 200 and c["telefones"] == ["47999990003"] and len(c["opcoes"]) == len(nl.TIPOS)
-           and "{{2}}" in c["texto_do_modelo"], (st, c))
+           and all(o["modelo"].startswith("botane_loja_") and "{{2}}" in o["texto_do_modelo"] for o in c["opcoes"]), (st, c))
     st, c = chamar("GET", f"/unidades/{LOJA}/whatsapp", token=token)
     checar("o aviso aparece na aba WhatsApp", st == 200 and any(a["evento"] == "ALERTA_LOJA" for a in c["avisos"]))
 finally:

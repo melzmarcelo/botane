@@ -142,9 +142,8 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
     from services import notificacoes_loja
     notificacoes_loja.avisar(
         cur, destino["id_unidade"], "remessa_a_caminho",
-        f"Remessa nº {id_transferencia} a caminho, vinda de {origem['loja']}: {len(itens)} "
-        f"{'item' if len(itens) == 1 else 'itens'}. Confira e receba no sistema (Estoque › Transferência › Remessa).",
-        str(id_transferencia))
+        [id_transferencia, notificacoes_loja.loja(cur, origem["id_unidade"]),
+         notificacoes_loja.loja(cur, destino["id_unidade"]), len(itens)], str(id_transferencia))
 
     return {"id": id_transferencia, "status": ABERTA,
             "id_unidade_origem": origem["id_unidade"],

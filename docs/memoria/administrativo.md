@@ -1126,3 +1126,10 @@ tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, o
 - Chave da mensagem `tipo:fato:telefone`: a mesma reserva não avisa duas vezes.
 - Cobertura: `smoke_notificacoes_loja.py` (19, a regra numa transação desfeita) e `verificar-notificacoes-loja.mjs` (6).
   `smoke_whatsapp` agora conta 9 avisos.
+- 🔑 **(185, 04/12/2026) Um modelo de Utilidade POR TIPO de aviso.** O modelo único de texto livre a Meta classificou como
+  Marketing (avisou que rejeitaria como Utilidade), com duas redações — a causa é a variável de texto livre. Decisão do
+  dono: "tenta o caminho 2". `notificacoes_loja.MODELOS`: nome (`botane_loja_*`), texto e variáveis de cada tipo;
+  `whatsapp_mensagens.modelo` (185) leva o modelo da mensagem, e `_payload` usa ele antes do do aviso. O ALERTA_LOJA segue
+  um aviso só (liga/desliga e número); o Testar dele usa o `botane_loja_estoque_minimo`. `avisar(cur, loja, tipo,
+  variaveis, chave)` confere a quantidade de variáveis. A suíte confere as regras da Meta em todos (não começar/terminar
+  em variável, numeração em ordem, nome válido). O cartão da loja lista os modelos (nome e texto) para a Meta.

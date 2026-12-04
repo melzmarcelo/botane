@@ -75,14 +75,18 @@ def testar(id_unidade: int, body: TesteWhatsapp, ctx: Contexto = Depends(_ADMIN)
     exemplo = {"nome": "Cliente", "casa": "", "data": "31/12", "hora": "12:00", "pessoas": 2,
                "premio": "Um almoço grátis", "vence": "31/12/2026", "codigo": "TESTE1",
                "numero": "123", "retirada/entrega": "retirada na loja", "quando": "31/12 às 12:00",
-               "total": "50,00", "loja": "", "aviso": "Teste das notificações da loja — está chegando certo."}
+               "total": "50,00", "loja": "", "quantidade": "3"}
     with get_cursor() as cur:
         _loja(cur, ctx, id_unidade)
         exemplo["casa"] = servico._casa(cur, id_unidade)
         exemplo["loja"] = notificacoes_loja._loja(cur, id_unidade)
         variaveis = [exemplo[v] for v in servico.EVENTOS[body.evento]["variaveis"]]
+        # 185: as notificações da loja têm um modelo por tipo; o teste usa o do "abaixo do mínimo".
+        proprio = notificacoes_loja.MODELOS["estoque.minimo"] if body.evento == notificacoes_loja.EVENTO else None
         ok = servico.enfileirar(cur, id_unidade, body.evento, f"teste:{secrets.token_hex(4)}",
-                                body.telefone, variaveis, nome="Teste", ignorar_aviso=True)
+                                body.telefone, variaveis, nome="Teste", ignorar_aviso=True,
+                                modelo=proprio["modelo"] if proprio else None,
+                                texto=notificacoes_loja.montar("estoque.minimo", variaveis) if proprio else None)
         if not ok:
             raise HTTPException(
                 status_code=400,
