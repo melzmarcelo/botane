@@ -1018,3 +1018,16 @@ excluir"*.
 - Cobertura: `smoke_remessa_filial.py` (16) e `verificar-remessa-filial.mjs` (15).
 - Lista suspensa em TODA busca de cadastro (03/12/2026, pedido do dono): o `BuscaCadastro` passou a ter
   `sugerirAoDigitar = true` por padrão (era só na ordem de compra, gôndola e vincular).
+
+## Menus em subgrupos e a remessa em PDF (04/12/2026, sem migração)
+
+- Pedido do dono: Estoque ▸ **Transferência** (Cadastro = `/estoque/transferencias`, Solicitação = `/estoque/solicitacoes`,
+  Remessa = `/transferencias`) e Estoque ▸ **Gôndola** (Cadastro, Reposição, Conferência). `subgrupo` + `manterSubgrupo`
+  no `lib/menu.ts` (numa casa só sobra o Cadastro, e ele continua dentro de "Transferência"). Os endereços não mudaram
+  (a Liberação de telas e os testes usam o href); a busca de telas mostra "Estoque › Transferência" ao lado do nome.
+- **Imprimir a remessa no padrão do sistema**: `GET /transferencias/{id}/remessa.pdf` pelo `exportacao.pdf_de` — timbre
+  da casa (`papel_timbrado`), resumo (de, para, enviada, situação, itens), itens com "Sai de", "Entra em" e a coluna
+  "Conferido" em branco, e as assinaturas nas notas; rodapé com quem emitiu. Auditoria `imprimir_remessa`.
+  Web: `imprimirRemessa` (`lib/transferencias-estoque.ts`, `api.abrir` numa aba) na tela da remessa, no aviso depois de
+  enviar e na lista. A folha feita pela impressão do navegador (03/12) saiu.
+  ⚠️ No roteiro de navegador, a aba do PDF trava o resto: fechar as abas extras logo depois.

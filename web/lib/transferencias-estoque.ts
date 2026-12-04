@@ -50,6 +50,9 @@ export const transferirEmLote = (corpo: {
   itens: { id_produto: number; id_local_origem: number; quantidade: number }[];
 }) => api.post<RespostaTransferir>("/tarefas/transferir", corpo);
 
+/** 04/12/2026: a folha da remessa no padrão do sistema — o PDF com o timbre da casa, numa aba nova. */
+export const imprimirRemessa = (idRemessa: number) => api.abrir(`/transferencias/${idRemessa}/remessa.pdf`);
+
 /** 03/12/2026: cancela pela lista — a remessa em trânsito, ou a interna (estorna as duas pontas). */
 export const cancelarTransferencia = (idEnvio: number) =>
   api.post<{ id: number; message: string }>(`/tarefas/transferencias/${idEnvio}/cancelar`, {});

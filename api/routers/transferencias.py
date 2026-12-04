@@ -69,6 +69,45 @@ def obter(id_transferencia: int, ctx: Contexto = Depends(_ver)) -> dict:
         return r
 
 
+@router.get("/{id_transferencia}/remessa.pdf")
+def remessa_pdf(id_transferencia: int, ctx: Contexto = Depends(_ver)) -> Response:
+    """A folha da remessa no PADRÃO do sistema (04/12/2026, pedido do dono): o timbre da casa, o resumo, os itens com
+    a coluna "Conferido" para marcar à mão e as assinaturas. Vai junto com a mercadoria; a filial confere pelo número."""
+    from services import exportacao, exportacao_catalogo
+    with get_cursor() as cur:
+        r = servico.obter(cur, id_transferencia)
+        if not (ctx.ve_unidade(r["id_unidade_origem"]) or ctx.ve_unidade(r["id_unidade_destino"])):
+            raise HTTPException(status_code=403, detail="Sem acesso a esta remessa.")
+        timbre = exportacao_catalogo.papel_timbrado(cur)
+        auditoria.registrar(cur, ctx.id_usuario, "transferencia", id_transferencia, "imprimir_remessa",
+                            id_unidade=r["id_unidade_origem"])
+    situacao = {"EM_TRANSITO": "em trânsito", "RECEBIDA": "recebida", "CANCELADA": "cancelada"}.get(r["status"],
+                                                                                                    r["status"])
+    linhas = [{"produto": i["nome"], "codigo": i["codigo"] or "", "origem": i["local_origem_item"],
+               "quantidade": f"{float(i['qtd_enviada']):g}".replace(".", ","), "um": i["um_estoque"] or "",
+               "entra": i.get("local_destino_item") or ("—" if r["status"] == "RECEBIDA" else ""),
+               "conferido": ""} for i in r["itens"]]
+    enviada = r["enviada_em"].strftime("%d/%m/%Y %H:%M") if r.get("enviada_em") else "—"
+    resumo = [("De", r["loja_origem"]), ("Para", r["loja_destino"]),
+              ("Enviada", f"{enviada}{' por ' + r['enviada_por'] if r.get('enviada_por') else ''}"),
+              ("Situação", situacao), ("Itens", len(linhas))]
+    if r.get("observacao"):
+        resumo.append(("Observação", r["observacao"]))
+    conteudo = exportacao.pdf_de(
+        linhas,
+        [("produto", "Produto"), ("codigo", "Código"), ("origem", "Sai de"), ("quantidade", "Qtd."),
+         ("um", "Un."), ("entra", "Entra em"), ("conferido", "Conferido")],
+        titulo=f"Remessa nº {r['id']}", subtitulo=f"{r['loja_origem']} → {r['loja_destino']}",
+        resumo=resumo, orientacao="retrato", empresa=timbre, emitido_por=ctx.nome,
+        notas=[("Conferência", "Marque na coluna Conferido o que chegou. O que vier a menos é lançado como perda "
+                               "na loja de origem no recebimento."),
+               ("Assinaturas", "Enviado por: _______________________________     "
+                               "Recebido por: _______________________________  Data: ____/____/______")])
+    return Response(content=conteudo, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="remessa-{r["id"]}.pdf"',
+                             "Cache-Control": "no-store"})
+
+
 @router.post("", status_code=201)
 def enviar(body: RemessaCreate, ctx: Contexto = Depends(_enviar)) -> dict:
     with get_cursor() as cur:

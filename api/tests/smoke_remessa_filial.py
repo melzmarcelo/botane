@@ -125,6 +125,18 @@ try:
     checar("a remessa nasce sem local de destino, 'a definir na filial'",
            st == 200 and rem.get("id_local_destino") is None and rem.get("local_destino") == "a definir na filial", rem)
 
+    print("\n1b. a folha da remessa em PDF, no padrão do sistema (04/12/2026)")
+    req = urllib.request.Request(f"{BASE}/transferencias/{id_rem}/remessa.pdf")
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("X-Unidade", "1")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        tipo, bruto = resp.headers.get("Content-Type", ""), resp.read()
+    import fitz  # noqa: E402
+    texto = fitz.open(stream=bruto, filetype="pdf")[0].get_text()
+    checar("o PDF sai com o número, as lojas, os itens e a coluna Conferido",
+           "pdf" in tipo and f"Remessa nº {id_rem}" in texto and f"REM SAL {MARCA}" in texto.upper()
+           and "Conferido" in texto and "Recebido por" in texto, texto[:300])
+
     print("\n2. a sugestão de onde entrar")
     sug = {i["id_produto"]: i.get("id_local_sugerido") for i in rem.get("itens", [])}
     checar("o leite: na câmara da filial (onde já tem saldo)", sug.get(leite) == camara_f, sug)

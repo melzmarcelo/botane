@@ -128,33 +128,39 @@ export const MENU: GrupoMenu[] = [
         chave: ["estoque.entradas", "estoque.saidas", "estoque.perdas",
                 "estoque.custo"],
       },
-      // 🔑 (03/12/2026, pedido do dono) Saiu de Ajustes: a lista das transferências e a nova, em lote.
-      { href: "/estoque/transferencias", nome: "Transferências", icone: "caminhao", chave: "estoque.transferencias" },
-      {
-        href: "/transferencias",
-        nome: "Remessas entre lojas",
-        icone: "caminhao",
-        // ⚠️ Só aparece com mais de uma loja: numa casa só, remessa não existe
-        // — a transferência entre prateleiras é imediata e mora em Estoque ▸ Transferências.
-        soComVariasLojas: true,
-        chave: ["estoque.transferencias", "estoque.transferencia_receber"],
-      },
-      // 🔑 (178, 03/12/2026, pedido do dono) A filial pede à matriz; a matriz monta a remessa.
+      // 🔑 (04/12/2026, pedido do dono) Estoque ▸ Transferência: Cadastro, Solicitação e Remessa num subgrupo.
+      // ⚠️ `manterSubgrupo`: numa casa só sobra o Cadastro, e ele continua dentro de "Transferência".
+      { href: "/estoque/transferencias", nome: "Cadastro", icone: "caminhao", chave: "estoque.transferencias",
+        subgrupo: "Transferência", manterSubgrupo: true },
+      // (178) A filial pede à matriz; a matriz monta a remessa. Só com mais de uma loja.
       {
         href: "/estoque/solicitacoes",
-        nome: "Solicitações entre lojas",
+        nome: "Solicitação",
         icone: "loja",
         soComVariasLojas: true,
         chave: ["estoque.solicitar", "estoque.transferencias"],
+        subgrupo: "Transferência",
+      },
+      {
+        href: "/transferencias",
+        nome: "Remessa",
+        icone: "caminhao",
+        // ⚠️ Só com mais de uma loja: numa casa só, remessa não existe (a transferência é imediata).
+        soComVariasLojas: true,
+        chave: ["estoque.transferencias", "estoque.transferencia_receber"],
+        subgrupo: "Transferência",
       },
       { href: "/producao", nome: "Produção", icone: "panela",
         chave: ["producao.registrar", "producao.agenda"] },
       { href: "/inventario", nome: "Inventário", icone: "inventario", chave: "estoque.inventario" },
-      // 🔑 Gôndolas (176, pedido do dono, 02/12/2026): o planograma, a reposição do dia e o fim do dia.
-      { href: "/gondolas/reposicao", nome: "Reposição de gôndolas", icone: "caixa", chave: "gondolas.repor" },
-      { href: "/gondolas", nome: "Gôndolas", icone: "config", chave: "gondolas.configurar" },
-      // Etapa 2 (176): conferir a gôndola pelo celular (cega) e acertar o saldo.
-      { href: "/gondolas/conferir", nome: "Conferir gôndola", icone: "inventario", chave: "gondolas.conferir" },
+      // 🔑 Gôndolas (176): o planograma, a reposição do dia e a conferência. (04/12/2026, pedido do dono)
+      // num subgrupo "Gôndola": Cadastro, Reposição e Conferência.
+      { href: "/gondolas", nome: "Cadastro", icone: "config", chave: "gondolas.configurar",
+        subgrupo: "Gôndola", manterSubgrupo: true },
+      { href: "/gondolas/reposicao", nome: "Reposição", icone: "caixa", chave: "gondolas.repor",
+        subgrupo: "Gôndola", manterSubgrupo: true },
+      { href: "/gondolas/conferir", nome: "Conferência", icone: "inventario", chave: "gondolas.conferir",
+        subgrupo: "Gôndola", manterSubgrupo: true },
       // 🔑 **Patrimônio** (139, pedido do dono, 27/10/2026): os bens, a plaqueta e a manutenção.
       // ⚠️ Mora em Estoque por ser "o que a casa tem", mas não mexe no razão.
       {

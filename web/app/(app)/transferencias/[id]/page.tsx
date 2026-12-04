@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import Voltar from "@/components/voltar";
-import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import { api, definirUnidade } from "@/lib/api";
 import { useSessao } from "@/lib/sessao";
 import { qtd } from "@/lib/numeros";
+import { imprimirRemessa } from "@/lib/transferencias-estoque";
 
 /**
  * Uma remessa: o que foi despachado, e a conferência de quem recebe.
@@ -96,8 +97,6 @@ export default function PaginaRemessa() {
   // 🔑 182: onde cada item entra na loja que recebe — vem com a sugestão do servidor (o padrão do produto lá).
   const [localItem, setLocalItem] = useState<Record<number, string>>({});
   const [locaisDestino, setLocaisDestino] = useState<LocalLoja[]>([]);
-  const busca = useSearchParams();
-  const imprimirAoAbrir = busca.get("imprimir") === "1";
 
   const carregar = useCallback(async () => {
     try {
@@ -123,14 +122,6 @@ export default function PaginaRemessa() {
       l.filter((x) => x.id_unidade === r.id_unidade_destino && x.ativo !== false))).catch(() => {});
   }, [destinoAtual, r]);
 
-  // 🔑 (03/12/2026, pedido do dono) "Imprimir a remessa" ao gerar: abre aqui com ?imprimir=1 e chama a impressão.
-  const jaImprimiu = useRef(false);
-  useEffect(() => {
-    if (!r || !imprimirAoAbrir || jaImprimiu.current) return;
-    jaImprimiu.current = true;
-    const t = setTimeout(() => window.print(), 400);
-    return () => clearTimeout(t);
-  }, [r, imprimirAoAbrir]);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
   if (!r) return <Carregando />;
@@ -206,17 +197,6 @@ export default function PaginaRemessa() {
         ← Remessas
       </Voltar>
 
-      {/* 🔑 Só no PAPEL: a folha que vai junto com a mercadoria para a filial conferir pelo número. */}
-      <div className="hidden print:block" id="remessa-folha">
-        <p className="text-[12pt]">Remessa de estoque entre lojas</p>
-        <p className="text-[30pt] font-bold leading-tight">Nº {r.id}</p>
-        <p className="mt-1 text-[12pt]">
-          De <b>{r.loja_origem}</b> para <b>{r.loja_destino}</b> · enviada em {quando(r.enviada_em)}
-          {r.enviada_por ? ` por ${r.enviada_por}` : ""}
-        </p>
-        {r.observacao && <p className="mt-1">Observação: {r.observacao}</p>}
-      </div>
-
       <header className="flex flex-wrap items-start justify-between gap-3 print:hidden">
         <div>
           <p className="rotulo">Estoque</p>
@@ -237,7 +217,10 @@ export default function PaginaRemessa() {
             {aberta ? "em trânsito" : r.status === "RECEBIDA" ? "recebida" : "cancelada"}
           </Etiqueta>
           {/* 🔑 (03/12/2026, pedido do dono) A folha vai junto para a filial conferir e achar pelo número. */}
-          <button type="button" className="btn btn-secundario" id="remessa-imprimir" onClick={() => window.print()}>
+          {/* 🔑 (04/12/2026, pedido do dono) No padrão do sistema: o PDF com o timbre da casa, numa aba. */}
+          <button type="button" className="btn btn-secundario" id="remessa-imprimir"
+                  onClick={() => void imprimirRemessa(r.id).catch((e) =>
+                    aviso.erro(e instanceof Error ? e.message : "Não foi possível abrir o PDF"))}>
             Imprimir
           </button>
         </div>
@@ -301,8 +284,6 @@ export default function PaginaRemessa() {
                   {/* 182: onde entra (quem recebe escolhe) ou onde entrou. */}
                   <th className="print:hidden" style={{ minWidth: 170 }}>{aberta ? "Entra em" : "Entrou em"}</th>
                   {!aberta && <th className="print:hidden">Movimentos</th>}
-                  {/* No papel: o espaço para quem recebe marcar à mão. */}
-                  <th className="hidden print:table-cell" style={{ width: 110 }}>Conferido</th>
                 </tr>
               </thead>
               <tbody>
@@ -380,7 +361,6 @@ export default function PaginaRemessa() {
                           {item.id_movimento_perda ? ` · perda #${item.id_movimento_perda}` : ""}
                         </td>
                       )}
-                      <td className="hidden print:table-cell">☐ ________</td>
                     </tr>
                   );
                 })}
@@ -389,12 +369,6 @@ export default function PaginaRemessa() {
           </div>
         )}
       </Cartao>
-
-      {/* No papel: quem mandou e quem recebeu assinam; a filial guarda pelo número. */}
-      <div className="hidden print:mt-10 print:grid print:grid-cols-2 print:gap-10">
-        <p className="border-t border-black pt-1 text-[10pt]">Enviado por (nome e assinatura)</p>
-        <p className="border-t border-black pt-1 text-[10pt]">Recebido por (nome, data e assinatura)</p>
-      </div>
 
       {recebeNaOutraLoja && (
         <Cartao className="print:hidden">

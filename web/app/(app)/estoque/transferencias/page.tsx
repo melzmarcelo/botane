@@ -10,7 +10,7 @@ import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { plural, qtd } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
-import { cancelarTransferencia, listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
+import { cancelarTransferencia, imprimirRemessa, listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
 
 /**
  * Estoque ▸ Transferências.
@@ -58,7 +58,9 @@ function Itens({ t, aoCancelar }: { t: Transferencia; aoCancelar?: (t: Transfere
             <Fragment key={r}>
               <Link href={`/transferencias/${r}`} className="link-acao">ver a remessa nº {r}</Link>
               {/* 🔑 (03/12/2026) A folha vai junto para a filial conferir pelo número. */}
-              <Link href={`/transferencias/${r}?imprimir=1`} className="link-acao" data-imprimir-remessa={r}>imprimir</Link>
+              {/* (04/12/2026) O PDF no padrão do sistema, numa aba. */}
+              <button type="button" className="link-acao" data-imprimir-remessa={r}
+                      onClick={(e) => { e.stopPropagation(); void imprimirRemessa(r); }}>imprimir</button>
             </Fragment>
           ))}
           {aoCancelar && cancelavel(t) && (

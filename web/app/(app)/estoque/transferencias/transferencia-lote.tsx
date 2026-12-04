@@ -23,7 +23,7 @@ import { Aviso, Campo, Carregando, Cartao, Confirmacao } from "@/components/ui";
 import { fonteProdutos, type ItemBusca } from "@/lib/busca-cadastro";
 import { type Local } from "@/lib/cadastros";
 import { plural, qtd, textoParaNumero } from "@/lib/numeros";
-import { locaisParaTransferir, ondeTemSaldo, transferirEmLote } from "@/lib/transferencias-estoque";
+import { imprimirRemessa, locaisParaTransferir, ondeTemSaldo, transferirEmLote } from "@/lib/transferencias-estoque";
 import { novaChave } from "@/lib/vales-emissao";
 
 type OndeTem = { id_local: number; local: string; quantidade: number };
@@ -186,9 +186,12 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
         itens: itens.map((i) => ({ id_produto: i.id_produto, id_local_origem: Number(i.origem), quantidade: n(i) })),
       });
       // 🔑 (03/12/2026) A remessa sai com a opção de IMPRIMIR: a folha vai junto para a filial conferir pelo número.
+      // (04/12/2026) No padrão do sistema: o PDF com o timbre da casa, numa aba (o toque do aviso libera a aba).
       aviso.sucesso(r.message, r.remessas?.length
         ? { texto: r.remessas.length === 1 ? "imprimir a remessa" : "ver as remessas",
-            ao: () => router.push(r.remessas!.length === 1 ? `/transferencias/${r.remessas![0]}?imprimir=1` : "/transferencias") }
+            ao: () => (r.remessas!.length === 1
+              ? void imprimirRemessa(r.remessas![0])
+              : router.push("/transferencias")) }
         : undefined);
       // A lista e a chave recomeçam (quem chamou decide para onde ir: a página volta para a lista).
       setItens([]);

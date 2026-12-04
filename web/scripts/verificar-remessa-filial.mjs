@@ -88,14 +88,20 @@ try {
   checar("a remessa nasce sem local de destino",
     !!idRem && sql("    cur.execute('SELECT id_local_destino FROM transferencias WHERE id = %s', (int(sys.argv[1]),)); print(cur.fetchone()['id_local_destino'])", idRem) === "None");
 
-  console.log("\n2. imprimir a remessa");
-  await p.goto(`${WEB}/transferencias/${idRem}?imprimir=1`, { waitUntil: "networkidle2" });
-  await p.waitForFunction(() => window.__impressoes > 0, { timeout: 10000 }).catch(() => {});
-  checar("aberta com ?imprimir=1, chama a impressão", await p.evaluate(() => window.__impressoes) === 1);
-  checar("a folha tem o número em destaque e as assinaturas",
-    await p.evaluate((n) => { const f = document.querySelector("#remessa-folha"); return !!f && f.textContent.includes(`Nº ${n}`); }, idRem)
-      && await p.evaluate(() => document.body.textContent.includes("Recebido por")));
-  checar("e o botão Imprimir também está na tela", !!(await p.$("#remessa-imprimir")));
+  console.log("\n2. imprimir a remessa (o PDF no padrão do sistema, 04/12/2026)");
+  await p.goto(`${WEB}/transferencias/${idRem}`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#remessa-imprimir", { timeout: 30000 });
+  // ⚠️ Só o GET: a checagem de CORS (OPTIONS) também responde 200, sem o PDF.
+  const resposta = p.waitForResponse((x) => x.url().includes(`/transferencias/${idRem}/remessa.pdf`)
+    && x.request().method() === "GET", { timeout: 20000 })
+    .catch(() => null);
+  await p.click("#remessa-imprimir");
+  const pdf = await resposta;
+  checar("Imprimir pede o PDF da remessa", pdf?.status() === 200 && (pdf.headers()["content-type"] ?? "").includes("pdf"),
+    pdf?.status());
+  // ⚠️ O PDF abre numa ABA nova (o visualizador dela travava o resto do roteiro): fecha as abas extras.
+  await esperar(1500);
+  for (const outra of await navegador.pages()) if (outra !== p) await outra.close().catch(() => {});
 
   console.log("\n3. a filial recebe escolhendo o local");
   await loja(F, `/transferencias/${idRem}`);
@@ -112,9 +118,7 @@ try {
   checar("e a tela diz onde entrou", await p.evaluate((n) => document.body.innerText.includes(n), `CAMARA ENVIO ${MARCA}`));
 
   console.log("\n4. cancelar pela lista");
-  await loja(1, "/estoque/transferencias/nova");
-  await p.waitForSelector("#transf-tipo", { timeout: 30000 });
-  await p.select("#transf-destino", String(secoM.id)).catch(() => {});
+  await loja(1, "/estoque/transferencias");
   const { dados: interna } = await api("POST", "/tarefas/transferir", {
     chave: crypto.randomUUID(), id_unidade_destino: F,
     itens: [{ id_produto: prod.id, id_local_origem: secoM.id, quantidade: 1 }] }, token);
