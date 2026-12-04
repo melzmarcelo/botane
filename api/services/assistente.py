@@ -7,7 +7,7 @@ conversa com o sistema pelo WhatsApp (pendências, receita, lançar produção).
 
 🔑 **UM número, da casa toda** (*"poderia ser compartilhado entre lojas … quando pergunto o que
 tenho de pendência, poderia encontrar coisas de duas lojas"*). A conexão mora em `integracoes`
-(serviço `WHATSAPP_ASSISTENTE`, `id_unidade` nulo) e se configura em Integrações ▸ Assistente.
+(serviço `WHATSAPP_ASSISTENTE`, `id_unidade` nulo) e se configura em Administração ▸ WhatsApp ▸ Assistente da equipe.
 Quem decide o que a pessoa vê é o usuário dela, não o número.
 
 Como o vínculo nasce:
@@ -272,7 +272,7 @@ def salvar(cur, body) -> None:
     if body.ativa and body.modo == "real" and not pronto:
         raise HTTPException(status_code=400, detail=(
             "Para enviar de verdade, informe o identificador do número e o token da Meta"
-            + (" (na aba WhatsApp da loja)." if loja else ".")))
+            + (" (em Administração ▸ WhatsApp)." if loja else ".")))
     _gravar_linha(cur, body.ativa, body.modo, {
         "id_whatsapp_loja": body.id_whatsapp_loja if loja else None,
         "equipe_reserva_ligado": body.equipe_reserva_ligado,
@@ -384,7 +384,7 @@ def gerar_codigo(cur, ctx) -> dict:
     if not _numero_para_chamar(cur):
         raise HTTPException(status_code=409, detail=(
             "O número do assistente ainda não está ligado. Quem administra o sistema o configura "
-            "em Integrações ▸ Assistente."))
+            "em Administração ▸ WhatsApp ▸ Assistente da equipe."))
     while True:
         codigo = "".join(secrets.choice(ALFABETO) for _ in range(TAMANHO))
         cur.execute("SELECT 1 FROM usuario_whatsapp WHERE codigo_hash = %s", (_hash(codigo),))
@@ -658,7 +658,7 @@ def receber(cur, msg: dict) -> int:
         midia = (msg.get("audio") or {}).get("id")
         if not _transcricao().configuracao(conexao(cur))["ligada"]:
             responder(cur, chave, fone, f"{nome}, ainda não consigo ouvir áudio — falta configurar "
-                                        "a transcrição em Integrações ▸ Assistente. Por enquanto, "
+                                        "a transcrição em Administração ▸ WhatsApp ▸ Assistente da equipe. Por enquanto, "
                                         "escreva, por favor.", id_u)
         elif midia and not _no_limite(cur, id_u, fone, nome):
             _conversa().guardar_pergunta(cur, id_u, "[áudio]", chave, midia_id=midia)

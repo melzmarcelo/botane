@@ -80,7 +80,7 @@ def _casa_aberta(cur, id_unidade: int) -> dict:
     """
     cur.execute(
         """SELECT id, nome, apelido, cidade, uf, telefone, whatsapp, email,
-                  logradouro, numero, bairro
+                  logradouro, numero, bairro, cep, latitude, longitude
              FROM unidades WHERE id = %s AND ativo""",
         (id_unidade,),
     )
@@ -163,7 +163,7 @@ def casa(id_unidade: int) -> dict:
         loja = _casa_aberta(cur, id_unidade)
         cur.execute(
             """SELECT nome_fantasia, razao_social, whatsapp, telefone, email,
-                      instagram, logradouro, numero, bairro, cidade, uf, logo_url,
+                      instagram, logradouro, numero, bairro, cidade, uf, cep, logo_url,
                       cor_primaria
                  FROM empresa WHERE id = 1""",
         )
@@ -189,6 +189,11 @@ def casa(id_unidade: int) -> dict:
             "cidade": loja.get("cidade") or e.get("cidade"),
             "uf": loja.get("uf") or e.get("uf"),
             "endereco": endereco or None,
+            "cep": fonte.get("cep"),
+            # 🔑 (04/12/2026, pedido do dono: "como chegar mais preciso") O ponto da LOJA no mapa — o mesmo do
+            # check-in da fidelidade. Com ele, o "Como chegar" leva à porta, e não ao endereço adivinhado.
+            "mapa": ({"lat": float(loja["latitude"]), "lng": float(loja["longitude"])}
+                     if loja.get("latitude") is not None and loja.get("longitude") is not None else None),
             "telefone": loja.get("telefone") or e.get("telefone"),
             # 🔑 Só os dígitos: é o que o `https://wa.me/<numero>` pede.
             "whatsapp": zap,

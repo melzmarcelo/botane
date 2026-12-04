@@ -43,6 +43,20 @@ const FONTES: Record<string, { familia: string; url?: string }> = {
 const LETRAS_DO_SITE = "https://fonts.googleapis.com/css2?family=Karla:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap";
 const CHAVE_AVISO = "cardapio.aviso_cookies";
 
+/**
+ * 🔑 (04/12/2026, pedido do dono: "tirar a avaliação e o Wi-Fi do app, deixar no Cardápio Vivo; no app, quando tiver
+ * cadastro") Quem chega pelo APP de reservas (sem o QR da mesa) só vê o hub se já se identificou lá. O site e o feed
+ * moram no mesmo endereço e na mesma aba: a sessão do site (`botane.sessao`, sessionStorage) diz quem é.
+ */
+function clienteDoApp(): boolean {
+  try {
+    const eu = JSON.parse(sessionStorage.getItem("botane.sessao") || "null")?.eu;
+    return !!(eu && (eu.identificado || eu.cadastrado));
+  } catch {
+    return false;
+  }
+}
+
 function economiaDeDados(): boolean {
   const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   return !!c && (c.saveData === true || ["slow-2g", "2g"].includes(c.effectiveType ?? ""));
@@ -67,6 +81,10 @@ export default function CardapioVivo({ loja, token, cardapio = null, idCatalogoP
   // O Hub (114) aparece UMA vez, na chegada — trocar o idioma não o traz de volta.
   const [noHub, setNoHub] = useState(false);
   const hubDecidido = useRef(false);
+  // Mesa (token) e prévia veem o hub; pelo app, só quem tem cadastro (ver `clienteDoApp`).
+  const [comCadastro, setComCadastro] = useState(false);
+  useEffect(() => { setComCadastro(clienteDoApp()); }, []);
+  const mostraHub = (f: Feed | null) => !!f?.hub && (idCatalogoPrevia !== undefined || !!token || comCadastro);
   const [verFavoritos, setVerFavoritos] = useState(false);
   const favoritos = useFavoritos(loja || -1);
   // Rolagem que a TELA fez (tocar numa categoria) não é deslize do cliente.
@@ -134,7 +152,7 @@ export default function CardapioVivo({ loja, token, cardapio = null, idCatalogoP
     m.iniciar();
     if (!hubDecidido.current) {
       hubDecidido.current = true;
-      if (feed.hub) {
+      if (mostraHub(feed)) {
         setNoHub(true);
         m.registrar("abriu_hub");
       } else {
@@ -349,7 +367,7 @@ export default function CardapioVivo({ loja, token, cardapio = null, idCatalogoP
     return <main style={estilo} className="min-h-[100dvh] animate-pulse bg-[var(--cv-fundo)]" aria-busy />;
   }
 
-  if (noHub && feed.hub) {
+  if (noHub && mostraHub(feed)) {
     return (
       <div style={estilo} className="cv-corpo">
         {letras}

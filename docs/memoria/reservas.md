@@ -1616,3 +1616,14 @@ traço e o texto."* "Desenvolvido por Marcelo Melz" é um `<p class="credito" id
 - ⚠️ Casa só com o Início não mostra a barra — e então nem o crédito (a regra de `montarAbas`).
 - ⚠️ Não vai no sistema interno (foi lá primeiro, e o dono corrigiu); antes disso, chegou a ficar no pé do
   conteúdo, e o dono pediu dentro da barra. Cobertura: `verificar-liberacao.mjs` seção 1.
+## App de reservas: idioma e estado em toda tela, "Como chegar" preciso, hub só com cadastro (04/12/2026, sem migração)
+
+🔑 Pedidos do dono: *"no app eu consigo alterar o idioma e ver se está aberto somente na primeira tela"*, *"como chegar
+mais preciso"*, *"tirar a avaliação e o Wi-Fi do app, para somente o Cardápio Vivo; no app, quando tiver cadastro"*.
+- Fora do início a capa vira uma FAIXA fina com o idioma e o estado (`.capa-casa` some); antes ela sumia inteira.
+- `GET /publico/{loja}/casa` devolve `cep` e `mapa` (`{lat, lng}` da loja — o mesmo ponto do check-in da fidelidade).
+  O "Como chegar" (`rotaAteACasa`) abre a ROTA (`maps/dir/?api=1&destination=`) até o ponto; sem ele, até o endereço com
+  o CEP. ⚠️ Sem latitude/longitude cadastradas na loja, cai no endereço.
+- O hub do Cardápio Vivo (avaliação e Wi-Fi) aparece na MESA (token) e na prévia; pelo app (sem token) só para quem se
+  identificou no site — o feed lê `botane.sessao` (sessionStorage, mesmo endereço e mesma aba). Teste em
+  `verificar-cardapio-vivo.mjs` (5b).

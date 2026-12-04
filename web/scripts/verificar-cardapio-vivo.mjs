@@ -225,6 +225,21 @@ try {
   checar("abriu_hub, clicou_wifi e abriu_cardapio chegaram",
          ["abriu_hub", "clicou_wifi", "abriu_cardapio"].every((t) => doHub.has(t)), [...doHub]);
 
+  // 🔑 04/12/2026 (pedido do dono): pelo APP (sem o QR da mesa) o hub só aparece para quem tem cadastro.
+  await pagina.evaluate(() => sessionStorage.removeItem("botane.sessao"));
+  await pagina.goto(`${WEB}/c/1`, { waitUntil: "networkidle2" });
+  await pagina.waitForSelector(".cv-item", { timeout: 15000 }).catch(() => {});
+  checar("pelo app, sem cadastro, abre direto o cardápio (sem avaliação nem Wi-Fi)",
+         !(await pagina.evaluate(() => document.body.innerText.includes("Avaliar no Google"))) && !!(await pagina.$(".cv-item")));
+  await pagina.evaluate(() => sessionStorage.setItem("botane.sessao",
+    JSON.stringify({ eu: { telefone: "47999990000", nome: "Teste", cadastrado: true, identificado: true } })));
+  await pagina.reload({ waitUntil: "networkidle2" });
+  await pagina.waitForFunction(() => document.body.innerText.includes("Ver cardápio"), { timeout: 15000 }).catch(() => {});
+  checar("pelo app, com cadastro, a avaliação e o Wi-Fi aparecem",
+         await pagina.evaluate(() => document.body.innerText.includes("Avaliar no Google") && document.body.innerText.includes("Wi-Fi")));
+  await pagina.evaluate(() => sessionStorage.removeItem("botane.sessao"));
+  await pagina.goto(WEB + caminho, { waitUntil: "networkidle2" });
+
   console.log("\n5c. só consulta: sem a 'minha seleção' (119)");
   // 🔑 Pedido do dono (16/10/2026): "no modo da mesa, uma opção vitrine só consulta".
   await ligarDeTeste(api, token, antes, cat.id, { selecao: false });

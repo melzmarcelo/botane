@@ -228,7 +228,7 @@ def _garantir_verify_token(cur, conexoes: list[dict]) -> None:
 
 
 def configuracao(cur, id_unidade: int, url_publica: str) -> dict:
-    """A aba WhatsApp da loja. ⚠️ O token e o segredo NUNCA voltam — só "configurado"."""
+    """Os números e avisos da loja (Administração ▸ WhatsApp). ⚠️ O token e o segredo NUNCA voltam — só "configurado"."""
     conexoes = _conexoes(cur, id_unidade)
     _garantir_verify_token(cur, conexoes)
     avisos = _avisos(cur, id_unidade)

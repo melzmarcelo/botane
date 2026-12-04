@@ -311,7 +311,7 @@ export default function FormularioLoja({
       </Cartao>
 
       {/* 🔑 **Os WhatsApps da loja** (143) moraram aqui até a 146: com a conexão de cada número
-          com a Meta, a lista foi para a aba WhatsApp — um lugar só (pedido do dono, 30/10/2026).
+          com a Meta, a lista foi para Administração ▸ WhatsApp — um lugar só (pedido do dono, 30/10/2026).
           ⚠️ O cadastro NÃO manda mais `whatsapps`: gravar a loja não mexe nos números. */}
       <p className="text-[13px] text-suave" id="whatsapps-na-aba">
         Os números de WhatsApp da loja, e a conexão de cada um com a Meta, ficam na aba{" "}

@@ -11222,7 +11222,7 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-transferencia-lote.mjs", "verificar-solicitacoes.mjs",
                        "verificar-liberacao.mjs", "verificar-sino-e-janela.mjs",
                        "verificar-remessa-filial.mjs", "verificar-rede.mjs",
-                       "verificar-notificacoes-loja.mjs"]) {
+                       "verificar-notificacoes-loja.mjs", "verificar-whatsapp-unico.mjs"]) {
   console.log(`\n== ${roteiro}`);
   let saida;
   try {

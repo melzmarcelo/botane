@@ -40,9 +40,9 @@ try {
   await p.goto(WEB + "/login", { timeout: 120000 });
   await p.evaluate((a, r) => { localStorage.setItem("botane.access", a); localStorage.setItem("botane.refresh", r); localStorage.setItem("botane.unidade", "1"); },
                    login.access_token, login.refresh_token);
-  await p.goto(`${WEB}/lojas/1?aba=whatsapp`, { waitUntil: "networkidle2", timeout: 120000 });
+  await p.goto(`${WEB}/whatsapp?loja=1&aba=notificacoes`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForSelector("#notificacoes-loja", { timeout: 30000 });
-  checar("o cartão Notificações da loja aparece na aba WhatsApp", true);
+  checar("o cartão Notificações da loja aparece na tela única de WhatsApp", true);
   checar("lista os avisos na hora e os da central",
     await p.evaluate(() => !!document.querySelector('[data-notif-tipo="reserva_nova"]') && !!document.querySelector('[data-notif-tipo="gondolas.ruptura"]')));
 

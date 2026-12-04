@@ -11,11 +11,12 @@ Quem perde a permissão ou é desativado deixa de ser atendido na hora — o web
 duas coisas a cada mensagem.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response
 
 import auditoria
 from config import API_URL_PUBLICA
 from database import get_cursor
+from paginacao import pagina
 from models.assistente import AvisosPessoa, BomDiaPessoa, ConfigAssistente
 from seguranca import Contexto, requer_permissao
 from services import assistente as servico
@@ -52,6 +53,28 @@ def salvar_config(body: ConfigAssistente, ctx: Contexto = Depends(_CONFIGURAR)) 
                                     "transcricao_chave_trocada": bool(
                                         (body.transcricao_chave or "").strip())})
         return servico.configuracao(cur, API_URL_PUBLICA) | {"message": "Assistente gravado."}
+
+
+@router.get("/mensagens")
+def mensagens(resposta: Response, status: str | None = Query(None, max_length=12),
+              limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+              ctx: Contexto = Depends(_CONFIGURAR)) -> list[dict]:
+    """O que o assistente ENVIOU (respostas, avisos à equipe, bom dia) — 04/12/2026, para a tela única de WhatsApp
+    (pedido do dono: "verificar os logs de envio, tudo em um único lugar"). O texto vai cortado: é para conferir o
+    envio, não para ler a conversa."""
+    with get_cursor() as cur:
+        linhas = pagina(
+            cur,
+            """SELECT m.id, m.telefone, left(m.texto, 300) AS texto, m.status, m.agendada_para, m.enviada_em,
+                      m.erro, m.tentativas, m.criada_em, u.nome AS usuario
+                 FROM assistente_mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario
+                WHERE (%s::text IS NULL OR m.status = %s)
+                ORDER BY m.criada_em DESC, m.id DESC""",
+            (status, status), limite=limite, offset=offset, resposta=resposta)
+    for x in linhas:
+        for campo in ("agendada_para", "enviada_em", "criada_em"):
+            x[campo] = x[campo].isoformat() if x[campo] else None
+    return linhas
 
 
 # ---------------------------------------------------------------- o vínculo (Perfil)

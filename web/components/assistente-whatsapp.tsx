@@ -162,7 +162,7 @@ export default function AssistenteWhatsapp() {
         {semNumero && (
           <Aviso tipo="info">
             O número do assistente ainda não está ligado. Quem administra o sistema o configura em
-            Integrações ▸ Assistente.
+            Administração ▸ WhatsApp ▸ Assistente da equipe.
           </Aviso>
         )}
 

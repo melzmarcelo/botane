@@ -1133,3 +1133,17 @@ tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, o
   um aviso só (liga/desliga e número); o Testar dele usa o `botane_loja_estoque_minimo`. `avisar(cur, loja, tipo,
   variaveis, chave)` confere a quantidade de variáveis. A suíte confere as regras da Meta em todos (não começar/terminar
   em variável, numeração em ordem, nome válido). O cartão da loja lista os modelos (nome e texto) para a Meta.
+
+## A tela única de WhatsApp (04/12/2026, sem migração)
+
+🔑 Pedido do dono: *"em administração, unificar as telas sobre WhatsApp em uma só, onde podemos selecionar a empresa,
+realizar as configurações de cada uma delas e verificar os logs de envio. Tudo em um único lugar."*
+- **Administração ▸ WhatsApp** (`/whatsapp`, chave `admin.unidades` ou `admin.integracoes`, ícone `conversa`). Loja no
+  topo (`?loja=`, as que a pessoa enxerga); abas no endereço (`?aba=`): **Números e avisos** e **Notificações da loja**
+  (`admin.unidades`), **Assistente da equipe** (`admin.integracoes`, a casa toda, sem seletor de loja) e **Envios** (o
+  histórico da loja + o do assistente).
+- Os componentes saíram de `lojas/[id]/whatsapp/` e de `integracoes/assistente-*.tsx` para `app/(app)/whatsapp/partes/`.
+  O cadastro da loja perdeu a aba WhatsApp (link `#loja-whatsapp-link`); Integrações perdeu a aba Assistente.
+- Rota nova `GET /assistente/mensagens` (`admin.integracoes`, paginada, texto cortado em 300): o que o assistente enviou.
+- Cobertura: `verificar-whatsapp-unico.mjs` (13); `verificar-whatsapps`, `verificar-notificacoes-loja` e
+  `verificar-assistente-whatsapp` passaram a abrir `/whatsapp`.

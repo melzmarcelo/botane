@@ -8,7 +8,7 @@ Dois passos:
    uma URL temporária, que se baixa com o mesmo token do número do assistente.
 2. **Transcrever** (`transcrever`): OpenAI e Groq falam o MESMO formato
    (`POST {base}/audio/transcriptions`, multipart com `file` e `model`), então um cliente só
-   serve aos dois — a casa escolhe o provedor e cadastra a chave em Integrações ▸ Assistente.
+   serve aos dois — a casa escolhe o provedor e cadastra a chave em Administração ▸ WhatsApp ▸ Assistente da equipe.
 
 ⚠️ **O áudio não é guardado**: os bytes ficam só na memória deste processo. Vai, sim, para o
 provedor escolhido — é o que a tela diz ao lado da chave.
@@ -69,7 +69,7 @@ def baixar_da_meta(c: dict, midia_id: str) -> tuple[bytes, str]:
     token = (c.get("cred") or {}).get("token")
     if not token and not (DEBUG and c.get("url_meta")):
         raise Definitivo("Para ouvir áudio, o número do assistente precisa do token da Meta "
-                         "(Integrações ▸ Assistente).")
+                         "(Administração ▸ WhatsApp ▸ Assistente da equipe).")
     cab = {"Authorization": f"Bearer {token or 'teste'}"}
     try:
         r = httpx.get(f"{_graph(c)}/{c.get('api_versao') or 'v21.0'}/{midia_id}", headers=cab,

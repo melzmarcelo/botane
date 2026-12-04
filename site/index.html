@@ -119,7 +119,12 @@ body {
 }
 .capa::before { width: 220px; height: 220px; right: -60px; top: -40px; }
 .capa::after { width: 120px; height: 120px; right: -10px; top: 10px; }
-body:not([data-tela-atual="inicio"]) .capa { display: none; }
+/* 🔑 (04/12/2026, pedido do dono: "o idioma e o aberto só aparecem na primeira tela") Fora do início a capa
+   vira uma FAIXA FINA só com o idioma e o estado — a saudação e a logo seguem só no início. */
+body:not([data-tela-atual="inicio"]) .capa { padding: 10px 16px; border-radius: 0 0 20px 20px; }
+body:not([data-tela-atual="inicio"]) .capa::before,
+body:not([data-tela-atual="inicio"]) .capa::after,
+body:not([data-tela-atual="inicio"]) .capa-casa { display: none; }
 .capa-topo { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .capa-casa { position: relative; display: flex; align-items: center; gap: 14px; margin-top: 28px; }
 /* 🔑 O medalhão: com logo cadastrada ele vira a imagem, em fundo branco (a logo tem
@@ -2435,6 +2440,15 @@ function desenharPilulas(atual) {
  * rótulo, por decisão do dono; telefone, e-mail e endereço são conteúdo, e
  * conteúdo centralizado sem rótulo vira adivinhação.
  */
+function rotaAteACasa() {
+  if (casa.mapa && Number.isFinite(casa.mapa.lat) && Number.isFinite(casa.mapa.lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${casa.mapa.lat},${casa.mapa.lng}`;
+  }
+  if (!casa.endereco) return null;
+  const onde = [casa.endereco, casa.cidade, casa.uf, casa.cep].filter(Boolean).join(", ");
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(onde)}`;
+}
+
 function montarContato() {
   const l = [];
   const zap = zapDeContato();
@@ -2451,7 +2465,8 @@ function montarContato() {
   const dados = [];
   if (casa.endereco) {
     dados.push(linha("Endereço", esc(casa.endereco)
-      + (casa.cidade ? " — " + esc(casa.cidade) + "/" + esc(casa.uf) : "")));
+      + (casa.cidade ? " — " + esc(casa.cidade) + "/" + esc(casa.uf) : "")
+      + (casa.cep ? " · CEP " + esc(casa.cep) : "")));
   }
   if ((casa.dias || []).length) {
     dados.push(linha("Horário", esc(casa.dias.map((d) => t(d)).join(" · "))
@@ -2460,12 +2475,10 @@ function montarContato() {
   if (casa.telefone) dados.push(linha("Telefone", esc(casa.telefone), `tel:${esc(casa.telefone)}`));
   if (casa.email) dados.push(linha("E-mail", esc(casa.email), `mailto:${esc(casa.email)}`));
   if (dados.length) l.push(`<div class="cartao-dados">${dados.join("")}</div>`);
-  // 🔑 "Como chegar" abre o mapa com o ENDEREÇO da casa — dado público, que ela cadastrou.
-  if (casa.endereco) {
-    const onde = [casa.endereco, casa.cidade, casa.uf].filter(Boolean).join(", ");
-    l.push(`<a class="item" href="https://www.google.com/maps/search/?api=1&query=${
-      encodeURIComponent(onde)}" target="_blank" rel="noopener">Como chegar</a>`);
-  }
+  // 🔑 "Como chegar" (04/12/2026, pedido do dono: "mais preciso"): com o PONTO da loja no mapa (o mesmo do
+  // check-in da fidelidade), a rota vai até a porta; sem ele, o endereço inteiro com o CEP.
+  const urlRota = rotaAteACasa();
+  if (urlRota) l.push(`<a class="item" id="como-chegar" href="${urlRota}" target="_blank" rel="noopener">Como chegar</a>`);
   $("#bloco-contato").innerHTML = l.join("");
 }
 

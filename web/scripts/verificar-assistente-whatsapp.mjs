@@ -65,7 +65,7 @@ try {
                    login.access_token, login.refresh_token);
 
   console.log("1. Integrações ▸ Assistente: o número da casa");
-  await p.goto(`${WEB}/integracoes?aba=assistente`, { waitUntil: "networkidle2" });
+  await p.goto(`${WEB}/whatsapp?aba=assistente`, { waitUntil: "networkidle2" });
   await p.waitForSelector("#config-assistente", { timeout: 20000 }).catch(() => {});
   checar("a aba Assistente existe em Integrações", !!(await p.$("#config-assistente")));
   checar("mostra o webhook e o token de verificação para colar na Meta",

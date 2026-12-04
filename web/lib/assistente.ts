@@ -134,3 +134,15 @@ export const desvincularAssistente = () =>
 export const verConfigAssistente = () => api.get<ConfigAssistente>("/assistente/config");
 export const salvarConfigAssistente = (c: GravarConfigAssistente) =>
   api.put<ConfigAssistente & { message: string }>("/assistente/config", c);
+
+/** 04/12/2026: o que o assistente ENVIOU (respostas, avisos à equipe, bom dia), para a tela única de WhatsApp. */
+export type EnvioDoAssistente = {
+  id: number; telefone: string; texto: string; usuario: string | null;
+  status: "FILA" | "ENVIADA" | "ENTREGUE" | "LIDA" | "FALHOU" | "SIMULADA" | "CANCELADA";
+  agendada_para: string | null; enviada_em: string | null; erro: string | null; tentativas: number; criada_em: string;
+};
+export const enviosDoAssistente = (parametros: Record<string, string>, status: string) => {
+  const q = new URLSearchParams(parametros);
+  if (status) q.set("status", status);
+  return api.listar<EnvioDoAssistente>(`/assistente/mensagens?${q}`);
+};

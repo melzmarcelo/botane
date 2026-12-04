@@ -125,7 +125,7 @@ export default function AssistenteWhatsappConfig() {
         </fieldset>
 
         <Campo rotulo="Número de loja"
-               dica="Use o número que já manda os avisos aos clientes: número e token vêm da aba WhatsApp da loja.">
+               dica="Use o número que já manda os avisos aos clientes: número e token vêm de Administração ▸ WhatsApp.">
           <select className="campo" aria-label="número de loja" value={form.id_whatsapp_loja ?? ""}
                   onChange={(e) => mudar("id_whatsapp_loja", e.target.value ? Number(e.target.value) : null)}>
             <option value="">nenhum — o assistente tem número próprio</option>

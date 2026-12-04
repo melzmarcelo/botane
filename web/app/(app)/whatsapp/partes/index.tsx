@@ -12,13 +12,11 @@ import {
 } from "@/lib/whatsapp";
 
 import AvisosDoWhatsapp from "./avisos";
-import HistoricoDoWhatsapp from "./historico";
-import NotificacoesDaLojaCartao from "./notificacoes";
 import NumerosDoWhatsapp from "./numeros";
 
 /**
- * A aba WhatsApp da loja: os números (cada um com a sua conexão com a Meta), avisos, teste e
- * histórico.
+ * Os números da loja (cada um com a sua conexão com a Meta), os avisos e o teste — a primeira aba da tela única
+ * de WhatsApp (Administração ▸ WhatsApp, 04/12/2026). Morava numa aba do cadastro da loja.
  *
  * 🔑 **Pedido do dono (28/09/2026):** *"API da Meta direto, com o número atual … tudo
  * configurável, numa aba nova dentro da loja: a loja faz toda a validação com a Meta e só
@@ -46,16 +44,18 @@ function paraForm(d: WhatsappDaLoja): GravarWhatsapp {
 export default function WhatsappDaLojaAba({
   idLoja,
   podeEditar,
+  aoTestar,
 }: {
   idLoja: number;
   podeEditar: boolean;
+  /** O teste foi para a fila: a tela única atualiza os envios. */
+  aoTestar?: () => void;
 }) {
   const aviso = useAviso();
   const [dados, setDados] = useState<WhatsappDaLoja | null>(null);
   const [form, setForm] = useState<GravarWhatsapp | null>(null);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [versao, setVersao] = useState(0);
 
   function montar(d: WhatsappDaLoja) {
     setDados(d);
@@ -80,7 +80,6 @@ export default function WhatsappDaLojaAba({
         avisos: form.avisos.map((a) => ({ ...a, whatsapp: a.whatsapp && chaves.has(a.whatsapp) ? a.whatsapp : null })),
       });
       montar(r);
-      setVersao((v) => v + 1);
       aviso.sucesso(r.message);
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível gravar");
@@ -102,9 +101,8 @@ export default function WhatsappDaLojaAba({
         aoMudar={setForm}
         podeEditar={podeEditar}
         idLoja={idLoja}
-        aoTestar={() => setVersao((v) => v + 1)}
+        aoTestar={() => aoTestar?.()}
       />
-      <NotificacoesDaLojaCartao idLoja={idLoja} podeEditar={podeEditar} />
       {podeEditar && (
         <div className="sticky bottom-3 z-10 flex justify-end">
           <button className="btn btn-primario shadow-lg" onClick={() => void salvar()}
@@ -113,7 +111,6 @@ export default function WhatsappDaLojaAba({
           </button>
         </div>
       )}
-      <HistoricoDoWhatsapp idLoja={idLoja} versao={versao} />
     </div>
   );
 }

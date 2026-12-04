@@ -60,8 +60,11 @@ try {
     checar("a aba Cardápio abre a grade com TODOS os catálogos",
       await p.$$eval("#lista-catalogos .cartao-catalogo", (c) => c.length) === catalogos.length);
     checar("e acende a aba", await p.$eval('#abas [data-aba="cardapio"]', (b) => b.getAttribute("aria-current")) === "page");
-    checar("fora do início a capa some",
-      await p.evaluate(() => getComputedStyle(document.querySelector(".capa")).display === "none"));
+    // 04/12/2026: fora do início fica a faixa com o idioma e o estado; a saudação e a logo somem.
+    checar("fora do início fica só a faixa com o idioma e o estado",
+      await p.evaluate(() => getComputedStyle(document.querySelector(".capa-casa")).display === "none"
+        && getComputedStyle(document.querySelector("#idiomas")).display !== "none"
+        && document.querySelector("#estado").getBoundingClientRect().height > 0));
   }
 
   console.log("\n3. a reserva");

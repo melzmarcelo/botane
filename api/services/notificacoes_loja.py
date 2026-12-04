@@ -4,7 +4,7 @@
 sendo tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, ordem de compra, transferências
 etc."*
 
-- **Um aviso** (`ALERTA_LOJA` em `whatsapp.EVENTOS`: o liga/desliga e o número por onde sai, na aba WhatsApp) e
+- **Um aviso** (`ALERTA_LOJA` em `whatsapp.EVENTOS`: o liga/desliga e o número por onde sai, em Administração ▸ WhatsApp) e
   **um modelo de Utilidade por tipo** (`MODELOS`, 185 — o modelo único de texto livre a Meta via como Marketing).
   Aqui: os TELEFONES que recebem, os TIPOS e o texto de cada modelo.
 - Dois jeitos de nascer um aviso:

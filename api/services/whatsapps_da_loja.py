@@ -2,7 +2,7 @@
 
 🔑 **Pedido do dono (30/10/2026):** *"no cadastro de whatsapp nas lojas, poder configurar mais de
 um, e tornar um o principal da loja."* Aqui mora a LISTA (rótulo, número, principal). A conexão
-de cada número com a Meta (146) é gravada por `services/whatsapp.py`, na aba WhatsApp da loja;
+de cada número com a Meta (146) é gravada por `services/whatsapp.py`, em Administração ▸ WhatsApp;
 gravar a lista por aqui não mexe nela.
 
 🔑 **`unidades.whatsapp` é o espelho do principal**, mantido AQUI: tudo que já lia o campo (o
