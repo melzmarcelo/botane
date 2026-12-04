@@ -613,6 +613,8 @@ checar("e o do portal de clientes",
         "marcar_item_do_catalogo", "mover_item_do_catalogo", "reordenar_itens_do_catalogo",
         "horario_da_secao", "criar_item_de_escolha", "atualizar_item_de_escolha",
         "enviar_foto_do_item_de_escolha",
+        # 04/12/2026: foto por link e em lote
+        "previa_fotos_em_lote", "importar_fotos_em_lote",
         # 03/12/2026: contas a pagar
         "lancar_conta_a_pagar", "corrigir_conta_a_pagar", "agendar_contas_a_pagar",
         "cancelar_contas_a_pagar"} <= nomes_gravam,
@@ -733,6 +735,16 @@ checar("e detalhe_produto mostra a foto", not erro and d.get("foto_url") == r.ge
 erro, r = chamar_ferramenta("enviar_foto_do_produto", id_produto=_p1,
                             imagem_base64="@@@ nao e base64 @@@@")
 checar("foto do produto com base64 inválido é recusada", erro and "400" in str(r), r)
+# 🔑 (04/12/2026) Por LINK: a própria API serve a foto que acabou de gravar (DEBUG deixa
+# passar o loopback; no ar só https público).
+erro, r = chamar_ferramenta("enviar_foto_do_produto", id_produto=_p2,
+                            imagem_url=BASE + str(d.get("foto_url")))
+checar("enviar_foto_do_produto por imagem_url grava e devolve a foto_url",
+       not erro and str(r.get("foto_url") or "").startswith("/arquivos/"), r)
+erro, r = chamar_ferramenta("enviar_foto_do_produto", id_produto=_p2)
+checar("sem imagem_url nem imagem_base64 é recusada", erro and "400" in str(r), r)
+erro, r = chamar_ferramenta("previa_fotos_em_lote", link=BASE + "/saude")
+checar("previa_fotos_em_lote com link que não é pasta nem ZIP explica", erro and "ZIP" in str(r), r)
 erro, r = chamar_ferramenta("gravar_restricoes_do_produto", id_produto=_p1,
                             restricoes=["SEM_LACTOSE", "VEGANO"])
 checar("gravar_restricoes_do_produto grava (na ordem da casa)",

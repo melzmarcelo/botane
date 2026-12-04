@@ -90,6 +90,7 @@ from routers import (
     producao_agenda,
     reservas,
     produto_cardapio,
+    fotos_em_lote,
     produtos,
     publico,
     receber,
@@ -526,6 +527,8 @@ app.include_router(cadastros.router)
 app.include_router(fornecedores.router)
 # 🔑 Cardápio Vivo (113): vídeo, restrições e adicionais do produto — rotas `/produtos/{id}/…`.
 app.include_router(produto_cardapio.router)
+# 🔑 (04/12/2026) `/produtos/fotos-em-lote/...` ANTES de `/produtos/{id_produto}/...`.
+app.include_router(fotos_em_lote.router)
 app.include_router(produtos.router)
 app.include_router(fichas.router)
 app.include_router(estoque.router)

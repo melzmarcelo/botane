@@ -11,10 +11,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 import arquivos
 import auditoria
 from database import get_cursor
-from models.fichas import FotoBase64
 from models.produtos import (
     AlteracaoMultiplaRequest,
     ColherEanRequest,
+    FotoDoProduto,
     ConversaoDoCodigoRequest,
     DescricaoDoCodigoRequest,
     DesvincularCodigoRequest,
@@ -45,6 +45,7 @@ from services import alteracao_multipla as alteracao_multipla_motor
 from services import ean_das_notas, kits, openfoodfacts, precos, produtos_vinculo, traducao
 from services import produtos_em_uso
 from services import troca_de_unidade
+from services import foto_do_produto, fotos_por_link
 
 router = APIRouter(prefix="/produtos", tags=["produtos"])
 
@@ -1516,41 +1517,38 @@ async def enviar_foto(id_produto: int, arquivo: UploadFile = File(...),
 
 def _gravar_foto_do_produto(id_produto: int, conteudo: bytes, tipo: str, extensao: str,
                             nome: str | None, ctx: Contexto, origem: str | None = None) -> dict:
-    """A gravação da foto, a mesma para a tela (multipart) e o conector (base64)."""
-    with get_cursor() as cur:
-        antes = _produto_existe(cur, id_produto)
-        antiga = antes.get("foto_url")
-        url = arquivos.gravar(cur, conteudo, tipo, extensao, f"produto-{id_produto}")
-        cur.execute(
-            """UPDATE produtos
-                  SET foto_url = %s, foto_nome = %s, foto_bytes = %s, foto_em = now()
-                WHERE id = %s""",
-            (url, (nome or "").strip()[:255] or None, len(conteudo), id_produto),
-        )
-        if antiga and antiga != url:
-            arquivos.remover(antiga, cur)
-        auditoria.registrar(
-            cur, ctx.id_usuario, "produto", id_produto, "enviar_foto",
-            antes={"foto_nome": antes.get("foto_nome")},
-            depois={"foto_nome": nome, "bytes": len(conteudo),
-                    **({"origem": origem} if origem else {})})
-        return {"foto_url": url, "foto_nome": nome,
-                "foto_bytes": len(conteudo), "message": "Foto atualizada"}
+    """A gravação da foto mora em `services.foto_do_produto` (04/12/2026): o lote usa a mesma."""
+    return foto_do_produto.gravar(id_produto, conteudo, tipo, extensao, nome, ctx.id_usuario,
+                                  origem=origem)
 
 
 @router.put("/{id_produto}/foto-base64")
-def enviar_foto_base64(id_produto: int, body: FotoBase64,
+def enviar_foto_base64(id_produto: int, body: FotoDoProduto,
                        ctx: Contexto = Depends(requer_permissao("cadastros.produtos"))
                        ) -> dict:
-    """A foto do produto em BASE64 — a porta do conector do Claude (MCP), que só fala JSON.
+    """A foto do produto pelo conector do Claude (MCP), que só fala JSON: base64 ou LINK.
 
     🔑 Pedido do dono (03/12/2026): cadastrar pelo conector as fotos e as informações do
     catálogo. Mesmas regras (tipo, 2 MB) e mesma gravação da foto pela tela.
+    🔑 (04/12/2026) `imagem_url`: o servidor baixa (https; link do Google Drive vira o de
+    download), confere e reduz para 1200 px. ⚠️ O nome é `foto-base64` por história — a
+    ferramenta `enviar_foto_do_produto` aponta para cá e não muda de rota.
     """
-    conteudo, tipo, extensao = arquivos.ler_base64(body.imagem_base64)
-    nome = (body.nome_arquivo or "").strip() or f"foto-produto-{id_produto}{extensao}"
+    if bool(body.imagem_base64) == bool(body.imagem_url):
+        raise HTTPException(status_code=400,
+                            detail="Mande a foto em `imagem_url` (link) OU em `imagem_base64`, "
+                                   "um dos dois.")
+    if body.imagem_url:
+        conteudo, tipo, extensao, _reduzida = fotos_por_link.imagem_do_link(body.imagem_url)
+        nome = ((body.nome_arquivo or "").strip() or fotos_por_link.nome_do_link(body.imagem_url)
+                or f"foto-produto-{id_produto}{extensao}")
+        origem = "link"
+    else:
+        conteudo, tipo, extensao = arquivos.ler_base64(body.imagem_base64)
+        nome = (body.nome_arquivo or "").strip() or f"foto-produto-{id_produto}{extensao}"
+        origem = "base64"
     return _gravar_foto_do_produto(id_produto, conteudo, tipo, extensao, nome, ctx,
-                                   origem="base64")
+                                   origem=origem)
 
 
 @router.delete("/{id_produto}/foto")

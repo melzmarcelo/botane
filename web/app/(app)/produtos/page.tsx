@@ -239,6 +239,12 @@ export default function PaginaProdutos() {
               Código de barras das notas
             </Link>
           )}
+          {/* 🔑 (04/12/2026) Várias fotos de uma vez, ligadas ao produto pelo nome do arquivo. */}
+          {podeEditar && (
+            <Link href="/produtos/fotos" className="btn btn-secundario">
+              Fotos em lote
+            </Link>
+          )}
           {/* ⚠️ **"Reclassificar por planilha" saiu daqui** (26/10/2026, pedido do
               dono): serviu à reestruturação de 23/10 e já cumpriu o papel. A tela
               continua em /produtos/reclassificar, para uma próxima vez. */}

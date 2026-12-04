@@ -1150,3 +1150,34 @@ cardápio e a informação adicional (em `atualizar_produto`); faltavam as fotos
 - ⚠️ **Vídeo fica fora**: a conversão (ffmpeg) é da tela. E o modelo só consegue mandar foto com a
   execução de código do claude.ai (`_COMO_BASE64` diz isso na descrição, para ele não inventar base64).
 - Cobertura: `smoke_conector_claude.py` (+20, 255 no total).
+
+## Foto do produto por LINK e em LOTE pelo nome do arquivo (04/12/2026, sem migração)
+
+🔑 **Pedido do dono:** o base64 de uma foto reduzida tem 70 a 110 mil caracteres, que o Claude
+precisaria repetir sem erro — na prática não dava, e 158 produtos do Cardápio Botané estavam sem foto.
+A ideia da cliente: mandar ao Claude o link da pasta e ele achar os produtos e gravar as fotos.
+- **`enviar_foto_do_produto` aceita `imagem_url`** (mesma rota `PUT /produtos/{id}/foto-base64`,
+  modelo novo `FotoDoProduto`: base64 OU link, exatamente um). Devolve a `foto_url`. Auditoria
+  `origem: link`.
+- **Lote:** `POST /produtos/fotos-em-lote/previa` e `/gravar` (pasta do Google Drive ou ZIP) e
+  `/casar` (a tela manda só os nomes). Ferramentas `previa_fotos_em_lote` e
+  `importar_fotos_em_lote`. Router `fotos_em_lote.py` registrado ANTES do de produtos.
+  Situações: `nova`, `substitui`, `sem_produto`, `varios`, `repetido` (dois arquivos no mesmo
+  produto — nenhum grava). Casa por nome, `nome_catalogo` e código, só produtos ativos;
+  `id_catalogo` desempata; `escolhas` decide na mão. `pular_com_foto` padrão LIGADO.
+  ⚠️ A gravação REFAZ a leitura e o casamento (não confia na prévia guardada). Cada foto é uma
+  transação; 4 em paralelo; para em 50 s e devolve `restantes` (chamar de novo com `arquivos`).
+- **`services/fotos_por_link.py`**: guarda de SSRF (só https e IP público, conferido a cada
+  redirecionamento; `DEBUG` libera loopback/http para a suíte), limite durante o download (15 MB
+  imagem, 300 MB ZIP em arquivo temporário), redução para 1200 px (JPEG 85; WEBP se transparente;
+  imagem que já cabe fica como veio). Drive: `/file/d/ID`, `open?id=`, `uc?id=`, `/folders/ID`;
+  download por `drive.usercontent.google.com/download?...&confirm=t`; pasta lida pela página
+  `embeddedfolderview` (HTML do Google, sem contrato — conferido contra a pasta pública de teste
+  do gdown em 04/12). ⚠️ Não conferido se essa página corta pastas grandes: comparar o `total`
+  da prévia com a contagem da pasta; se faltar, usar o ZIP.
+- `_gravar_foto_do_produto` mudou-se para `services/foto_do_produto.gravar` (tela, base64, link
+  e lote usam a mesma).
+- **Tela `/produtos/fotos`** ("Fotos em lote", botão na lista de produtos): várias fotos, casadas
+  pelo nome, seletor para "mais de um produto", e cada foto sobe pela rota multipart de sempre
+  (reduzida no navegador). `SeletorDeArquivos` (múltiplo) em `components/ui.tsx`.
+- Cobertura: `smoke_fotos_em_lote.py` (48) e `smoke_conector_claude.py` (+3, 267).

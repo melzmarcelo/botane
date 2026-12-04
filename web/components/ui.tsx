@@ -192,6 +192,54 @@ export function SeletorDeArquivo({
   );
 }
 
+/** O mesmo botão da casa, escolhendo VÁRIOS arquivos de uma vez (fotos em lote, 04/12/2026). */
+export function SeletorDeArquivos({
+  id,
+  accept,
+  quantos,
+  onEscolher,
+  disabled,
+  rotulo = "Escolher arquivos",
+}: {
+  id: string;
+  accept: string;
+  quantos: number;
+  onEscolher: (fs: File[]) => void;
+  disabled?: boolean;
+  rotulo?: string;
+}) {
+  const entrada = useRef<HTMLInputElement>(null);
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
+      <input
+        ref={entrada}
+        id={id}
+        type="file"
+        multiple
+        accept={accept}
+        className="hidden"
+        disabled={disabled}
+        onChange={(e) => onEscolher(Array.from(e.target.files ?? []))}
+      />
+      <button
+        type="button"
+        className="btn btn-secundario"
+        id={`${id}-botao`}
+        disabled={disabled}
+        onClick={() => {
+          if (entrada.current) entrada.current.value = "";
+          entrada.current?.click();
+        }}
+      >
+        {quantos ? "Trocar arquivos" : rotulo}
+      </button>
+      <span className={`text-[13.5px] ${quantos ? "text-tinta" : "text-suave"}`}>
+        {quantos ? `${quantos} arquivo(s) escolhido(s)` : "nenhum arquivo escolhido"}
+      </span>
+    </span>
+  );
+}
+
 export function Carregando({ children = "Carregando…" }: { children?: ReactNode }) {
   return <p className="px-1 py-8 text-center text-[14px] text-suave">{children}</p>;
 }

@@ -517,3 +517,45 @@ class AlteracaoMultiplaRequest(BaseModel):
     id_categoria: int | None = None
     id_setor: int | None = None
     ativo: bool | None = None
+
+
+# ---------------------------------------------------------------------------
+# Foto do produto por link e em lote (04/12/2026)
+# ---------------------------------------------------------------------------
+
+class FotoDoProduto(BaseModel):
+    """A foto pelo conector: em base64 (como sempre) OU por link (`imagem_url`).
+
+    🔑 O link existe porque o base64 de uma foto reduzida tem 70 a 110 mil caracteres, que o
+    modelo precisaria repetir sem um erro. ⚠️ Exatamente um dos dois — a rota recusa os dois
+    juntos e nenhum.
+    """
+    imagem_base64: str | None = Field(default=None, min_length=16, max_length=2_900_000)
+    imagem_url: str | None = Field(default=None, min_length=10, max_length=2000)
+    nome_arquivo: str | None = Field(default=None, max_length=255)
+
+
+class EscolhaDoLote(BaseModel):
+    arquivo: str = Field(min_length=1, max_length=255)
+    id_produto: int
+
+
+class FotosEmLotePrevia(BaseModel):
+    link: str = Field(min_length=10, max_length=2000)
+    # Desempata nomes repetidos pelo produto que está neste catálogo.
+    id_catalogo: int | None = None
+    escolhas: list[EscolhaDoLote] = Field(default_factory=list, max_length=2000)
+
+
+class FotosEmLoteGravar(FotosEmLotePrevia):
+    # 🔑 Padrão LIGADO: o lote completa o que falta e não troca a foto que alguém já escolheu.
+    pular_com_foto: bool = True
+    # Só estes arquivos (os `restantes` de uma chamada que esgotou o tempo).
+    arquivos: list[str] | None = Field(default=None, max_length=5000)
+
+
+class FotosEmLoteCasar(BaseModel):
+    """A tela manda só os NOMES dos arquivos escolhidos; as fotos sobem uma a uma depois."""
+    nomes: list[str] = Field(min_length=1, max_length=2000)
+    id_catalogo: int | None = None
+    escolhas: list[EscolhaDoLote] = Field(default_factory=list, max_length=2000)

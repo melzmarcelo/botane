@@ -138,6 +138,14 @@ _IMAGEM_BASE64 = Param("string", "A imagem em base64 (PNG, JPG ou WEBP, até 2 M
 _NOME_ARQUIVO = Param("string", "Nome do arquivo, como aparece na tela (opcional).",
                       no_corpo=True)
 
+# Um arquivo do lote de fotos ligado na mão a um produto (`models.produtos.EscolhaDoLote`).
+_ESCOLHA_DO_LOTE = {
+    "type": "object",
+    "properties": {"arquivo": {"type": "string", "description": "Nome do arquivo, como na prévia."},
+                   "id_produto": {"type": "integer"}},
+    "required": ["arquivo", "id_produto"],
+}
+
 # Um grupo de adicionais do produto, com o contrato de `models.cardapio_vivo.GrupoAdicional`.
 _GRUPO_ADICIONAL = {
     "type": "object",
@@ -1487,13 +1495,61 @@ FERRAMENTAS: list[Ferramenta] = [
     Ferramenta(
         "enviar_foto_do_produto", "Gravar a foto do produto (a do cardápio)",
         "Grava a foto do produto — a que o cliente vê no cardápio do site e no Cardápio Vivo, "
-        "em todos os catálogos (substitui a que houver). " + _COMO_BASE64 +
-        " Na tela: Produtos → o produto → aba Catálogo.",
+        "em todos os catálogos (substitui a que houver). 🔑 PREFIRA `imagem_url`: um link "
+        "https da imagem (link de compartilhamento do Google Drive \"qualquer pessoa com o "
+        "link\" serve); o servidor baixa, confere e reduz para 1200 px. Devolve a `foto_url` "
+        "gravada. Use `imagem_base64` só se não houver link. " + _COMO_BASE64 +
+        " Para muitas fotos de uma vez, use `previa_fotos_em_lote`. "
+        "Na tela: Produtos → o produto → aba Catálogo.",
         "/produtos/{id_produto}/foto-base64",
         {"id_produto": Param("integer", "Id do produto (de `buscar_produtos`).",
                              obrigatorio=True),
-         "imagem_base64": _IMAGEM_BASE64, "nome_arquivo": _NOME_ARQUIVO},
+         "imagem_url": Param("string", "Link https da imagem (JPG, PNG ou WEBP, até 15 MB; "
+                                       "acima de 1200 px ou 2 MB é reduzida). Aceita link do "
+                                       "Google Drive. Use este OU `imagem_base64`.",
+                             no_corpo=True),
+         "imagem_base64": Param("string", "A imagem em base64 (PNG, JPG ou WEBP, até 2 MB), "
+                                          "se não houver link. Aceita o prefixo "
+                                          "data:image/...;base64,.", no_corpo=True),
+         "nome_arquivo": _NOME_ARQUIVO},
         metodo="PUT"),
+    # 🔑 (04/12/2026) Fotos em lote pelo nome do arquivo: prévia e gravação separadas.
+    Ferramenta(
+        "previa_fotos_em_lote", "Prévia: fotos de produto em lote, pelo nome do arquivo",
+        "Lê uma pasta do Google Drive (compartilhada como \"qualquer pessoa com o link\") ou "
+        "um ZIP e liga cada foto ao produto de mesmo nome (ignora acentos, maiúsculas e a "
+        "extensão: `CROISSANT CREAM.jpg` → produto CROISSANT CREAM; vale também o nome no "
+        "cardápio e o código). Não grava nada. Situação de cada arquivo: `nova` (produto sem "
+        "foto), `substitui` (já tem foto), `sem_produto`, `varios` (mais de um — veja "
+        "`candidatos`) e `repetido` (dois arquivos no mesmo produto). Mostre o resumo à "
+        "pessoa, resolva `varios`/`sem_produto` com `escolhas` se ela souber qual é, e grave "
+        "com `importar_fotos_em_lote` depois do ok.",
+        "/produtos/fotos-em-lote/previa",
+        {"link": Param("string", "Link da pasta do Google Drive ou do arquivo ZIP (https).",
+                       obrigatorio=True, no_corpo=True),
+         "id_catalogo": Param("integer", "Opcional: desempata nomes repetidos pelo produto "
+                                         "que está neste catálogo (de `catalogos`).",
+                              no_corpo=True),
+         "escolhas": Param("array", "Opcional: decide na mão o produto de um arquivo.",
+                           no_corpo=True, itens=_ESCOLHA_DO_LOTE)},
+        metodo="POST"),
+    Ferramenta(
+        "importar_fotos_em_lote", "Gravar fotos de produto em lote, pelo nome do arquivo",
+        "Grava as fotos que a `previa_fotos_em_lote` ligou a um produto só. ⚠️ Mostre a "
+        "prévia e tenha o ok da pessoa ANTES. Com `pular_com_foto` (padrão true) não troca "
+        "foto que o produto já tem. `varios`, `sem_produto` e `repetido` nunca gravam, a não "
+        "ser pelas `escolhas`. Para no limite de tempo: se vier `restantes`, chame de novo com "
+        "`arquivos` = essa lista. Devolve a `foto_url` de cada gravada.",
+        "/produtos/fotos-em-lote/gravar",
+        {"link": Param("string", "O mesmo link da prévia.", obrigatorio=True, no_corpo=True),
+         "pular_com_foto": Param("boolean", "Pular os produtos que já têm foto.", padrao=True,
+                                 no_corpo=True),
+         "arquivos": Param("array", "Opcional: só estes arquivos (os `restantes`).",
+                           no_corpo=True, itens={"type": "string"}),
+         "id_catalogo": Param("integer", "O mesmo da prévia, se usou.", no_corpo=True),
+         "escolhas": Param("array", "As mesmas da prévia, se usou.", no_corpo=True,
+                           itens=_ESCOLHA_DO_LOTE)},
+        metodo="POST"),
     Ferramenta(
         "remover_foto_do_produto", "Tirar a foto do produto",
         "Apaga a foto do produto; o cardápio passa a mostrá-lo sem imagem.",
