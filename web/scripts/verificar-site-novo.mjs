@@ -41,14 +41,17 @@ try {
   const naFileira = await p.$$eval("#itens .cartao-catalogo", (cs) => cs.map((c) => c.textContent));
   checar(`os ${catalogos.length} catálogos entram na fileira, um cartão cada, com o nome como texto`,
     naFileira.length === catalogos.length && catalogos.every((c, i) => naFileira[i] === c.nome), { naFileira });
-  checar("a fileira rola de lado (não quebra linha)",
-    await p.$eval("#itens", (e) => getComputedStyle(e).flexDirection === "row" && getComputedStyle(e).overflowX === "auto"));
+  // 🔑 04/12/2026 (pedido do dono): os catálogos são FAIXAS como a da reserva, um por linha, sem a foto de capa.
+  checar("os catálogos ficam um por linha, como faixas",
+    await p.$eval("#itens", (e) => getComputedStyle(e).flexDirection === "column"));
   if (catalogos.length >= 3) {
     checar("com 3 ou mais aparece 'Ver tudo'", await p.$eval("#ver-catalogos", (b) => !b.hidden));
   }
-  const comCapa = catalogos.filter((c) => c.capa).length;
-  checar("o catálogo com capa mostra a foto; o sem, o ícone",
-    await p.$$eval("#itens .cartao-catalogo .capa-cat img", (i) => i.length) === comCapa);
+  checar("sem a foto de capa: cada faixa leva o ícone",
+    await p.$$eval("#itens .cartao-catalogo .capa-cat img", (i) => i.length) === 0
+    && await p.$$eval("#itens .cartao-catalogo .capa-cat svg", (i) => i.length) === catalogos.length);
+  checar("os atalhos (cardápio, fidelidade, vales) também um por linha",
+    await p.$$eval("#atalhos > *", (as) => as.every((a) => a.getBoundingClientRect().width > 300)));
 
   console.log("\n2. as abas");
   const abas = await p.$$eval("#abas button:not([hidden])", (bs) => bs.map((b) => b.dataset.aba));

@@ -552,6 +552,22 @@ label.campo input, label.campo select, label.campo textarea {
 /* O terceiro atalho, sozinho na linha, ocupa a linha inteira (como o único). */
 .atalhos > .atalho:last-child:nth-child(odd):not(:only-child) {
   grid-column: 1 / -1; min-height: 0; flex-direction: row; align-items: center; gap: 14px; }
+/* 🔑 (04/12/2026, pedido do dono: "tirar a imagem com destaque e deixar somente as faixas, como a Reserva de mesas,
+   todos em uma linha") Os atalhos viram FAIXAS iguais à da reserva — um por linha, ícone, título, subtítulo e seta —
+   e a fileira de catálogos com capa sai do início (o atalho Cardápio(s) leva a eles). */
+.atalhos { grid-template-columns: 1fr; }
+.atalhos > .atalho, .atalhos > :only-child {
+  flex-direction: row; align-items: center; gap: 14px; min-height: 0; padding: 18px;
+  border-radius: 22px; box-shadow: var(--sombra);
+}
+.atalho .ico { width: 48px; height: 48px; border-radius: 16px; flex: none; }
+.atalho .texto-atalho { flex: 1; min-width: 0; }
+.atalho strong { font-size: 17px; }
+.atalho small { font-size: 13.5px; }
+.atalho::after, .cartao-catalogo::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin-right: 6px;
+  border-top: 2px solid var(--tinta-suave); border-right: 2px solid var(--tinta-suave); transform: rotate(45deg);
+}
 
 .bloco-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 8px; }
 .corpo .bloco-titulo h2 { font-size: 20px; }
@@ -583,6 +599,17 @@ label.campo input, label.campo select, label.campo textarea {
 #itens.carrossel > .cartao-catalogo:only-child .capa-cat { aspect-ratio: 16 / 7; }
 .grade-catalogos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
 .grade-catalogos .cartao-catalogo { width: auto; }
+/* 04/12/2026: os catálogos — no início e na grade de "todos" — também em FAIXAS, um por linha, sem foto. */
+.grade-catalogos { grid-template-columns: 1fr; gap: 12px; }
+#itens.carrossel { flex-direction: column; overflow: visible; margin: 0; padding: 0; scroll-snap-type: none; }
+.cartao-catalogo, #itens.carrossel > .cartao-catalogo:only-child {
+  width: 100%; flex-direction: row; align-items: center; gap: 14px; padding: 18px; border-radius: 22px;
+  background: var(--superficie); box-shadow: var(--sombra); font: 800 17px/1.25 var(--sans);
+}
+.cartao-catalogo .capa-cat, #itens.carrossel > .cartao-catalogo:only-child .capa-cat {
+  width: 48px; height: 48px; aspect-ratio: auto; border-radius: 16px; flex: none;
+}
+.cartao-catalogo .rotulo-cat { flex: 1; min-width: 0; }
 
 .info-casa {
   display: flex; gap: 10px; align-items: flex-start; margin: 4px 4px 0;
@@ -2304,11 +2331,13 @@ function cartaoDeCatalogo(c, href) {
   const capa = document.createElement("span");
   capa.className = "capa-cat";
   capa.setAttribute("aria-hidden", "true");
-  capa.innerHTML = c.capa
-    ? `<img src="${API}${esc(c.capa)}" alt="" loading="lazy">`
-    : (c.origem === "PRODUTOS" ? ICONES.cardapioGrande : ICONES.pdf);
+  // 🔑 04/12/2026 (pedido do dono): sem a foto de capa — a faixa leva o ícone, como a da reserva.
+  capa.innerHTML = c.origem === "PRODUTOS" ? ICONES.cardapio : ICONES.pdf;
   el.appendChild(capa);
-  el.appendChild(document.createTextNode(c.nome));
+  const nome = document.createElement("span");
+  nome.className = "rotulo-cat";
+  nome.textContent = c.nome;
+  el.appendChild(nome);
   return el;
 }
 

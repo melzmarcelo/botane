@@ -1627,3 +1627,8 @@ mais preciso"*, *"tirar a avaliação e o Wi-Fi do app, para somente o Cardápio
 - O hub do Cardápio Vivo (avaliação e Wi-Fi) aparece na MESA (token) e na prévia; pelo app (sem token) só para quem se
   identificou no site — o feed lê `botane.sessao` (sessionStorage, mesmo endereço e mesma aba). Teste em
   `verificar-cardapio-vivo.mjs` (5b).
+- 🔑 **Faixas no início (04/12/2026, pedido do dono: "tirar a imagem com destaque e deixar somente as faixas, como a
+  Reserva de mesas, todos em uma linha").** Atalhos (cardápio, fidelidade, vales) e catálogos — no início e na grade
+  de "todos" — viraram faixas iguais à da reserva: um por linha, ícone, título e seta; a foto de capa saiu
+  (`cartaoDeCatalogo` só desenha o ícone; o nome vai em `.rotulo-cat`). `verificar-site-novo.mjs` confere.
+  ⚠️ `verificar-pedido-site.mjs` já falhava antes (o carrinho não abre no passo 2) — não é das faixas; investigar.
