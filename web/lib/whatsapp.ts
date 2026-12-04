@@ -110,6 +110,22 @@ export const gravarWhatsapp = (idLoja: number, corpo: GravarWhatsapp) =>
 export const testarWhatsapp = (idLoja: number, telefone: string, evento: string) =>
   api.post<{ message: string }>(`/unidades/${idLoja}/whatsapp/teste`, { telefone, evento });
 
+/** 184: as notificações para o WhatsApp da LOJA (o liga/desliga é o aviso ALERTA_LOJA). */
+export type NotificacoesDaLoja = {
+  ligado: boolean;
+  modelo: string;
+  texto_do_modelo: string;
+  telefones: string[];
+  tipos: string[];
+  opcoes: { tipo: string; nome: string; quando: "na hora" | "central de alertas" }[];
+};
+
+export const obterNotificacoesDaLoja = (idLoja: number) =>
+  api.get<NotificacoesDaLoja>(`/unidades/${idLoja}/whatsapp/notificacoes`);
+
+export const gravarNotificacoesDaLoja = (idLoja: number, telefones: string[], tipos: string[]) =>
+  api.put<NotificacoesDaLoja & { message: string }>(`/unidades/${idLoja}/whatsapp/notificacoes`, { telefones, tipos });
+
 export const mensagensWhatsapp = (
   idLoja: number,
   parametros: Record<string, string>,

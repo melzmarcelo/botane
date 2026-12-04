@@ -1100,3 +1100,27 @@ sobre as vendas, uma visão geral de como está a rede como um todo."*
   mínimo vale POR LOJA —, e quantos produtos faltam numa loja e sobram noutra); a tabela produto × loja é o
   `GET /estoque/saldos-rede` de sempre. Só as lojas que a pessoa enxerga.
 - Cobertura: `smoke_rede.py` (12) e `verificar-rede.mjs` (7). ⚠️ No roteiro, a venda baixa o estoque da filial.
+
+## Notificações para o WhatsApp da loja (184, 04/12/2026)
+
+🔑 Pedido do dono: *"notificações para o número da loja, para informar diversos alertas que podemos configurar, sendo
+tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, ordem de compra, transferências etc."*
+- **Um modelo só**: o aviso `ALERTA_LOJA` em `whatsapp.EVENTOS` — modelo `botane_alerta_loja`, texto
+  **"Aviso do {{1}}: {{2}}"** ({{1}} loja, {{2}} o aviso inteiro, uma linha). ⚠️ **Precisa ser submetido e aprovado na
+  Meta** (categoria Utilidade) antes de ligar no ar. Liga/desliga, nome do modelo e número por onde sai: na lista de
+  avisos da aba WhatsApp, como os outros (o "Testar" de lá já manda um exemplo).
+- `loja_notificacoes` (por loja): **telefones** (até 5, só dígitos) e **tipos**. Cartão "Notificações da loja" na aba
+  WhatsApp (`lojas/[id]/whatsapp/notificacoes.tsx`), rotas `GET/PUT /unidades/{id}/whatsapp/notificacoes`
+  (`admin.unidades`).
+- Dois jeitos de nascer (`services/notificacoes_loja.py`):
+  * **na hora** (`avisar`): reserva nova pelo site (`publico.py`), pedido novo pelo site (`pedidos.criar`, mesa não),
+    remessa a caminho (para a loja que RECEBE, `transferencias.enviar`), solicitação de outra loja (para a que ATENDE,
+    `solicitacoes.criar`);
+  * **central de alertas** (`varrer`, a cada 10 min no laço do WhatsApp, transação à parte): as mesmas contagens de
+    `alertas.levantar`. ⚠️ **Só avisa quando a quantidade AUMENTA** (`loja_notificacoes_estado`): o que continua igual
+    não repete a cada 10 minutos; quando diminui, só guarda o número novo.
+- ⚠️ `avisar` roda dentro da transação do fato (a reserva, a remessa) e **nunca derruba o fato**: SAVEPOINT + rollback
+  para ele e `erros.registrar`. Sem o savepoint, o erro engolido deixaria a transação abortada no Postgres.
+- Chave da mensagem `tipo:fato:telefone`: a mesma reserva não avisa duas vezes.
+- Cobertura: `smoke_notificacoes_loja.py` (19, a regra numa transação desfeita) e `verificar-notificacoes-loja.mjs` (6).
+  `smoke_whatsapp` agora conta 9 avisos.

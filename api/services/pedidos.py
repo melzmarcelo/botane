@@ -357,6 +357,15 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
     # 164: o aviso à equipe (Confirmar / Recusar pelo WhatsApp) nasce na MESMA transação.
     from services import assistente_equipe
     assistente_equipe.pedido_novo(cur, id_unidade, id_pedido)
+    # 184: e o WhatsApp da LOJA, se ela marcou "pedido novo" em Notificações da loja (mesa não: é a equipe na casa).
+    if modo != "MESA":
+        from services import notificacoes_loja
+        total = f"{tot['total']:.2f}".replace(".", ",")
+        como = "retirada na loja" if modo == "RETIRADA" else "entrega"
+        notificacoes_loja.avisar(
+            cur, id_unidade, "pedido_novo",
+            f"Novo pedido nº {numero} pelo site: {cliente['nome']}, {como}, total R$ {total}. "
+            "Confirme no painel de pedidos.", str(id_pedido))
     return publico(cur, id_pedido) | {"repetido": False}
 
 

@@ -1,0 +1,169 @@
+"""Notificações para o WhatsApp da loja (184, 04/12/2026).
+
+    python tests/smoke_notificacoes_loja.py      (API na 9200 de pé, para a parte das rotas)
+
+🔑 A regra roda no SERVIÇO dentro de UMA transação desfeita no fim (nada fica na base, nem o número ligado). As rotas
+(GET/PUT) passam pela API e a configuração da loja volta a ser a de antes no `finally`.
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from database import get_cursor  # noqa: E402
+from fastapi import HTTPException  # noqa: E402
+from services import alertas, notificacoes_loja as nl, whatsapp  # noqa: E402
+
+API = os.environ.get("BOTANE_API", "http://127.0.0.1:9200")
+LOJA = 1
+ok = 0
+falhas: list[str] = []
+
+
+def checar(nome, cond, detalhe=""):
+    global ok
+    if cond:
+        ok += 1
+        print(f"  ok   {nome}")
+    else:
+        falhas.append(nome)
+        print(f"  FALHA {nome} {detalhe}")
+
+
+def chamar(metodo, caminho, corpo=None, token=None):
+    req = urllib.request.Request(API + caminho, method=metodo,
+                                 data=json.dumps(corpo).encode() if corpo is not None else None,
+                                 headers={"Content-Type": "application/json", "X-Unidade": str(LOJA),
+                                          **({"Authorization": f"Bearer {token}"} if token else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"null")
+
+
+class Desfazer(Exception):
+    pass
+
+
+def mensagens(cur):
+    cur.execute("""SELECT telefone, texto, chave FROM whatsapp_mensagens
+                    WHERE id_unidade = %s AND evento = 'ALERTA_LOJA' ORDER BY id""", (LOJA,))
+    return [dict(r) for r in cur.fetchall()]
+
+
+print("1. a regra, numa transação desfeita no fim")
+levantar_original = alertas.levantar
+try:
+    with get_cursor() as cur:
+        cur.execute("DELETE FROM whatsapp_mensagens WHERE id_unidade = %s AND evento = 'ALERTA_LOJA'", (LOJA,))
+        cur.execute("DELETE FROM loja_notificacoes_estado WHERE id_unidade = %s", (LOJA,))
+        # Um número conectado (simulado) e o aviso ALERTA_LOJA ligado.
+        cur.execute("UPDATE unidade_whatsapps SET principal = false WHERE id_unidade = %s", (LOJA,))
+        cur.execute("""INSERT INTO unidade_whatsapps (id_unidade, rotulo, numero, principal, conectado, modo)
+                       VALUES (%s, 'Teste', '(47) 90000-0001', true, true, 'simulado')""", (LOJA,))
+
+        checar("sem configuração, nada entra", nl.avisar(cur, LOJA, "reserva_nova", "x", "1") == 0)
+        try:
+            nl.salvar(cur, LOJA, ["123"], [], 1)
+            checar("telefone sem DDD é recusado", False)
+        except HTTPException as e:
+            checar("telefone sem DDD é recusado", e.status_code == 422)
+        try:
+            nl.salvar(cur, LOJA, ["(47) 99999-0001"], ["nao_existe"], 1)
+            checar("aviso desconhecido é recusado", False)
+        except HTTPException as e:
+            checar("aviso desconhecido é recusado", e.status_code == 422)
+        cfg = nl.salvar(cur, LOJA, ["(47) 99999-0001", "47 99999-0002", "(47) 99999-0001"],
+                        ["reserva_nova", "gondolas.ruptura"], 1)
+        checar("grava dois telefones (o repetido sai) e os dois avisos",
+               cfg["telefones"] == ["47999990001", "47999990002"] and cfg["tipos"] == ["reserva_nova", "gondolas.ruptura"],
+               cfg)
+
+        checar("com o aviso ALERTA_LOJA desligado, nada entra", nl.avisar(cur, LOJA, "reserva_nova", "x", "1") == 0)
+        cur.execute("""INSERT INTO whatsapp_avisos (id_unidade, evento, ativo) VALUES (%s, 'ALERTA_LOJA', true)
+                       ON CONFLICT (id_unidade, evento) DO UPDATE SET ativo = true""", (LOJA,))
+
+        checar("aviso não marcado (pedido novo) não entra", nl.avisar(cur, LOJA, "pedido_novo", "x", "1") == 0)
+        n = nl.avisar(cur, LOJA, "reserva_nova", "Nova reserva:\n Ana,  12/12 às 20:00", "77")
+        checar("marcado: uma mensagem para cada telefone", n == 2, n)
+        m = mensagens(cur)
+        checar("o texto é o modelo único, numa linha só",
+               bool(m) and m[0]["texto"].startswith("Aviso do ") and "Nova reserva: Ana, 12/12 às 20:00" in m[0]["texto"]
+               and "\n" not in m[0]["texto"], m[:1])
+        checar("a mesma reserva não avisa duas vezes", nl.avisar(cur, LOJA, "reserva_nova", "de novo", "77") == 0)
+
+        # Um erro lá dentro não pode deixar a transação abortada (é a da reserva).
+        enfileirar_original = whatsapp.enfileirar
+        whatsapp.enfileirar = lambda c, *a, **k: c.execute("SELECT * FROM tabela_que_nao_existe")
+        try:
+            r = nl.avisar(cur, LOJA, "reserva_nova", "x", "78")
+        finally:
+            whatsapp.enfileirar = enfileirar_original
+        cur.execute("SELECT 1 AS um")
+        checar("erro no aviso: devolve 0 e a transação segue viva", r == 0 and cur.fetchone()["um"] == 1)
+
+        # A central de alertas: só avisa quando AUMENTA.
+        quantidade = {"q": 2}
+        alertas.levantar = lambda c, u: [{"chave": "gondolas.ruptura", "titulo": "Gôndola vazia ou no ponto de reposição",
+                                           "quantidade": quantidade["q"], "detalhe": "Reponha.", "severidade": "ATENCAO"},
+                                          {"chave": "estoque.negativo", "titulo": "Negativo", "quantidade": 9,
+                                           "detalhe": "x", "severidade": "CRITICO"}]
+        antes = len(mensagens(cur))
+        nl.varrer(cur)
+        depois = mensagens(cur)
+        checar("primeira varredura: avisa a gôndola (marcada) e não o negativo (não marcado)",
+               len(depois) - antes == 2 and all("Gôndola" in x["texto"] for x in depois[antes:]), depois[antes:])
+        antes = len(depois)
+        nl.varrer(cur)
+        checar("a mesma quantidade não avisa de novo", len(mensagens(cur)) == antes)
+        quantidade["q"] = 1
+        nl.varrer(cur)
+        checar("quando diminui, não avisa", len(mensagens(cur)) == antes)
+        quantidade["q"] = 3
+        cur.execute("UPDATE whatsapp_mensagens SET chave = chave || ':velha' WHERE evento = 'ALERTA_LOJA' AND id_unidade = %s", (LOJA,))
+        nl.varrer(cur)
+        checar("quando aumenta, avisa outra vez", len(mensagens(cur)) - antes == 2)
+        raise Desfazer
+except Desfazer:
+    pass
+finally:
+    alertas.levantar = levantar_original
+
+with get_cursor() as cur:
+    cur.execute("SELECT count(*) AS n FROM unidade_whatsapps WHERE id_unidade = %s AND numero = '(47) 90000-0001'", (LOJA,))
+    checar("nada da parte 1 ficou na base", cur.fetchone()["n"] == 0)
+
+print("\n2. as rotas")
+st, login = chamar("POST", "/auth/login", {"email": "admin@botane.com.br", "senha": "botane123"})
+token = login["access_token"]
+with get_cursor() as cur:
+    cur.execute("SELECT telefones, tipos FROM loja_notificacoes WHERE id_unidade = %s", (LOJA,))
+    antes_cfg = cur.fetchone()
+try:
+    st, _ = chamar("GET", f"/unidades/{LOJA}/whatsapp/notificacoes")
+    checar("sem login: 401", st == 401, st)
+    st, c = chamar("PUT", f"/unidades/{LOJA}/whatsapp/notificacoes",
+                   {"telefones": ["(47) 99999-0003"], "tipos": ["remessa_a_caminho", "compras.ordem_aguardando"]}, token)
+    checar("grava pela rota", st == 200 and c["tipos"] == ["remessa_a_caminho", "compras.ordem_aguardando"], (st, c))
+    st, c = chamar("GET", f"/unidades/{LOJA}/whatsapp/notificacoes", token=token)
+    checar("lê pela rota, com as opções e o texto do modelo",
+           st == 200 and c["telefones"] == ["47999990003"] and len(c["opcoes"]) == len(nl.TIPOS)
+           and "{{2}}" in c["texto_do_modelo"], (st, c))
+    st, c = chamar("GET", f"/unidades/{LOJA}/whatsapp", token=token)
+    checar("o aviso aparece na aba WhatsApp", st == 200 and any(a["evento"] == "ALERTA_LOJA" for a in c["avisos"]))
+finally:
+    with get_cursor() as cur:
+        if antes_cfg:
+            cur.execute("UPDATE loja_notificacoes SET telefones = %s, tipos = %s WHERE id_unidade = %s",
+                        (antes_cfg["telefones"], antes_cfg["tipos"], LOJA))
+        else:
+            cur.execute("DELETE FROM loja_notificacoes WHERE id_unidade = %s", (LOJA,))
+
+print(f"\n{ok} passaram, {len(falhas)} falharam")
+for f in falhas:
+    print(f"  - {f}")
+sys.exit(1 if falhas else 0)

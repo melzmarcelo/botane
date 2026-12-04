@@ -13,6 +13,7 @@ import {
 
 import AvisosDoWhatsapp from "./avisos";
 import HistoricoDoWhatsapp from "./historico";
+import NotificacoesDaLojaCartao from "./notificacoes";
 import NumerosDoWhatsapp from "./numeros";
 
 /**
@@ -103,6 +104,7 @@ export default function WhatsappDaLojaAba({
         idLoja={idLoja}
         aoTestar={() => setVersao((v) => v + 1)}
       />
+      <NotificacoesDaLojaCartao idLoja={idLoja} podeEditar={podeEditar} />
       {podeEditar && (
         <div className="sticky bottom-3 z-10 flex justify-end">
           <button className="btn btn-primario shadow-lg" onClick={() => void salvar()}

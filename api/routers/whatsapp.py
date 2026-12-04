@@ -16,9 +16,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 import auditoria
 from config import API_URL_PUBLICA
 from database import get_cursor
-from models.whatsapp import ConfigWhatsapp, TesteWhatsapp
+from models.whatsapp import ConfigWhatsapp, NotificacoesLoja, TesteWhatsapp
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao
+from services import notificacoes_loja
 from services import whatsapp as servico
 
 router = APIRouter(prefix="/unidades/{id_unidade}/whatsapp", tags=["WhatsApp"])
@@ -72,10 +73,13 @@ def testar(id_unidade: int, body: TesteWhatsapp, ctx: Contexto = Depends(_ADMIN)
     if body.evento not in servico.EVENTOS:
         raise HTTPException(status_code=400, detail="Aviso desconhecido.")
     exemplo = {"nome": "Cliente", "casa": "", "data": "31/12", "hora": "12:00", "pessoas": 2,
-               "premio": "Um almoço grátis", "vence": "31/12/2026", "codigo": "TESTE1"}
+               "premio": "Um almoço grátis", "vence": "31/12/2026", "codigo": "TESTE1",
+               "numero": "123", "retirada/entrega": "retirada na loja", "quando": "31/12 às 12:00",
+               "total": "50,00", "loja": "", "aviso": "Teste das notificações da loja — está chegando certo."}
     with get_cursor() as cur:
         _loja(cur, ctx, id_unidade)
         exemplo["casa"] = servico._casa(cur, id_unidade)
+        exemplo["loja"] = notificacoes_loja._loja(cur, id_unidade)
         variaveis = [exemplo[v] for v in servico.EVENTOS[body.evento]["variaveis"]]
         ok = servico.enfileirar(cur, id_unidade, body.evento, f"teste:{secrets.token_hex(4)}",
                                 body.telefone, variaveis, nome="Teste", ignorar_aviso=True)
@@ -86,6 +90,24 @@ def testar(id_unidade: int, body: TesteWhatsapp, ctx: Contexto = Depends(_ADMIN)
     enviados = servico.processar_fila()
     return {"message": "Mensagem de teste enviada para a fila"
                        + (" e processada — veja o histórico." if enviados else ".")}
+
+
+@router.get("/notificacoes")
+def notificacoes(id_unidade: int, ctx: Contexto = Depends(_ADMIN)) -> dict:
+    """184: as notificações para o WhatsApp da LOJA — quais avisos e para quais telefones."""
+    with get_cursor() as cur:
+        _loja(cur, ctx, id_unidade)
+        return notificacoes_loja.configuracao(cur, id_unidade)
+
+
+@router.put("/notificacoes")
+def salvar_notificacoes(id_unidade: int, body: NotificacoesLoja, ctx: Contexto = Depends(_ADMIN)) -> dict:
+    with get_cursor() as cur:
+        _loja(cur, ctx, id_unidade)
+        cfg = notificacoes_loja.salvar(cur, id_unidade, body.telefones, body.tipos, ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "whatsapp", id_unidade, "notificacoes_da_loja",
+                            depois={"telefones": cfg["telefones"], "tipos": cfg["tipos"]}, id_unidade=id_unidade)
+        return cfg | {"message": "Notificações da loja gravadas."}
 
 
 @router.get("/mensagens")

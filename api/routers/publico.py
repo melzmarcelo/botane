@@ -43,6 +43,7 @@ from services import termo_consentimento as termo
 from services import fidelidade
 from services import whatsapp
 from services import assistente_equipe
+from services import notificacoes_loja
 from services import pedidos as pedidos_servico
 from services import marca
 from services import vales_site
@@ -974,6 +975,12 @@ def marcar_reserva(id_unidade: int, corpo: ReservaDoSite, pedido: Request) -> di
         whatsapp.reserva_mudou(cur, id_unidade, feita["id"])
         # 164: e a equipe, com Confirmar / Recusar — só a que espera a casa (PENDENTE).
         assistente_equipe.reserva_nova(cur, id_unidade, feita["id"])
+        # 184: e o WhatsApp da LOJA, se ela marcou "reserva nova" em Notificações da loja.
+        notificacoes_loja.avisar(
+            cur, id_unidade, "reserva_nova",
+            f"Nova reserva pelo site: {cliente['nome']}, {corpo.data:%d/%m} às {corpo.hora:%H:%M}, "
+            f"{corpo.pessoas} pessoa(s), {'confirmada' if feita['status'] == 'CONFIRMADA' else 'aguardando a casa confirmar'}. "
+            f"Telefone {cliente['telefone']}.", str(feita["id"]))
 
         return {
             "status": feita["status"],

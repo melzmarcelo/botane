@@ -118,6 +118,16 @@ EVENTOS: dict[str, dict] = {
         "variaveis": ["nome", "numero", "casa", "retirada/entrega", "quando", "total"],
         "categoria": "Utilidade",
     },
+    # 🔑 (184, 04/12/2026, pedido do dono) As notificações para o WhatsApp da LOJA, todas num modelo só: o texto
+    # do aviso vai em {{2}}. Quais avisos e para quais telefones: `services/notificacoes_loja.py`.
+    "ALERTA_LOJA": {
+        "nome": "Notificações da loja (reserva, gôndola, ordem de compra, transferência…)",
+        "quando": "Quando acontece um dos avisos marcados em Notificações da loja",
+        "modelo": "botane_alerta_loja",
+        "texto": "Aviso do {{1}}: {{2}}",
+        "variaveis": ["loja", "aviso"],
+        "categoria": "Utilidade",
+    },
     "ANIVERSARIO": {
         "nome": "Aniversário do cliente",
         "quando": "No dia do aniversário (quem não pediu para parar)",
@@ -614,6 +624,10 @@ def _limpar_assistente() -> None:
 def _varrer_com_cursor() -> None:
     with get_cursor() as cur:
         varrer(cur)
+    # 184: os alertas da central para o WhatsApp da loja — transação à parte: um erro lá não desfaz os avisos acima.
+    from services import notificacoes_loja
+    with get_cursor() as cur:
+        notificacoes_loja.varrer(cur)
 
 
 # ---------------------------------------------------------------- o webhook

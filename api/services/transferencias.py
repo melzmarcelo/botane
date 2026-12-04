@@ -138,6 +138,14 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
                VALUES (%s, %s, %s, %s, %s)""",
             (id_transferencia, id_produto, id_origem, qtd, item.get("observacao")))
 
+    # 184: o WhatsApp da loja que RECEBE, se ela marcou "remessa a caminho" em Notificações da loja.
+    from services import notificacoes_loja
+    notificacoes_loja.avisar(
+        cur, destino["id_unidade"], "remessa_a_caminho",
+        f"Remessa nº {id_transferencia} a caminho, vinda de {origem['loja']}: {len(itens)} "
+        f"{'item' if len(itens) == 1 else 'itens'}. Confira e receba no sistema (Estoque › Transferência › Remessa).",
+        str(id_transferencia))
+
     return {"id": id_transferencia, "status": ABERTA,
             "id_unidade_origem": origem["id_unidade"],
             "id_unidade_destino": destino["id_unidade"],
