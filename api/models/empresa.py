@@ -72,7 +72,11 @@ class UnidadeCreate(BaseModel):
     whatsapp: str | None = Field(default=None, max_length=30)
     email: str | None = None
     # 🔑 Cardápio Vivo (114): os botões do Hub da mesa — "Avaliar no Google" e "Wi-Fi".
-    google_avaliacao_url: str | None = Field(default=None, max_length=300, pattern=r"^https://")
+    # 186: 1000 caracteres — o link que o Google dá (`/maps/place/...`) passa de 400.
+    google_avaliacao_url: str | None = Field(default=None, max_length=1000, pattern=r"^https://")
+    # 🔑 186 (04/12/2026, pedido do dono): o link do LUGAR no Google Maps — o "Como chegar" do site usa ele antes do
+    # ponto (latitude/longitude) e do endereço.
+    maps_url: str | None = Field(default=None, max_length=1000, pattern=r"^https://")
     wifi_rede: str | None = Field(default=None, max_length=64)
     wifi_senha: str | None = Field(default=None, max_length=64)
     timezone: str = "America/Sao_Paulo"

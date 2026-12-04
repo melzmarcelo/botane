@@ -143,7 +143,7 @@ try {
   await p.evaluate(() => sessionStorage.removeItem("botane.carrinho"));
   await p.goto(`${WEB}/portal?loja=1`, { waitUntil: "networkidle2" });
   await p.waitForSelector(`#itens [data-catalogo="${cat.id}"]`, { timeout: 15000 }).catch(() => {});
-  await p.click(`#itens [data-catalogo="${cat.id}"]`).catch(() => {});
+  await p.$eval(`#itens [data-catalogo="${cat.id}"]`, (b) => b.click()).catch(() => {});
   await p.waitForSelector(".acessar", { visible: true, timeout: 15000 }).catch(() => {});
   await p.click(".acessar").catch(() => {});
   await p.waitForFunction(() => [...document.querySelectorAll(".prato")].some((x) => x.innerText.includes("Monte sua cesta")),

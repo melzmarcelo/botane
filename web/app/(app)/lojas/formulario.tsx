@@ -39,6 +39,8 @@ export type LojaForm = {
   mesas: string;
   /** Os botões do Hub do Cardápio Vivo (114). */
   google_avaliacao_url: string;
+  /** 186: o link do lugar no Google Maps (o Como chegar do site). */
+  maps_url: string;
   wifi_rede: string;
   wifi_senha: string;
 };
@@ -61,6 +63,7 @@ export const LOJA_VAZIA: LojaForm = {
   email: "",
   mesas: "",
   google_avaliacao_url: "",
+  maps_url: "",
   wifi_rede: "",
   wifi_senha: "",
 };
@@ -86,6 +89,7 @@ export function corpoDaLoja(f: LojaForm) {
     email: texto(f.email),
     mesas: f.mesas.trim() ? Number(f.mesas) : null,
     google_avaliacao_url: texto(f.google_avaliacao_url),
+    maps_url: texto(f.maps_url),
     wifi_rede: texto(f.wifi_rede),
     wifi_senha: texto(f.wifi_senha),
   };
@@ -314,16 +318,23 @@ export default function FormularioLoja({
           com a Meta, a lista foi para Administração ▸ WhatsApp — um lugar só (pedido do dono, 30/10/2026).
           ⚠️ O cadastro NÃO manda mais `whatsapps`: gravar a loja não mexe nos números. */}
       <p className="text-[13px] text-suave" id="whatsapps-na-aba">
-        Os números de WhatsApp da loja, e a conexão de cada um com a Meta, ficam na aba{" "}
-        <b>WhatsApp</b> (numa loja nova, depois de criá-la).
+        Os números de WhatsApp da loja, e a conexão de cada um com a Meta, ficam em{" "}
+        <b>Administração ▸ WhatsApp</b> (numa loja nova, depois de criá-la).
       </p>
 
       {/* 🔑 Cardápio Vivo (114): o que os botões do Hub da mesa mostram. Ligar cada botão é
           em Portal de Clientes ▸ Catálogos ▸ Cardápio Vivo. */}
-      <Cartao titulo="Cardápio da mesa" descricao="Os botões da tela de entrada do Cardápio Vivo.">
+      <Cartao titulo="Site e cardápio da mesa"
+              descricao="O que o site da casa e a tela de entrada do Cardápio Vivo mostram: como chegar, avaliar e o Wi-Fi.">
         <div className="grid gap-4 sm:grid-cols-6">
+          {/* 🔑 186 (04/12/2026, pedido do dono): o link do LUGAR no mapa — o "Como chegar" do site leva a ele. */}
+          <Campo rotulo="Link do lugar no Google Maps (Como chegar)" className="sm:col-span-6" opcional
+                 dica="No Google Maps, abra a casa → Compartilhar → copiar o link (ou copie o endereço da barra). Sem ele, o site usa o ponto do mapa ou o endereço.">
+            <input className="campo mono" disabled={!podeEditar} placeholder="https://www.google.com/maps/place/…"
+                   id="loja-maps-url" value={valor.maps_url} onChange={(e) => troca("maps_url", e.target.value)} />
+          </Campo>
           <Campo rotulo="Link de avaliação no Google" className="sm:col-span-6" opcional
-                 dica="No Perfil da Empresa no Google: “Pedir avaliações” → copiar o link (começa com https://).">
+                 dica="No Perfil da Empresa no Google: “Pedir avaliações” → copiar o link, ou o link do lugar no Maps aberto nas avaliações (começa com https://).">
             <input className="campo mono" disabled={!podeEditar} placeholder="https://g.page/r/…/review"
                    value={valor.google_avaliacao_url} onChange={(e) => troca("google_avaliacao_url", e.target.value)} />
           </Campo>

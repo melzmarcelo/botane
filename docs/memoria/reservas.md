@@ -1632,3 +1632,18 @@ mais preciso"*, *"tirar a avaliação e o Wi-Fi do app, para somente o Cardápio
   de "todos" — viraram faixas iguais à da reserva: um por linha, ícone, título e seta; a foto de capa saiu
   (`cartaoDeCatalogo` só desenha o ícone; o nome vai em `.rotulo-cat`). `verificar-site-novo.mjs` confere.
   ⚠️ `verificar-pedido-site.mjs` já falhava antes (o carrinho não abre no passo 2) — não é das faixas; investigar.
+- 🔑 **Sem a divisão "Catálogos", avaliação discreta, Wi-Fi com cadastro e o link do lugar (186, 04/12/2026).** Pedidos do
+  dono: *"não precisa a divisão de Catálogo, os catálogos aparecem na sequência da reserva — assim fica duplicado"*;
+  *"cadastrar um link para avaliação no Google … um botão mais discreto abaixo do fale conosco, e mais embaixo o Wi-Fi e
+  a senha quando tiver cadastro"*; *"no como chegar, uma opção de colocar mais exato o local"*.
+  - Catálogos em faixas LOGO ABAIXO da reserva, sem título nem "Ver tudo"; o atalho "Cardápio(s)" saiu (repetia). A aba
+    Cardápio de baixo continua.
+  - Migração 186: `unidades.maps_url` (o link do lugar no Google Maps) e `google_avaliacao_url` de 300 para 1000 (o link
+    `/maps/place/…` passa de 400). Os dois no cadastro da loja (cartão "Site e cardápio da mesa").
+  - `GET /publico/{loja}/casa`: `maps_url`, `avaliacao_url` e só `tem_wifi`. ⚠️ A SENHA do Wi-Fi sai por
+    `POST /publico/{loja}/wifi` com o telefone conferido (403 sem cadastro), como o catálogo que exige cadastro.
+  - "Como chegar": `maps_url` → ponto (lat/lng) → endereço com CEP.
+  - ⚠️ Testes que clicam nas faixas por COORDENADA podem cair na barra de abas fixa (a faixa fica atrás dela no pé da
+    tela): os testes passaram a clicar pelo elemento (`$eval(..., b => b.click())`). O mesmo na barra do carrinho, que
+    sobe animada (.35 s) — era a falha antiga de `verificar-pedido-site.mjs`, não um defeito do site.
+  - Cobertura: `verificar-site-avaliacao-wifi.mjs` (9) e `verificar-site-novo.mjs`.

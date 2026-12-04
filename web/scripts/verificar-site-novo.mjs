@@ -44,9 +44,15 @@ try {
   // 🔑 04/12/2026 (pedido do dono): os catálogos são FAIXAS como a da reserva, um por linha, sem a foto de capa.
   checar("os catálogos ficam um por linha, como faixas",
     await p.$eval("#itens", (e) => getComputedStyle(e).flexDirection === "column"));
-  if (catalogos.length >= 3) {
-    checar("com 3 ou mais aparece 'Ver tudo'", await p.$eval("#ver-catalogos", (b) => !b.hidden));
-  }
+  // 🔑 04/12/2026 (pedido do dono): sem a divisão "Catálogos" e sem o atalho Cardápio — eles vêm logo abaixo da reserva.
+  checar("sem o título 'Catálogos' nem o atalho Cardápio repetido",
+    await p.evaluate(() => {
+      const t = document.querySelector("#bloco-catalogos .bloco-titulo");
+      return (!t || t.hidden || getComputedStyle(t).display === "none") && !document.querySelector("#ir-cardapio");
+    }));
+  checar("os catálogos vêm logo depois da reserva",
+    await p.evaluate(() => document.querySelector("#ir-reservar").nextElementSibling?.matches("#loja-atual, #bloco-catalogos")
+      || document.querySelector("#ir-reservar").nextElementSibling?.id === "bloco-catalogos"));
   checar("sem a foto de capa: cada faixa leva o ícone",
     await p.$$eval("#itens .cartao-catalogo .capa-cat img", (i) => i.length) === 0
     && await p.$$eval("#itens .cartao-catalogo .capa-cat svg", (i) => i.length) === catalogos.length);

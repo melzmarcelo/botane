@@ -48,6 +48,7 @@ type Loja = {
   email: string | null;
   mesas: number | null;
   google_avaliacao_url?: string | null;
+  maps_url?: string | null;
   wifi_rede?: string | null;
   wifi_senha?: string | null;
 };
@@ -167,6 +168,7 @@ export default function PaginaLoja() {
             email: achada.email ?? "",
             mesas: achada.mesas === null || achada.mesas === undefined ? "" : String(achada.mesas),
             google_avaliacao_url: achada.google_avaliacao_url ?? "",
+            maps_url: achada.maps_url ?? "",
             wifi_rede: achada.wifi_rede ?? "",
             wifi_senha: achada.wifi_senha ?? "",
           });

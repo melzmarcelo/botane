@@ -78,7 +78,7 @@ try {
   checar("a tarja de aberto/fechado em inglês", /^(Open now|Closed today|Closed · opens )/.test(estado), estado);
   checar("placeholder traduzido", await pg.$eval("#observacao", (e) => e.placeholder) === "Birthday, high chair, dietary restrictions…");
 
-  await pg.click(`#itens [data-catalogo="${cat.id}"]`);
+  await pg.$eval(`#itens [data-catalogo="${cat.id}"]`, (b) => b.click());
   await pg.waitForSelector(".acessar", { visible: true, timeout: 15000 });
   checar("o título do cardápio traduzido", await texto(pg, "#t-cardapio") === `Language ${MARCA}`);
   checar("o texto que o JavaScript desenha também ('Open ›')", await texto(pg, ".acessar") === "Open ›");
@@ -93,7 +93,7 @@ try {
   await Promise.all([pg.waitForNavigation({ waitUntil: "networkidle2" }), pg.click('#idiomas [data-idioma="de"]')]);
   await pg.waitForSelector(`#itens [data-catalogo="${cat.id}"]`, { timeout: 15000 });
   checar("o botão da reserva em alemão", await texto(pg, "#ir-reservar strong") === "Tisch reservieren");
-  await pg.click(`#itens [data-catalogo="${cat.id}"]`);
+  await pg.$eval(`#itens [data-catalogo="${cat.id}"]`, (b) => b.click());
   await pg.waitForSelector(".secao h3", { visible: true, timeout: 15000 });
   checar("a categoria com o alemão corrigido à mão", await texto(pg, ".secao h3") === "Herzhaftes");
   await pg.click(".acessar");

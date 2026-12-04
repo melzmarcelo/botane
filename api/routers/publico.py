@@ -80,7 +80,9 @@ def _casa_aberta(cur, id_unidade: int) -> dict:
     """
     cur.execute(
         """SELECT id, nome, apelido, cidade, uf, telefone, whatsapp, email,
-                  logradouro, numero, bairro, cep, latitude, longitude
+                  logradouro, numero, bairro, cep, latitude, longitude, maps_url,
+                  nullif(btrim(google_avaliacao_url), '') AS avaliacao_url,
+                  nullif(btrim(wifi_rede), '') IS NOT NULL AS tem_wifi
              FROM unidades WHERE id = %s AND ativo""",
         (id_unidade,),
     )
@@ -194,6 +196,12 @@ def casa(id_unidade: int) -> dict:
             # check-in da fidelidade. Com ele, o "Como chegar" leva à porta, e não ao endereço adivinhado.
             "mapa": ({"lat": float(loja["latitude"]), "lng": float(loja["longitude"])}
                      if loja.get("latitude") is not None and loja.get("longitude") is not None else None),
+            # 🔑 186: o link do LUGAR no Google Maps, quando a loja cadastrou — o "Como chegar" vai direto a ele.
+            "maps_url": (loja.get("maps_url") or "").strip() or None,
+            # 🔑 (04/12/2026) O botão discreto "Avaliar no Google", abaixo do "Fale com a gente".
+            "avaliacao_url": loja.get("avaliacao_url"),
+            # Só o "tem": a senha sai por `POST /{loja}/wifi`, para quem tem cadastro.
+            "tem_wifi": bool(loja.get("tem_wifi")),
             "telefone": loja.get("telefone") or e.get("telefone"),
             # 🔑 Só os dígitos: é o que o `https://wa.me/<numero>` pede.
             "whatsapp": zap,
@@ -1186,6 +1194,28 @@ def abrir_catalogo(id_unidade: int, id_catalogo: int, corpo: ClienteDoSite,
         if not capa["arquivo_url"]:
             raise HTTPException(status_code=404, detail="Cardápio não encontrado.")
         return {"origem": capa["origem"], "arquivo_url": capa["arquivo_url"]}
+
+
+@router.post("/{id_unidade}/wifi")
+def wifi_da_casa(id_unidade: int, corpo: ClienteDoSite, pedido: Request) -> dict:
+    """A rede e a senha do Wi-Fi de clientes, para quem tem cadastro (04/12/2026, pedido do dono: "aparecer mais
+    embaixo a wifi e senha quando tiver cadastrado").
+
+    ⚠️ A senha NÃO vai na resposta pública da casa (qualquer visitante a leria): sai por aqui, com o telefone
+    conferido — a mesma porta do catálogo que exige cadastro, com o mesmo limite de tentativas.
+    """
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        clientes.marcar_tentativa(cur, id_unidade, _de_onde_veio(pedido))
+        telefone = clientes.telefone_valido(corpo.telefone)
+        if not clientes.conferir(cur, id_unidade, telefone, corpo.nome):
+            raise HTTPException(status_code=403, detail="Faça seu cadastro para ver o Wi-Fi.")
+        cur.execute("SELECT nullif(btrim(wifi_rede), '') AS rede, wifi_senha FROM unidades WHERE id = %s",
+                    (id_unidade,))
+        r = cur.fetchone() or {}
+        if not r.get("rede"):
+            raise HTTPException(status_code=404, detail="Esta casa não informou o Wi-Fi.")
+        return {"rede": r["rede"], "senha": r.get("wifi_senha") or ""}
 
 
 # ---------------------------------------------------------------------------

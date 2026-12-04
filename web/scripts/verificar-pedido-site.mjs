@@ -74,7 +74,7 @@ try {
   await p.waitForSelector(`#itens [data-catalogo="${cat.id}"]`, { timeout: 15000 });
 
   console.log("\n1. o carrinho no cardápio");
-  await p.click(`#itens [data-catalogo="${cat.id}"]`);
+  await p.$eval(`#itens [data-catalogo="${cat.id}"]`, (b) => b.click());
   await p.waitForSelector(".acessar", { visible: true, timeout: 15000 });
   await p.click(".acessar");
   await p.waitForSelector(".pedir .adicionar", { visible: true, timeout: 10000 });
@@ -87,7 +87,8 @@ try {
   checar("dois toques: a barra aparece com 2 itens e o total", !barra.hidden && /2 itens/.test(barra.texto) && /12,00/.test(barra.texto), barra);
 
   console.log("\n2. o pedido");
-  await p.click("#barra-carrinho");
+  // ⚠️ A barra SOBE animada (.35 s): o clique por coordenada no meio da subida caía nas abas.
+  await p.$eval("#barra-carrinho", (b) => b.click());
   await p.waitForSelector('[data-tela="carrinho"][data-ativa]', { timeout: 5000 });
   const tela = await p.$eval('[data-tela="carrinho"]', (t) => t.innerText);
   checar("o carrinho mostra o item, a retirada, o pagamento e o texto da casa",
