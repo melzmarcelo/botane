@@ -610,6 +610,23 @@ label.campo input, label.campo select, label.campo textarea {
   width: 48px; height: 48px; aspect-ratio: auto; border-radius: 16px; flex: none;
 }
 .cartao-catalogo .rotulo-cat { flex: 1; min-width: 0; }
+/* 🔑 (04/12/2026, pedido do dono: "os botões da tela principal mais finos e com a descrição centralizada") Todas as
+   faixas do início — reserva, catálogos, fidelidade, vales e contato — com a mesma altura menor e o texto no centro;
+   o ícone fica à esquerda e a seta à direita. ⚠️ A seta/espaço da direita tem a largura do ícone, para o texto ficar
+   no centro da FAIXA e não só do espaço que sobra. */
+.porta, .atalhos > .atalho, .atalhos > :only-child, .cartao-catalogo, #itens.carrossel > .cartao-catalogo:only-child {
+  padding: 10px 14px; gap: 12px; border-radius: 18px; min-height: 0;
+}
+.porta-icone, .atalho .ico, .cartao-catalogo .capa-cat, #itens.carrossel > .cartao-catalogo:only-child .capa-cat,
+.porta-contato .porta-icone {
+  width: 36px; height: 36px; border-radius: 12px;
+}
+.porta-icone svg, .atalho .ico svg, .cartao-catalogo .capa-cat svg { width: 20px; height: 20px; }
+.porta-texto, .atalho .texto-atalho, .cartao-catalogo .rotulo-cat { text-align: center; align-items: center; }
+.porta-texto strong, .atalho strong, .cartao-catalogo .rotulo-cat { font-size: 15.5px; }
+.porta-texto small, .atalho small { font-size: 12.5px; }
+.porta .seta { width: 36px; }
+.atalho::after, .cartao-catalogo::after { margin: 0 14px; }
 /* O botão DISCRETO de avaliação (04/12/2026): um link de texto, abaixo do "Fale com a gente". */
 .avaliar {
   align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px;

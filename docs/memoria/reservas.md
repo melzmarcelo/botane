@@ -1647,3 +1647,6 @@ mais preciso"*, *"tirar a avaliação e o Wi-Fi do app, para somente o Cardápio
     tela): os testes passaram a clicar pelo elemento (`$eval(..., b => b.click())`). O mesmo na barra do carrinho, que
     sobe animada (.35 s) — era a falha antiga de `verificar-pedido-site.mjs`, não um defeito do site.
   - Cobertura: `verificar-site-avaliacao-wifi.mjs` (9) e `verificar-site-novo.mjs`.
+- 🔑 **Faixas mais finas e com o texto no centro (04/12/2026, pedido do dono).** Reserva, catálogos, fidelidade, vales e
+  contato: padding 10/14, ícone 36 px, texto centralizado; a seta da direita tem a largura do ícone para o texto ficar
+  no centro da faixa. Bloco de CSS logo depois de `.cartao-catalogo .rotulo-cat`.
