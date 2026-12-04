@@ -92,7 +92,7 @@ try:
         checar("marcado: uma mensagem para cada telefone", n == 2, n)
         m = mensagens(cur)
         checar("o texto é o modelo único, numa linha só",
-               bool(m) and m[0]["texto"].startswith("Aviso do ") and "Nova reserva: Ana, 12/12 às 20:00" in m[0]["texto"]
+               bool(m) and m[0]["texto"].startswith("Aviso automático do ") and "Nova reserva: Ana, 12/12 às 20:00" in m[0]["texto"]
                and "\n" not in m[0]["texto"], m[:1])
         checar("a mesma reserva não avisa duas vezes", nl.avisar(cur, LOJA, "reserva_nova", "de novo", "77") == 0)
 

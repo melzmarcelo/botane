@@ -124,7 +124,8 @@ EVENTOS: dict[str, dict] = {
         "nome": "Notificações da loja (reserva, gôndola, ordem de compra, transferência…)",
         "quando": "Quando acontece um dos avisos marcados em Notificações da loja",
         "modelo": "botane_alerta_loja",
-        "texto": "Aviso do {{1}}: {{2}}",
+        # ⚠️ A Meta recusa modelo que começa ou termina em variável: daí o fecho fixo.
+        "texto": "Aviso automático do {{1}}: {{2}}. Confira os detalhes no sistema de gestão.",
         "variaveis": ["loja", "aviso"],
         "categoria": "Utilidade",
     },

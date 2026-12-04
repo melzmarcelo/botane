@@ -4,7 +4,7 @@
 sendo tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, ordem de compra, transferências
 etc."*
 
-- **Um modelo só** (`ALERTA_LOJA` em `whatsapp.EVENTOS`, "Aviso do {{1}}: {{2}}"): o liga/desliga, o nome do modelo e o
+- **Um modelo só** (`ALERTA_LOJA` em `whatsapp.EVENTOS`, "Aviso automático do {{1}}: {{2}}. Confira…"): o liga/desliga, o nome do modelo e o
   número por onde sai ficam na aba WhatsApp, como os outros avisos. Aqui: os TELEFONES que recebem e os TIPOS.
 - Dois jeitos de nascer um aviso:
   * **na hora** (`avisar`): reserva nova pelo site, pedido novo pelo site, remessa a caminho, solicitação de outra loja;

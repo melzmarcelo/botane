@@ -1106,7 +1106,9 @@ sobre as vendas, uma visão geral de como está a rede como um todo."*
 🔑 Pedido do dono: *"notificações para o número da loja, para informar diversos alertas que podemos configurar, sendo
 tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, ordem de compra, transferências etc."*
 - **Um modelo só**: o aviso `ALERTA_LOJA` em `whatsapp.EVENTOS` — modelo `botane_alerta_loja`, texto
-  **"Aviso do {{1}}: {{2}}"** ({{1}} loja, {{2}} o aviso inteiro, uma linha). ⚠️ **Precisa ser submetido e aprovado na
+  **"Aviso automático do {{1}}: {{2}}. Confira os detalhes no sistema de gestão."** ({{1}} loja, {{2}} o aviso
+  inteiro, uma linha; ⚠️ a Meta recusa modelo que TERMINA em variável — a primeira versão, "Aviso do {{1}}: {{2}}",
+  foi trocada antes de submeter). ⚠️ **Precisa ser submetido e aprovado na
   Meta** (categoria Utilidade) antes de ligar no ar. Liga/desliga, nome do modelo e número por onde sai: na lista de
   avisos da aba WhatsApp, como os outros (o "Testar" de lá já manda um exemplo).
 - `loja_notificacoes` (por loja): **telefones** (até 5, só dígitos) e **tipos**. Cartão "Notificações da loja" na aba
