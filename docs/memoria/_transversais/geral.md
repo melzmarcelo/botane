@@ -432,3 +432,16 @@
     junto com a religação. Não resta `datetime.now()` nem `date.today()` decidindo dia ou hora
     em `services/` e `routers/`; `smoke_exportacoes` cobra os módulos de exportação, o ajuste
     e o e-mail.
+
+## A Ajuda atualizada e lida pelo conector do Claude (04/12/2026)
+
+🔑 Pedido do dono: *"atualizar todo o help, e deixar o help atual para o MCP, para o Claude poder orientar uma possível
+dúvida do usuário."*
+- O manual (`web/public/ajuda.html`) estava parado em 10/11. Ganhou as seções 23 a 29 (Financeiro, Ordem de compra e
+  recebimento, Transferências/solicitações/Rede, Gôndolas, Tarefas da equipe, Vales, Caixa e PDV), as Notificações da
+  loja e os Avisos à equipe no WhatsApp (19), a Liberação de telas no Acesso (11) e as novidades de 23/11 a 04/12.
+- Ferramenta **`ajuda`** do conector → `GET /ajuda` (só login): sem nada, o sumário; `secao`, a seção em texto;
+  `busca`, as seções com trechos (sem acento; frase de palavras seguidas pesa mais; o histórico de novidades fica
+  atrás). As instruções do conector mandam usar a `ajuda` nas dúvidas de uso.
+- 🔴 **No ar a API só recebe `api/`: o manual tem CÓPIA em `api/ajuda.html`.** Editou o manual? Copie:
+  `Copy-Item web/public/ajuda.html api/ajuda.html`. `smoke_ajuda.py` falha na primeira checagem se divergirem.

@@ -182,6 +182,18 @@ FERRAMENTAS: list[Ferramenta] = [
         "Quem é o usuário conectado: nome, papéis, permissões e as LOJAS que ele enxerga. "
         "Chame primeiro: as lojas daqui são os valores aceitos em `id_loja`.",
         "/auth/me"),
+    # 🔑 04/12/2026 (pedido do dono): o manual do sistema, para orientar a dúvida do usuário ("onde faço…",
+    # "o que quer dizer…", "por que o sistema…"). O MESMO texto da tela de Ajuda.
+    Ferramenta(
+        "ajuda", "Manual do sistema",
+        "O manual do Botané (a mesma Ajuda da tela). Use para orientar dúvidas de USO: onde fica uma tela, "
+        "como fazer uma tarefa, o que significa um número, qual regra o sistema segue. Sem parâmetros: o "
+        "sumário das seções. `busca`: as seções que falam do assunto, com trechos. `secao`: a seção inteira. "
+        "Responda com as palavras do manual e o caminho no menu; não invente tela que o manual não cita.",
+        "/ajuda",
+        {"busca": Param("string", "Palavras da dúvida (ex.: 'transferir para a filial', 'baixa automática')."),
+         "secao": Param("string", "O id de uma seção do sumário (ex.: 'financeiro', 'gondolas')."),
+         "limite": _lim(5, 15)}),
     Ferramenta(
         "painel_inicio", "Painel inicial",
         "O painel da tela inicial: indicadores do período atual da casa (vendas, CMV, "
@@ -2687,7 +2699,8 @@ INSTRUCOES = (
     "prévia, mostre a prévia antes de gravar. Dinheiro em reais; quantidades na unidade de estoque do produto; datas "
     "AAAA-MM-DD. Comece por `quem_sou` para saber lojas e permissões. Um erro 403 quer "
     "dizer que o usuário não tem aquela permissão, não que o dado não existe. O CMV "
-    "trabalha no PERÍODO da casa: use `cmv_periodos` antes de escolher datas."
+    "trabalha no PERÍODO da casa: use `cmv_periodos` antes de escolher datas. Para dúvida "
+    "de USO do sistema (onde fica, como faz, o que significa), consulte `ajuda` — o manual."
 )
 
 

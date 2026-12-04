@@ -307,6 +307,14 @@
       <li><a href="#claude">20 · O Claude dentro do sistema</a></li>
       <li><a href="#precificacao">21 · Precificação</a></li>
       <li><a href="#patrimonio">22 · Patrimônio</a></li>
+      <li class="grupo"><span class="rotulo">Gestão e equipe</span></li>
+      <li><a href="#financeiro">23 · Financeiro</a></li>
+      <li><a href="#ordem-compra">24 · Ordem de compra e recebimento de notas</a></li>
+      <li><a href="#transferencias">25 · Transferências, solicitações e a Rede</a></li>
+      <li><a href="#gondolas">26 · Gôndolas</a></li>
+      <li><a href="#tarefas">27 · Tarefas da equipe</a></li>
+      <li><a href="#vales">28 · Vales-presente</a></li>
+      <li><a href="#caixa">29 · Caixa e integração com o PDV</a></li>
       <li class="grupo"><span class="rotulo">Referência</span></li>
       <li><a href="#regras">As regras que não se negociam</a></li>
       <li><a href="#onde">Onde cada dado mora</a></li>
@@ -2786,6 +2794,14 @@
         mesmo papel, mesmas lojas. Revogar não apaga — o registro de quem usou e até quando
         fica. Uma chave nunca cria outra.
       </p>
+
+      <h3>Liberação de telas (o sistema por partes)</h3>
+      <p>
+        Acima dos papéis existe a <strong>liberação</strong>: em <strong>Administração ▸ Liberação</strong>, só o
+        usuário programador (o criado na instalação) marca quais menus e telas o sistema inteiro tem. O que não está
+        liberado some para todos, inclusive o administrador; o que está liberado segue as permissões de cada papel.
+        É o que permite vender o sistema por módulos.
+      </p>
     </section>
 
     <!-- ================================================================ lojas -->
@@ -3921,6 +3937,34 @@
         <em>falhou</em>, com o motivo. A mesma mensagem nunca sai duas vezes, e o envio tenta de
         novo sozinho quando a Meta falha.
       </p>
+
+      <h3>Avisos à equipe</h3>
+      <p>
+        Reserva nova e pedido novo pelo site podem avisar <strong>as pessoas da equipe</strong> vinculadas ao
+        assistente (cada uma liga no Perfil), com os botões <em>Confirmar</em> e <em>Recusar</em> — o toque age com a
+        permissão de quem tocou.
+      </p>
+      <h3>Notificações da loja</h3>
+      <p>
+        No cartão <strong>Notificações da loja</strong> da mesma aba, a loja escolhe <strong>até 5 telefones</strong>
+        (o celular do gerente, o da cozinha) e <strong>quais avisos</strong> eles recebem — todos num modelo só
+        (<em>“Aviso do {loja}: …”</em>), que se cadastra uma vez na Meta e se liga no aviso
+        <em>Notificações da loja</em> da lista acima.
+      </p>
+      <table>
+        <thead><tr><th>Quando</th><th>Avisos</th></tr></thead>
+        <tbody>
+          <tr><td>Na hora em que acontece</td><td>Reserva nova pelo site · pedido novo pelo site · remessa de outra loja a caminho · solicitação de outra loja</td></tr>
+          <tr><td>Da central de alertas</td><td>Gôndola vazia · ordem de compra aguardando aprovação ou compra · comprovante de vale para conferir · pedido do site parado · saldo negativo · abaixo do mínimo · lote vencido · etiqueta vencida · equipamento crítico parado · contagem terminada · busca do PDV falhou</td></tr>
+        </tbody>
+      </table>
+      <div class="regra">
+        <p class="rotulo">Sem enxurrada</p>
+        <p>
+          Os da central são conferidos a cada 10 minutos e só avisam quando o número <strong>aumenta</strong>: a gôndola
+          que continua vazia não manda de novo; a que esvaziou outro produto, manda.
+        </p>
+      </div>
     </section>
 
     <!-- =============================================================== claude -->
@@ -4230,6 +4274,177 @@
         de hoje. Bem sem data de compra entra pelo valor de compra, sem depreciar; sem valor,
         não soma. A ficha mostra o valor atual de cada bem. É só relatório: não mexe no CMV.
       </p>
+    </section>
+
+    <!-- =============================================================== financeiro -->
+    <section id="financeiro">
+      <h2>23 · Financeiro</h2>
+      <p class="chamada">
+        O que a casa tem a pagar, o que já pagou e como fica o caixa nos próximos dias. Não entra no CMV nem no estoque.
+      </p>
+      <p>
+        No menu <strong>Financeiro</strong>: <strong>Painel</strong>, <strong>Contas a pagar</strong>,
+        <strong>Fluxo de caixa</strong> e <strong>Contas a receber</strong> (o consumo da equipe, que morava em Vendas).
+      </p>
+      <h3>Contas a pagar</h3>
+      <p>
+        Cada conta passa por <strong>A pagar → Agendado → Pago</strong> (ou <em>Cancelado</em>). A conta é de uma
+        <strong>pessoa do cadastro</strong> — ou, quando não vale a pena cadastrar (um pagamento avulso), só de um
+        <strong>nome</strong> escrito à mão. O cadastro da pessoa guarda a <strong>chave Pix</strong>.
+      </p>
+      <ul>
+        <li><strong>Equipe do dia</strong>: lança uma conta por freelancer de uma vez, com o valor e a função do último
+          lançamento de cada um.</li>
+        <li><strong>Agendar com baixa automática</strong>: na data agendada a conta vira <em>Paga</em> sozinha (o
+          painel mostra as baixadas sozinhas hoje). O sistema não confere o banco: se o banco não pagou, estorne — e
+          a baixa automática daquela conta se desliga.</li>
+        <li><strong>Pagar várias</strong> de uma vez, cada uma pelo seu valor, com <strong>comprovante</strong> (foto
+          ou PDF) que só quem tem acesso abre.</li>
+        <li><strong>Contas fixas</strong> (aluguel, internet) e <strong>parcelas</strong>: o sistema gera as do mês.</li>
+      </ul>
+      <p>
+        O <strong>Painel</strong> mostra o que vence pela frente e o mês (pago, a pagar, por categoria). O
+        <strong>Fluxo de caixa</strong> põe dia a dia o que sai. Chaves: <em>ver</em>, <em>lançar</em> e
+        <em>pagar</em> contas, separadas.
+      </p>
+    </section>
+
+    <!-- =============================================================== ordem de compra -->
+    <section id="ordem-compra">
+      <h2>24 · Ordem de compra e recebimento de notas</h2>
+      <p class="chamada">
+        A lista do que precisa ser comprado, quem aprova, quem compra — e o registro de que a nota chegou.
+      </p>
+      <h3>Ordem de compra</h3>
+      <p>
+        Em <strong>Compras ▸ Ordem de compra</strong> qualquer pessoa da equipe pede um item (do cadastro, ou escrito
+        à mão), com a quantidade, <em>para quando</em> e uma observação. A lista é contínua, uma linha por item.
+      </p>
+      <div class="regra">
+        <p class="rotulo">O caminho de um pedido</p>
+        <p>
+          <strong>Aguardando aprovação → A comprar → Comprado</strong>, ou <strong>Recusado</strong> (com o motivo, que
+          quem pediu vê). Quem tem a chave de aprovar pede direto em <em>A comprar</em>. Compra parcial divide a linha;
+          voltar à lista junta de novo.
+        </p>
+      </div>
+      <p>
+        <strong>Comprado não é recebido</strong>: a ordem não mexe em estoque, custo nem nota — o estoque entra pela
+        nota de entrada, como sempre. Os pedidos esperando aprovação e os esperando compra viram
+        <a href="#alertas">alertas</a> para quem aprova e para quem compra, com a contagem no sino. A tela agrupa por
+        fornecedor principal para facilitar a compra.
+      </p>
+      <h3>Recebimento de notas</h3>
+      <p>
+        Em <strong>Compras ▸ Recebimentos</strong>, quem recebeu a mercadoria registra <em>“recebi a nota X do
+        fornecedor Y, na data Z”</em>, com foto opcional. É só registro, para a nota não se perder entre quem recebe e
+        quem lança: não mexe em estoque. A nota de entrada ganha a situação <strong>Recebida</strong>, com quem recebeu.
+      </p>
+    </section>
+
+    <!-- =============================================================== transferências -->
+    <section id="transferencias">
+      <h2>25 · Transferências, solicitações e a Rede</h2>
+      <p class="chamada">
+        Mover estoque entre locais e entre lojas, pedir à outra loja, e ver a rede inteira de uma vez.
+      </p>
+      <p>No menu <strong>Estoque ▸ Transferência</strong>: <strong>Cadastro</strong>, <strong>Solicitação</strong> e
+        <strong>Remessa</strong> (as duas últimas só com mais de uma loja).</p>
+      <ul>
+        <li><strong>Dentro da mesma loja</strong> a transferência é imediata: sai de um local, entra no outro.</li>
+        <li><strong>Para outra loja</strong> vira uma <strong>remessa</strong>: a origem escolhe só a loja, não o local —
+          quem recebe confere cada item e aponta em qual local dela entra (o sistema sugere). Enquanto não é recebida,
+          a remessa pode ser <strong>cancelada</strong>. O botão <strong>Imprimir</strong> gera o PDF da remessa com o
+          cabeçalho da loja e o espaço para as assinaturas.</li>
+        <li><strong>Solicitação</strong>: a filial pede produtos à matriz (ou a outra loja). Quem atende gera a remessa,
+          pode acrescentar ou tirar itens, e o que ficou pendente vira uma solicitação nova sozinha.</li>
+      </ul>
+      <h3>O menu Rede</h3>
+      <p>
+        Com mais de uma loja aparece o menu <strong>Rede</strong>, para o gestor ver o todo — sempre com a mesma conta
+        das telas de cada loja:
+      </p>
+      <ul>
+        <li><strong>Visão geral</strong>: o CMV de cada loja lado a lado.</li>
+        <li><strong>Estoque</strong>: quanto vale o estoque de cada loja, o que está abaixo do mínimo, e cada produto
+          com uma coluna por loja (100 águas na matriz, 40 na filial), somando todos os locais. Avisa quando um produto
+          falta numa loja enquanto sobra noutra — dá para transferir antes de comprar.</li>
+        <li><strong>Vendas</strong>: receita, cupons e ticket de cada loja no período, a comparação com o período
+          anterior, quanto cada loja pesa na rede, os produtos que mais vendem (com a divisão por loja) e o dia a dia.</li>
+      </ul>
+    </section>
+
+    <!-- =============================================================== gôndolas -->
+    <section id="gondolas">
+      <h2>26 · Gôndolas</h2>
+      <p class="chamada">
+        A geladeira, a vitrine, o expositor: de onde o PDV tira o produto quando vende.
+      </p>
+      <p>
+        Em <strong>Estoque ▸ Gôndola ▸ Cadastro</strong> marca-se quais locais são gôndolas, de qual local cada uma é
+        abastecida e o que deve estar nela — <strong>sempre</strong> (12 cervejas, 12 águas), <strong>por dia da
+        semana</strong> (a vitrine de segunda) ou <strong>num período</strong> (o panetone). Vale a regra mais
+        específica do dia.
+      </p>
+      <ul>
+        <li><strong>Reposição</strong>: o que levar para encher cada gôndola até o alvo. Depois de repor, um clique
+          transfere (ajustando o que realmente foi). Nunca sozinho em hora marcada: o sistema não pode dizer que está
+          na gôndola sem ninguém ter levado. No <strong>fim do dia</strong>, diz-se o que fica, o que volta e o que
+          sai como perda.</li>
+        <li><strong>Conferência</strong>: contar a gôndola e acertar.</li>
+        <li>A <strong>venda baixa da gôndola</strong> do dia. Gôndola vazia ou no ponto de reposição vira
+          <a href="#alertas">alerta</a> — e pode avisar no <a href="#whatsapp">WhatsApp da loja</a>.</li>
+      </ul>
+    </section>
+
+    <!-- =============================================================== tarefas -->
+    <section id="tarefas">
+      <h2>27 · Tarefas da equipe</h2>
+      <p class="chamada">
+        A tela simples de quem opera: o que precisa ser feito, em poucos toques, no celular.
+      </p>
+      <p>
+        O papel marcado com <strong>tela simples</strong> abre direto em <strong>Tarefas</strong>: produzir, transferir,
+        receber remessa, pedir compra, contar (funciona sem internet e envia quando volta), registrar perda e avisar
+        que chegou uma nota. Cada tarefa aparece só para quem tem a chave dela, e usa as mesmas regras das telas
+        completas — o envio repetido por toque duplo não duplica.
+      </p>
+    </section>
+
+    <!-- =============================================================== vales -->
+    <section id="vales">
+      <h2>28 · Vales-presente</h2>
+      <p class="chamada">
+        O cartão-presente da casa: com arte, código, saldo e venda pelo site.
+      </p>
+      <p>Em <strong>Portal de Clientes ▸ Vales</strong>:</p>
+      <ul>
+        <li><strong>Cadastro</strong> (o modelo): nome, vigência (o período em que pode ser emitido), a imagem de fundo
+          e as informações posicionadas sobre ela — valor, código, validade, data de emissão, quem presenteia, quem
+          recebe e textos livres —, cada uma com fonte, tamanho e <strong>cor</strong>. O tamanho e a
+          <strong>máscara do código</strong> são do modelo. A <strong>prova</strong> em PDF mostra como sai.</li>
+        <li><strong>Emissão</strong>: o vale só fica válido com o <strong>pagamento confirmado</strong>; o PDF pronto
+          pode ir por WhatsApp.</li>
+        <li><strong>Venda pelo site</strong>: o cliente escolhe o valor, paga por Pix (copia e cola) e envia o
+          comprovante; a casa confere no extrato e confirma. Em <em>Meus vales</em>, no site, o cliente vê o saldo e o
+          código.</li>
+        <li><strong>Usar vale</strong>: no caixa, pelo código — baixa do saldo com o cupom, e estorno se precisar.</li>
+      </ul>
+    </section>
+
+    <!-- =============================================================== caixa -->
+    <section id="caixa">
+      <h2>29 · Caixa e integração com o PDV</h2>
+      <p class="chamada">
+        As formas de pagamento de cada cupom, a conferência do caixa e quando o sistema busca as vendas.
+      </p>
+      <ul>
+        <li>As <strong>finalizadoras</strong> do PDV (dinheiro, Pix, cartões) vêm com cada cupom; cada forma pode ter a
+          sua <strong>taxa</strong>.</li>
+        <li><strong>Vendas ▸ Caixa</strong>: a conferência do dia — o que o PDV diz contra o que foi contado.</li>
+        <li><strong>Busca das vendas</strong>: em Integrações, além dos horários fixos, dá para buscar <strong>de hora
+          em hora</strong> só em dias e horas escolhidos (ex.: terça a sábado, das 9h às 18h).</li>
+      </ul>
     </section>
 
     <!-- =============================================================== regras -->
@@ -4549,6 +4764,14 @@
         <table>
           <thead><tr><th>Quando</th><th>O que entrou</th><th>Onde ler</th></tr></thead>
           <tbody>
+<tr><td class="mono">04/12</td><td><strong>Notificações da loja</strong> no WhatsApp (até 5 telefones, os avisos escolhidos, um modelo só). Menu <strong>Rede</strong> com mais de uma loja (visão geral, estoque e vendas por loja). Estoque com subgrupos <em>Transferência</em> e <em>Gôndola</em>; a remessa imprime em PDF com o cabeçalho da loja</td><td><a href="#whatsapp">19</a>, <a href="#transferencias">25</a></td></tr>
+<tr><td class="mono">03/12</td><td>Transferência para a filial sem escolher o local dela (quem recebe aponta), cancelar remessa. Vales: máscara do código, data de emissão, textos livres, cor de cada informação e <em>Meus vales</em> no site com o saldo. PDV de hora em hora em dias escolhidos. Alerta da ordem de compra no sino. Conta a pagar só com o nome. <strong>Liberação de telas</strong> pelo programador. Lista suspensa em todas as buscas</td><td><a href="#transferencias">25</a>, <a href="#vales">28</a>, <a href="#caixa">29</a>, <a href="#acesso">11</a></td></tr>
+<tr><td class="mono">02/12</td><td><strong>Vales-presente</strong> completos (emissão, venda pelo site com Pix, uso no caixa, relatório). <strong>Gôndolas</strong> (planograma, reposição, fim do dia). Solicitação entre lojas e remessa como um lote. Inventário revisto</td><td><a href="#vales">28</a>, <a href="#gondolas">26</a>, <a href="#transferencias">25</a></td></tr>
+<tr><td class="mono">01/12</td><td><strong>Tarefas da equipe</strong>: a tela simples de quem opera (produzir, transferir, contar, perda, pedir compra, avisar nota)</td><td><a href="#tarefas">27</a></td></tr>
+<tr><td class="mono">26/11</td><td>Nota de entrada com a situação <strong>Recebida</strong> (quem recebeu). Ordem de compra agrupada por fornecedor</td><td><a href="#ordem-compra">24</a></td></tr>
+<tr><td class="mono">25/11</td><td><strong>Financeiro</strong>: painel, contas fixas e parcelas, fluxo de caixa. <strong>Aprovação</strong> da ordem de compra. Avisos à equipe no WhatsApp com Confirmar/Recusar</td><td><a href="#financeiro">23</a>, <a href="#ordem-compra">24</a>, <a href="#whatsapp">19</a></td></tr>
+<tr><td class="mono">24/11</td><td><strong>Contas a pagar</strong> (equipe do dia, agendamento com baixa automática, comprovante). <strong>Recebimento de notas</strong>. Finalizadoras do PDV, taxa por forma e <strong>conferência do caixa</strong></td><td><a href="#financeiro">23</a>, <a href="#ordem-compra">24</a>, <a href="#caixa">29</a></td></tr>
+<tr><td class="mono">23/11</td><td><strong>Ordem de compra</strong>: a lista do que comprar, A comprar e Comprados</td><td><a href="#ordem-compra">24</a></td></tr>
             <tr><td class="mono">10/11</td><td><strong>Mover códigos para outro produto</strong>, na aba Vinculados e na fusão que não pode: as próximas notas entram no produto certo, com a conversão de cada código</td><td><a href="#produto">2</a></td></tr>
             <tr><td class="mono">05/11</td><td><strong>Layout novo</strong>: uma letra só, cores mais suaves, a busca de telas na barra do topo e a entrada em duas metades. <strong>Grid configurável</strong> (colunas, ordem, densidade e visões salvas) em Produtos, Fichas, Patrimônio e Clientes. Menu <strong>Análise</strong>: a tela única de <strong>Relatórios</strong>, com prévia em folha, e o <strong>Estúdio BI</strong> para relatórios personalizados</td><td><a href="#navegar">navegar</a></td></tr>
             <tr><td class="mono">04/11</td><td>No <strong>Painel de clientes</strong>, os <strong>aniversariantes</strong> de hoje, da semana, do mês e do próximo, com o botão que abre o WhatsApp com o parabéns</td><td><a href="#portal">Portal de Clientes</a></td></tr>

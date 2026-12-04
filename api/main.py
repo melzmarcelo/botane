@@ -44,6 +44,7 @@ from db_updater import run_migrations
 from routers import (
     licenca,
     rede,
+    ajuda,
     ajustes,
     assistente,
     alertas,
@@ -534,6 +535,7 @@ app.include_router(transferencias.router)
 app.include_router(solicitacoes.router)
 app.include_router(licenca.router)  # 180: liberação de telas (só o programador)
 app.include_router(rede.router)  # 04/12/2026: Rede ▸ Estoque e Vendas
+app.include_router(ajuda.router)  # 04/12/2026: o manual para o conector do Claude
 app.include_router(consumo.router)
 app.include_router(receber.router)
 app.include_router(vendas.router)
