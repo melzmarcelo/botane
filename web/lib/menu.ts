@@ -488,6 +488,18 @@ export const MENU: GrupoMenu[] = [
     ],
   },
   {
+    // 🔑 **Rede** (04/12/2026, pedido do dono): com mais de uma loja, o gestor vê a rede inteira — a Visão da rede (o
+    // CMV de cada loja, que morava em Administração), o estoque por loja e as vendas por loja.
+    grupo: "Rede",
+    icone: "rede",
+    itens: [
+      { href: "/rede", nome: "Visão geral", icone: "rede", chave: "cmv.painel", soComVariasLojas: true },
+      { href: "/rede/estoque", nome: "Estoque", icone: "caixas", chave: "estoque.saldos", soComVariasLojas: true },
+      { href: "/rede/vendas", nome: "Vendas", icone: "vendas", chave: ["cmv.painel", "cmv.relatorios"],
+        soComVariasLojas: true },
+    ],
+  },
+  {
     // 🔑 **Análise** (layout novo, fases 3 e 4 — 05/11/2026, pedido do dono): a tela única de
     // Relatórios (os padrão do catálogo e os personalizados) e o Estúdio BI, que só o
     // administrador usa. ⚠️ Relatórios abre para quem tem QUALQUER relatório: a própria tela
@@ -509,8 +521,6 @@ export const MENU: GrupoMenu[] = [
     itens: [
       { href: "/empresa", nome: "Empresa", icone: "predio", chave: "admin.empresa" },
       { href: "/lojas", nome: "Lojas", icone: "loja", chave: "admin.unidades" },
-      // Veio do grupo CMV (28/09/2026): o CMV passou a ser item direto.
-      { href: "/rede", nome: "Visão da rede", icone: "rede", chave: "cmv.painel", soComVariasLojas: true },
       { href: "/usuarios", nome: "Usuários", icone: "usuarios", chave: "admin.usuarios" },
       { href: "/papeis", nome: "Papéis e permissões", icone: "chave", chave: "admin.papeis" },
       { href: "/integracoes", nome: "Integrações", icone: "tomada", chave: "admin.integracoes" },
@@ -540,6 +550,7 @@ export const INICIO: ItemMenu = { href: "/", nome: "Início", icone: "casa" };
 export const SECAO_DO_GRUPO: Record<string, string> = {
   Cadastros: "Operação", Compras: "Operação", Vendas: "Operação", Estoque: "Operação",
   CMV: "Gestão", Financeiro: "Gestão", "Precificação": "Gestão", "Portal de Clientes": "Gestão", Etiquetas: "Gestão",
+  Rede: "Gestão",
   "Análise": "Análise",
   "Administração": "Sistema",
 };

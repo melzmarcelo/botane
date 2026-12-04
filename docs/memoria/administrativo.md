@@ -1085,3 +1085,18 @@ individuais. Assim, caso outro cliente compre o sistema, podemos vendê-lo por p
 
 ⚠️ Vai no SITE do cliente (reserva e catálogo), NÃO no sistema — correção do dono no mesmo dia: *"não é no
 rodapé do sistema, e sim no rodapé do app de reserva e catálogo"*. Ver [`reservas.md`](reservas.md).
+
+## O menu Rede: Visão geral, Estoque e Vendas (04/12/2026, sem migração)
+
+🔑 Pedido do dono: *"quando mais de uma loja, um menu Rede: a visão da rede que está no administrativo; um de estoque —
+onde está cada produto, por loja (100 águas na matriz e 40 na filial), independente do local, algo bem gerencial; e um
+sobre as vendas, uma visão geral de como está a rede como um todo."*
+- Grupo **Rede** no `lib/menu.ts` (seção Gestão), todos `soComVariasLojas`: Visão geral (`/rede`, o CMV de cada loja — saiu
+  de Administração), Estoque (`/rede/estoque`, `estoque.saldos`), Vendas (`/rede/vendas`, `cmv.painel`/`cmv.relatorios`).
+- `services/rede.py` + `routers/rede.py`: **a mesma regra das telas de uma loja, loja por loja** (como a Visão geral faz
+  com o CMV). Vendas: `painel_vendas._totais` (sem cancelado nem consumo interno, desconto descontado), comparação com o
+  mesmo número de dias logo antes, participação, série por dia e os 15 mais vendidos da rede com a divisão por loja.
+  Estoque: `GET /rede/estoque/resumo` (valor só com custo à vista, produtos com saldo, negativos, abaixo do mínimo — o
+  mínimo vale POR LOJA —, e quantos produtos faltam numa loja e sobram noutra); a tabela produto × loja é o
+  `GET /estoque/saldos-rede` de sempre. Só as lojas que a pessoa enxerga.
+- Cobertura: `smoke_rede.py` (12) e `verificar-rede.mjs` (7). ⚠️ No roteiro, a venda baixa o estoque da filial.
