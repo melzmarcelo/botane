@@ -594,6 +594,7 @@ label.campo input, label.campo select, label.campo textarea {
 }
 /* 🔑 (03/12/2026) Em Meus vales, o saldo é o que o cliente procura: em destaque. */
 .saldo-vale { font: 800 20px/1.2 var(--sans); color: var(--erva-texto); }
+.codigo-vale { font: 700 16px/1.3 ui-monospace, monospace; letter-spacing: .06em; user-select: all; }
 .abas-botoes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 /* 🔑 O crédito (pedido do dono, 03/12/2026): DENTRO da barra das abas, um traço fino e o texto.
    ⚠️ Ele soma ~16 px à barra: as folgas que dependem da altura dela (corpo, carrinho, confirmar,
@@ -1536,7 +1537,7 @@ const TRADUCOES = {
   // ---- Meus vales mais à vista (03/12/2026)
   "Seus vales e o saldo": ["Your gift cards and balance", "Ihre Gutscheine und das Guthaben"],
   "Saldo: R$ {saldo}": ["Balance: R$ {saldo}", "Guthaben: R$ {saldo}"],
-  "Código terminado em {fim}": ["Code ending in {fim}", "Code endet auf {fim}"],
+  "Código do vale": ["Gift card code", "Gutscheincode"],
   "Pedido em {dia}": ["Ordered on {dia}", "Bestellt am {dia}"],
   // ---- layout novo (protótipo aprovado pelo dono, 05/11/2026)
   "Bom dia!": ["Good morning!", "Guten Morgen!"],
@@ -3565,7 +3566,7 @@ function mostrarCompra(c) {
     ${c.preco && c.preco < c.valor ? `<span>${esc(t("Você paga R$ {preco}", { preco: dinheiro(c.preco) }))}</span>` : ""}
     ${c.recebe ? `<span>${esc(t("Para {nome}", { nome: c.recebe }))}</span>` : ""}
     ${c.situacao === "ATIVO" && c.saldo !== null ? `<span class="saldo-vale">${esc(t("Saldo: R$ {saldo}", { saldo: dinheiro(c.saldo) }))}</span>` : ""}
-    ${c.codigo_final ? `<span>${esc(t("Código terminado em {fim}", { fim: c.codigo_final }))}</span>` : ""}
+    ${c.codigo ? `<span>${esc(t("Código do vale"))}: <b class="codigo-vale">${esc(c.codigo)}</b></span>` : ""}
     ${aguardando ? `<span>${esc(t("Referência {ref}", { ref: c.referencia }))}</span>` : ""}`;
   avisar("#situacao-vale", textoDaCompra(c), c.situacao === "CANCELADO");
   const comPix = aguardando && !!c.pix;
@@ -3678,7 +3679,7 @@ async function mostrarMeusVales() {
         ? `<span class="saldo-vale">${esc(t("Saldo: R$ {saldo}", { saldo: dinheiro(c.saldo) }))}</span>` : ""}
       <span class="situacao">${esc(t("R$ {valor} · {situacao}", { valor: dinheiro(c.valor), situacao: t(situacao) }))}</span>
       <span>${esc(c.modelo)}${c.recebe ? " · " + esc(t("para {nome}", { nome: c.recebe })) : ""}</span>
-      ${c.codigo_final ? `<span>${esc(t("Código terminado em {fim}", { fim: c.codigo_final }))}</span>` : ""}
+      ${c.codigo ? `<span>${esc(t("Código do vale"))}: <b class="codigo-vale">${esc(c.codigo)}</b></span>` : ""}
       <small>${pago && c.validade ? esc(t("Usar até {dia}.", { dia: diaDoVale(c.validade) }))
         : esc(t("Pedido em {dia}", { dia: diaDoVale(c.criado_em) }))}</small>`;
     const b = document.createElement("button");

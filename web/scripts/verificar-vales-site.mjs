@@ -251,8 +251,12 @@ try {
     /Pagamento confirmado/.test(await s.$eval("#situacao-vale", (d) => d.textContent))
     && /Usar até/.test(await s.$eval("#situacao-vale", (d) => d.textContent))
     && await s.$eval("#bloco-pix", (d) => d.hidden));
-  checar("⚠️ o código do vale não aparece no site",
-    !/[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.test(await s.evaluate(() => document.body.innerText)));
+  // 🔴 03/12/2026, decisão do dono: o vale PAGO mostra o código inteiro no site (e o saldo em destaque).
+  checar("o código do vale pago aparece no site (decisão do dono), com o saldo",
+    await s.evaluate(() => !!document.querySelector("#recibo-vale .codigo-vale")?.textContent.trim()
+      && !!document.querySelector("#recibo-vale .saldo-vale")));
+  checar("e a referência do Pix (VALE…) sai do recibo do vale pago",
+    !(await s.$eval("#recibo-vale", (d) => /Referência VALE/.test(d.textContent))));
 
   checar("nenhum erro de JavaScript nas telas", !erros.length, erros);
 } finally {

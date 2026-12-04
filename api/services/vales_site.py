@@ -9,8 +9,9 @@ comprovante à loja e esta confirmar o pagamento e enviar o vale para o cliente.
     loja: confirma o pagamento      ─▶ ATIVO, nasce o código (o fluxo de sempre)
           envia pelo WhatsApp        ─▶ o mesmo botão da venda pelo WhatsApp
 
-⚠️ **O site NUNCA recebe o código.** O cliente acompanha pelo `token` (situação, Pix, comprovante),
-e o vale pronto chega pela loja. Assim um token vazado não gasta o vale.
+⚠️ **Até 03/12/2026 o site nunca recebia o código.** O cliente acompanha pelo `token` (situação, Pix, comprovante),
+e o vale pronto chega pela loja. 🔴 Desde então, por DECISÃO DO DONO (perguntado com o risco), o vale PAGO mostra o
+código inteiro em Meus vales e no recibo — e quem souber o telefone do cliente o vê (`para_o_site`).
 ⚠️ **O sistema não vê o Pix** (estático, sem banco integrado): quem confere é a loja.
 ⚠️ Só um cliente CADASTRADO compra (a identificação de sempre do site, pelo telefone).
 """
@@ -114,8 +115,10 @@ def para_o_site(cur, v: dict) -> dict:
         "preco": float(_cobrar(v)),
         "criado_em": v["criado_em"], "comprovante_enviado": bool(v["comprovante_url"]),
         "comprovante_em": v["comprovante_em"], "referencia": _txid(v["id"]),
-        # ⚠️ 03/12/2026: o dono pediu o código em Meus vales — AGUARDA a decisão dele sobre a segurança (o site
-        # identifica só pelo telefone; ver o cabeçalho). A tela já sabe mostrar `codigo_final` quando vier.
+        # 🔴 DECISÃO DO DONO (03/12/2026): "o código inteiro" em Meus vales, do vale PAGO. Perguntado com o risco à
+        # vista — o site identifica só pelo telefone digitado, então quem souber o telefone do cliente vê o código e
+        # pode gastar o saldo. Antes da confirmação o código nem existe.
+        "codigo": v["codigo"] if v["situacao"] == "ATIVO" else None,
         "validade": v["validade"] if v["situacao"] == "ATIVO" else None,
         # 173: o cliente vê quanto ainda tem (as baixas são do caixa).
         "saldo": float(v["saldo"]) if v["situacao"] == "ATIVO" else None,

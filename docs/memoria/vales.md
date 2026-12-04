@@ -257,7 +257,7 @@ usada na tela e no PDF), mas só como o quadradinho nativo dentro do "ajustar" �
 - **Meus vales no site** (*"mais visíveis, o código, destacar o saldo, e não precisa a referência VALE1"*): atalho
   próprio no início (`#ir-meus-vales`), saldo em destaque (`.saldo-vale`) na lista e no recibo, "Usar até" no
   pago; a referência `VALE…` só no Pix (é por ela que a casa acha o pagamento no extrato).
-  - ⚠️ **O código NÃO foi para o site** — o site identifica só pelo telefone digitado, e o código vale dinheiro
-    (regra do cabeçalho de `vales_site.py`, cobrada pela `smoke_vales_emissao`). Perguntado ao dono; a tela já
-    mostra `codigo_final` se a API passar a mandar.
+  - 🔴 **DECISÃO DO DONO: o código INTEIRO do vale pago aparece no site** (Meus vales e o recibo, `.codigo-vale`),
+    perguntado com o risco à vista: o site identifica só pelo telefone digitado, então quem souber o telefone do
+    cliente vê o código e pode gastar o saldo. Aguardando pagamento, nada de código (ele nem existe).
 - Cobertura: `smoke_vales_emissao.py` seção 8 (169), `smoke_vales_cadastro.py` (36), `verificar-vales.mjs` 5b (31).

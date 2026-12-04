@@ -516,8 +516,8 @@ st, c1, _h = compra(chave=chave_site)
 checar("a compra nasce esperando o Pix, com o token e a referência",
        st == 201 and c1["situacao"] == "AGUARDANDO" and len(c1["token"]) >= 30
        and c1["referencia"].startswith("VALE") and not c1["comprovante_enviado"], (st, c1))
-checar("⚠️ sem código nem dado interno na resposta",
-       "codigo" not in c1 and "codigo_final" not in c1 and "id" not in c1 and "telefone" not in c1, c1)
+checar("⚠️ aguardando: sem código nem dado interno na resposta",
+       c1.get("codigo") is None and "codigo_final" not in c1 and "id" not in c1 and "telefone" not in c1, c1)
 pix_ok = (c1.get("pix") or {}).get("copia_e_cola", "")
 checar("o Pix copia e cola leva a chave, o valor, a referência e um CRC válido",
        "+5547999990000" in pix_ok and "5406500.00" in pix_ok and c1["referencia"] in pix_ok
@@ -584,9 +584,13 @@ checar("o alerta avisa que há comprovante para conferir",
 st, r = confirmar(id_site, forma_pagamento="PIX")
 checar("a loja confirma: nasce o código", st == 200 and r["situacao"] == "ATIVO", (st, r))
 st, c1, _h = publico("GET", f"/vales/compra/{c1['token']}")
-checar("o cliente vê 'pago', a validade, e ainda sem o código",
+# 🔴 03/12/2026, decisão do dono: o vale PAGO mostra o código inteiro no site (Meus vales).
+with get_cursor() as cur:
+    cur.execute("SELECT codigo FROM vales WHERE id = %s", (id_site,))
+    codigo_site = cur.fetchone()["codigo"]
+checar("o cliente vê 'pago', a validade e o código inteiro (decisão do dono)",
        st == 200 and c1["situacao"] == "ATIVO" and c1["validade"] and c1["pix"] is None
-       and "codigo" not in json.dumps(c1), (st, c1))
+       and codigo_site and c1.get("codigo") == codigo_site, (st, c1))
 corpo_arq3, tipo_arq3 = arquivo_multipart(png.getvalue(), "tarde.png", "image/png")
 st, r, _h = publico("POST", f"/vales/compra/{c1['token']}/comprovante", bruto=corpo_arq3, tipo=tipo_arq3)
 checar("depois de confirmado, não se troca o comprovante (409)", st == 409, (st, r))
