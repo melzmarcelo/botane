@@ -17,7 +17,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useAviso } from "@/components/aviso-flutuante";
-import { Campo, Gaveta } from "@/components/ui";
+import { Campo, Modal } from "@/components/ui";
 import { urlArquivo } from "@/lib/api";
 import { CardapioVivoService } from "@/lib/cardapio-vivo";
 import * as cat from "@/lib/catalogos";
@@ -131,8 +131,12 @@ export default function GavetaDoPrato({ item: i, lugares, onde, podeEditar, pode
   }
 
   return (
-    <Gaveta
+    // 🔑 05/12/2026 (dono): "criar uma tela popup e não aquela tela lateral, fica com mais espaço e mais fácil de
+    // mexer". Janela no meio, larga, em DUAS colunas: à esquerda o que é deste cardápio, à direita o prato (ou as
+    // opções do item de escolha, que são o que mais precisa de espaço). No celular, uma coluna só.
+    <Modal
       titulo={i.nome_catalogo || i.produto}
+      largura="1120px"
       descricao={escolha ? <>Item de escolha · {i.escolhas?.length ?? 0} opções</> : (
         <>
           {i.codigo} · {i.produto} ·{" "}
@@ -141,6 +145,7 @@ export default function GavetaDoPrato({ item: i, lugares, onde, podeEditar, pode
       )}
       aoFechar={aoFechar}
     >
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8" id="janela-do-prato">
       <div className="flex flex-col gap-6">
         {!i.ativo && (
           <p className="rounded border border-alerta/40 bg-alerta-claro px-3 py-2 text-[13.5px] text-alerta">
@@ -212,11 +217,25 @@ export default function GavetaDoPrato({ item: i, lugares, onde, podeEditar, pode
           </div>}
         </section>
 
+        {podeEditar && (
+          <section className="border-t border-linha pt-5">
+            <button type="button" className="link-acao link-acao-erro" onClick={() => void tirarDoCardapio()}>
+              Tirar deste cardápio
+            </button>
+            <p className="mt-1 text-[13px] text-suave">
+              {escolha ? "O item e as opções dele saem; os produtos das opções continuam cadastrados."
+                : "O produto continua cadastrado; sai só desta lista."}
+            </p>
+          </section>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-6 border-t border-linha pt-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
         {escolha && <SecaoDaEscolha key={i.id} item={i} podeEditar={podeEditar} podeProduto={podeProduto} aoMudar={aoMudar} />}
 
         {/* ---------------------------------------------- o prato ------- */}
         {!escolha && (
-        <section className="flex flex-col gap-3 border-t border-linha pt-5">
+        <section className="flex flex-col gap-3">
           <h3 className="rotulo">O prato</h3>
           <p className="text-[13px] text-suave">
             ⚠️ É o cadastro do produto: vale em <b>todo</b> cardápio em que ele estiver.
@@ -275,19 +294,8 @@ export default function GavetaDoPrato({ item: i, lugares, onde, podeEditar, pode
           </p>
         </section>
         )}
-
-        {podeEditar && (
-          <section className="border-t border-linha pt-5">
-            <button type="button" className="link-acao link-acao-erro" onClick={() => void tirarDoCardapio()}>
-              Tirar deste cardápio
-            </button>
-            <p className="mt-1 text-[13px] text-suave">
-              {escolha ? "O item e as opções dele saem; os produtos das opções continuam cadastrados."
-                : "O produto continua cadastrado; sai só desta lista."}
-            </p>
-          </section>
-        )}
       </div>
-    </Gaveta>
+      </div>
+    </Modal>
   );
 }

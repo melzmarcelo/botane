@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 Modo = Literal["RETIRADA", "ENTREGA"]
-Pagamento = Literal["RETIRADA", "ENTREGA", "WHATSAPP"]
+Pagamento = Literal["RETIRADA", "ENTREGA", "WHATSAPP", "PIX"]
 
 
 class ConfigPedidos(BaseModel):
@@ -20,6 +20,8 @@ class ConfigPedidos(BaseModel):
     antecedencia_max_dias: int = Field(default=7, ge=0, le=60)
     pagamentos: list[Pagamento] = Field(default_factory=lambda: ["RETIRADA"])
     texto_pagamento: str | None = Field(default=None, max_length=500)
+    # 🔑 188: em que modos o "Pix pelo app" vale (retirada e/ou entrega).
+    pix_modos: list[Modo] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _coerente(self):

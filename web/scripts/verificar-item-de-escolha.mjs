@@ -131,7 +131,7 @@ try {
   checar("a Média mostra a regra gravada: 2 a 3, pode repetir, Geleia e Pão",
     regra?.min === "2" && regra?.max === "3" && regra?.repete && /Geleia/.test(regra.texto) && /Pão/.test(regra.texto), regra);
   await p.evaluate((id) => [...document.querySelectorAll(`[data-montar="${id}"] button`)]
-    .find((b) => b.textContent.trim() === "+ itens")?.click(), MEDIA);
+    .find((b) => b.textContent.trim() === "+ produtos")?.click(), MEDIA);  // 05/12/2026: era "+ itens"
   await p.waitForSelector("#itens-busca", { timeout: 5000 }).catch(() => {});
   await p.type("#itens-busca", `CESTA LACO ${MARCA}`);
   await p.waitForFunction((n) => !!document.querySelector(`input[aria-label="${n}"]`), { timeout: 8000 }, `CESTA LACO ${MARCA}`).catch(() => {});
@@ -141,7 +141,7 @@ try {
     .find((b) => b.textContent.startsWith("Gravar itens"))?.click(), MEDIA);
   await esperar(800);
   const { dados: depois } = await api("GET", `/produtos/${MEDIA}/cardapio`, undefined, token);
-  checar("'+ itens' marca pela busca e 'Gravar' grava na embalagem (o laço entrou, ligado ao produto)",
+  checar("'+ produtos' marca pela busca e 'Gravar' grava na embalagem (o laço entrou, ligado ao produto)",
     depois?.adicionais?.[0]?.opcoes?.some((o) => o.id_produto_ref === LACO), depois?.adicionais);
   await p.keyboard.press("Escape");
   await esperar(300);

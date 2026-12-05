@@ -11223,7 +11223,8 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-liberacao.mjs", "verificar-sino-e-janela.mjs",
                        "verificar-remessa-filial.mjs", "verificar-rede.mjs",
                        "verificar-notificacoes-loja.mjs", "verificar-whatsapp-unico.mjs",
-                       "verificar-site-avaliacao-wifi.mjs", "verificar-app-reservas.mjs"]) {
+                       "verificar-site-avaliacao-wifi.mjs", "verificar-app-reservas.mjs",
+                       "verificar-catalogo-cadastro.mjs"]) {
   console.log(`\n== ${roteiro}`);
   let saida;
   try {

@@ -180,16 +180,24 @@ export default function CardapioVivoDoProduto({ idProduto, podeEditar }: Props) 
               <div className="flex flex-wrap items-center gap-2">
                 <input className="campo !w-auto flex-1" placeholder="Nome do grupo" disabled={!podeEditar}
                        value={g.nome} onChange={(e) => mudarGrupo(n, { nome: e.target.value })} />
-                mín <input className="campo mono !w-16" type="number" min={0} disabled={!podeEditar}
+                {!g.interno && <>
+                mín <input className="campo mono !w-20" type="number" min={0} disabled={!podeEditar}
                            value={g.minimo} onChange={(e) => mudarGrupo(n, { minimo: Number(e.target.value) })} />
-                máx <input className="campo mono !w-16" type="number" min={1} disabled={!podeEditar}
+                máx <input className="campo mono !w-20" type="number" min={1} disabled={!podeEditar}
                            value={g.maximo} onChange={(e) => mudarGrupo(n, { maximo: Number(e.target.value) })} />
-                <label className="flex items-center gap-1.5 text-[13px]">
+                </>}
+                {/* 🔑 188: só da casa — o cliente não vê; tudo vai junto no pedido, para o PDV. */}
+                <label className="flex items-center gap-1.5 text-[13px]" title="O cliente não vê: todos os itens vão junto no pedido (R$ 0), para quem lança no PDV.">
+                  <input type="checkbox" disabled={!podeEditar} checked={!!g.interno}
+                         onChange={(e) => mudarGrupo(n, { interno: e.target.checked })} />
+                  só da casa
+                </label>
+                {!g.interno && <label className="flex items-center gap-1.5 text-[13px]">
                   <input type="checkbox" disabled={!podeEditar} checked={!!g.permite_repetir}
                          aria-label="pode repetir a mesma opção"
                          onChange={(e) => mudarGrupo(n, { permite_repetir: e.target.checked })} />
                   pode repetir
-                </label>
+                </label>}
                 {podeEditar && <button type="button" className="link-acao link-acao-erro"
                                        onClick={() => setGrupos((gs) => gs.filter((_, i) => i !== n))}>tirar grupo</button>}
               </div>
@@ -200,7 +208,8 @@ export default function CardapioVivoDoProduto({ idProduto, podeEditar }: Props) 
                   {o.incluso ? (
                     <span className="text-[13px] text-suave">incluso (R$ 0)</span>
                   ) : o.id_produto_ref ? (
-                    <span className="text-[13px] text-suave">preço de {o.produto_ref}</span>
+                    <span className="text-[13px] text-suave">preço de {o.produto_ref}
+                      {o.produto_ativo === false && <span className="text-alerta"> · produto inativo (sai ao gravar)</span>}</span>
                   ) : (
                     <input className="campo mono !w-24" type="number" min={0} step="0.01" placeholder="+ R$"
                            disabled={!podeEditar} value={o.preco ?? ""}

@@ -29,6 +29,10 @@ def conferir_adicionais(nome: str, grupos: list[dict], ids: list[int]) -> tuple[
 
     Devolve a escolha congelada (`id`, `nome`, `preco`, `quantidade`) e o acréscimo ao preço.
     """
+    # 🔑 188: os grupos SÓ DA CASA não se escolhem — o cliente nem os vê. Todos os itens deles vão juntos (R$ 0, já
+    # zerados na fonte), marcados `interno`, para quem lança no PDV (a palha, o papel e o laço da cesta).
+    internos = [g for g in grupos if g.get("interno")]
+    grupos = [g for g in grupos if not g.get("interno")]
     por_id = {o["id"]: (g, o) for g in grupos for o in g["opcoes"]}
     contagem = Counter(ids)
     for i in contagem:
@@ -50,8 +54,10 @@ def conferir_adicionais(nome: str, grupos: list[dict], ids: list[int]) -> tuple[
     # A ordem do cardápio, não a dos toques: a cozinha lê a mesma lista sempre.
     ordem = {o["id"]: n for n, o in enumerate(o for g in grupos for o in g["opcoes"])}
     escolhidos.sort(key=lambda x: ordem[x[1]["id"]])
+    da_casa = [{"id": o["id"], "nome": o["nome"], "preco": 0, "quantidade": 1, "interno": True}
+               for g in internos for o in g["opcoes"]]
     return ([{"id": o["id"], "nome": o["nome"], "preco": o["preco"], "quantidade": q}
-             for _g, o, q in escolhidos], extras)
+             for _g, o, q in escolhidos] + da_casa, extras)
 
 
 def resolver(item: dict, escolha: int | None, adicionais: list[int]) -> dict:

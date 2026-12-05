@@ -343,7 +343,7 @@ label.campo textarea:focus-visible { outline: 2px solid var(--erva); outline-off
   border-radius: 12px; padding: 6px; image-rendering: pixelated; }
 #bloco-pix { display: flex; flex-direction: column; gap: 12px; }
 .dica-vale { display: block; margin-top: 6px; color: var(--tinta-suave); font-size: 13px; }
-#vale-copia { font: 400 12.5px/1.35 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+#vale-copia, #pedido-copia { font: 400 12.5px/1.35 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
 
 .voltar {
   background: none; border: 0; color: var(--tinta-suave); cursor: pointer;
@@ -1395,6 +1395,28 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
       <button class="item" data-ir="inicio">Voltar ao início</button>
     </section>
 
+    <!-- 🔑 188 (05/12/2026, dono): o Pix pelo app no pedido, "algo como o vale" — o QR e o copia e cola com o valor,
+         e o comprovante; a casa confere e confirma. -->
+    <section class="tela" data-tela="pedido-pix" aria-labelledby="t-pedido-pix">
+      <button class="voltar" id="voltar-pedido-pix">‹ meus pedidos</button>
+      <h2 id="t-pedido-pix">Pague com Pix</h2>
+      <div class="recibo" id="recibo-pedido-pix"></div>
+      <div class="regras" id="situacao-pedido-pix" hidden></div>
+      <div id="bloco-pix-pedido" hidden>
+        <img class="qr-pix" id="pedido-qr" alt="QR do Pix">
+        <label class="campo" for="pedido-copia">Pix copia e cola
+          <textarea id="pedido-copia" rows="4" readonly></textarea>
+        </label>
+        <button class="item" id="pedido-copiar" type="button">Copiar o código Pix</button>
+        <p class="sub-tela" id="pedido-chave"></p>
+        <span class="rot">Depois de pagar, envie o comprovante</span>
+        <input type="file" id="pedido-arquivo" accept="image/png,image/jpeg,image/webp,application/pdf" hidden>
+        <button class="item destaque" id="pedido-enviar-comprovante" type="button">Enviar o comprovante</button>
+      </div>
+      <div class="regras" id="aviso-pedido-pix" hidden></div>
+      <button class="item" data-ir="inicio">Voltar ao início</button>
+    </section>
+
     <section class="tela" data-tela="meus-pedidos" aria-labelledby="t-meus-pedidos">
       <button class="voltar" data-ir="inicio">‹ voltar</button>
       <h2 id="t-meus-pedidos">Meus pedidos</h2>
@@ -1631,6 +1653,22 @@ document.documentElement.lang = LOCALE;
 
 /* O dicionário: "frase em português": ["inglês", "alemão"]. */
 const TRADUCOES = {
+  // ---- 188: o Pix pelo app no pedido (05/12/2026)
+  "Pix pelo app": ["Pix in the app", "Pix in der App"],
+  "Pedido nº {numero}": ["Order no. {numero}", "Bestellung Nr. {numero}"],
+  "Total: R$ {total}": ["Total: R$ {total}", "Gesamt: R$ {total}"],
+  "Pedido enviado! Pague o Pix abaixo e envie o comprovante: a casa confere e confirma o pedido.":
+    ["Order sent! Pay the Pix below and send the receipt: we check it and confirm your order.",
+     "Bestellung gesendet! Zahlen Sie den Pix unten und senden Sie den Beleg: wir prüfen ihn und bestätigen die Bestellung."],
+  "Comprovante enviado — a casa vai conferir e confirmar o pedido.":
+    ["Receipt sent — we will check it and confirm the order.", "Beleg gesendet — wir prüfen ihn und bestätigen die Bestellung."],
+  "Comprovante enviado — a casa vai conferir.": ["Receipt sent — we will check it.", "Beleg gesendet — wir prüfen ihn."],
+  "Falta pagar o Pix e enviar o comprovante.": ["The Pix still needs to be paid and the receipt sent.",
+                                                "Der Pix muss noch bezahlt und der Beleg gesendet werden."],
+  "Ver o Pix e o comprovante": ["See the Pix and the receipt", "Pix und Beleg ansehen"],
+  "Comprovante enviado! A casa vai conferir e confirmar o seu pedido.":
+    ["Receipt sent! We will check it and confirm your order.", "Beleg gesendet! Wir prüfen ihn und bestätigen Ihre Bestellung."],
+  "Escolha como vai pagar.": ["Choose how you will pay.", "Wählen Sie, wie Sie bezahlen."],
   // ---- Meus vales mais à vista (03/12/2026)
   "Seus vales e o saldo": ["Your gift cards and balance", "Ihre Gutscheine und das Guthaben"],
   "Saldo: R$ {saldo}": ["Balance: R$ {saldo}", "Guthaben: R$ {saldo}"],
@@ -3341,6 +3379,7 @@ function abrirCarrinho() {
     if (!b) return;
     pedidoModo = b.dataset.valor;
     escolher(modos, pedidoModo);
+    desenharPagamentos();
     abrirCarrinhoTotais();
   };
 
@@ -3362,18 +3401,8 @@ function abrirCarrinho() {
   // ⚠️ Sem dia nenhum aberto na janela, só "o quanto antes" — e o servidor diz se dá.
   $("#quando-pedido").querySelector('[data-quando="agendar"]').hidden = !cfg.dias.length;
 
-  // Pagamento — fora do sistema: o cliente só diz como vai pagar.
-  const pags = $("#pagamentos-pedido");
-  pags.innerHTML = cfg.pagamentos.map((p) =>
-    `<button class="hora texto" type="button" data-valor="${p.valor}" aria-pressed="false">${esc(p.rotulo)}</button>`).join("");
-  if (!pedidoPagamento || !cfg.pagamentos.some((p) => p.valor === pedidoPagamento)) pedidoPagamento = cfg.pagamentos[0].valor;
-  escolher(pags, pedidoPagamento);
-  pags.onclick = (e) => {
-    const b = e.target.closest("button[data-valor]");
-    if (!b) return;
-    pedidoPagamento = b.dataset.valor;
-    escolher(pags, pedidoPagamento);
-  };
+  // Pagamento — o cliente diz como vai pagar; com o Pix pelo app (188), paga logo depois de enviar.
+  desenharPagamentos();
   const texto = $("#texto-pagamento");
   texto.hidden = !cfg.texto_pagamento;
   texto.innerHTML = cfg.texto_pagamento ? `<span>${esc(cfg.texto_pagamento)}</span>` : "";
@@ -3381,6 +3410,27 @@ function abrirCarrinho() {
   avisar("#aviso-pedido", "");
   abrirCarrinhoTotais();
   ir("carrinho");
+}
+
+/** 🔑 188: o "Pix pelo app" só aparece nos modos em que a casa o ligou (retirada e/ou entrega). */
+function pagamentosDoModo() {
+  const cfg = cardapio.pedidos;
+  return cfg.pagamentos.filter((p) => p.valor !== "PIX" || (p.modos || []).includes(pedidoModo));
+}
+
+function desenharPagamentos() {
+  const lista = pagamentosDoModo();
+  const pags = $("#pagamentos-pedido");
+  pags.innerHTML = lista.map((p) =>
+    `<button class="hora texto" type="button" data-valor="${p.valor}" aria-pressed="false">${esc(t(p.rotulo))}</button>`).join("");
+  if (!pedidoPagamento || !lista.some((p) => p.valor === pedidoPagamento)) pedidoPagamento = lista.length ? lista[0].valor : null;
+  escolher(pags, pedidoPagamento);
+  pags.onclick = (e) => {
+    const b = e.target.closest("button[data-valor]");
+    if (!b) return;
+    pedidoPagamento = b.dataset.valor;
+    escolher(pags, pedidoPagamento);
+  };
 }
 
 function abrirCarrinhoTotais() {
@@ -3534,6 +3584,7 @@ async function enviarPedido() {
     para = `${dia}T${hora}`;
   }
   const endereco = $("#endereco-pedido").value.trim();
+  if (!pedidoPagamento) { ir("carrinho"); return avisar("#aviso-pedido", "Escolha como vai pagar."); }
   if (pedidoModo === "ENTREGA" && !endereco) {
     ir("carrinho");
     return avisar("#aviso-pedido", "Informe o endereço de entrega.");
@@ -3561,6 +3612,8 @@ async function enviarPedido() {
   carrinho = null;
   guardarCarrinho();
   $("#obs-pedido").value = "";
+  // 🔑 188: com o Pix pelo app, a próxima tela é o Pix (QR, copia e cola e o comprovante).
+  if (r.token && r.forma_pagamento && r.pix) return mostrarPixDoPedido(r, true);
   const quando = new Date(r.para_quando).toLocaleString(LOCALE,
     { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   $("#recibo-pedido").innerHTML = `<span>Pedido nº</span><b>${r.numero}</b>
@@ -3611,7 +3664,18 @@ async function mostrarMeusPedidos() {
       <small>${p.itens.map((i) => `${i.quantidade}× ${esc(i.nome)}${
         i.adicionais && i.adicionais.length ? ` (${esc(nomeDosAdicionais(i.adicionais))})` : ""}`).join(", ")}</small>
       ${p.alterado ? `<small>A casa ajustou os itens deste pedido.</small>` : ""}
-      ${p.motivo ? `<small>${esc(t("Motivo: {motivo}", { motivo: p.motivo }))}</small>` : ""}`;
+      ${p.motivo ? `<small>${esc(t("Motivo: {motivo}", { motivo: p.motivo }))}</small>` : ""}
+      ${p.token && p.situacao === "NOVO" ? `<small>${esc(p.comprovante_enviado
+        ? t("Comprovante enviado — a casa vai conferir.") : t("Falta pagar o Pix e enviar o comprovante."))}</small>` : ""}`;
+    // 🔑 188: o pedido com Pix pelo app volta à tela do Pix (pagar ou trocar o comprovante).
+    if (p.token && p.pix) {
+      const pagar = document.createElement("button");
+      pagar.className = "item destaque";
+      pagar.dataset.pixDoPedido = p.numero;
+      pagar.textContent = p.comprovante_enviado ? t("Ver o Pix e o comprovante") : t("Pagar com Pix");
+      pagar.addEventListener("click", () => mostrarPixDoPedido(p, false));
+      el.appendChild(pagar);
+    }
     if (p.situacao === "NOVO") {
       const b = document.createElement("button");
       b.className = "item";
@@ -3630,6 +3694,79 @@ async function mostrarMeusPedidos() {
     }
     caixa.appendChild(el);
   });
+}
+
+/* ---- 188: o Pix pelo app no pedido (05/12/2026, dono: "fazer algo como o vale") ----
+ * O pedido com a forma PIX nasce com um `token`: por ele o site mostra o Pix (o QR vem do servidor, com o valor) e
+ * envia o comprovante. ⚠️ O sistema não vê o Pix — a casa confere o comprovante e confirma.
+ */
+let pedidoPixAberto = null;
+
+function mostrarPixDoPedido(p, recemEnviado) {
+  pedidoPixAberto = p;
+  const esperando = p.situacao === "NOVO" && !!p.pix;
+  $("#t-pedido-pix").textContent = esperando ? t("Pague com Pix") : t("Pedido nº {numero}", { numero: p.numero });
+  $("#recibo-pedido-pix").innerHTML = `<span>${esc(t("Pedido nº"))}</span><b>${p.numero}</b>
+    <span>${esc(t("Total: R$ {total}", { total: dinheiro(p.total) }))}</span>
+    ${p.pix ? `<span>${esc(t("Referência {ref}", { ref: p.pix.referencia }))}</span>` : ""}`;
+  avisar("#situacao-pedido-pix", recemEnviado
+    ? t("Pedido enviado! Pague o Pix abaixo e envie o comprovante: a casa confere e confirma o pedido.")
+    : p.comprovante_enviado && esperando ? t("Comprovante enviado — a casa vai conferir e confirmar o pedido.")
+    : !esperando ? t(SITUACAO_DO_PEDIDO[p.situacao] || p.situacao) : "", false);
+  $("#bloco-pix-pedido").hidden = !esperando;
+  if (esperando) {
+    $("#pedido-qr").src = `${API}/publico/${LOJA}/pedidos/pix/${encodeURIComponent(p.token)}/pix.png`;
+    $("#pedido-copia").value = p.pix.copia_e_cola;
+    $("#pedido-chave").textContent = t("Chave Pix ({tipo}): {chave} · {recebedor}",
+      { tipo: t(p.pix.tipo), chave: p.pix.chave, recebedor: p.pix.recebedor || "" });
+    $("#pedido-enviar-comprovante").textContent = p.comprovante_enviado ? t("Trocar o comprovante") : t("Enviar o comprovante");
+  }
+  avisar("#aviso-pedido-pix", "");
+  ir("pedido-pix");
+}
+
+async function copiarPixDoPedido() {
+  const campo = $("#pedido-copia");
+  try {
+    await navigator.clipboard.writeText(campo.value);
+  } catch {
+    campo.focus();
+    campo.select();
+    try { document.execCommand("copy"); } catch { /* fica selecionado */ }
+  }
+  avisar("#aviso-pedido-pix", t("Código copiado. Cole no app do seu banco, em Pix copia e cola."), false);
+}
+
+async function enviarComprovanteDoPedido() {
+  const entrada = $("#pedido-arquivo");
+  const arquivo = entrada.files && entrada.files[0];
+  entrada.value = "";
+  if (!arquivo || !pedidoPixAberto) return;
+  const botao = $("#pedido-enviar-comprovante");
+  botao.disabled = true;
+  botao.textContent = t("Enviando…");
+  const dados = new FormData();
+  dados.append("arquivo", arquivo);
+  try {
+    const r = await fetch(
+      `${API}/publico/${LOJA}/pedidos/pix/${encodeURIComponent(pedidoPixAberto.token)}/comprovante`,
+      { method: "POST", body: dados });
+    if (!r.ok) {
+      let frase = "";
+      try {
+        const erro = await r.json();
+        frase = typeof erro.detail === "string" ? erro.detail : "";
+      } catch { /* sem corpo */ }
+      throw Object.assign(new Error(String(r.status)), { mensagem: frase });
+    }
+    mostrarPixDoPedido(await r.json(), false);
+    avisar("#aviso-pedido-pix", t("Comprovante enviado! A casa vai conferir e confirmar o seu pedido."), false);
+  } catch (e) {
+    avisar("#aviso-pedido-pix", e.mensagem || t("Não conseguimos enviar o comprovante agora. Tente de novo."));
+    botao.textContent = pedidoPixAberto.comprovante_enviado ? t("Trocar o comprovante") : t("Enviar o comprovante");
+  } finally {
+    botao.disabled = false;
+  }
 }
 
 /* ---- vale-presente pelo site (173) ----
@@ -4843,6 +4980,11 @@ function mostrarLojaAtual() {
 
   // O pedido pelo cardápio (101).
   $("#barra-carrinho").addEventListener("click", () => abrirCarrinho());
+  // 188: o Pix pelo app do pedido.
+  $("#voltar-pedido-pix").addEventListener("click", () => mostrarMeusPedidos());
+  $("#pedido-copiar").addEventListener("click", () => copiarPixDoPedido());
+  $("#pedido-enviar-comprovante").addEventListener("click", () => $("#pedido-arquivo").click());
+  $("#pedido-arquivo").addEventListener("change", () => enviarComprovanteDoPedido());
   $("#enviar-pedido").addEventListener("click", () => {
     destino = "pedido";
     enviarPedido();

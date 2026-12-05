@@ -156,10 +156,16 @@ class GrupoAdicional(BaseModel):
     maximo: int = Field(1, ge=1, le=30)
     # 🔑 142: a mesma opção mais de uma vez ("2 geleias"); mínimo e máximo contam unidades.
     permite_repetir: bool = False
+    # 🔑 188: SÓ DA CASA — o cliente não vê; todos os itens entram sozinhos no pedido (R$ 0), para o PDV (a palha, o
+    # papel e o laço da cesta). Mínimo e máximo não se aplicam.
+    interno: bool = False
     opcoes: list[OpcaoAdicional] = Field(min_length=1, max_length=40)
 
     @model_validator(mode="after")
     def _faixa(self):
+        if self.interno:
+            self.minimo, self.maximo, self.permite_repetir = 0, 1, False
+            return self
         if self.minimo > self.maximo:
             raise ValueError("O mínimo de escolhas não pode passar do máximo.")
         ativas = len([o for o in self.opcoes if o.ativo])

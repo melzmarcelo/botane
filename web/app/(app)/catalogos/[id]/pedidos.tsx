@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -18,6 +19,8 @@ const PAGAMENTOS: { v: FormaPagamento; r: string }[] = [
   { v: "RETIRADA", r: "Na retirada" },
   { v: "ENTREGA", r: "Na entrega" },
   { v: "WHATSAPP", r: "Combinar pelo WhatsApp" },
+  // 🔑 188 (05/12/2026, dono): "fazer algo como o vale" — o site gera o Pix, o cliente paga e anexa o comprovante.
+  { v: "PIX", r: "Pix pelo app (paga e anexa o comprovante)" },
 ];
 
 export default function PedidosDoCatalogo({ idCatalogo, podeEditar }: { idCatalogo: number; podeEditar: boolean }) {
@@ -58,7 +61,8 @@ export default function PedidosDoCatalogo({ idCatalogo, podeEditar }: { idCatalo
           <span className="text-[14px]">
             Aceitar pedidos por este catálogo
             <span className="block text-[13px] text-suave">
-              O pagamento não passa pelo sistema: o cliente escolhe como vai pagar e lê o texto abaixo.
+              O cliente escolhe como vai pagar e lê o texto abaixo. Com o Pix pelo app, ele paga na hora e anexa o
+              comprovante; o sistema não vê o Pix, quem confere é a casa.
             </span>
           </span>
         </label>
@@ -112,6 +116,35 @@ export default function PedidosDoCatalogo({ idCatalogo, podeEditar }: { idCatalo
                   </label>
                 ))}
               </div>
+              {cfg.pagamentos.includes("PIX") && (
+                <div className="flex flex-col gap-2 rounded-md border border-linha p-3" id="pedidos-pix">
+                  <span className="text-[13.5px]">
+                    O Pix pelo app vale em:
+                    <span className="block text-[12.5px] text-suave">
+                      O cliente faz o pedido, o app mostra o Pix (QR e copia e cola) com o valor, ele paga e anexa o
+                      comprovante. A casa confere e confirma — o pedido fica pago.
+                    </span>
+                  </span>
+                  <div className="flex flex-wrap gap-4">
+                    {(["RETIRADA", "ENTREGA"] as const).map((m) => (
+                      <label key={m} className={`flex items-center gap-2 text-[14px] ${cfg[m === "RETIRADA" ? "retirada" : "entrega"] ? "" : "opacity-50"}`}>
+                        <input type="checkbox" data-pix-modo={m} disabled={!cfg[m === "RETIRADA" ? "retirada" : "entrega"]}
+                               checked={(cfg.pix_modos ?? []).includes(m)}
+                               onChange={(e) => mudar("pix_modos", e.target.checked
+                                 ? [...(cfg.pix_modos ?? []), m] : (cfg.pix_modos ?? []).filter((x) => x !== m))} />
+                        {m === "RETIRADA" ? "na retirada" : "na entrega"}
+                      </label>
+                    ))}
+                  </div>
+                  {cfg.chave_pix_loja === false && (
+                    <p className="text-[12.5px] text-alerta">
+                      Esta loja ainda não tem a chave Pix: cadastre em{" "}
+                      <Link href="/vales/site" className="link-acao">Vales ▸ Venda pelo site</Link> (a mesma chave serve
+                      aos pedidos; não precisa ligar a venda de vales). Sem ela, o Pix pelo app não aparece para o cliente.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <Campo rotulo="Mensagem sobre o pagamento" opcional dica="o cliente lê antes de enviar o pedido">
               <textarea className="campo" rows={2} maxLength={500} value={cfg.texto_pagamento ?? ""}

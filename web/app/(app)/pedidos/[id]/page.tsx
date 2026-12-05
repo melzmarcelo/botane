@@ -8,7 +8,7 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Carregando, Cartao, Etiqueta } from "@/components/ui";
 import Voltar from "@/components/voltar";
 import {
-  COR, ROTULO, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
+  COR, ROTULO, abrirComprovante, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
 } from "@/lib/pedidos";
 import { useSessao } from "@/lib/sessao";
 
@@ -101,6 +101,13 @@ export default function DetalheDoPedido() {
       </div>
 
       {p.motivo && <Aviso tipo="info">Motivo: {p.motivo}</Aviso>}
+      {p.forma_pagamento === "PIX" && p.situacao === "NOVO" && (
+        <Aviso tipo={p.comprovante_url ? "ok" : "info"}>
+          {p.comprovante_url
+            ? <>Pix pelo app: o cliente anexou o comprovante. Confira no extrato (referência <b className="mono">PEDIDO{p.id}</b>) e confirme — o pedido fica pago.</>
+            : <>Pix pelo app: o cliente ainda não anexou o comprovante. Confirmar agora não marca o pedido como pago.</>}
+        </Aviso>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Cartao titulo="Itens">
@@ -112,7 +119,9 @@ export default function DetalheDoPedido() {
                   <tr key={i.id}>
                     <td>{i.nome}
                       {/* Os adicionais (mesa desde a 115, site desde a 142), já somados no preço; "2×" quando repete. */}
-                      {i.adicionais?.length ? <span className="block text-[12.5px] text-suave">{i.adicionais.map((a) => ((a.quantidade ?? 1) > 1 ? `${a.quantidade}× ${a.nome}` : a.nome)).join(" · ")}</span> : null}
+                      {i.adicionais?.some((a) => !a.interno) ? <span className="block text-[12.5px] text-suave">{i.adicionais.filter((a) => !a.interno).map((a) => ((a.quantidade ?? 1) > 1 ? `${a.quantidade}× ${a.nome}` : a.nome)).join(" · ")}</span> : null}
+                      {/* 🔑 188: o que vai junto e o cliente não vê (a palha, o papel, o laço) — para montar e lançar no PDV. */}
+                      {i.adicionais?.some((a) => a.interno) ? <span className="block text-[12.5px] italic text-suave" data-vai-junto>vai junto: {i.adicionais.filter((a) => a.interno).map((a) => a.nome).join(" · ")}</span> : null}
                       {i.observacao && <span className="block text-[12.5px] text-suave">obs.: {i.observacao}</span>}</td>
                     <td className="num">{i.quantidade.toLocaleString("pt-BR")}</td>
                     <td className="num">{reais(i.preco_unitario)}</td>
@@ -137,7 +146,16 @@ export default function DetalheDoPedido() {
             <dt className="text-suave">Como</dt><dd>{p.modo_rotulo}</dd>
             <dt className="text-suave">Para</dt><dd className="mono">{quando(p.para_quando)}</dd>
             {p.endereco && <><dt className="text-suave">Endereço</dt><dd>{p.endereco}</dd></>}
-            <dt className="text-suave">Pagamento</dt><dd>{p.pagamento_rotulo}</dd>
+            <dt className="text-suave">Pagamento</dt><dd>{p.pagamento_rotulo}
+              {/* 🔑 188: o Pix pelo app — a casa confere o comprovante e confirma (o pedido fica pago). */}
+              {p.forma_pagamento === "PIX" && (
+                <span className="block text-[12.5px]" id="pedido-comprovante">
+                  {p.comprovante_url ? (
+                    <button type="button" className="link-acao" onClick={() => void abrirComprovante(p.id).catch(
+                      (e) => aviso.erro(e instanceof Error ? e.message : "Falha ao abrir"))}>ver o comprovante</button>
+                  ) : <span className="text-alerta">aguardando o comprovante do cliente</span>}
+                </span>
+              )}</dd>
             {p.observacao && <><dt className="text-suave">Observação</dt><dd>{p.observacao}</dd></>}
             {p.cupom_pdv && <><dt className="text-suave">Cupom</dt>
               <dd className="mono">{p.cupom_pdv}{p.id_venda

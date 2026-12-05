@@ -8,7 +8,7 @@
 import { api } from "@/lib/api";
 
 export type Situacao = "NOVO" | "CONFIRMADO" | "ENTREGUE" | "RECUSADO" | "CANCELADO";
-export type FormaPagamento = "RETIRADA" | "ENTREGA" | "WHATSAPP";
+export type FormaPagamento = "RETIRADA" | "ENTREGA" | "WHATSAPP" | "PIX";
 
 export type ConfigPedidos = {
   aceita: boolean;
@@ -20,6 +20,10 @@ export type ConfigPedidos = {
   antecedencia_max_dias: number;
   pagamentos: FormaPagamento[];
   texto_pagamento: string | null;
+  /** 188: em que modos o "Pix pelo app" vale. */
+  pix_modos: ("RETIRADA" | "ENTREGA")[];
+  /** 188 (só leitura): a loja tem a chave Pix (Vale-presente ▸ venda pelo site). */
+  chave_pix_loja?: boolean;
 };
 
 export type PedidoResumo = {
@@ -43,6 +47,9 @@ export type PedidoResumo = {
   id_venda: number | null;
   pago_em: string | null;
   pago_como: string | null;
+  /** 188: o comprovante do Pix pelo app (abre por `abrirComprovante`). */
+  comprovante_url?: string | null;
+  comprovante_em?: string | null;
   entregue_em: string | null;
   criado_em: string;
   catalogo: string | null;
@@ -62,7 +69,8 @@ export type ItemDoPedido = {
   total: number;
   observacao: string | null;
   /** Os adicionais escolhidos na mesa, congelados no envio (115). */
-  adicionais?: { nome: string; preco: number | null; quantidade?: number }[] | null;
+  /** 188: `interno` = só da casa (o cliente não escolheu nem viu: a palha da cesta) — para montar e lançar no PDV. */
+  adicionais?: { nome: string; preco: number | null; quantidade?: number; interno?: boolean }[] | null;
 };
 
 export type PedidoCompleto = Omit<PedidoResumo, "itens"> & {
@@ -125,6 +133,8 @@ export const lancadoNoPdv = (id: number, cupom: string) =>
 export const pago = (id: number, como: string) => api.post<Resposta>(`/pedidos/${id}/pago`, { como });
 export const entregar = (id: number) => api.post<Resposta>(`/pedidos/${id}/entregar`);
 export const imprimir = (id: number) => api.abrir(`/pedidos/${id}/pdf`);
+/** 188: o comprovante do Pix que o cliente anexou pelo site (foto ou PDF), numa aba nova. */
+export const abrirComprovante = (id: number) => api.abrir(`/pedidos/${id}/comprovante`);
 
 export const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const quando = (iso: string | null) =>

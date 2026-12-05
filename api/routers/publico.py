@@ -27,7 +27,7 @@ reserva não aparece aqui — nem o catálogo dela, que é do site de reservas.
 
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
 
 from database import get_cursor
 from relogio import agora_da_casa
@@ -689,6 +689,7 @@ def _montar_cardapio(cur, id_unidade: int, id_catalogo: int, nome: str,
     # envio confere (`pedidos._com_opcoes`), para o site não oferecer o que o servidor recusa.
     opcoes = {l["id_item"]: {"tipo": l["tipo"], "id_produto": l["id_produto"]} for l in linhas}
     pedidos_servico._com_opcoes(cur, id_unidade, opcoes)
+    from services import cardapio_vivo as cv_servico  # import tardio, como o resto deste arquivo
     linhas = [l for l in linhas if l["tipo"] != "ESCOLHA" or opcoes[l["id_item"]]["escolhas"]]
     # 🔑 O idioma do site (103): cada texto no idioma pedido, e o português onde faltar.
     if idioma in ("en", "de"):
@@ -725,7 +726,8 @@ def _montar_cardapio(cur, id_unidade: int, id_catalogo: int, nome: str,
             # ⚠️ `float` e não `Decimal`: o JSON não fala decimal, e deixar o
             # FastAPI resolver mandaria string para a tela.
             "preco": float(l["preco"]) if l["preco"] is not None else None,
-            "adicionais": opcoes[l["id_item"]]["adicionais"],
+            # 188: sem os grupos só da casa (o pedido os põe sozinho).
+            "adicionais": cv_servico.visiveis(opcoes[l["id_item"]]["adicionais"]),
             "destaque": l["destaque"], "esgotado": l["esgotado"],
             # 🔑 142: nulo = prato comum; lista = o cliente escolhe UMA (o produto que vai).
             "escolhas": None,
@@ -736,7 +738,7 @@ def _montar_cardapio(cur, id_unidade: int, id_catalogo: int, nome: str,
         escolhas = opcoes[l["id_item"]]["escolhas"]
         if escolhas is not None:
             # ⚠️ Sem `id_produto`: o cliente manda o id da OPÇÃO, e o servidor acha o produto.
-            item["escolhas"] = [{"id": o["id"], "nome": o["nome"], "adicionais": o["adicionais"],
+            item["escolhas"] = [{"id": o["id"], "nome": o["nome"], "adicionais": cv_servico.visiveis(o["adicionais"]),
                                  "preco": float(o["preco"]) if o["preco"] is not None else None}
                                 for o in escolhas]
             precos = [o["preco"] for o in item["escolhas"] if o["preco"] is not None]
@@ -1282,4 +1284,53 @@ def cancelar_pedido(id_unidade: int, numero: int, corpo: PedidoDoCliente,
         _casa_aberta(cur, id_unidade)
         cliente = _cliente_do_pedido(cur, id_unidade, corpo.telefone, corpo.nome, pedido)
         return pedidos_servico.cancelar_pelo_cliente(cur, id_unidade, cliente["id"], numero)
+
+
+# ---- 188: o Pix pelo app (05/12/2026, dono: "fazer algo como o vale") — pelo TOKEN do pedido, como o vale.
+
+@router.get("/{id_unidade}/pedidos/pix/{token}")
+def acompanhar_pedido_pix(id_unidade: int, token: str, resposta: Response) -> dict:
+    """O pedido com Pix: situação, o Pix (enquanto espera) e se o comprovante já foi."""
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        p = pedidos_servico.por_token(cur, id_unidade, token)
+        resposta.headers["Cache-Control"] = "no-store"
+        return pedidos_servico.publico(cur, p["id"])
+
+
+@router.get("/{id_unidade}/pedidos/pix/{token}/pix.png")
+def qr_do_pix_do_pedido(id_unidade: int, token: str) -> Response:
+    """O QR do Pix com o valor do pedido, para pagar com a câmera do app do banco."""
+    from services import fidelidade_qr
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        codigo = pedidos_servico.copia_e_cola(cur, pedidos_servico.por_token(cur, id_unidade, token))
+    return Response(fidelidade_qr.png(codigo, 480), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/{id_unidade}/pedidos/pix/{token}/comprovante")
+async def comprovante_do_pedido(id_unidade: int, token: str, pedido: Request,
+                                arquivo: UploadFile = File(...)) -> dict:
+    """O comprovante do Pix (foto ou PDF). Pode trocar enquanto a casa não confirmou.
+
+    ⚠️ Lido ANTES da transação (ler o corpo demora); guardado com nome PRIVADO (`arquivos.PRIVADOS`): a rota pública
+    `/arquivos` não o entrega — a casa o vê por `/pedidos/{id}/comprovante`, com login.
+    """
+    import arquivos
+    import auditoria
+    if (arquivo.content_type or "") == arquivos.PDF_TIPO:
+        conteudo, tipo, extensao = await arquivos.ler_pdf(arquivo)
+    else:
+        conteudo, tipo, extensao = await arquivos.ler_enviada(arquivo, 8 * 1024 * 1024)
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        clientes.marcar_tentativa(cur, id_unidade, _de_onde_veio(pedido))
+        p = pedidos_servico.por_token(cur, id_unidade, token, travar=True)
+        url = arquivos.gravar(cur, conteudo, tipo, extensao, arquivos.PRIVADOS[0].rstrip("-"))
+        velho = pedidos_servico.guardar_comprovante(cur, p, url)
+        if velho:
+            arquivos.remover(velho, cur)
+        auditoria.registrar(cur, None, "pedido", p["id"], "comprovante_pelo_site",
+                            depois={"tipo": tipo, "trocou": bool(velho)}, id_unidade=id_unidade)
+        return pedidos_servico.publico(cur, p["id"])
 

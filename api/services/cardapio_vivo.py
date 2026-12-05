@@ -383,8 +383,11 @@ def _preco_sql(alias_produto: str) -> str:
 
 def feed(cur, id_unidade: int, id_catalogo: int, idioma: str | None = None,
          agora: datetime | None = None, esconder_esgotado: bool = False,
-         previa: bool = False, foto_forcada: set[int] | None = None) -> dict:
+         previa: bool = False, foto_forcada: set[int] | None = None, com_internos: bool = False) -> dict:
     """As seções e os itens do feed, na ordem do cardápio.
+
+    ⚠️ `com_internos` (188) só para o PEDIDO da mesa (`cardapio_pedido`): os grupos só da casa entram para o pedido
+    levá-los. A tela do cliente nunca os recebe.
 
     🔑 **Mídia por item: vídeo → foto do item → foto da subcategoria → da categoria.**
     O servidor resolve e diz qual saiu (`midia.tipo`), porque é esse o tipo que o evento
@@ -452,6 +455,7 @@ def feed(cur, id_unidade: int, id_catalogo: int, idioma: str | None = None,
     produtos = sorted({l["id_produto"] for l in linhas if l["id_produto"]}
                       | {o["id_produto"] for v in escolhas.values() for o in v})
     adicionais = _adicionais(cur, id_unidade, produtos)
+    ver = (lambda gs: gs) if com_internos else visiveis
 
     categorias: list[dict] = []
     por_cat: dict[int, dict] = {}
@@ -510,7 +514,7 @@ def feed(cur, id_unidade: int, id_catalogo: int, idioma: str | None = None,
                        if o["rotulo"] else traducao.escolher(o["vitrine"], o["nome_catalogo_en"],
                                                              o["nome_catalogo_de"], idioma),
                        "preco": float(o["preco"]) if o["preco"] is not None else None,
-                       "adicionais": adicionais.get(o["id_produto"], [])}
+                       "adicionais": ver(adicionais.get(o["id_produto"], []))}
                       for o in escolhas[l["id_item"]]]
             # "A partir de": o menor preço das opções. Sem nenhum preço, sem preço.
             precos = [o["preco"] for o in opcoes if o["preco"] is not None]
@@ -527,7 +531,7 @@ def feed(cur, id_unidade: int, id_catalogo: int, idioma: str | None = None,
             "restricoes": list(l["restricoes"] or []),
             "destaque": l["destaque"], "esgotado": l["esgotado"],
             "fora_do_horario": fora, "midia": midia,
-            "adicionais": adicionais.get(l["id_produto"], []) if l["id_produto"] else [],
+            "adicionais": ver(adicionais.get(l["id_produto"], [])) if l["id_produto"] else [],
             # 🔑 142: nulo = prato comum; lista = o cliente escolhe UMA antes de seguir.
             "escolhas": opcoes,
             # 🔑 150: a opção escolhida não é cobrada (a embalagem da cesta): a tela esconde o
@@ -545,15 +549,18 @@ def _adicionais(cur, id_unidade: int, produtos: list[int]) -> dict[int, list[dic
         return {}
     cur.execute(
         f"""SELECT g.id_produto, g.id AS id_grupo, g.nome AS grupo, g.minimo, g.maximo,
-                   g.permite_repetir, o.id, o.nome, o.id_produto_ref,
+                   g.permite_repetir, g.interno, o.id, o.nome, o.id_produto_ref,
                    -- 🔑 142: "incluso" entra por R$ 0 mesmo apontando para um produto.
-                   CASE WHEN o.incluso THEN 0
+                   -- 🔑 188: o item SÓ DA CASA também (não se cobra: é para o PDV saber o que foi junto).
+                   CASE WHEN o.incluso OR g.interno THEN 0
                         WHEN o.id_produto_ref IS NOT NULL THEN {_preco_sql('r')}
                         ELSE o.preco END AS preco
               FROM produto_adicionais_grupos g
               JOIN produto_adicionais_opcoes o ON o.id_grupo = g.id AND o.ativo
               LEFT JOIN produtos r ON r.id = o.id_produto_ref
              WHERE g.id_produto = ANY(%(p)s)
+               -- 05/12/2026: item de produto INATIVO não se oferece (sai da lista na próxima gravação).
+               AND (o.id_produto_ref IS NULL OR r.ativo)
              ORDER BY g.ordem, g.id, o.ordem, o.id""",  # noqa: S608
         {"p": produtos, "u": id_unidade})
     saida: dict[int, list[dict]] = {}
@@ -562,12 +569,22 @@ def _adicionais(cur, id_unidade: int, produtos: list[int]) -> dict[int, list[dic
         g = grupos.get(r["id_grupo"])
         if g is None:
             g = {"id": r["id_grupo"], "nome": r["grupo"], "minimo": r["minimo"],
-                 "maximo": r["maximo"], "permite_repetir": r["permite_repetir"], "opcoes": []}
+                 "maximo": r["maximo"], "permite_repetir": r["permite_repetir"],
+                 "interno": r["interno"], "opcoes": []}
             grupos[r["id_grupo"]] = g
             saida.setdefault(r["id_produto"], []).append(g)
         g["opcoes"].append({"id": r["id"], "nome": r["nome"],
                             "preco": float(r["preco"]) if r["preco"] is not None else None})
     return saida
+
+
+def visiveis(grupos: list[dict]) -> list[dict]:
+    """Os grupos que o CLIENTE vê (188): sem os só da casa, e sem a marca `interno`.
+
+    ⚠️ Toda saída pública (feed da mesa, cardápio do site) passa por aqui; o pedido usa os grupos INTEIROS
+    (`item_do_pedido.conferir_adicionais` põe os da casa sozinho).
+    """
+    return [{k: v for k, v in g.items() if k != "interno"} for g in grupos if not g.get("interno")]
 
 
 def cardapio_publico(cur, id_unidade: int, mesa: dict | None, idioma: str | None,

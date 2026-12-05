@@ -292,10 +292,14 @@ export type GrupoAdicionalCadastro = {
   id?: number; nome: string; minimo: number; maximo: number;
   /** 142: o mesmo item mais de uma vez. */
   permite_repetir?: boolean;
+  /** 188: só da casa — o cliente não vê; todos os itens vão junto no pedido (R$ 0), para o PDV. */
+  interno?: boolean;
   opcoes: { id?: number; nome: string; preco: number | null; id_produto_ref: number | null;
             produto_ref?: string | null; ativo: boolean;
             /** 142: entra por R$ 0 (já vem no preço do produto). */
-            incluso?: boolean }[];
+            incluso?: boolean;
+            /** 05/12/2026 (só leitura): o PRODUTO ligado está inativo — sai da lista ao gravar. */
+            produto_ativo?: boolean }[];
 };
 
 export type CardapioDoProduto = {
@@ -316,7 +320,7 @@ export const ProdutoCardapioService = {
   restricoes: (id: number, restricoes: string[]) =>
     api.put<{ restricoes: string[]; message: string }>(`/produtos/${id}/restricoes`, { restricoes }),
   adicionais: (id: number, grupos: GrupoAdicionalCadastro[]) =>
-    api.put<{ adicionais: GrupoAdicionalCadastro[]; message: string }>(`/produtos/${id}/adicionais`, grupos),
+    api.put<{ adicionais: GrupoAdicionalCadastro[]; removidos: string[]; message: string }>(`/produtos/${id}/adicionais`, grupos),
 };
 
 /** O PDF dos cartões das mesas (todas, ou as escolhidas). Com token: baixa pelo cliente de API. */

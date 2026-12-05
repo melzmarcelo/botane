@@ -31,13 +31,17 @@ ORIGEM_PRODUTOS = "PRODUTOS"
 MODOS = {"RETIRADA": "Retirar na loja", "ENTREGA": "Entrega",
          # 🔑 O pedido da MESA, pelo Cardápio Vivo (115): sem telefone, endereço nem pagamento.
          "MESA": "Na mesa"}
-PAGAMENTOS = {"RETIRADA": "Na retirada", "ENTREGA": "Na entrega", "WHATSAPP": "Combinar pelo WhatsApp"}
+PAGAMENTOS = {"RETIRADA": "Na retirada", "ENTREGA": "Na entrega", "WHATSAPP": "Combinar pelo WhatsApp",
+              # 🔑 188 (05/12/2026, dono): "fazer algo como o vale" — o site gera o Pix com o valor, o cliente paga e
+              # anexa o comprovante, e a casa confirma com base nele. A chave é a da LOJA (Vale-presente ▸ venda pelo
+              # site); ⚠️ o sistema não vê o Pix: quem confere é a casa.
+              "PIX": "Pix pelo app"}
 SITUACOES = ("NOVO", "CONFIRMADO", "ENTREGUE", "RECUSADO", "CANCELADO")
 _CENTAVO = Decimal("0.01")
 
 _PADRAO = {"aceita": False, "retirada": True, "entrega": False, "taxa_entrega": 0.0,
            "pedido_minimo": 0.0, "antecedencia_min": 30, "antecedencia_max_dias": 7,
-           "pagamentos": ["RETIRADA"], "texto_pagamento": None}
+           "pagamentos": ["RETIRADA"], "texto_pagamento": None, "pix_modos": []}
 
 # O preço vigente: o da LOJA primeiro, o da casa depois — a MESMA cascata do cardápio
 # público (`routers/publico._montar_cardapio`). Uma segunda regra cobraria diferente do site.
@@ -74,7 +78,35 @@ def config(cur, id_catalogo: int) -> dict:
     c["taxa_entrega"] = _num(c["taxa_entrega"])
     c["pedido_minimo"] = _num(c["pedido_minimo"])
     c["pagamentos"] = list(c["pagamentos"] or [])
+    c["pix_modos"] = list(c.get("pix_modos") or [])
     return c
+
+
+def chave_pix_da_loja(cur, id_unidade: int) -> dict | None:
+    """🔑 188: a chave Pix da LOJA — a mesma do vale-presente pelo site. Sem chave, o Pix pelo app não aparece."""
+    from services import vales_site
+    c = vales_site.config(cur, id_unidade)
+    # ⚠️ Com a venda de vales desligada, o recebedor e a cidade podem estar vazios — e o Pix precisa dos dois.
+    return c if c.get("chave_pix") and (c.get("recebedor") or "").strip() and (c.get("cidade") or "").strip() else None
+
+
+def _txid(id_pedido: int) -> str:
+    """O identificador que vai no Pix e aparece no extrato: a casa acha o pedido por ele."""
+    return f"PEDIDO{id_pedido}"
+
+
+def _pix_do_pedido(cur, p: dict) -> dict | None:
+    """O Pix para pagar o pedido: só com a forma PIX, enquanto a casa não confirmou nem marcou pago."""
+    if p.get("forma_pagamento") != "PIX" or p["situacao"] != "NOVO" or p.get("pago_em"):
+        return None
+    c = chave_pix_da_loja(cur, p["id_unidade"])
+    if not c:
+        return None
+    from services import pix
+    return {"copia_e_cola": pix.copia_e_cola(c["chave_pix"], c["recebedor"] or "", c["cidade"] or "",
+                                             dec(p["total"]), _txid(p["id"])),
+            "chave": c["chave_pix"], "tipo": pix.TIPOS.get(c["tipo_chave"], ""), "recebedor": c["recebedor"],
+            "referencia": _txid(p["id"])}
 
 
 def salvar_config(cur, id_catalogo: int, dados: dict) -> dict:
@@ -87,13 +119,27 @@ def salvar_config(cur, id_catalogo: int, dados: dict) -> dict:
     if cat["origem"] != ORIGEM_PRODUTOS and dados.get("aceita"):
         raise HTTPException(status_code=400,
                             detail="Só o catálogo montado por produtos aceita pedidos — o PDF não tem itens.")
+    # 🔑 188: o Pix vale nos modos marcados (retirada e/ou entrega), e só entre os que o catálogo atende.
+    dados = dict(dados)
+    if "PIX" in dados.get("pagamentos", []):
+        dados["pix_modos"] = [m for m in ("RETIRADA", "ENTREGA")
+                              if m in (dados.get("pix_modos") or []) and dados.get(m.lower())]
+        if dados.get("aceita") and not dados["pix_modos"]:
+            raise HTTPException(status_code=422, detail="Marque se o Pix pelo app vale na retirada, na entrega ou nos dois.")
+        so_pix = set(dados["pagamentos"]) == {"PIX"}
+        sem = [MODOS[m] for m in ("RETIRADA", "ENTREGA") if dados.get(m.lower()) and m not in dados["pix_modos"]]
+        if dados.get("aceita") and so_pix and sem:
+            raise HTTPException(status_code=422,
+                                detail=f"Com só o Pix pelo app, “{', '.join(sem)}” ficaria sem forma de pagamento.")
+    else:
+        dados["pix_modos"] = []
     cur.execute(
         """INSERT INTO catalogo_pedidos_config
                (id_catalogo, aceita, retirada, entrega, taxa_entrega, pedido_minimo,
-                antecedencia_min, antecedencia_max_dias, pagamentos, texto_pagamento)
+                antecedencia_min, antecedencia_max_dias, pagamentos, texto_pagamento, pix_modos)
            VALUES (%(c)s, %(aceita)s, %(retirada)s, %(entrega)s, %(taxa_entrega)s,
                    %(pedido_minimo)s, %(antecedencia_min)s, %(antecedencia_max_dias)s,
-                   %(pagamentos)s, %(texto_pagamento)s)
+                   %(pagamentos)s, %(texto_pagamento)s, %(pix_modos)s)
            ON CONFLICT (id_catalogo) DO UPDATE SET
                aceita = EXCLUDED.aceita, retirada = EXCLUDED.retirada,
                entrega = EXCLUDED.entrega, taxa_entrega = EXCLUDED.taxa_entrega,
@@ -101,7 +147,7 @@ def salvar_config(cur, id_catalogo: int, dados: dict) -> dict:
                antecedencia_min = EXCLUDED.antecedencia_min,
                antecedencia_max_dias = EXCLUDED.antecedencia_max_dias,
                pagamentos = EXCLUDED.pagamentos, texto_pagamento = EXCLUDED.texto_pagamento,
-               atualizado_em = now()""",
+               pix_modos = EXCLUDED.pix_modos, atualizado_em = now()""",
         dados | {"c": id_catalogo,
                  "texto_pagamento": (dados.get("texto_pagamento") or "").strip() or None},
     )
@@ -171,13 +217,19 @@ def config_publica(cur, id_unidade: int, id_catalogo: int) -> dict | None:
         return None
     agora = _agora(cur)
     modos = [m for m in ("RETIRADA", "ENTREGA") if cfg[m.lower()]]
+    # 🔑 188: o Pix pelo app só com a chave da loja, e dizendo em que modos vale (o site esconde nos outros).
+    tem_pix = bool(chave_pix_da_loja(cur, id_unidade))
+    pagamentos = [{"valor": p, "rotulo": PAGAMENTOS[p]} | ({"modos": cfg["pix_modos"]} if p == "PIX" else {})
+                  for p in cfg["pagamentos"] if p != "PIX" or (tem_pix and cfg["pix_modos"])]
+    if not pagamentos:
+        return None  # só Pix e a loja sem chave: o carrinho não teria como pagar
     return {
         "modos": [{"valor": m, "rotulo": MODOS[m]} for m in modos],
         "taxa_entrega": cfg["taxa_entrega"] if cfg["entrega"] else 0.0,
         "pedido_minimo": cfg["pedido_minimo"],
         "antecedencia_min": cfg["antecedencia_min"],
         "antecedencia_max_dias": cfg["antecedencia_max_dias"],
-        "pagamentos": [{"valor": p, "rotulo": PAGAMENTOS[p]} for p in cfg["pagamentos"]],
+        "pagamentos": pagamentos,
         "texto_pagamento": cfg["texto_pagamento"],
         "dias": _dias_abertos(cur, id_unidade, agora.date(),
                               agora.date() + timedelta(days=int(cfg["antecedencia_max_dias"]))),
@@ -329,6 +381,9 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
         raise HTTPException(status_code=400, detail="Informe o endereço de entrega.")
     if dados["forma_pagamento"] not in cfg["pagamentos"]:
         raise HTTPException(status_code=400, detail="Forma de pagamento não disponível.")
+    pix = dados["forma_pagamento"] == "PIX"
+    if pix and (modo not in cfg["pix_modos"] or not chave_pix_da_loja(cur, id_unidade)):
+        raise HTTPException(status_code=400, detail=f"O Pix pelo app não está disponível para {MODOS[modo].lower()}.")
     quando = _conferir_quando(cur, id_unidade, cfg, dados.get("para_quando"))
 
     linhas = montar_linhas(cur, id_unidade, id_catalogo, dados["itens"])
@@ -340,16 +395,19 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
             detail=f"O pedido mínimo é R$ {cfg['pedido_minimo']:.2f}".replace(".", ",") + ".")
 
     numero = _proximo_numero(cur, id_unidade)
+    import secrets
     cur.execute(
         """INSERT INTO pedidos (id_unidade, numero, id_catalogo, id_cliente, nome, telefone,
                                 modo, endereco, para_quando, forma_pagamento, observacao,
-                                subtotal, taxa_entrega, total, chave)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                subtotal, taxa_entrega, total, chave, token)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            RETURNING id""",
         (id_unidade, numero, id_catalogo, cliente["id"], cliente["nome"], cliente["telefone"],
          modo, dados.get("endereco") if modo == "ENTREGA" else None, quando,
          dados["forma_pagamento"], dados.get("observacao"), tot["subtotal"], taxa,
-         tot["total"], dados["chave"]),
+         tot["total"], dados["chave"],
+         # 188: o pedido com Pix é acompanhado pelo token (o Pix e o comprovante), como o vale.
+         secrets.token_urlsafe(24) if pix else None),
     )
     id_pedido = cur.fetchone()["id"]
     _gravar_itens(cur, id_pedido, linhas)
@@ -365,6 +423,35 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
             cur, id_unidade, "pedido_novo",
             [numero, notificacoes_loja.loja(cur, id_unidade), cliente["nome"], total], str(id_pedido))
     return publico(cur, id_pedido) | {"repetido": False}
+
+
+def por_token(cur, id_unidade: int, token: str, travar: bool = False) -> dict:
+    """🔑 188: o pedido com Pix pelo token do site. Token desconhecido: 404 (o mesmo para todos)."""
+    if not token or len(token) > 64:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado.")
+    cur.execute("SELECT * FROM pedidos WHERE id_unidade = %s AND token = %s" + (" FOR UPDATE" if travar else ""),
+                (id_unidade, token))
+    p = cur.fetchone()
+    if not p:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado.")
+    return dict(p)
+
+
+def copia_e_cola(cur, p: dict) -> str:
+    pix = _pix_do_pedido(cur, p)
+    if not pix:
+        raise HTTPException(status_code=409, detail="Este pedido não está esperando o Pix.")
+    return pix["copia_e_cola"]
+
+
+def guardar_comprovante(cur, p: dict, url: str) -> str | None:
+    """Aponta o pedido para o comprovante novo (pode trocar enquanto a casa não confirmou). Devolve o anterior."""
+    if p.get("forma_pagamento") != "PIX" or p["situacao"] != "NOVO":
+        raise HTTPException(status_code=409, detail="Este pedido não está mais esperando o comprovante.")
+    cur.execute("UPDATE pedidos SET comprovante_url = %s, comprovante_em = now(), atualizado_em = now() WHERE id = %s",
+                (url, p["id"]))
+    _historico(cur, p["id"], "COMPROVANTE", None, None, {"trocou": bool(p.get("comprovante_url"))}, None)
+    return p.get("comprovante_url")
 
 
 def _gravar_itens(cur, id_pedido: int, linhas: list[dict]) -> None:
@@ -417,9 +504,15 @@ def publico(cur, id_pedido: int) -> dict:
         "subtotal": _num(p["subtotal"]), "taxa_entrega": _num(p["taxa_entrega"]),
         "total": _num(p["total"]), "observacao": p["observacao"],
         "criado_em": p["criado_em"].astimezone(_fuso()).isoformat(),
+        # 🔑 188: o Pix pelo app — o token (para o comprovante), o Pix enquanto espera e se o comprovante já foi.
+        "token": p.get("token"), "pix": _pix_do_pedido(cur, p),
+        "comprovante_enviado": bool(p.get("comprovante_url")), "pago": bool(p.get("pago_em")),
         "itens": [{"nome": i["nome"], "quantidade": i["quantidade"],
                    "preco_unitario": i["preco_unitario"], "total": i["total"],
-                   "observacao": i["observacao"], "adicionais": i["adicionais"]}
+                   # 188: os itens só da casa (a palha da cesta) não aparecem para o cliente.
+                   "observacao": i["observacao"],
+                   "adicionais": [a for a in i["adicionais"] if not a.get("interno")] or None
+                   if i["adicionais"] else i["adicionais"]}
                   for i in _itens(cur, id_pedido)],
     }
 
@@ -600,6 +693,10 @@ def confirmar(cur, id_unidade: int, id_pedido: int, id_usuario: int, dados: dict
     cur.execute(
         """UPDATE pedidos SET situacao = 'CONFIRMADO', confirmado_em = now(), confirmado_por = %s,
                   atualizado_em = now() WHERE id = %s""", (id_usuario, id_pedido))
+    # 🔑 188: o Pix pelo app com comprovante — a casa confirma "com base nisto", e o pedido fica PAGO (Pix).
+    if p.get("forma_pagamento") == "PIX" and p.get("comprovante_url") and not p.get("pago_em"):
+        cur.execute("UPDATE pedidos SET pago_em = now(), pago_como = 'PIX' WHERE id = %s", (id_pedido,))
+        _historico(cur, id_pedido, "PAGO", None, None, {"como": "PIX", "pelo_comprovante": True}, id_usuario)
     _historico(cur, id_pedido, "CONFIRMADO", "NOVO", "CONFIRMADO",
                {"trocado": True, "pedido_pelo_cliente": antes,
                 "observacao": dados.get("observacao")} if alterado
@@ -751,9 +848,14 @@ def pdf(cur, id_unidade: int, id_pedido: int) -> bytes:
         q = f"{i['quantidade']:g}".replace(".", ",")
         linha(f"{q} x {i['nome']}", "Helvetica-Bold", 12, 6)
         # 🔑 142: os adicionais na folha da cozinha — é o que se monta (os itens da cesta).
-        if i.get("adicionais"):
+        escolhidos = [a for a in (i.get("adicionais") or []) if not a.get("interno")]
+        da_casa = [a for a in (i.get("adicionais") or []) if a.get("interno")]
+        if escolhidos:
             linha("     " + " · ".join((f"{a['quantidade']}x " if (a.get("quantidade") or 1) > 1 else "")
-                                      + a["nome"] for a in i["adicionais"]), "Helvetica", 10, 6)
+                                      + a["nome"] for a in escolhidos), "Helvetica", 10, 6)
+        # 🔑 188: o que vai junto e o cliente não escolheu (a palha, o papel, o laço) — para montar e lançar no PDV.
+        if da_casa:
+            linha("     vai junto: " + " · ".join(a["nome"] for a in da_casa), "Helvetica-Oblique", 10, 6)
         if i["observacao"]:
             linha(f"     obs.: {i['observacao']}", "Helvetica-Oblique", 10, 6)
     y -= 3 * mm

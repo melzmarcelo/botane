@@ -35,10 +35,13 @@ def _produto(cur, id_produto: int) -> dict:
 
 def _adicionais(cur, id_produto: int) -> list[dict]:
     cur.execute(
-        """SELECT g.id, g.nome, g.minimo, g.maximo, g.permite_repetir,
+        """SELECT g.id, g.nome, g.minimo, g.maximo, g.permite_repetir, g.interno,
                   coalesce(json_agg(json_build_object(
                       'id', o.id, 'nome', o.nome, 'preco', o.preco, 'ativo', o.ativo,
                       'incluso', o.incluso,
+                      -- 05/12/2026: o PRODUTO do item inativo (≠ `ativo`, que é a opção) — a tela o marca e ele
+                      -- sai ao gravar.
+                      'produto_ativo', CASE WHEN o.id_produto_ref IS NULL THEN true ELSE coalesce(r.ativo, false) END,
                       'id_produto_ref', o.id_produto_ref, 'produto_ref', r.nome)
                       ORDER BY o.ordem, o.id) FILTER (WHERE o.id IS NOT NULL), '[]') AS opcoes
              FROM produto_adicionais_grupos g
@@ -148,19 +151,36 @@ def gravar_adicionais(id_produto: int, body: list[GrupoAdicional],
         if id_produto in refs:
             raise HTTPException(status_code=422,
                                 detail="O adicional não pode apontar para o próprio produto.")
+        # 🔑 05/12/2026 (dono): "não deixa salvar porque tem produto inativo, mas não consigo identificar qual … ao
+        # inativar, e depois salvar esta lista, este produto sair automaticamente". Antes era 422 sem nome. Agora o
+        # item de produto inativo (ou apagado) SAI da lista ao gravar, e a resposta diz quais saíram.
+        removidos: list[str] = []
         if refs:
             cur.execute("SELECT id FROM produtos WHERE id = ANY(%s) AND ativo", (refs,))
-            if {r["id"] for r in cur.fetchall()} != set(refs):
-                raise HTTPException(status_code=422,
-                                    detail="Um adicional aponta para produto inativo ou inexistente.")
+            vivos = {r["id"] for r in cur.fetchall()}
+            for g in body:
+                fora = [o for o in g.opcoes if o.id_produto_ref and o.id_produto_ref not in vivos]
+                removidos += [o.nome for o in fora]
+                g.opcoes = [o for o in g.opcoes if o not in fora]
+                if fora and not g.opcoes:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"“{g.nome}” ficaria sem itens: {', '.join(o.nome for o in fora)} está inativo. "
+                               "Ponha outro item ou tire o grupo.")
+                ativas = len([o for o in g.opcoes if o.ativo])
+                if fora and not g.interno and g.minimo > ativas and not g.permite_repetir:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Em “{g.nome}”, {', '.join(o.nome for o in fora)} está inativo e saiu: sobram {ativas} "
+                               f"itens para um mínimo de {g.minimo}. Ajuste o mínimo ou ponha outro item.")
         antes = _adicionais(cur, id_produto)
         cur.execute("DELETE FROM produto_adicionais_grupos WHERE id_produto = %s", (id_produto,))
         for ordem_g, g in enumerate(body):
             cur.execute(
                 """INSERT INTO produto_adicionais_grupos
-                       (id_produto, nome, minimo, maximo, ordem, permite_repetir)
-                   VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-                (id_produto, g.nome.strip(), g.minimo, g.maximo, ordem_g, g.permite_repetir))
+                       (id_produto, nome, minimo, maximo, ordem, permite_repetir, interno)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                (id_produto, g.nome.strip(), g.minimo, g.maximo, ordem_g, g.permite_repetir, g.interno))
             id_grupo = cur.fetchone()["id"]
             for ordem_o, o in enumerate(g.opcoes):
                 cur.execute(
@@ -175,5 +195,8 @@ def gravar_adicionais(id_produto: int, body: list[GrupoAdicional],
         depois = _adicionais(cur, id_produto)
         auditoria.registrar(cur, ctx.id_usuario, "produto", id_produto, "adicionais",
                             antes={"grupos": [g["nome"] for g in antes]},
-                            depois={"grupos": [g["nome"] for g in depois]})
-    return {"adicionais": depois, "message": "Adicionais gravados."}
+                            depois={"grupos": [g["nome"] for g in depois], "inativos_removidos": removidos})
+    msg = "Adicionais gravados."
+    if removidos:
+        msg += f" Saíram por estar inativos: {', '.join(removidos)}."
+    return {"adicionais": depois, "removidos": removidos, "message": msg}

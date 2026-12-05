@@ -1181,3 +1181,35 @@ A ideia da cliente: mandar ao Claude o link da pasta e ele achar os produtos e g
   pelo nome, seletor para "mais de um produto", e cada foto sobe pela rota multipart de sempre
   (reduzida no navegador). `SeletorDeArquivos` (múltiplo) em `components/ui.tsx`.
 - Cobertura: `smoke_fotos_em_lote.py` (48) e `smoke_conector_claude.py` (+3, 267).
+
+## Cadastro do catálogo: janela, itens da cesta e Pix pelo app (migração 188, 05/12/2026)
+
+Pedidos do dono (implementar sem perguntar; a TAXA DE ENTREGA POR DISTÂNCIA ficou só como análise, na resposta):
+- **Janela, não gaveta** (*"uma tela popup e não aquela tela lateral, fica com mais espaço"*): `gaveta-do-prato.tsx` usa
+  `Modal` (1120px, duas colunas: "Neste cardápio" | o prato/o item de escolha). `Modal.descricao` virou `ReactNode`.
+- **Voltar à esquerda** (`#catalogo-voltar`, `link-voltar`). ⚠️ Link direto, NÃO o `Voltar` (history.back): as abas vão
+  na URL e o voltar andaria de aba em aba. ⚠️ O `link-voltar` já desenha a seta — texto sem "←".
+- **Produto inativo nos itens para montar**: antes, 422 "aponta para produto inativo" sem dizer qual. Agora
+  `PUT /produtos/{id}/adicionais` TIRA o item de produto inativo e devolve `removidos` (o nome vai na mensagem); 422 só se
+  o grupo ficaria vazio ou abaixo do mínimo (com o nome do grupo e do item). O GET marca `produto_ativo` (≠ `ativo`, que
+  é a opção). A leitura pública (`cardapio_vivo._adicionais`) não oferece item de produto inativo.
+- **Mín./máx.** de `!w-14` para `!w-20` (catálogo e aba Catálogo do produto).
+- **Item por descrição** ("Cor do laço: Vermelho, Dourado +R$3"): o modelo já aceitava opção sem produto; faltava a
+  tela — "+ por descrição" (`[data-mais-descricao]`) e "+ produtos" (era "+ itens").
+- 🔑 **Itens SÓ DA CASA** (*"o usuário não vê, mas quando for lançar devemos identificar: palha, papel, laço"*):
+  `produto_adicionais_grupos.interno`. O preço sai ZERO na fonte; `cardapio_vivo.visiveis()` os tira de TODA saída
+  pública (feed e `publico._montar_cardapio`); `item_do_pedido.conferir_adicionais` põe TODOS no pedido (qtd 1,
+  `interno: true`) e recusa (409) quem tentar escolher um. O pedido da mesa usa `feed(..., com_internos=True)`.
+  `pedidos.publico` (o cliente) os esconde; a tela do pedido e a folha mostram "vai junto: …".
+- 🔑 **Pix pelo app** (*"algo como o vale … configurável se vai ser na entrega e/ou retirada"*): forma `PIX` em
+  `PAGAMENTOS`, `catalogo_pedidos_config.pix_modos`. A CHAVE é a da loja em `vale_site_config` (Vales ▸ Venda pelo
+  site; não precisa ligar a venda de vales) — `pedidos.chave_pix_da_loja` exige chave, recebedor e cidade. Sem chave, o
+  site não oferece o Pix (e só-Pix sem chave = catálogo sem pedido). Só-Pix com um modo sem Pix é 422.
+  O pedido PIX nasce com `token`; o site acompanha por `/publico/{loja}/pedidos/pix/{token}` (+ `/pix.png`,
+  `/comprovante`, privado como o do vale). A casa vê por `/pedidos/{id}/comprovante`. **Confirmar com comprovante marca
+  PAGO (PIX)** (histórico PAGO, `pelo_comprovante`). Referência no extrato: `PEDIDO{id}`.
+  ⚠️ Confirmar COM TROCA de produtos num pedido Pix já pago muda o total depois do pagamento — a tela não avisa (a casa
+  acerta com o cliente).
+- Site: `pagamentosDoModo()`/`desenharPagamentos()` (o Pix só no modo ligado), tela `pedido-pix`, botão "Pagar com Pix"
+  em Meus pedidos.
+- Cobertura: `smoke_cesta_e_pix.py` (31) e `web/scripts/verificar-catalogo-cadastro.mjs` (14, na bateria).

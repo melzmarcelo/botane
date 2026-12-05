@@ -57,7 +57,7 @@ def enviar(cur, mesa: dict, dados: dict, telefone: str | None) -> dict:
         raise HTTPException(status_code=422, detail="O pedido precisa ter de 1 a 40 itens.")
 
     cfg = cv.config(cur, id_unidade)
-    feed = cv.feed(cur, id_unidade, cfg["id_catalogo"])
+    feed = cv.feed(cur, id_unidade, cfg["id_catalogo"], com_internos=True)  # 188: os itens só da casa vão no pedido
     do_feed = {i["id"]: i for i in feed["itens"]}
     cur.execute("SELECT id, id_produto FROM catalogo_itens WHERE id = ANY(%s)",
                 ([int(i["item"]) for i in dados["itens"]],))

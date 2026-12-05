@@ -333,7 +333,7 @@ export function Modal({
   largura = "760px",
 }: {
   titulo: string;
-  descricao?: string;
+  descricao?: ReactNode;
   aoFechar: () => void;
   children: ReactNode;
   /**
@@ -374,7 +374,7 @@ export function Modal({
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-linha px-5 py-4">
           <div>
             <h2 className="text-[17px] font-bold tracking-tight">{titulo}</h2>
-            {descricao && <p className="mt-1 text-[13.5px] text-suave">{descricao}</p>}
+            {descricao && <div className="mt-1 text-[13.5px] text-suave">{descricao}</div>}
           </div>
           <button
             type="button"

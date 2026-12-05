@@ -31,8 +31,9 @@ _CAT_EDITAR = requer_permissao("catalogos.editar")
 @router.get("/config/{id_catalogo}")
 def obter_config(id_catalogo: int, ctx: Contexto = Depends(_CAT_VER)) -> dict:
     with get_cursor() as cur:
-        _unidade(cur, ctx)
-        return servico.config(cur, id_catalogo)
+        id_unidade = _unidade(cur, ctx)
+        # 188: a tela avisa quando a loja ainda não tem a chave Pix (sem ela, o Pix pelo app não aparece no site).
+        return servico.config(cur, id_catalogo) | {"chave_pix_loja": bool(servico.chave_pix_da_loja(cur, id_unidade))}
 
 
 @router.put("/config/{id_catalogo}")
@@ -86,6 +87,27 @@ def imprimir(id_pedido: int, ctx: Contexto = Depends(_VER)) -> Response:
         conteudo = servico.pdf(cur, _unidade(cur, ctx), id_pedido)
     return Response(conteudo, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="pedido-{id_pedido}.pdf"'})
+
+
+@router.get("/{id_pedido}/comprovante")
+def comprovante(id_pedido: int, ctx: Contexto = Depends(_VER)) -> Response:
+    """🔑 188: o comprovante do Pix que o cliente anexou pelo site. ⚠️ Só por aqui, com login.
+
+    A loja vem do PEDIDO (o `api.abrir` não manda `X-Unidade`), conferida com o que a pessoa enxerga.
+    """
+    import arquivos
+    with get_cursor() as cur:
+        cur.execute("SELECT id_unidade, comprovante_url FROM pedidos WHERE id = %s", (id_pedido,))
+        p = cur.fetchone()
+    if not p or not ctx.ve_unidade(p["id_unidade"]):
+        raise HTTPException(status_code=404, detail="Pedido não encontrado.")
+    achado = arquivos.ler(p["comprovante_url"]) if p["comprovante_url"] else None
+    if not achado:
+        raise HTTPException(status_code=404, detail="Este pedido não tem comprovante.")
+    conteudo, tipo = achado
+    return Response(conteudo, media_type=tipo, headers={
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": f'inline; filename="comprovante-pedido-{id_pedido}"'})
 
 
 # ---------------------------------------------------------------- as ações

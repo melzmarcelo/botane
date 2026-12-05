@@ -65,12 +65,17 @@ export default function ItensParaMontar({ opcao, outras, podeEditar }: {
     if (!grupos) return;
     const vazio = grupos.find((g) => !g.nome.trim() || !g.opcoes.length);
     if (vazio) { aviso.erro(vazio.nome.trim() ? `“${vazio.nome}” está sem itens.` : "Dê um nome a cada grupo."); return; }
+    const semNome = grupos.flatMap((g) => g.opcoes).find((o) => !o.nome.trim());
+    if (semNome) { aviso.erro("Escreva a descrição de cada item (ou tire o que ficou em branco)."); return; }
     setGravando(true);
     try {
       const r = await ProdutoCardapioService.adicionais(opcao.id_produto, grupos);
       setGrupos(r.adicionais);
       setGravado(JSON.stringify(semIds(r.adicionais)));
-      aviso.sucesso(`Itens de ${opcao.nome} gravados.`);
+      // 05/12/2026: o item de produto inativo sai ao gravar — e a mensagem diz qual.
+      aviso.sucesso(r.removidos?.length
+        ? `Itens de ${opcao.nome} gravados. Saíram por estar inativos: ${r.removidos.join(", ")}.`
+        : `Itens de ${opcao.nome} gravados.`);
     } catch (e) {
       falhou(e, "Não foi possível gravar os itens.");
     } finally {
@@ -82,47 +87,85 @@ export default function ItensParaMontar({ opcao, outras, podeEditar }: {
     <div className="flex flex-col gap-3" data-montar={opcao.id_produto}>
       {grupos.length === 0 && (
         <p className="text-[13px] text-suave">
-          Sem itens: o cliente escolhe {opcao.nome} e já adiciona. Para montar (a cesta), crie a lista.
+          Sem itens: o cliente escolhe {opcao.nome} e já adiciona. Para montar (a cesta), crie a lista. Cada grupo
+          aceita produtos e itens por descrição (ex.: “Cor do laço”: Vermelho, Azul).
         </p>
       )}
-      {grupos.map((g, n) => (
-        <div key={n} className="rounded-md border border-linha p-3">
+      {grupos.map((g, n) => {
+        const mudarOpcao = (k: number, o: Partial<GrupoAdicionalCadastro["opcoes"][number]>) =>
+          mudarGrupo(n, { opcoes: g.opcoes.map((x, i) => (i === k ? { ...x, ...o } : x)) });
+        return (
+        <div key={n} className={`rounded-md border p-3 ${g.interno ? "border-dashed border-linha bg-superficie2" : "border-linha"}`}
+             data-grupo-montar={n}>
           <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
-            <input className="campo !w-auto min-w-0 flex-1" aria-label="nome do grupo" placeholder="Nome (ex.: Itens da cesta)"
+            <input className="campo !w-auto min-w-[12rem] flex-1" aria-label="nome do grupo"
+                   placeholder={g.interno ? "Nome (ex.: Vai junto na cesta)" : "Nome (ex.: Itens da cesta, Cor do laço)"}
                    maxLength={80} disabled={!podeEditar} value={g.nome}
                    onChange={(e) => mudarGrupo(n, { nome: e.target.value })} />
-            <label className="flex items-center gap-1">mín
-              <input className="campo mono !w-14" type="number" min={0} max={30} aria-label="mínimo" disabled={!podeEditar}
-                     value={g.minimo} onChange={(e) => mudarGrupo(n, { minimo: Number(e.target.value) })} />
-            </label>
-            <label className="flex items-center gap-1">máx
-              <input className="campo mono !w-14" type="number" min={1} max={30} aria-label="máximo" disabled={!podeEditar}
-                     value={g.maximo} onChange={(e) => mudarGrupo(n, { maximo: Number(e.target.value) })} />
-            </label>
-            <label className="flex items-center gap-1.5" title="O mesmo item mais de uma vez (2 geleias); o mínimo e o máximo contam unidades.">
-              <input type="checkbox" disabled={!podeEditar} checked={!!g.permite_repetir} aria-label="pode repetir"
-                     onChange={(e) => mudarGrupo(n, { permite_repetir: e.target.checked })} />
-              pode repetir
+            {/* ⚠️ 05/12/2026 (dono): "os campos mínimo e máximo estão pequenos, com dois caracteres já não dá para ver"
+                — de 3,5rem para 5rem. */}
+            {!g.interno && <>
+              <label className="flex items-center gap-1">mín
+                <input className="campo mono !w-20" type="number" min={0} max={30} aria-label="mínimo" disabled={!podeEditar}
+                       value={g.minimo} onChange={(e) => mudarGrupo(n, { minimo: Number(e.target.value) })} />
+              </label>
+              <label className="flex items-center gap-1">máx
+                <input className="campo mono !w-20" type="number" min={1} max={30} aria-label="máximo" disabled={!podeEditar}
+                       value={g.maximo} onChange={(e) => mudarGrupo(n, { maximo: Number(e.target.value) })} />
+              </label>
+              <label className="flex items-center gap-1.5" title="O mesmo item mais de uma vez (2 geleias); o mínimo e o máximo contam unidades.">
+                <input type="checkbox" disabled={!podeEditar} checked={!!g.permite_repetir} aria-label="pode repetir"
+                       onChange={(e) => mudarGrupo(n, { permite_repetir: e.target.checked })} />
+                pode repetir
+              </label>
+            </>}
+            {/* 🔑 188 (dono): "itens que o usuário não vê, mas quando for lançar devemos identificar: palha, papel, laço". */}
+            <label className="flex items-center gap-1.5" title="O cliente não vê: todos os itens vão junto no pedido (R$ 0), para quem monta e lança no PDV.">
+              <input type="checkbox" disabled={!podeEditar} checked={!!g.interno} aria-label="só da casa" data-grupo-interno={n}
+                     onChange={(e) => mudarGrupo(n, { interno: e.target.checked })} />
+              só da casa (o cliente não vê)
             </label>
             {podeEditar && (
               <button type="button" className="link-acao link-acao-erro"
                       onClick={() => setGrupos(grupos.filter((_, i) => i !== n))}>tirar grupo</button>
             )}
           </div>
+          {g.interno && (
+            <p className="mt-1 text-[12.5px] text-suave">
+              Tudo desta lista vai junto em cada pedido de {opcao.nome}, sem custo para o cliente e sem ele ver — aparece
+              no pedido e na folha como “vai junto”, para montar e lançar no PDV.
+            </p>
+          )}
           <ul className="mt-2 flex flex-col gap-1 text-[13.5px]">
             {g.opcoes.map((o, k) => (
               <li key={k} className="flex flex-wrap items-center gap-2 border-t border-linha pt-1">
-                <span className="min-w-0 flex-1 truncate">{o.nome}
-                  {!o.ativo && <span className="text-alerta"> · inativo</span>}
-                </span>
-                <span className="text-[12.5px] text-suave">
-                  {o.incluso ? "incluso (R$ 0)" : o.id_produto_ref ? "preço do produto" : o.preco !== null ? `+ R$ ${o.preco}` : "sem acréscimo"}
-                </span>
-                <label className="flex items-center gap-1 text-[12.5px]">
-                  <input type="checkbox" disabled={!podeEditar} checked={!!o.incluso} aria-label={`${o.nome} incluso`}
-                         onChange={(e) => mudarGrupo(n, { opcoes: g.opcoes.map((x, i) => (i === k ? { ...x, incluso: e.target.checked } : x)) })} />
-                  incluso
-                </label>
+                {/* 🔑 05/12/2026 (dono): item por DESCRIÇÃO (a cor do laço), além do produto — o nome se escreve aqui. */}
+                {o.id_produto_ref ? (
+                  <span className="min-w-0 flex-1 truncate">{o.nome}
+                    {o.produto_ativo === false && <span className="text-alerta" data-produto-inativo> · produto inativo (sai ao gravar)</span>}
+                    {!o.ativo && <span className="text-alerta"> · desligado</span>}
+                  </span>
+                ) : (
+                  <input className="campo !w-auto min-w-[10rem] flex-1 !py-1" placeholder="descrição (ex.: Vermelho)" maxLength={80}
+                         aria-label="descrição do item" disabled={!podeEditar} value={o.nome} data-item-descricao
+                         onChange={(e) => mudarOpcao(k, { nome: e.target.value })} />
+                )}
+                {!g.interno && (o.id_produto_ref || o.incluso ? (
+                  <span className="text-[12.5px] text-suave">{o.incluso ? "incluso (R$ 0)" : "preço do produto"}</span>
+                ) : (
+                  <label className="flex items-center gap-1 text-[12.5px] text-suave">+ R$
+                    <input className="campo mono !w-24 !py-1" type="number" min={0} step="0.01" placeholder="0,00"
+                           aria-label={`acréscimo de ${o.nome || "item"}`} disabled={!podeEditar} value={o.preco ?? ""}
+                           onChange={(e) => mudarOpcao(k, { preco: e.target.value === "" ? null : Number(e.target.value) })} />
+                  </label>
+                ))}
+                {!g.interno && (
+                  <label className="flex items-center gap-1 text-[12.5px]">
+                    <input type="checkbox" disabled={!podeEditar} checked={!!o.incluso} aria-label={`${o.nome} incluso`}
+                           onChange={(e) => mudarOpcao(k, { incluso: e.target.checked })} />
+                    incluso
+                  </label>
+                )}
                 {podeEditar && (
                   <button type="button" className="link-acao link-acao-erro" aria-label={`tirar ${o.nome}`}
                           onClick={() => mudarGrupo(n, { opcoes: g.opcoes.filter((_, i) => i !== k) })}>×</button>
@@ -131,14 +174,26 @@ export default function ItensParaMontar({ opcao, outras, podeEditar }: {
             ))}
           </ul>
           {podeEditar && (
-            <button type="button" className="link-acao mt-2 text-[13px]" onClick={() => setEscolhendo(n)}>+ itens</button>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+              <button type="button" className="link-acao" onClick={() => setEscolhendo(n)}>+ produtos</button>
+              <button type="button" className="link-acao" data-mais-descricao={n}
+                      onClick={() => mudarGrupo(n, { opcoes: [...g.opcoes, {
+                        nome: "", preco: null, id_produto_ref: null, ativo: true, incluso: false }] })}>
+                + por descrição
+              </button>
+            </div>
           )}
         </div>
-      ))}
+        );
+      })}
       {podeEditar && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px]">
           <button type="button" className="link-acao" onClick={novoGrupo}>
             {grupos.length ? "+ outro grupo" : "+ criar a lista de itens"}
+          </button>
+          <button type="button" className="link-acao" data-novo-interno
+                  onClick={() => setGrupos([...grupos, { nome: "Vai junto", minimo: 0, maximo: 1, interno: true, opcoes: [] }])}>
+            + itens só da casa
           </button>
           {outras.map((o) => (
             <button key={o.id_produto} type="button" className="link-acao" onClick={() => void copiarDe(o)}>

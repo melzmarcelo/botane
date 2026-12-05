@@ -261,7 +261,7 @@ export function SecaoDaEscolha({ item: i, podeEditar, podeProduto, aoMudar }: {
   }
 
   return (
-    <section className="flex flex-col gap-3 border-t border-linha pt-5">
+    <section className="flex flex-col gap-3">
       <h3 className="rotulo">O item de escolha</h3>
       <p className="text-[13px] text-suave">
         Não é um produto: o cliente toca nele e escolhe uma opção. Se a opção se monta (a cesta), a
