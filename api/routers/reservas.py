@@ -24,7 +24,7 @@ import auditoria
 from database import get_cursor
 from paginacao import pagina
 from models.reservas import (
-    BloqueioCreate, ConfiguracaoReservas, ConjuntoCreate, ConjuntoUpdate, DiaExcecao,
+    AppDeReservas, BloqueioCreate, ConfiguracaoReservas, ConjuntoCreate, ConjuntoUpdate, DiaExcecao,
     MesaCreate, MesasEmLote, MesaUpdate, MudarStatus, PlantaDoSalao, ReservaCreate, ReservaRemarcar, SalaoCreate, SalaoUpdate,
 )
 from seguranca import Contexto, requer_permissao, unidade_atual
@@ -36,6 +36,7 @@ from services import reservas_agenda as agenda
 from services import reservas_painel as painel_reservas
 from services import reservas_plano as plano_reservas
 from services import whatsapp
+from services import site_config
 
 router = APIRouter(prefix="/reservas", tags=["Reservas"])
 
@@ -89,6 +90,22 @@ def _unidade(cur, ctx: Contexto) -> int:
                     "Ligue em Administração → Lojas, no parâmetro Portal de Clientes."),
         )
     return id_unidade
+
+
+@router.get("/app")
+def ver_app(ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
+    """187 (05/12/2026, pedido do dono): a configuração do app de reservas (o site) da loja atual."""
+    with get_cursor() as cur:
+        return site_config.ler(cur, _unidade(cur, ctx)) | {"padrao": site_config.PADRAO}
+
+
+@router.put("/app")
+def salvar_app(body: AppDeReservas, ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
+    with get_cursor() as cur:
+        loja = _unidade(cur, ctx)
+        cfg = site_config.salvar(cur, loja, body.model_dump(exclude_none=True), ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "site", loja, "configurar_app", depois=cfg, id_unidade=loja)
+        return cfg | {"padrao": site_config.PADRAO, "message": "App de reservas gravado."}
 
 
 @router.get("/configuracao")

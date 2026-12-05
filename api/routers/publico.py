@@ -44,6 +44,7 @@ from services import fidelidade
 from services import whatsapp
 from services import assistente_equipe
 from services import notificacoes_loja
+from services import site_config
 from services import pedidos as pedidos_servico
 from services import marca
 from services import vales_site
@@ -202,6 +203,8 @@ def casa(id_unidade: int) -> dict:
             "avaliacao_url": loja.get("avaliacao_url"),
             # Só o "tem": a senha sai por `POST /{loja}/wifi`, para quem tem cadastro.
             "tem_wifi": bool(loja.get("tem_wifi")),
+            # 🔑 187 (05/12/2026): o que a casa configurou para o app (Portal de Clientes ▸ App de reservas).
+            "app": site_config.publico(cur, id_unidade),
             "telefone": loja.get("telefone") or e.get("telefone"),
             # 🔑 Só os dígitos: é o que o `https://wa.me/<numero>` pede.
             "whatsapp": zap,
@@ -433,6 +436,12 @@ def _quando_atende(cur, id_unidade: int) -> dict:
     hoje = datas[agora.date()]["janela"] if datas[agora.date()]["aberta"] else None
     return {
         "dias": [_DIAS[d["dia_semana"]] for d in abertos],
+        # 🔑 (05/12/2026, pedido do dono: "mesmo com horários diferentes, no app aparece sempre o mesmo horário") O
+        # horário de CADA dia aberto, na ordem da semana — o site junta os dias de horário igual ("Ter–Sex 09:30 às
+        # 18:00 · Sáb 09:00 às 13:00"). Antes só ia o de hoje, e parecia valer para todos.
+        "semana": [{"dia": _DIAS[d["dia_semana"]], "abre": d["abre"].strftime("%H:%M"),
+                    "fecha": d["fecha"].strftime("%H:%M")}
+                   for d in abertos if d.get("abre") and d.get("fecha")],
         "aberta_agora": bool(hoje and hoje["abre"] <= agora.time() <= hoje["fecha"]),
         # ⚠️ Quando a casa abre de novo, para a tarja poder dizer "abre Sáb 11:00"
         # em vez de só "fechado" — que é uma porta na cara de quem chegou.

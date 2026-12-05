@@ -49,8 +49,16 @@ try {
   await p.type('[data-notif-telefone="0"]', "47999990004");
   await p.click("#notif-mais-telefone");
   await p.type('[data-notif-telefone="1"]', "(47) 99999-0005");
-  await p.click('[data-notif-tipo="remessa_a_caminho"]');
-  await p.click('[data-notif-tipo="compras.ordem_aguardando"]');
+  // ⚠️ Clique pelo elemento: marcar um aviso com dois telefones abre os botões de destino embaixo dele e a lista
+  // desce — o clique por coordenada no aviso seguinte errava o alvo.
+  await p.$eval('[data-notif-tipo="remessa_a_caminho"]', (e) => e.click());
+  await p.$eval('[data-notif-tipo="compras.ordem_aguardando"]', (e) => e.click());
+  // 🔑 187: cada aviso escolhe os telefones — a remessa só para o segundo.
+  await p.waitForSelector('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino="47999990004"]', { timeout: 5000 });
+  checar("com dois telefones, cada aviso marcado mostra para quem vai (todos acesos)",
+    await p.$$eval('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino]', (bs) =>
+      bs.length === 2 && bs.every((b) => b.getAttribute("aria-pressed") === "true")));
+  await p.$eval('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino="47999990004"]', (b) => b.click());
   const resposta = p.waitForResponse((r) => r.url().endsWith("/whatsapp/notificacoes") && r.request().method() === "PUT");
   await p.click("#notif-salvar");
   checar("salvar grava", (await resposta).status() === 200);
@@ -58,6 +66,8 @@ try {
   checar("na base: os dois telefones e os dois avisos",
     JSON.stringify(depois.telefones) === JSON.stringify(["47999990004", "47999990005"])
     && JSON.stringify(depois.tipos) === JSON.stringify(["remessa_a_caminho", "compras.ordem_aguardando"]), depois);
+  checar("e a remessa vai só para o segundo telefone (a ordem de compra, para os dois)",
+    JSON.stringify(depois.destinos) === JSON.stringify({ remessa_a_caminho: ["47999990005"] }), depois.destinos);
   await p.reload({ waitUntil: "networkidle2" });
   await p.waitForSelector('[data-notif-telefone="1"]', { timeout: 30000 });
   checar("ao voltar, o telefone aparece formatado e o aviso marcado",

@@ -1147,3 +1147,12 @@ realizar as configurações de cada uma delas e verificar os logs de envio. Tudo
 - Rota nova `GET /assistente/mensagens` (`admin.integracoes`, paginada, texto cortado em 300): o que o assistente enviou.
 - Cobertura: `verificar-whatsapp-unico.mjs` (13); `verificar-whatsapps`, `verificar-notificacoes-loja` e
   `verificar-assistente-whatsapp` passaram a abrir `/whatsapp`.
+- 🔑 **(187, 05/12/2026) Destino por aviso e a hora dos avisos de data.** Pedidos do dono: *"cada notificação da casa
+  poder ir para um número diferente"* e *"alterar a data de envio de aniversários, está de madrugada, colocar
+  configurável"*.
+  - `loja_notificacoes.destinos` (jsonb `{tipo: [telefones]}`): tipo sem entrada = todos os telefones. No cartão, com
+    mais de um telefone, cada aviso marcado mostra os telefones (botões acesos = recebe). `avisar` manda só para os do
+    destino que ainda estão na lista.
+  - `whatsapp_avisos.hora_envio` (time): os avisos de DATA (ANIVERSARIO, PREMIO_VENCENDO, `hora` em EVENTOS) só saem a
+    partir dela (padrão 09:00). Antes saíam na primeira varredura depois da meia-noite. Campo "Enviar a partir de" na
+    lista de avisos.

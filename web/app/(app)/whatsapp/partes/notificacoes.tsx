@@ -21,6 +21,9 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
   const [dados, setDados] = useState<NotificacoesDaLoja | null>(null);
   const [telefones, setTelefones] = useState<string[]>([]);
   const [tipos, setTipos] = useState<Set<string>>(new Set());
+  // 🔑 187 (05/12/2026, pedido do dono: "cada notificação poder ir para um número diferente"): para cada tipo, os
+  // telefones (só dígitos) que recebem. Ausente = todos.
+  const [destinos, setDestinos] = useState<Record<string, string[]>>({});
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
@@ -28,6 +31,18 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
     setDados(d);
     setTelefones(d.telefones.length ? d.telefones.map(fone) : [""]);
     setTipos(new Set(d.tipos));
+    setDestinos(d.destinos ?? {});
+  }
+
+  const digitos = (t: string) => t.replace(/\D/g, "");
+  const fonesValidos = [...new Set(telefones.map(digitos).filter((d) => d.length >= 10))];
+  const recebe = (tipo: string, d: string) => !destinos[tipo] || destinos[tipo].includes(d);
+  function alternarDestino(tipo: string, d: string) {
+    const atual = destinos[tipo] ?? fonesValidos;
+    const novo = atual.includes(d) ? atual.filter((x) => x !== d) : [...atual, d];
+    const n = { ...destinos };
+    if (novo.length === fonesValidos.length || !novo.length) delete n[tipo]; else n[tipo] = novo;
+    setDestinos(n);
   }
 
   useEffect(() => {
@@ -38,7 +53,12 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
   async function salvar() {
     setOcupado(true);
     try {
-      const r = await gravarNotificacoesDaLoja(idLoja, telefones.filter((t) => t.trim()), [...tipos]);
+      // Só os destinos de tipos marcados e de telefones que continuam na lista.
+      const rotas = Object.fromEntries(Object.entries(destinos)
+        .filter(([tipo]) => tipos.has(tipo))
+        .map(([tipo, fs]) => [tipo, fs.filter((d) => fonesValidos.includes(d))])
+        .filter(([, fs]) => (fs as string[]).length && (fs as string[]).length < fonesValidos.length));
+      const r = await gravarNotificacoesDaLoja(idLoja, telefones.filter((t) => t.trim()), [...tipos], rotas);
       montar(r);
       aviso.sucesso(r.message);
     } catch (e) {
@@ -94,13 +114,32 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
             <p className="mb-1 text-[13.5px] font-semibold">
               {q === "na hora" ? "Na hora em que acontece" : "Da central de alertas (quando o número aumenta)"}
             </p>
+            {q === "na hora" && fonesValidos.length > 1 && (
+              <p className="mb-1 text-[12.5px] text-suave">Toque nos telefones embaixo de cada aviso para escolher quem recebe.</p>
+            )}
             <div className="grid gap-1 sm:grid-cols-2">
               {itens.map((o) => (
-                <label key={o.tipo} className="flex items-center gap-2 py-1 text-[14px]">
-                  <input type="checkbox" checked={tipos.has(o.tipo)} disabled={!podeEditar} data-notif-tipo={o.tipo}
-                         onChange={(e) => marcar(o.tipo, e.target.checked)} />
-                  {o.nome}
-                </label>
+                <div key={o.tipo} className="py-1">
+                  <label className="flex items-center gap-2 text-[14px]">
+                    <input type="checkbox" checked={tipos.has(o.tipo)} disabled={!podeEditar} data-notif-tipo={o.tipo}
+                           onChange={(e) => marcar(o.tipo, e.target.checked)} />
+                    {o.nome}
+                  </label>
+                  {/* Com mais de um telefone, cada aviso escolhe para quais vai (todos, se nada mudar). */}
+                  {tipos.has(o.tipo) && fonesValidos.length > 1 && (
+                    <div className="ml-6 mt-1 flex flex-wrap gap-1" data-notif-destinos={o.tipo}>
+                      {fonesValidos.map((d) => (
+                        <button key={d} type="button" disabled={!podeEditar} aria-pressed={recebe(o.tipo, d)}
+                                data-notif-destino={d} onClick={() => alternarDestino(o.tipo, d)}
+                                className={`rounded-full border px-2 py-0.5 text-[12px] ${recebe(o.tipo, d)
+                                  ? "border-[var(--color-erva)] bg-[var(--color-erva)]/10 text-tinta"
+                                  : "border-[var(--color-linha)] text-suave line-through"}`}>
+                          {fone(d)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           </div>

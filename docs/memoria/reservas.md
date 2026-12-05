@@ -1650,3 +1650,23 @@ mais preciso"*, *"tirar a avaliação e o Wi-Fi do app, para somente o Cardápio
 - 🔑 **Faixas mais finas e com o texto no centro (04/12/2026, pedido do dono).** Reserva, catálogos, fidelidade, vales e
   contato: padding 10/14, ícone 36 px, texto centralizado; a seta da direita tem a largura do ícone para o texto ficar
   no centro da faixa. Bloco de CSS logo depois de `.cartao-catalogo .rotulo-cat`.
+
+## O app configurável, o horário de cada dia e o crédito sem a barra (187, 05/12/2026)
+
+🔑 Pedidos do dono: *"faz o app de reserva configurável pelo cliente por dentro do sistema"*; *"mesmo com horários
+diferentes, no app aparece sempre o mesmo horário"*; *"mesmo sem o rodapé com os botões, colocar o desenvolvido por…
+mesmo na tela de seleção de loja"*.
+- **Portal de Clientes ▸ App de reservas** (`/reservas/app`, `reservas.configurar`, loja atual): `site_config` (187,
+  jsonb por loja), `services/site_config.py` (PADRAO = os textos de antes), `GET/PUT /reservas/app`. Textos das faixas
+  (reserva, contato, avaliação), AVISO no topo (`#aviso-inicio`) e chaves mostrar_catalogos/vales/contato/avaliacao/
+  wifi/horarios. `GET /publico/{loja}/casa` traz `app` (+ `padroes`: os textos padrão, que o site traduz; o texto próprio
+  vai como a casa escreveu). O site aplica em `aplicarApp()` e usa classes no body (`sem-catalogos`, `sem-contato`,
+  `sem-horarios`), que valem qualquer que seja a ordem em que as partes carregam. O que já tinha lugar continua lá (a
+  tela aponta): mostrar Reservas/Fidelidade e horários (Reservas ▸ Configuração), aparência (Cardápio Vivo), links e
+  Wi-Fi (cadastro da loja).
+- **Horário de cada dia**: `casa.semana` (dia, abre, fecha) e `linhaDaSemana()` junta os dias seguidos de horário igual
+  ("Ter–Sex 09:30–18:00 · Sáb 09:00–13:00"). Antes ia a lista de dias + só o horário de HOJE, e parecia valer para todos.
+- **Crédito solto** (`#credito-solto`): no fim da página quando a barra das abas NÃO aparece (o body nasce com
+  `sem-abas`; escolha de loja, carrinho, telefone). Com a barra à vista, some (o da barra basta).
+- Cobertura: `smoke_app_e_avisos.py` (14) e `verificar-app-reservas.mjs` (12; a escolha de loja é simulada respondendo
+  `/publico/lojas` com duas lojas, porque a base local tem uma).

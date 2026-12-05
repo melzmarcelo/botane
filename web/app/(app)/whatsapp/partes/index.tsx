@@ -37,6 +37,7 @@ function paraForm(d: WhatsappDaLoja): GravarWhatsapp {
     avisos: d.avisos.map((a) => ({
       evento: a.evento, ativo: a.ativo, modelo: a.modelo, idioma: a.idioma,
       antecedencia: a.antecedencia, whatsapp: a.id_whatsapp ? String(a.id_whatsapp) : null,
+      hora_envio: a.hora_envio,
     })),
   };
 }

@@ -16,6 +16,7 @@ etc."*
 `whatsapp.enfileirar`).
 """
 
+import json
 import re
 
 from fastapi import HTTPException
@@ -117,17 +118,20 @@ def montar(tipo: str, variaveis: list) -> str:
 
 
 def configuracao(cur, id_unidade: int) -> dict:
-    cur.execute("SELECT telefones, tipos FROM loja_notificacoes WHERE id_unidade = %s", (id_unidade,))
+    cur.execute("SELECT telefones, tipos, destinos FROM loja_notificacoes WHERE id_unidade = %s", (id_unidade,))
     r = cur.fetchone() or {}
     aviso = whatsapp._avisos(cur, id_unidade)[EVENTO]
     return {"ligado": aviso["ativo"],
             "telefones": list(r.get("telefones") or []), "tipos": list(r.get("tipos") or []),
+            # 187: para cada tipo, quais telefones recebem (tipo ausente = todos).
+            "destinos": dict(r.get("destinos") or {}),
             "opcoes": [{"tipo": k, "nome": v, "quando": "na hora" if k in NA_HORA else "central de alertas",
                         "modelo": MODELOS[k]["modelo"], "texto_do_modelo": MODELOS[k]["texto"]}
                        for k, v in TIPOS.items()]}
 
 
-def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usuario: int) -> dict:
+def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usuario: int,
+           destinos: dict[str, list[str]] | None = None) -> dict:
     limpos = []
     for t in telefones:
         if not (t or "").strip():
@@ -143,12 +147,24 @@ def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usua
     if desconhecidos:
         raise HTTPException(status_code=422, detail=f"Aviso desconhecido: {', '.join(desconhecidos)}.")
     escolhidos = [k for k in TIPOS if k in tipos]
+    # 🔑 187 (05/12/2026, pedido do dono: "cada notificação da casa poder ir para um número diferente"): para cada tipo
+    # marcado, os telefones que recebem — só os da lista. Tipo sem escolha (ou com todos) fica de fora: recebe todos.
+    rotas: dict[str, list[str]] = {}
+    for tipo, fones in (destinos or {}).items():
+        if tipo not in escolhidos:
+            continue
+        sel = [d for d in dict.fromkeys(re.sub(r"\D", "", f or "") for f in fones) if d in limpos]
+        if not sel:
+            raise HTTPException(status_code=422, detail=f"{TIPOS[tipo]}: escolha ao menos um telefone.")
+        if len(sel) < len(limpos):
+            rotas[tipo] = sel
     cur.execute(
-        """INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, atualizado_por)
-           VALUES (%s, %s, %s, %s)
+        """INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, destinos, atualizado_por)
+           VALUES (%s, %s, %s, %s, %s)
            ON CONFLICT (id_unidade) DO UPDATE SET telefones = EXCLUDED.telefones, tipos = EXCLUDED.tipos,
+                                                  destinos = EXCLUDED.destinos,
                                                   atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por""",
-        (id_unidade, limpos, escolhidos, id_usuario))
+        (id_unidade, limpos, escolhidos, json.dumps(rotas), id_usuario))
     return configuracao(cur, id_unidade)
 
 
@@ -181,14 +197,16 @@ def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str) -> int:
     # savepoint faria a reserva/remessa falhar no comando seguinte.
     cur.execute("SAVEPOINT notificacao_loja")
     try:
-        cur.execute("SELECT telefones, tipos FROM loja_notificacoes WHERE id_unidade = %s", (id_unidade,))
+        cur.execute("SELECT telefones, tipos, destinos FROM loja_notificacoes WHERE id_unidade = %s", (id_unidade,))
         r = cur.fetchone()
         n = 0
         if r and tipo in (r["tipos"] or []) and r["telefones"]:
             vs = [_texto(str(v), 200) for v in variaveis]
             if len(vs) != len(MODELOS[tipo]["variaveis"]):
                 raise ValueError(f"{tipo}: {len(vs)} variáveis, o modelo pede {len(MODELOS[tipo]['variaveis'])}")
-            for tel in r["telefones"]:
+            # 187: o tipo com destino próprio vai só para os telefones dele (que ainda estão na lista).
+            rota = [t for t in ((r.get("destinos") or {}).get(tipo) or []) if t in r["telefones"]]
+            for tel in (rota or r["telefones"]):
                 n += whatsapp.enfileirar(cur, id_unidade, EVENTO, f"{tipo}:{chave}:{tel}", tel, vs,
                                          modelo=MODELOS[tipo]["modelo"], texto=montar(tipo, vs))
         cur.execute("RELEASE SAVEPOINT notificacao_loja")

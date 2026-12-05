@@ -265,3 +265,15 @@ export function importarLeadsfood(arquivos: Partial<Record<ArquivoLeadsfood, Fil
   for (const [k, v] of Object.entries(arquivos)) if (v) f.append(k, v);
   return api.upload<ResultadoLeadsfood>(`/reservas/importar-leadsfood?simular=${simular}`, f);
 }
+
+/** 187 (05/12/2026): a configuração do app de reservas (o site) da loja atual — Portal de Clientes ▸ App de reservas. */
+export type AppDeReservas = {
+  titulo_reserva: string; subtitulo_reserva: string; titulo_contato: string; subtitulo_contato: string;
+  texto_avaliacao: string; aviso_inicio: string;
+  mostrar_catalogos: boolean; mostrar_vales: boolean; mostrar_contato: boolean; mostrar_avaliacao: boolean;
+  mostrar_wifi: boolean; mostrar_horarios: boolean;
+};
+export type AppDeReservasResposta = AppDeReservas & { padrao: AppDeReservas };
+export const verAppDeReservas = () => api.get<AppDeReservasResposta>("/reservas/app");
+export const salvarAppDeReservas = (c: Partial<AppDeReservas>) =>
+  api.put<AppDeReservasResposta & { message: string }>("/reservas/app", c);

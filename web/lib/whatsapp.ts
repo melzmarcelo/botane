@@ -21,6 +21,8 @@ export type AvisoWhatsapp = {
   modelo: string;
   idioma: string;
   antecedencia: number | null;
+  /** 187: a hora em que os avisos de data saem ("HH:MM"); nulo nos que não são de data. */
+  hora_envio: string | null;
 };
 
 /** Um número da loja e a conexão dele com a Meta (146). */
@@ -77,6 +79,7 @@ export type GravarWhatsapp = {
     antecedencia: number | null;
     /** A `chave` do número por onde sai; nulo = o principal. */
     whatsapp: string | null;
+    hora_envio: string | null;
   }[];
 };
 
@@ -115,6 +118,8 @@ export type NotificacoesDaLoja = {
   ligado: boolean;
   telefones: string[];
   tipos: string[];
+  /** 187: para cada tipo, os telefones (só dígitos) que recebem; tipo ausente = todos. */
+  destinos: Record<string, string[]>;
   // 185: cada tipo tem o seu modelo de Utilidade na Meta (nome e texto exatos).
   opcoes: { tipo: string; nome: string; quando: "na hora" | "central de alertas"; modelo: string; texto_do_modelo: string }[];
 };
@@ -122,8 +127,10 @@ export type NotificacoesDaLoja = {
 export const obterNotificacoesDaLoja = (idLoja: number) =>
   api.get<NotificacoesDaLoja>(`/unidades/${idLoja}/whatsapp/notificacoes`);
 
-export const gravarNotificacoesDaLoja = (idLoja: number, telefones: string[], tipos: string[]) =>
-  api.put<NotificacoesDaLoja & { message: string }>(`/unidades/${idLoja}/whatsapp/notificacoes`, { telefones, tipos });
+export const gravarNotificacoesDaLoja = (idLoja: number, telefones: string[], tipos: string[],
+                                         destinos: Record<string, string[]> = {}) =>
+  api.put<NotificacoesDaLoja & { message: string }>(`/unidades/${idLoja}/whatsapp/notificacoes`,
+                                                     { telefones, tipos, destinos });
 
 export const mensagensWhatsapp = (
   idLoja: number,

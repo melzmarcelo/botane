@@ -29,7 +29,7 @@ import hmac
 import json
 import re
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import httpx
 from fastapi import HTTPException
@@ -103,6 +103,7 @@ EVENTOS: dict[str, dict] = {
         "variaveis": ["nome", "premio", "casa", "vence", "codigo"],
         "categoria": "Utilidade",
         "antecedencia": 3, "unidade": "dias antes",
+        "hora": "09:00",
     },
     # 🔑 Pedidos pelo catálogo (101): por enquanto só o "confirmado" (decisão do dono).
     "PEDIDO_CONFIRMADO": {
@@ -138,6 +139,8 @@ EVENTOS: dict[str, dict] = {
                  "com a gente!",
         "variaveis": ["nome", "casa"],
         "categoria": "Marketing",
+        # 🔑 187 (05/12/2026, pedido do dono: "está de madrugada, colocar configurável"): a partir de que hora sai.
+        "hora": "09:00",
     },
 }
 # As respostas ao botão: texto livre, dentro da janela de 24 h que o toque do cliente abre.
@@ -194,6 +197,9 @@ def _avisos(cur, id_unidade: int) -> dict[str, dict]:
             "antecedencia": g.get("antecedencia") if g.get("antecedencia") is not None
             else e.get("antecedencia"),
             "id_whatsapp": g.get("id_whatsapp"),
+            # 187: a hora dos avisos de data ("HH:MM"); só os que têm `hora` no catálogo.
+            "hora_envio": ((g["hora_envio"].strftime("%H:%M") if g.get("hora_envio") else e["hora"])
+                           if e.get("hora") else None),
         }
     return saida
 
@@ -314,14 +320,16 @@ def salvar(cur, id_unidade: int, body) -> None:
             raise HTTPException(status_code=400, detail=f"Aviso desconhecido: {a.evento}.")
         cur.execute(
             """INSERT INTO whatsapp_avisos (id_unidade, evento, ativo, modelo, idioma, antecedencia,
-                                            id_whatsapp)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+                                            id_whatsapp, hora_envio)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (id_unidade, evento) DO UPDATE
                    SET ativo = EXCLUDED.ativo, modelo = EXCLUDED.modelo,
                        idioma = EXCLUDED.idioma, antecedencia = EXCLUDED.antecedencia,
-                       id_whatsapp = EXCLUDED.id_whatsapp, atualizado_em = now()""",
+                       id_whatsapp = EXCLUDED.id_whatsapp, hora_envio = EXCLUDED.hora_envio,
+                       atualizado_em = now()""",
             (id_unidade, a.evento, a.ativo, (a.modelo or "").strip() or None,
-             (a.idioma or "pt_BR").strip(), a.antecedencia, chaves.get(a.whatsapp or "")),
+             (a.idioma or "pt_BR").strip(), a.antecedencia, chaves.get(a.whatsapp or ""),
+             a.hora_envio if EVENTOS[a.evento].get("hora") else None),
         )
 
 
@@ -469,14 +477,21 @@ def pedido_confirmado(cur, id_unidade: int, id_pedido: int) -> None:
 
 def varrer(cur) -> int:
     """Os avisos que nascem de uma DATA: prêmio vencendo e aniversário. Idempotente."""
-    hoje = agora_da_casa().date()
+    agora = agora_da_casa()
+    hoje = agora.date()
     n = 0
     cur.execute(
-        """SELECT a.id_unidade, a.evento, a.antecedencia FROM whatsapp_avisos a
+        """SELECT a.id_unidade, a.evento, a.antecedencia, a.hora_envio FROM whatsapp_avisos a
             WHERE a.ativo AND a.evento IN ('PREMIO_VENCENDO', 'ANIVERSARIO')
               AND EXISTS (SELECT 1 FROM unidade_whatsapps w
                            WHERE w.id_unidade = a.id_unidade AND w.conectado)""")
     for a in [dict(x) for x in cur.fetchall()]:
+        # 🔑 187 (05/12/2026, pedido do dono): o aviso de data só sai A PARTIR da hora configurada (padrão 09:00).
+        # Antes saía na primeira varredura depois da meia-noite — o parabéns chegava de madrugada. A chave por dia
+        # (cliente + ano) continua impedindo o segundo envio.
+        hora = a["hora_envio"] or time.fromisoformat(EVENTOS[a["evento"]]["hora"])
+        if agora.time() < hora:
+            continue
         casa = _casa(cur, a["id_unidade"])
         if a["evento"] == "PREMIO_VENCENDO":
             alvo = hoje + timedelta(days=int(a["antecedencia"] or 3))

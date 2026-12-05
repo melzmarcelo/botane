@@ -38,7 +38,7 @@ export default function AvisosDoWhatsapp({
   const [fone, setFone] = useState("");
   const [testando, setTestando] = useState<string | null>(null);
 
-  const mudar = (evento: string, campo: "ativo" | "modelo" | "idioma" | "antecedencia" | "whatsapp", v: unknown) =>
+  const mudar = (evento: string, campo: "ativo" | "modelo" | "idioma" | "antecedencia" | "whatsapp" | "hora_envio", v: unknown) =>
     aoMudar({
       ...form,
       avisos: form.avisos.map((a) => (a.evento === evento ? { ...a, [campo]: v } : a)),
@@ -122,6 +122,14 @@ export default function AvisosDoWhatsapp({
                              e.target.value === "" ? null : Number(e.target.value))} />
                   </Campo>
                 ) : <span />}
+                {/* 🔑 187 (05/12/2026, pedido do dono): os avisos de data saíam de madrugada — agora a partir desta hora. */}
+                {a.hora_envio !== null && (
+                  <Campo rotulo="Enviar a partir de" dica="Hora do dia em que o aviso sai (padrão 09:00).">
+                    <input className="campo mono" type="time" disabled={!podeEditar} data-hora-aviso={a.evento}
+                           value={f.hora_envio ?? "09:00"}
+                           onChange={(e) => mudar(a.evento, "hora_envio", e.target.value || null)} />
+                  </Campo>
+                )}
               </div>
               <details className="mt-2 text-[13px]">
                 <summary className="cursor-pointer text-suave">Texto do modelo para cadastrar na Meta</summary>

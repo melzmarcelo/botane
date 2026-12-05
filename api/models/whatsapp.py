@@ -13,6 +13,8 @@ class AvisoWhatsapp(BaseModel):
     idioma: str = Field(default="pt_BR", max_length=10)
     # Horas antes (lembrete) ou dias antes (prêmio vencendo).
     antecedencia: int | None = Field(default=None, ge=0, le=720)
+    # 187: a hora do dia em que os avisos de DATA saem (aniversário, prêmio vencendo), "HH:MM". Nulo = 09:00.
+    hora_envio: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     # 146: por qual número sai — a `chave` de um dos números enviados junto (ou o id dele,
     # em texto). Nulo = o principal da loja.
     whatsapp: str | None = Field(default=None, max_length=40)
@@ -58,3 +60,5 @@ class NotificacoesLoja(BaseModel):
     """184: as notificações para o WhatsApp da loja (o liga/desliga é o aviso ALERTA_LOJA)."""
     telefones: list[str] = Field(default_factory=list, max_length=10)
     tipos: list[str] = Field(default_factory=list, max_length=40)
+    # 187: para cada tipo, os telefones que recebem (ausente = todos).
+    destinos: dict[str, list[str]] = Field(default_factory=dict)

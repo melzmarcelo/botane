@@ -430,3 +430,19 @@ class ReservaDoSite(BaseModel):
     hora: time
     pessoas: int = Field(ge=1, le=99)
     observacao_cliente: str | None = Field(default=None, max_length=500)
+
+
+class AppDeReservas(BaseModel):
+    """187 (05/12/2026): a configuração do app de reservas (o site) — ver `services/site_config.py`."""
+    titulo_reserva: str | None = Field(default=None, max_length=40)
+    subtitulo_reserva: str | None = Field(default=None, max_length=80)
+    titulo_contato: str | None = Field(default=None, max_length=40)
+    subtitulo_contato: str | None = Field(default=None, max_length=80)
+    texto_avaliacao: str | None = Field(default=None, max_length=60)
+    aviso_inicio: str | None = Field(default=None, max_length=280)
+    mostrar_catalogos: bool | None = None
+    mostrar_vales: bool | None = None
+    mostrar_contato: bool | None = None
+    mostrar_avaliacao: bool | None = None
+    mostrar_wifi: bool | None = None
+    mostrar_horarios: bool | None = None

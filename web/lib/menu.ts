@@ -278,6 +278,15 @@ export const MENU: GrupoMenu[] = [
         soComReservas: true,
       },
       {
+        // 🔑 **App de reservas** (187, pedido do dono, 05/12/2026: *"faz o app de reserva configurável pelo cliente
+        // por dentro do sistema"*): os textos e o que aparece no início do site, loja por loja.
+        href: "/reservas/app",
+        nome: "App de reservas",
+        icone: "config",
+        chave: "reservas.configurar",
+        soComReservas: true,
+      },
+      {
         // 🔑 A agenda vem PRIMEIRO dentro de Reservas: é a tela que a recepção
         // abre todo dia. O salão se monta no começo e quase nunca mais.
         href: "/reservas/agenda",
