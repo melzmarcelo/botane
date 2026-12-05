@@ -79,6 +79,13 @@ class UnidadeCreate(BaseModel):
     maps_url: str | None = Field(default=None, max_length=1000, pattern=r"^https://")
     wifi_rede: str | None = Field(default=None, max_length=64)
     wifi_senha: str | None = Field(default=None, max_length=64)
+    # 🔑 189 (05/12/2026, pedido do dono): a chave Pix da LOJA — vale para o vale-presente e os pedidos pelo app.
+    # ⚠️ Os tamanhos de verdade (25 e 15, os do Pix) e a chave são conferidos em `pix.conferir_da_loja`, que explica
+    # em português; aqui o limite é só contra lixo.
+    pix_tipo_chave: Literal["CPF", "CNPJ", "TELEFONE", "EMAIL", "ALEATORIA"] | None = None
+    pix_chave: str | None = Field(default=None, max_length=120)
+    pix_recebedor: str | None = Field(default=None, max_length=60)
+    pix_cidade: str | None = Field(default=None, max_length=60)
     timezone: str = "America/Sao_Paulo"
     horario_funcionamento: dict | None = None
     mesas: int | None = None

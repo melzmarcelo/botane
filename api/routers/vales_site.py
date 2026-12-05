@@ -1,7 +1,7 @@
 """Vales vendidos pelo site (173). Ver `services/vales_site.py`.
 
 Dois routers neste arquivo:
-- `router` (`/vales/site`, com login): o liga/desliga e a chave Pix da loja (`vales.site`).
+- `router` (`/vales/site`, com login): o liga/desliga e o recado (`vales.site`). A chave Pix é da loja (189).
 - `publico` (`/publico/{loja}/vales`, SEM login): a vitrine, a compra, o Pix e o comprovante.
 
 ⚠️ **As rotas públicas seguem as regras de `routers/publico.py`:** loja no caminho, nada de id interno,
@@ -26,8 +26,8 @@ _CONFIGURAR = requer_permissao("vales.site")
 
 
 def _resumo(c: dict) -> dict:
-    """Para a auditoria: a chave inteira entra — trocar a chave é o que mais importa saber."""
-    return {k: c.get(k) for k in ("ligado", "tipo_chave", "chave_pix", "recebedor", "cidade")}
+    """Para a auditoria. 🔑 189: a troca da CHAVE fica na auditoria da loja (é lá que ela se grava)."""
+    return {k: c.get(k) for k in ("ligado", "instrucoes")}
 
 
 @router.get("")
@@ -35,7 +35,7 @@ def obter_config(ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
     with get_cursor() as cur:
         id_unidade = _unidade(cur, ctx)
         c = servico.config(cur, id_unidade)
-        return {**c, "tipos": pix.TIPOS,
+        return {**c, "tipos": pix.TIPOS, "id_unidade": id_unidade,
                 "modelos": [{"id": m["id"], "nome": m["nome"], "no_site": m["no_site"],
                              "pronto": m["ativo"] and not servico.emissao.falta_no_modelo(m)}
                             for m in vales.listar(cur, id_unidade)]}

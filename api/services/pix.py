@@ -70,6 +70,47 @@ def texto_do_pix(v: str, limite: int) -> str:
     return " ".join(simples.split())[:limite].strip()
 
 
+def da_loja(cur, id_unidade: int) -> dict:
+    """🔑 189: a chave Pix do CADASTRO DA LOJA — a única, para o vale-presente e para os pedidos pelo app.
+
+    Devolve sempre as quatro chaves (`tipo_chave`, `chave_pix`, `recebedor`, `cidade`), nulas quando faltam.
+    """
+    cur.execute("""SELECT pix_tipo_chave AS tipo_chave, pix_chave AS chave_pix, pix_recebedor AS recebedor,
+                          pix_cidade AS cidade FROM unidades WHERE id = %s""", (id_unidade,))
+    r = cur.fetchone()
+    return dict(r) if r else {"tipo_chave": None, "chave_pix": None, "recebedor": None, "cidade": None}
+
+
+def completa(c: dict | None) -> bool:
+    """O Pix só funciona com a chave, o nome de quem recebe e a cidade (o QR sem os dois é recusado)."""
+    return bool(c and c.get("chave_pix") and texto_do_pix(c.get("recebedor") or "", MAX_RECEBEDOR)
+                and texto_do_pix(c.get("cidade") or "", MAX_CIDADE))
+
+
+def conferir_da_loja(d: dict) -> dict:
+    """Confere os campos `pix_*` que o cadastro da loja enviou; devolve com a chave normalizada.
+
+    ⚠️ Só confere o que veio: um PUT parcial sem os campos do Pix não mexe neles.
+    """
+    d = dict(d)
+    if "pix_chave" in d or "pix_tipo_chave" in d:
+        chave = (d.get("pix_chave") or "").strip()
+        if chave:
+            d["pix_chave"] = normalizar_chave(d.get("pix_tipo_chave") or "", chave)
+        else:
+            d["pix_chave"] = None
+            d["pix_tipo_chave"] = d.get("pix_tipo_chave") or None
+    for campo, limite, rotulo in (("pix_recebedor", MAX_RECEBEDOR, "O nome de quem recebe o Pix"),
+                                  ("pix_cidade", MAX_CIDADE, "A cidade do Pix")):
+        if campo in d:
+            v = (d[campo] or "").strip()
+            if len(v) > limite:
+                raise HTTPException(status_code=422,
+                                    detail=f"{rotulo} pode ter até {limite} letras (é o limite do Pix). Abrevie.")
+            d[campo] = v or None
+    return d
+
+
 def _campo(id_: str, valor: str) -> str:
     return f"{id_}{len(valor):02d}{valor}"
 

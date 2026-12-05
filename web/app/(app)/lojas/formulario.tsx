@@ -43,7 +43,20 @@ export type LojaForm = {
   maps_url: string;
   wifi_rede: string;
   wifi_senha: string;
+  /** 189: a chave Pix da loja — vale-presente e pedidos pelo app usam esta. */
+  pix_tipo_chave: string;
+  pix_chave: string;
+  pix_recebedor: string;
+  pix_cidade: string;
 };
+
+/** Os tipos de chave do Pix (os mesmos de `services/pix.py`). */
+export const TIPOS_DE_CHAVE_PIX: Record<string, string> = {
+  CPF: "CPF", CNPJ: "CNPJ", TELEFONE: "Telefone", EMAIL: "E-mail", ALEATORIA: "Chave aleatória",
+};
+/** Os limites do próprio Pix: passar disso faz o banco recusar o QR. */
+export const PIX_MAX_RECEBEDOR = 25;
+export const PIX_MAX_CIDADE = 15;
 
 export const LOJA_VAZIA: LojaForm = {
   nome: "",
@@ -66,6 +79,10 @@ export const LOJA_VAZIA: LojaForm = {
   maps_url: "",
   wifi_rede: "",
   wifi_senha: "",
+  pix_tipo_chave: "",
+  pix_chave: "",
+  pix_recebedor: "",
+  pix_cidade: "",
 };
 
 /** O que vai para a API: campo vazio vira nulo, e `mesas` vira número. */
@@ -92,6 +109,10 @@ export function corpoDaLoja(f: LojaForm) {
     maps_url: texto(f.maps_url),
     wifi_rede: texto(f.wifi_rede),
     wifi_senha: texto(f.wifi_senha),
+    pix_tipo_chave: texto(f.pix_tipo_chave),
+    pix_chave: texto(f.pix_chave),
+    pix_recebedor: texto(f.pix_recebedor),
+    pix_cidade: texto(f.pix_cidade),
   };
 }
 
@@ -349,9 +370,41 @@ export default function FormularioLoja({
         </div>
       </Cartao>
 
+      {/* 🔑 189 (05/12/2026, pedido do dono): "coloca o campo pix no cadastro da loja, aí vale em todos os locais
+          que vão ser utilizados o pix" — o vale-presente pelo site e os pedidos pelo app. */}
+      <Cartao titulo="Chave Pix"
+              descricao="Onde o cliente paga pelo site: o vale-presente e os pedidos pelo app usam esta chave.">
+        <div className="grid gap-4 sm:grid-cols-6" id="loja-pix">
+          <Campo rotulo="Tipo da chave" className="sm:col-span-2" opcional>
+            <select className="campo" id="loja-pix-tipo" disabled={!podeEditar} value={valor.pix_tipo_chave}
+                    onChange={(e) => troca("pix_tipo_chave", e.target.value)}>
+              <option value="">escolha…</option>
+              {Object.entries(TIPOS_DE_CHAVE_PIX).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+            </select>
+          </Campo>
+          <Campo rotulo="Chave Pix" className="sm:col-span-4" opcional>
+            <input className="campo mono" id="loja-pix-chave" disabled={!podeEditar} maxLength={120} autoComplete="off"
+                   value={valor.pix_chave} onChange={(e) => troca("pix_chave", e.target.value)} />
+          </Campo>
+          <Campo rotulo="Nome de quem recebe" className="sm:col-span-4" opcional
+                 dica={`Como aparece no app do banco. Até ${PIX_MAX_RECEBEDOR} letras.`}>
+            <input className="campo" id="loja-pix-recebedor" disabled={!podeEditar} maxLength={PIX_MAX_RECEBEDOR}
+                   value={valor.pix_recebedor} onChange={(e) => troca("pix_recebedor", e.target.value)} />
+          </Campo>
+          <Campo rotulo="Cidade" className="sm:col-span-2" opcional dica={`Até ${PIX_MAX_CIDADE} letras.`}>
+            <input className="campo" id="loja-pix-cidade" disabled={!podeEditar} maxLength={PIX_MAX_CIDADE}
+                   value={valor.pix_cidade} onChange={(e) => troca("pix_cidade", e.target.value)} />
+          </Campo>
+        </div>
+        <p className="mt-3 text-[12.5px] text-suave">
+          O Pix só aparece para o cliente com os quatro campos preenchidos. O sistema não vê o pagamento: a casa confere
+          no banco antes de confirmar.
+        </p>
+      </Cartao>
+
       {podeEditar && (
         <div className="flex justify-end">
-          <button className="btn btn-primario" aria-busy={ocupado} disabled={ocupado}>
+          <button className="btn btn-primario" id="loja-salvar" aria-busy={ocupado} disabled={ocupado}>
             {ocupado ? "Salvando…" : rotuloSalvar}
           </button>
         </div>

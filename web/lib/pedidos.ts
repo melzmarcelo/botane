@@ -24,6 +24,8 @@ export type ConfigPedidos = {
   pix_modos: ("RETIRADA" | "ENTREGA")[];
   /** 188 (só leitura): a loja tem a chave Pix (Vale-presente ▸ venda pelo site). */
   chave_pix_loja?: boolean;
+  /** 189: a loja do catálogo — o aviso leva ao cadastro dela, onde mora a chave Pix. */
+  id_unidade?: number;
 };
 
 export type PedidoResumo = {

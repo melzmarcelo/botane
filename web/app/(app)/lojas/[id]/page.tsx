@@ -51,6 +51,10 @@ type Loja = {
   maps_url?: string | null;
   wifi_rede?: string | null;
   wifi_senha?: string | null;
+  pix_tipo_chave?: string | null;
+  pix_chave?: string | null;
+  pix_recebedor?: string | null;
+  pix_cidade?: string | null;
 };
 
 type Parametros = Record<string, number | boolean | null> & { id_unidade: number };
@@ -171,6 +175,10 @@ export default function PaginaLoja() {
             maps_url: achada.maps_url ?? "",
             wifi_rede: achada.wifi_rede ?? "",
             wifi_senha: achada.wifi_senha ?? "",
+            pix_tipo_chave: achada.pix_tipo_chave ?? "",
+            pix_chave: achada.pix_chave ?? "",
+            pix_recebedor: achada.pix_recebedor ?? "",
+            pix_cidade: achada.pix_cidade ?? "",
           });
         }
       })

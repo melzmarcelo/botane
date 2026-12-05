@@ -168,10 +168,8 @@ from services import pedidos as ped  # noqa: E402
 
 try:
     with get_cursor() as cur:
-        cur.execute("SELECT ligado, tipo_chave, chave_pix, recebedor, cidade FROM vale_site_config WHERE id_unidade = 1")
-        cur.execute("""INSERT INTO vale_site_config (id_unidade, ligado, tipo_chave, chave_pix, recebedor, cidade)
-                       VALUES (1, false, NULL, NULL, NULL, NULL)
-                       ON CONFLICT (id_unidade) DO UPDATE SET chave_pix = NULL""")
+        # 189: a chave Pix é do cadastro da loja (a transação é desfeita no fim).
+        cur.execute("UPDATE unidades SET pix_chave = NULL WHERE id = 1")
         # Um catálogo de teste, aceitando pedido só por Pix na retirada.
         # O catálogo de teste da parte 2 (já com a Cesta): o pedido leva 2 cestas com Geleia e Pão.
         id_cat = ID_CAT
@@ -195,8 +193,12 @@ try:
         pub = ped.config_publica(cur, 1, id_cat)
         checar("sem a chave Pix da loja, o site não oferece o Pix",
                pub is not None and [p["valor"] for p in pub["pagamentos"]] == ["ENTREGA"], pub and pub["pagamentos"])
-        cur.execute("""UPDATE vale_site_config SET tipo_chave = 'EMAIL', chave_pix = 'pix@botane.com.br',
-                              recebedor = 'BOTANE', cidade = 'BLUMENAU' WHERE id_unidade = 1""")
+        cur.execute("""UPDATE unidades SET pix_tipo_chave = 'EMAIL', pix_chave = 'pix@botane.com.br',
+                              pix_recebedor = 'BOTANE', pix_cidade = NULL WHERE id = 1""")
+        pub = ped.config_publica(cur, 1, id_cat)
+        checar("chave sem a cidade não vale (o QR seria recusado)",
+               [p["valor"] for p in pub["pagamentos"]] == ["ENTREGA"], pub["pagamentos"])
+        cur.execute("UPDATE unidades SET pix_cidade = 'BLUMENAU' WHERE id = 1")
         pub = ped.config_publica(cur, 1, id_cat)
         pix = next((p for p in pub["pagamentos"] if p["valor"] == "PIX"), None)
         checar("com a chave, o Pix aparece, dizendo em que modo vale", pix is not None and pix["modos"] == ["RETIRADA"],

@@ -428,10 +428,15 @@ FONE = f"4798{random.randint(1000000, 9999999)}"
 with get_cursor() as cur:
     cur.execute("SELECT * FROM vale_site_config WHERE id_unidade = %s", (UNIDADE,))
     config_antes = cur.fetchone()
+    # 189: a chave Pix é do cadastro da loja — guardada e devolvida como o resto.
+    cur.execute("SELECT pix_tipo_chave, pix_chave, pix_recebedor, pix_cidade FROM unidades WHERE id = %s", (UNIDADE,))
+    pix_antes = dict(cur.fetchone())
 
 
 def _devolver_site():
     with get_cursor() as cur:
+        cur.execute("""UPDATE unidades SET pix_tipo_chave = %s, pix_chave = %s, pix_recebedor = %s, pix_cidade = %s
+                        WHERE id = %s""", (*pix_antes.values(), UNIDADE))
         cur.execute("DELETE FROM vales WHERE origem = 'SITE' AND telefone = %s", (FONE,))
         cur.execute("DELETE FROM reserva_clientes WHERE id_unidade = %s AND telefone = %s", (UNIDADE, FONE))
         cur.execute("DELETE FROM vale_site_config WHERE id_unidade = %s", (UNIDADE,))
@@ -471,17 +476,25 @@ chamar("PUT", "/vales/site", {"ligado": False}, token)
 st, s, _h = publico("GET", "/vales")
 checar("desligado, o site não vende", st == 200 and s == {"ligado": False, "modelos": []}, (st, s))
 checar("e a casa não mostra o botão", publico("GET", "/casa")[1].get("vales_no_site") is False)
-st, r = chamar("PUT", "/vales/site", {"ligado": True, "tipo_chave": "TELEFONE", "chave_pix": "(47) 99999-0000",
-                                      "recebedor": "Botané Deli e Café de Blumenau", "cidade": "Blumenau"}, token)
-checar("ligar exige nome de até 25 letras (o limite do Pix)", st == 422 and "25" in str(r), (st, r))
-st, r = chamar("PUT", "/vales/site", {"ligado": True, "tipo_chave": "ALEATORIA", "chave_pix": "abc",
-                                      "recebedor": "Botane", "cidade": "Blumenau"}, token)
+# 🔑 189: a chave Pix é do CADASTRO DA LOJA (vale para o vale-presente e para os pedidos pelo app).
+chamar("PUT", f"/unidades/{UNIDADE}", {"pix_tipo_chave": None, "pix_chave": None}, token)
+st, r = chamar("PUT", "/vales/site", {"ligado": True, "instrucoes": "x"}, token)
+checar("sem a chave na loja, não liga (e diz onde cadastrar)", st == 422 and "Lojas" in str(r), (st, r))
+st, r = chamar("PUT", f"/unidades/{UNIDADE}", {"pix_tipo_chave": "TELEFONE", "pix_chave": "(47) 99999-0000",
+                                               "pix_recebedor": "Botané Deli e Café de Blumenau",
+                                               "pix_cidade": "Blumenau"}, token)
+checar("a loja aceita nome de até 25 letras (o limite do Pix)", st == 422 and "25" in str(r), (st, r))
+st, r = chamar("PUT", f"/unidades/{UNIDADE}", {"pix_tipo_chave": "ALEATORIA", "pix_chave": "abc"}, token)
 checar("chave aleatória fora do formato: 422", st == 422, (st, r))
-st, r = chamar("PUT", "/vales/site", {"ligado": True, "tipo_chave": "TELEFONE", "chave_pix": "(47) 99999-0000",
-                                      "recebedor": "Botané Café", "cidade": "Blumenau",
-                                      "instrucoes": "O vale chega no seu WhatsApp."}, token)
-checar("liga, com a chave de telefone no formato do Pix (+55…)",
+st, r = chamar("PUT", f"/unidades/{UNIDADE}", {"pix_tipo_chave": "TELEFONE", "pix_chave": "(47) 99999-0000",
+                                               "pix_recebedor": "Botané Café", "pix_cidade": "Blumenau"}, token)
+checar("a chave entra no cadastro da loja", st == 200, (st, r))
+st, r = chamar("PUT", "/vales/site", {"ligado": True, "instrucoes": "O vale chega no seu WhatsApp."}, token)
+checar("liga, com a chave de telefone da loja no formato do Pix (+55…)",
        st == 200 and r["chave_pix"] == "+5547999990000" and r["ligado"], (st, r))
+st, r = chamar("GET", "/vales/site", token=token)
+checar("a Venda pelo site mostra a chave da loja e o id para ir até ela",
+       st == 200 and r["chave_pix"] == "+5547999990000" and r["id_unidade"] == UNIDADE, (st, r))
 checar("só quem tem vales.site configura (403)", chamar("GET", "/vales/site", token=cozinha)[0] == 403)
 
 # O modelo de sempre da suíte (só 500) ainda não está marcado para o site.
@@ -603,8 +616,7 @@ checar("'Meus vales' lista as compras do telefone (as 3: a quarta foi recusada)"
        st == 200 and len(r["vales"]) == 3, (st, r))
 st, r, _h = publico("POST", "/vales/meus", {"telefone": "4790000000"})
 checar("telefone sem cadastro: lista vazia, não 404", st == 200 and r == {"vales": []}, (st, r))
-st, r = chamar("PUT", "/vales/site", {"ligado": False, "tipo_chave": "TELEFONE", "chave_pix": "47999990000",
-                                      "recebedor": "Botane", "cidade": "Blumenau"}, token)
+st, r = chamar("PUT", "/vales/site", {"ligado": False}, token)
 st, r, _h = compra()
 checar("desligada a venda, o site recusa (404)", st == 404, (st, r))
 with get_cursor() as cur:

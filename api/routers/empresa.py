@@ -21,7 +21,7 @@ from models.empresa import (
     UnidadeResponse,
 )
 from seguranca import Contexto, contexto_atual, requer_permissao
-from services import arquivos_orfaos, periodos, whatsapps_da_loja
+from services import arquivos_orfaos, periodos, pix, whatsapps_da_loja
 
 router = APIRouter(tags=["empresa"])
 
@@ -163,7 +163,7 @@ def listar_unidades(incluir_inativas: bool = False,
 @router.post("/unidades", status_code=201)
 def criar_unidade(body: UnidadeGravar,
                   ctx: Contexto = Depends(requer_permissao("admin.unidades"))) -> dict:
-    dados = body.model_dump(exclude={"whatsapps"})
+    dados = pix.conferir_da_loja(body.model_dump(exclude={"whatsapps"}))
     with get_cursor() as cur:
         if dados.get("matriz"):
             cur.execute("UPDATE unidades SET matriz = false WHERE matriz")
@@ -203,7 +203,7 @@ def atualizar_unidade(id_unidade: int, body: UnidadeAtualizar,
     # loja não altera outra trocando o número na URL.
     if not ctx.ve_unidade(id_unidade):
         raise HTTPException(status_code=404, detail="Loja não encontrada")
-    dados = body.model_dump(exclude_unset=True, exclude={"whatsapps"})
+    dados = pix.conferir_da_loja(body.model_dump(exclude_unset=True, exclude={"whatsapps"}))
     if not dados and body.whatsapps is None:
         raise HTTPException(status_code=400, detail="Nada para atualizar")
     # ⚠️ Com a lista, o campo único vira espelho do principal: quem manda é a lista.

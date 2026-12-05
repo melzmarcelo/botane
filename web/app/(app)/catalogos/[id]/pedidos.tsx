@@ -138,9 +138,10 @@ export default function PedidosDoCatalogo({ idCatalogo, podeEditar }: { idCatalo
                   </div>
                   {cfg.chave_pix_loja === false && (
                     <p className="text-[12.5px] text-alerta">
-                      Esta loja ainda não tem a chave Pix: cadastre em{" "}
-                      <Link href="/vales/site" className="link-acao">Vales ▸ Venda pelo site</Link> (a mesma chave serve
-                      aos pedidos; não precisa ligar a venda de vales). Sem ela, o Pix pelo app não aparece para o cliente.
+                      Esta loja ainda não tem a chave Pix completa (chave, nome de quem recebe e cidade): cadastre no{" "}
+                      <Link href={cfg.id_unidade ? `/lojas/${cfg.id_unidade}` : "/lojas"} className="link-acao"
+                            id="pedidos-ir-pix-da-loja">cadastro da loja</Link>. Sem ela, o Pix pelo app não aparece
+                      para o cliente.
                     </p>
                   )}
                 </div>

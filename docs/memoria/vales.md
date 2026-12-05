@@ -263,3 +263,14 @@ usada na tela e no PDF), mas só como o quadradinho nativo dentro do "ajustar" �
     perguntado com o risco à vista: o site identifica só pelo telefone digitado, então quem souber o telefone do
     cliente vê o código e pode gastar o saldo. Aguardando pagamento, nada de código (ele nem existe).
 - Cobertura: `smoke_vales_emissao.py` seção 8 (169), `smoke_vales_cadastro.py` (36), `verificar-vales.mjs` 5b (31).
+
+## A chave Pix é do cadastro da loja (189, 05/12/2026)
+
+🔑 Pedido do dono: *"coloca o campo pix no cadastro da loja, aí vale em todos os locais que vão ser utilizados o pix"*.
+- `unidades.pix_tipo_chave/pix_chave/pix_recebedor/pix_cidade` (Administração ▸ Lojas, cartão "Chave Pix"); a 189 copiou a
+  chave de `vale_site_config` e tirou a trava `ck_vale_site_pix`. As colunas antigas ficam, sem uso.
+- `pix.da_loja` / `pix.completa` / `pix.conferir_da_loja` (normaliza e confere 25/15 no PUT da loja).
+- `vales_site.config` junta liga/recado + chave da loja (`chave_pix` nula se incompleta); o PUT `/vales/site` grava só
+  `ligado` e `instrucoes` e recusa ligar sem a chave completa da loja. A tela Venda pelo site só MOSTRA a chave (link à loja).
+- Pedidos pelo app: `pedidos.chave_pix_da_loja` lê a mesma; o aviso da aba Pedidos leva a `/lojas/{id}`.
+- Cobertura: `smoke_vales_emissao` (172), `smoke_cesta_e_pix` (32), `verificar-vales-site.mjs` (34).

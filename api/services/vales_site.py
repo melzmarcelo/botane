@@ -33,36 +33,34 @@ _PADRAO = {"ligado": False, "tipo_chave": None, "chave_pix": None, "recebedor": 
 
 
 def config(cur, id_unidade: int) -> dict:
-    cur.execute("""SELECT ligado, tipo_chave, chave_pix, recebedor, cidade, instrucoes, atualizado_em
-                     FROM vale_site_config WHERE id_unidade = %s""", (id_unidade,))
+    """O liga/desliga e o recado (daqui) mais a chave Pix, que desde a 189 é do CADASTRO DA LOJA.
+
+    ⚠️ `chave_pix` só aparece quando a chave da loja está COMPLETA (com recebedor e cidade): todo o código que
+    pergunta "tem chave?" continua certo sem saber da mudança.
+    """
+    cur.execute("SELECT ligado, instrucoes, atualizado_em FROM vale_site_config WHERE id_unidade = %s",
+                (id_unidade,))
     r = cur.fetchone()
-    return dict(r) if r else dict(_PADRAO)
+    c = {k: _PADRAO[k] for k in ("ligado", "instrucoes", "atualizado_em")} | (dict(r) if r else {})
+    p = pix.da_loja(cur, id_unidade)
+    if not pix.completa(p):
+        p = {"tipo_chave": p["tipo_chave"], "chave_pix": None, "recebedor": p["recebedor"], "cidade": p["cidade"]}
+    return c | p
 
 
 def gravar_config(cur, id_unidade: int, d: dict, id_usuario: int) -> dict:
-    """Confere a chave e os tamanhos do Pix antes de gravar. Desligado, o resto pode ficar guardado."""
-    d = dict(d)
-    if d.get("chave_pix") or d["ligado"]:
-        if not d.get("tipo_chave") or not d.get("chave_pix"):
-            raise HTTPException(status_code=422, detail="Informe o tipo e a chave Pix para ligar a venda pelo site.")
-        d["chave_pix"] = pix.normalizar_chave(d["tipo_chave"], d["chave_pix"])
-    for campo, limite, rotulo in (("recebedor", pix.MAX_RECEBEDOR, "O nome de quem recebe"),
-                                  ("cidade", pix.MAX_CIDADE, "A cidade")):
-        if d.get(campo) and len(d[campo]) > limite:
-            raise HTTPException(status_code=422,
-                                detail=f"{rotulo} pode ter até {limite} letras (é o limite do Pix). Abrevie.")
-        if d["ligado"] and not pix.texto_do_pix(d.get(campo) or "", limite):
-            raise HTTPException(status_code=422, detail=f"{rotulo} é obrigatório para ligar a venda pelo site.")
+    """Grava o liga/desliga e o recado. 🔑 189: a chave Pix NÃO é mais daqui — é do cadastro da loja."""
+    if d["ligado"] and not pix.completa(pix.da_loja(cur, id_unidade)):
+        raise HTTPException(status_code=422,
+                            detail="Cadastre a chave Pix da loja (com o nome de quem recebe e a cidade) em "
+                                   "Administração ▸ Lojas antes de ligar a venda pelo site.")
     cur.execute(
-        """INSERT INTO vale_site_config (id_unidade, ligado, tipo_chave, chave_pix, recebedor, cidade,
-                                         instrucoes, atualizado_em, atualizado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, now(), %s)
+        """INSERT INTO vale_site_config (id_unidade, ligado, instrucoes, atualizado_em, atualizado_por)
+           VALUES (%s, %s, %s, now(), %s)
            ON CONFLICT (id_unidade) DO UPDATE SET
-               ligado = EXCLUDED.ligado, tipo_chave = EXCLUDED.tipo_chave, chave_pix = EXCLUDED.chave_pix,
-               recebedor = EXCLUDED.recebedor, cidade = EXCLUDED.cidade, instrucoes = EXCLUDED.instrucoes,
+               ligado = EXCLUDED.ligado, instrucoes = EXCLUDED.instrucoes,
                atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por""",
-        (id_unidade, d["ligado"], d.get("tipo_chave"), d.get("chave_pix"), d.get("recebedor"),
-         d.get("cidade"), d.get("instrucoes"), id_usuario))
+        (id_unidade, d["ligado"], d.get("instrucoes"), id_usuario))
     return config(cur, id_unidade)
 
 

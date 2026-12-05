@@ -83,11 +83,10 @@ def config(cur, id_catalogo: int) -> dict:
 
 
 def chave_pix_da_loja(cur, id_unidade: int) -> dict | None:
-    """🔑 188: a chave Pix da LOJA — a mesma do vale-presente pelo site. Sem chave, o Pix pelo app não aparece."""
-    from services import vales_site
-    c = vales_site.config(cur, id_unidade)
-    # ⚠️ Com a venda de vales desligada, o recebedor e a cidade podem estar vazios — e o Pix precisa dos dois.
-    return c if c.get("chave_pix") and (c.get("recebedor") or "").strip() and (c.get("cidade") or "").strip() else None
+    """🔑 189: a chave Pix do CADASTRO DA LOJA (a mesma do vale-presente). Incompleta, o Pix pelo app não aparece."""
+    from services import pix
+    c = pix.da_loja(cur, id_unidade)
+    return c if pix.completa(c) else None
 
 
 def _txid(id_pedido: int) -> str:

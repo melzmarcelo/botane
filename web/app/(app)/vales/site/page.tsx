@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * Vales ▸ Venda pelo site (173): liga a venda e define a chave Pix da loja.
+ * Vales ▸ Venda pelo site (173): liga a venda e o recado ao cliente.
  *
  * 🔑 **Pedido do dono (02/12/2026):** o cliente monta o vale no site, paga por Pix na chave
- * configurada aqui e envia o comprovante; a loja confirma na Emissão e envia o vale pelo WhatsApp.
- * ⚠️ Quem troca a chave decide para onde vai o dinheiro: permissão própria (`vales.site`) e auditoria.
+ * da loja e envia o comprovante; a loja confirma na Emissão e envia o vale pelo WhatsApp.
+ * 🔑 189 (05/12/2026, pedido do dono): a chave Pix mora no CADASTRO DA LOJA (vale também para os pedidos
+ * pelo app). Aqui ela só é mostrada, com o caminho para trocar.
  */
 
 import Link from "next/link";
@@ -15,9 +16,7 @@ import CabecalhoTela from "@/components/cabecalho-tela";
 import { Aviso, Campo, Carregando, Etiqueta } from "@/components/ui";
 import * as site from "@/lib/vales-site";
 
-const vazio: site.ConfigDoSite = {
-  ligado: false, tipo_chave: null, chave_pix: null, recebedor: null, cidade: null, instrucoes: null,
-};
+const vazio: site.ConfigDoSite = { ligado: false, instrucoes: null };
 
 export default function VendaPeloSite() {
   const [dados, setDados] = useState<site.ConfigDoSite>(vazio);
@@ -30,8 +29,7 @@ export default function VendaPeloSite() {
     try {
       const c = await site.obter();
       setExtra(c);
-      setDados({ ligado: c.ligado, tipo_chave: c.tipo_chave, chave_pix: c.chave_pix, recebedor: c.recebedor,
-                 cidade: c.cidade, instrucoes: c.instrucoes });
+      setDados({ ligado: c.ligado, instrucoes: c.instrucoes });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
@@ -50,8 +48,7 @@ export default function VendaPeloSite() {
     setGravando(true);
     try {
       const r = await site.gravar(dados);
-      setDados({ ligado: r.ligado, tipo_chave: r.tipo_chave, chave_pix: r.chave_pix, recebedor: r.recebedor,
-                 cidade: r.cidade, instrucoes: r.instrucoes });
+      setDados({ ligado: r.ligado, instrucoes: r.instrucoes });
       setOk(r.message);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível gravar.");
@@ -85,28 +82,24 @@ export default function VendaPeloSite() {
                    onChange={(e) => mudar({ ligado: e.target.checked })} />
             Vender vales pelo site
           </label>
-          <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-            <Campo rotulo="Tipo da chave">
-              <select className="campo" id="site-tipo" value={dados.tipo_chave ?? ""}
-                      onChange={(e) => mudar({ tipo_chave: (e.target.value || null) as site.TipoDeChave | null })}>
-                <option value="">escolha…</option>
-                {Object.entries(extra.tipos).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
-              </select>
-            </Campo>
-            <Campo rotulo="Chave Pix">
-              <input className="campo" id="site-chave" value={dados.chave_pix ?? ""} maxLength={120}
-                     autoComplete="off" onChange={(e) => mudar({ chave_pix: e.target.value })} />
-            </Campo>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
-            <Campo rotulo="Nome de quem recebe" dica={`Como aparece no app do banco. Até ${site.MAX_RECEBEDOR} letras.`}>
-              <input className="campo" id="site-recebedor" value={dados.recebedor ?? ""} maxLength={site.MAX_RECEBEDOR}
-                     onChange={(e) => mudar({ recebedor: e.target.value })} />
-            </Campo>
-            <Campo rotulo="Cidade" dica={`Até ${site.MAX_CIDADE} letras.`}>
-              <input className="campo" id="site-cidade" value={dados.cidade ?? ""} maxLength={site.MAX_CIDADE}
-                     onChange={(e) => mudar({ cidade: e.target.value })} />
-            </Campo>
+          {/* 🔑 189: a chave é do cadastro da loja — aqui só se vê, e o link leva aonde se troca. */}
+          <div className="rounded-md border border-linha px-3 py-2 text-[14px]" id="site-pix-da-loja">
+            {extra.chave_pix ? (
+              <>
+                <div>
+                  <span className="text-suave">Chave ({extra.tipo_chave ? extra.tipos[extra.tipo_chave] : "Pix"}):</span>{" "}
+                  <span className="mono">{extra.chave_pix}</span>
+                </div>
+                <div className="text-suave">{extra.recebedor} · {extra.cidade}</div>
+              </>
+            ) : (
+              <span className="text-alerta">A loja ainda não tem a chave Pix completa (chave, nome de quem recebe e cidade).</span>
+            )}
+            <div className="mt-1">
+              <Link className="link-acao" id="site-ir-loja" href={`/lojas/${extra.id_unidade}`}>
+                {extra.chave_pix ? "Trocar no cadastro da loja" : "Cadastrar no cadastro da loja"}
+              </Link>
+            </div>
           </div>
           <Campo rotulo="Recado para o cliente" opcional dica="Aparece junto do Pix. Ex.: o vale chega no seu WhatsApp em até 1 dia útil.">
             <textarea className="campo" id="site-instrucoes" rows={3} maxLength={500} value={dados.instrucoes ?? ""}

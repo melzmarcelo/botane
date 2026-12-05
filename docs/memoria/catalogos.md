@@ -1213,3 +1213,4 @@ Pedidos do dono (implementar sem perguntar; a TAXA DE ENTREGA POR DISTÂNCIA fic
 - Site: `pagamentosDoModo()`/`desenharPagamentos()` (o Pix só no modo ligado), tela `pedido-pix`, botão "Pagar com Pix"
   em Meus pedidos.
 - Cobertura: `smoke_cesta_e_pix.py` (31) e `web/scripts/verificar-catalogo-cadastro.mjs` (14, na bateria).
+- 🔑 189 (05/12/2026): a chave Pix dos pedidos pelo app é a do CADASTRO DA LOJA (ver `vales.md`, "A chave Pix é do cadastro da loja").

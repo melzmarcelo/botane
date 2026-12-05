@@ -33,7 +33,9 @@ def obter_config(id_catalogo: int, ctx: Contexto = Depends(_CAT_VER)) -> dict:
     with get_cursor() as cur:
         id_unidade = _unidade(cur, ctx)
         # 188: a tela avisa quando a loja ainda não tem a chave Pix (sem ela, o Pix pelo app não aparece no site).
-        return servico.config(cur, id_catalogo) | {"chave_pix_loja": bool(servico.chave_pix_da_loja(cur, id_unidade))}
+        # 189: a chave é do cadastro da loja; `id_unidade` vai junto para a tela levar direto a ela.
+        return servico.config(cur, id_catalogo) | {"chave_pix_loja": bool(servico.chave_pix_da_loja(cur, id_unidade)),
+                                                   "id_unidade": id_unidade}
 
 
 @router.put("/config/{id_catalogo}")

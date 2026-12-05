@@ -177,16 +177,15 @@ TipoDeChavePix = Literal["CPF", "CNPJ", "TELEFONE", "EMAIL", "ALEATORIA"]
 
 
 class ValeSiteConfig(BaseModel):
-    """A venda pelo site, por loja (173). ⚠️ Os tamanhos do Pix (25 e 15) são conferidos no serviço,
-    que explica em português; aqui o limite é só contra lixo."""
+    """A venda pelo site, por loja (173): liga/desliga e o recado ao cliente.
+
+    🔑 189: a chave Pix saiu daqui e foi para o cadastro da loja (`UnidadeCreate.pix_*`). Um corpo antigo que ainda
+    mande `chave_pix` & cia. não quebra: o Pydantic ignora o campo a mais.
+    """
     ligado: bool = False
-    tipo_chave: TipoDeChavePix | None = None
-    chave_pix: str | None = Field(default=None, max_length=120)
-    recebedor: str | None = Field(default=None, max_length=120)
-    cidade: str | None = Field(default=None, max_length=120)
     instrucoes: str | None = Field(default=None, max_length=500)
 
-    @field_validator("chave_pix", "recebedor", "cidade", "instrucoes", mode="before")
+    @field_validator("instrucoes", mode="before")
     @classmethod
     def _textos(cls, v):
         return _limpo(v) or None

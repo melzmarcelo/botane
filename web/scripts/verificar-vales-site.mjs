@@ -61,6 +61,8 @@ const token = login.access_token;
 const { dados: parametros } = await api("GET", "/unidades/1/parametros", undefined, token);
 if (!parametros.reservas_ligado) await api("PUT", "/unidades/1/parametros", { reservas_ligado: true }, token);
 const { dados: configAntes } = await api("GET", "/vales/site", undefined, token);
+const { dados: lojas } = await api("GET", "/unidades?incluir_inativas=true", undefined, token);
+const lojaAntes = lojas.find((l) => l.id === 1) ?? {};
 
 const ontem = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 const { status: stModelo, dados: modelo } = await api("POST", "/vales/modelos", {
@@ -93,28 +95,41 @@ try {
   const { status: stImagem } = await api("POST", `/vales/modelos/${modelo.id}/imagem`, undefined, token, form);
   checar("o modelo de teste fica pronto e marcado para o site", stImagem === 200 && modelo.no_site === true, stImagem);
 
-  console.log("1. a loja liga a venda e a chave Pix");
-  await p.goto(`${WEB}/vales/site`, { waitUntil: "networkidle2" });
-  await p.waitForSelector("#site-chave", { timeout: 30000 });
-  checar("o menu tem Vales ▸ Venda pelo site", !!(await p.$('a[href="/vales/site"]')));
-  checar("o modelo de teste aparece 'no site'",
-    await p.$eval(`#site-modelos [data-modelo="${modelo.id}"]`, (li) => li.textContent.includes("no site")).catch(() => false));
-  if (!(await p.$eval("#site-ligado", (c) => c.checked))) await p.click("#site-ligado");
-  await p.select("#site-tipo", "TELEFONE");
+  // 🔑 189: a chave Pix é do CADASTRO DA LOJA; a Venda pelo site só a mostra.
+  console.log("1. a chave Pix no cadastro da loja, e a loja liga a venda");
   const digitar = async (sel, texto) => {
     await p.click(sel);
     await p.keyboard.down("Control"); await p.keyboard.press("KeyA"); await p.keyboard.up("Control");
     await p.keyboard.press("Backspace");
     await p.type(sel, texto);
   };
-  await digitar("#site-chave", "(47) 98888-0000");
-  await digitar("#site-recebedor", "Botane Teste");
-  await digitar("#site-cidade", "Blumenau");
+  await p.goto(`${WEB}/lojas/1`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#loja-pix-chave", { timeout: 30000 });
+  await p.select("#loja-pix-tipo", "TELEFONE");
+  await digitar("#loja-pix-chave", "(47) 98888-0000");
+  await digitar("#loja-pix-recebedor", "Botane Teste");
+  await digitar("#loja-pix-cidade", "Blumenau");
+  await Promise.all([p.waitForNavigation({ waitUntil: "networkidle2", timeout: 20000 }).catch(() => {}),
+                     p.click("#loja-salvar")]);
+  await p.waitForSelector("#loja-pix-chave", { timeout: 20000 });
+  checar("o cadastro da loja grava a chave no formato do Pix",
+    await p.$eval("#loja-pix-chave", (i) => i.value) === "+5547988880000", await p.$eval("#loja-pix-chave", (i) => i.value));
+
+  await p.goto(`${WEB}/vales/site`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#site-pix-da-loja", { timeout: 30000 });
+  checar("o menu tem Vales ▸ Venda pelo site", !!(await p.$('a[href="/vales/site"]')));
+  checar("a Venda pelo site mostra a chave da loja, sem campo para digitar",
+    (await p.$eval("#site-pix-da-loja", (d) => d.textContent)).includes("+5547988880000") && !(await p.$("#site-chave")));
+  checar("e leva ao cadastro da loja para trocar",
+    await p.$eval("#site-ir-loja", (a) => a.getAttribute("href")) === "/lojas/1");
+  checar("o modelo de teste aparece 'no site'",
+    await p.$eval(`#site-modelos [data-modelo="${modelo.id}"]`, (li) => li.textContent.includes("no site")).catch(() => false));
+  if (!(await p.$eval("#site-ligado", (c) => c.checked))) await p.click("#site-ligado");
   await digitar("#site-instrucoes", `Recado ${MARCA}`);
   await p.click("#gravar-site");
-  await p.waitForFunction(() => /Venda pelo site gravada/.test(document.body.innerText), { timeout: 10000 }).catch(() => {});
-  checar("grava, com a chave no formato do Pix", await p.$eval("#site-chave", (i) => i.value) === "+5547988880000",
-    await p.$eval("#site-chave", (i) => i.value));
+  checar("grava a venda ligada",
+    await p.waitForFunction(() => /Venda pelo site gravada/.test(document.body.innerText), { timeout: 10000 })
+      .then(() => true).catch(() => false));
   await p.goto(`${WEB}/vales/${modelo.id}`, { waitUntil: "networkidle2" });
   await p.waitForSelector("#vale-no-site", { timeout: 20000 });
   checar("no cadastro do modelo, 'Vender pelo site' marcado", await p.$eval("#vale-no-site", (c) => c.checked));
@@ -271,8 +286,12 @@ try {
       + "    cur.execute('DELETE FROM reserva_clientes WHERE id_unidade = 1 AND telefone = %s', (sys.argv[2],))",
       modelo.id, FONE);
   await api("DELETE", `/vales/modelos/${modelo.id}`, undefined, token);
-  const { ligado, tipo_chave, chave_pix, recebedor, cidade, instrucoes } = configAntes;
-  await api("PUT", "/vales/site", { ligado, tipo_chave, chave_pix, recebedor, cidade, instrucoes }, token);
+  const { ligado, instrucoes } = configAntes;
+  await api("PUT", "/vales/site", { ligado: false, instrucoes }, token);
+  // 189: a chave da loja volta a ser a de antes (e só então a venda volta ao estado de antes).
+  await api("PUT", "/unidades/1", { pix_tipo_chave: lojaAntes.pix_tipo_chave ?? null, pix_chave: lojaAntes.pix_chave ?? null,
+                                    pix_recebedor: lojaAntes.pix_recebedor ?? null, pix_cidade: lojaAntes.pix_cidade ?? null }, token);
+  if (ligado) await api("PUT", "/vales/site", { ligado, instrucoes }, token);
   if (!parametros.reservas_ligado) await api("PUT", "/unidades/1/parametros", { reservas_ligado: false }, token);
 }
 
