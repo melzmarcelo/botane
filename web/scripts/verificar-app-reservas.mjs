@@ -45,7 +45,37 @@ try {
   console.log("1. Portal de Clientes ▸ App de reservas");
   await p.goto(`${WEB}/reservas/app`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForSelector("#app-salvar", { timeout: 30000 });
-  checar("o menu tem App de reservas", !!(await p.$('aside a[href="/reservas/app"]')));
+  checar("o menu chama a tela de App", await p.$eval('aside a[href="/reservas/app"]', (a) => a.textContent.trim() === "App")
+    .catch(() => false));
+
+  // 190 (05/12/2026, pedido do dono): a imagem do topo e as cores, e tudo na prévia.
+  const corDaPrevia = () => p.$eval("#app-previa-topo", (d) => d.style.background);
+  await p.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 600; c.height = 200;
+    const x = c.getContext("2d");
+    x.fillStyle = "#c08040"; x.fillRect(0, 0, 600, 200);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], "topo.png", { type: "image/png" }));
+    const entrada = document.querySelector("#app-imagem-arquivo");
+    entrada.files = dt.files;
+    entrada.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await p.waitForSelector('#app-imagem-topo img[src*="/arquivos/"]', { timeout: 20000 }).catch(() => {});
+  checar("envia a imagem do topo e a mostra na tela", !!(await p.$('#app-imagem-topo img[src*="/arquivos/"]')));
+  checar("a prévia mostra o topo com a imagem", (await corDaPrevia()).includes("/arquivos/"), await corDaPrevia());
+  const mudarCor = (k, v) => p.$eval(`[data-app-cor="${k}"]`, (el, v) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    set.call(el, v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, v);
+  await mudarCor("cor_topo", "#112233");
+  await mudarCor("cor_principal", "#aa3300");
+  checar("a prévia pinta o topo com a cor escolhida (atrás da imagem)",
+    /rgb\(17, 34, 51\)|#112233/i.test(await corDaPrevia()), await corDaPrevia());
+  checar("e o ícone da faixa com a cor principal",
+    await p.$eval("#app-previa-reserva [data-previa-icone]", (e) => e.style.background) === "rgb(170, 51, 0)");
   await p.click('[data-app-campo="titulo_reserva"]', { clickCount: 3 });
   await p.type('[data-app-campo="titulo_reserva"]', "Garanta sua mesa");
   await p.type("#app-aviso", "Fechado no dia 25/12. Boas festas!");
@@ -54,7 +84,8 @@ try {
   checar("a prévia acompanha o que se digita",
     await p.$eval("#app-previa", (d) => d.innerText.includes("Garanta sua mesa") && d.innerText.includes("Fechado no dia 25/12")));
   const resp = p.waitForResponse((r) => r.url().endsWith("/reservas/app") && r.request().method() === "PUT");
-  await p.click("#app-salvar");
+  // ⚠️ Clique pelo DOM: o aviso flutuante da imagem enviada ainda cobre o canto do botão por alguns segundos.
+  await p.$eval("#app-salvar", (b) => b.click());
   checar("salvar grava", (await resp).status() === 200);
 
   console.log("\n2. o site com a configuração");
@@ -67,6 +98,14 @@ try {
     await s.$eval("#ir-reservar strong", (e) => e.textContent) === "Garanta sua mesa");
   checar("o aviso no topo do início", await s.$eval("#aviso-inicio", (e) => !e.hidden && e.textContent.includes("Fechado no dia 25/12")));
   checar("vales escondidos", !(await s.$("#ir-vale")) && !(await s.$("#ir-meus-vales")));
+  checar("o topo do site com a imagem e a cor escolhidas",
+    await s.evaluate(() => {
+      const capa = document.querySelector(".capa");
+      return capa.classList.contains("com-imagem") && capa.style.getPropertyValue("--img-topo").includes("/arquivos/")
+        && document.documentElement.style.getPropertyValue("--cor-topo") === "#112233";
+    }));
+  checar("a cor principal escolhida vale no site",
+    await s.evaluate(() => document.documentElement.style.getPropertyValue("--erva").toLowerCase() === "#aa3300"));
 
   console.log("\n3. o horário de cada dia");
   const { dados: casa } = await api("GET", "/publico/1/casa");
@@ -107,8 +146,11 @@ try {
 } finally {
   await navegador.close();
   if (antes) {
-    const { padrao, ...volta } = antes; // eslint-disable-line no-unused-vars
+    const { padrao, imagem_topo, cores_da_casa, ...volta } = antes; // eslint-disable-line no-unused-vars
     await api("PUT", "/reservas/app", { ...volta, aviso_inicio: antes.aviso_inicio === antes?.padrao?.aviso_inicio ? "" : antes.aviso_inicio }, token);
+    // A imagem enviada pelo teste sai (a de antes, se havia, não volta por aqui: o teste avisa).
+    if (!imagem_topo) await api("DELETE", "/reservas/app/imagem-topo", undefined, token);
+    else console.log("  ⚠️ havia imagem do topo antes do teste: confira em Portal de Clientes ▸ App");
   }
 }
 

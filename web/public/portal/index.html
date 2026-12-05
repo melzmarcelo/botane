@@ -110,9 +110,16 @@ body {
 
 /* ---- a capa: só no início ---- */
 .capa {
-  position: relative; overflow: hidden; background: var(--erva); color: #fff;
+  position: relative; overflow: hidden; background: var(--cor-topo, var(--erva)); color: #fff;
   border-radius: 0 0 32px 32px; padding: 16px 20px 64px;
 }
+/* 🔑 190 (05/12/2026, pedido do dono): a imagem de fundo do topo, configurada em Portal de Clientes ▸ App. Um véu
+   escuro por cima mantém o texto branco legível em qualquer foto; a cor do topo fica atrás enquanto a imagem carrega. */
+.capa.com-imagem {
+  background: linear-gradient(rgba(0, 0, 0, .30), rgba(0, 0, 0, .50)), var(--img-topo) center / cover no-repeat,
+              var(--cor-topo, var(--erva));
+}
+.capa.com-imagem::before, .capa.com-imagem::after { display: none; }
 .capa::before, .capa::after {
   content: ""; position: absolute; border-radius: 50%; pointer-events: none;
   border: 1px solid rgba(255, 255, 255, .12);
@@ -2615,8 +2622,29 @@ function textoDoApp(k, padrao) {
   if (!a[k]) return t(padrao);
   return (a.padroes || []).includes(k) ? t(a[k]) : a[k];
 }
+/* 🔑 190 (05/12/2026, pedido do dono): as cores e a imagem do topo do app. Vazio = o de antes (a Aparência do Cardápio
+   Vivo, que `aplicarMarca` já pôs). ⚠️ Só aceita #RRGGBB e endereço do próprio servidor (/arquivos/…): o valor vai
+   para o CSS. */
+function aplicarCoresDoApp(a) {
+  const raiz = document.documentElement.style;
+  const hex = (v) => typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v);
+  if (hex(a.cor_principal)) raiz.setProperty("--erva", a.cor_principal);
+  if (hex(a.cor_fundo) && !matchMedia("(prefers-color-scheme: dark)").matches) raiz.setProperty("--papel", a.cor_fundo);
+  if (hex(a.cor_topo)) raiz.setProperty("--cor-topo", a.cor_topo); else raiz.removeProperty("--cor-topo");
+  const capa = document.querySelector(".capa");
+  const img = typeof a.imagem_topo === "string" && /^(https:\/\/[^"'()\s]+|\/[^"'()\s]*)$/.test(a.imagem_topo)
+    ? a.imagem_topo : null;
+  if (capa) {
+    capa.classList.toggle("com-imagem", !!img);
+    // `?w=1200`: o servidor entrega a imagem reduzida (a mesma régua das fotos dos catálogos).
+    if (img) capa.style.setProperty("--img-topo", `url("${img.startsWith("/") ? API + img : img}?w=1200")`);
+    else capa.style.removeProperty("--img-topo");
+  }
+}
+
 function aplicarApp() {
   const a = app();
+  aplicarCoresDoApp(a);
   const res = $("#ir-reservar");
   if (res) {
     res.querySelector(".porta-texto strong").textContent = textoDoApp("titulo_reserva", "Reserve sua Mesa");

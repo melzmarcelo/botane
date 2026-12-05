@@ -20,6 +20,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 
+import arquivos
 import auditoria
 from database import get_cursor
 from paginacao import pagina
@@ -96,7 +97,13 @@ def _unidade(cur, ctx: Contexto) -> int:
 def ver_app(ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
     """187 (05/12/2026, pedido do dono): a configuração do app de reservas (o site) da loja atual."""
     with get_cursor() as cur:
-        return site_config.ler(cur, _unidade(cur, ctx)) | {"padrao": site_config.PADRAO}
+        loja = _unidade(cur, ctx)
+        from services import cardapio_vivo
+        cv = cardapio_vivo.config(cur, loja)
+        # 190: as cores que valem com o campo em branco (a Aparência do Cardápio Vivo) — a prévia pinta com elas.
+        return site_config.ler(cur, loja) | {"padrao": site_config.PADRAO,
+                                             "cores_da_casa": {"cor_principal": cv["cor_principal"],
+                                                               "cor_fundo": cv["cor_fundo"]}}
 
 
 @router.put("/app")
@@ -105,7 +112,35 @@ def salvar_app(body: AppDeReservas, ctx: Contexto = Depends(_CONFIGURAR)) -> dic
         loja = _unidade(cur, ctx)
         cfg = site_config.salvar(cur, loja, body.model_dump(exclude_none=True), ctx.id_usuario)
         auditoria.registrar(cur, ctx.id_usuario, "site", loja, "configurar_app", depois=cfg, id_unidade=loja)
-        return cfg | {"padrao": site_config.PADRAO, "message": "App de reservas gravado."}
+        return cfg | {"padrao": site_config.PADRAO, "message": "App gravado."}
+
+
+@router.post("/app/imagem-topo")
+async def enviar_imagem_topo(arquivo: UploadFile = File(...), ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
+    """190 (05/12/2026, pedido do dono): a imagem de fundo do topo do app (era só o verde).
+
+    ⚠️ Gravar a nova, apontar para ela e apagar a antiga é UMA transação (o mesmo cuidado da logo da empresa).
+    """
+    conteudo, tipo, extensao = await arquivos.ler_enviada(arquivo)
+    with get_cursor() as cur:
+        loja = _unidade(cur, ctx)
+        url = arquivos.gravar(cur, conteudo, tipo, extensao, "app-topo")
+        anterior = site_config.trocar_imagem_topo(cur, loja, url, ctx.id_usuario)
+        arquivos.remover(anterior, cur)
+        auditoria.registrar(cur, ctx.id_usuario, "site", loja, "imagem_topo",
+                            antes={"imagem_topo": anterior}, depois={"imagem_topo": url}, id_unidade=loja)
+    return {"imagem_topo": url, "message": "Imagem do topo gravada."}
+
+
+@router.delete("/app/imagem-topo")
+def remover_imagem_topo(ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
+    with get_cursor() as cur:
+        loja = _unidade(cur, ctx)
+        anterior = site_config.trocar_imagem_topo(cur, loja, None, ctx.id_usuario)
+        arquivos.remover(anterior, cur)
+        auditoria.registrar(cur, ctx.id_usuario, "site", loja, "imagem_topo_remover",
+                            antes={"imagem_topo": anterior}, id_unidade=loja)
+    return {"imagem_topo": None, "message": "Imagem do topo removida: volta a cor do topo."}
 
 
 @router.get("/configuracao")

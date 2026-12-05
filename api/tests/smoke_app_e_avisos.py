@@ -71,11 +71,61 @@ try:
     checar("o site recebe o horário de CADA dia aberto",
            isinstance(casa.get("semana"), list) and all({"dia", "abre", "fecha"} <= set(d) for d in casa["semana"])
            and len(casa["semana"]) == len(casa.get("dias") or []), casa.get("semana"))
+
+    # 190 (05/12/2026, pedido do dono): as cores e a imagem do topo do app.
+    checar("as cores nascem vazias (= as de antes) e a leitura traz as da Aparência",
+           antes.get("cor_topo") is not None and "cores_da_casa" in antes and "imagem_topo" in antes, antes)
+    st, c = chamar("PUT", "/reservas/app", {"cor_topo": "#112233", "cor_principal": "#AA3300", "cor_fundo": ""}, token)
+    checar("grava as cores (#RRGGBB) e o vazio fica vazio",
+           st == 200 and c["cor_topo"] == "#112233" and c["cor_principal"] == "#AA3300" and c["cor_fundo"] == "", c)
+    st, r = chamar("PUT", "/reservas/app", {"cor_topo": "verde"}, token)
+    checar("cor fora do formato: 422", st == 422, (st, r))
+    st, r = chamar("PUT", "/reservas/app", {"cor_topo": "red;x"}, token)
+    checar("nada além de #RRGGBB vai para o CSS do site", st == 422, (st, r))
+    import uuid  # noqa: E402
+    import io  # noqa: E402
+
+    from PIL import Image  # noqa: E402
+    buf = io.BytesIO()
+    Image.new("RGB", (120, 40), (40, 80, 60)).save(buf, "PNG")
+    png = buf.getvalue()
+    lim = uuid.uuid4().hex
+    corpo = (f'--{lim}\r\nContent-Disposition: form-data; name="arquivo"; filename="topo.png"\r\n'
+             "Content-Type: image/png\r\n\r\n").encode() + png + f"\r\n--{lim}--\r\n".encode()
+    req = urllib.request.Request(API + "/reservas/app/imagem-topo", method="POST", data=corpo,
+                                 headers={"Content-Type": f"multipart/form-data; boundary={lim}", "X-Unidade": str(LOJA),
+                                          "Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            st, img = resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        st, img = e.code, json.loads(e.read() or b"null")
+    checar("envia a imagem do topo", st == 200 and str(img.get("imagem_topo", "")).startswith("/arquivos/"), (st, img))
+    st, casa = chamar("GET", f"/publico/{LOJA}/casa")
+    checar("o site recebe as cores e a imagem do topo, e as cores não entram nos 'padrões' a traduzir",
+           casa["app"]["cor_topo"] == "#112233" and casa["app"]["imagem_topo"] == img.get("imagem_topo")
+           and not {"cor_topo", "cor_principal", "cor_fundo"} & set(casa["app"]["padroes"]), casa.get("app"))
+    st, c = chamar("PUT", "/reservas/app", {"titulo_reserva": "Outra"}, token)
+    checar("salvar os textos não apaga a imagem", st == 200 and c["imagem_topo"] == img.get("imagem_topo"), c)
+    with get_cursor() as cur:
+        from services import arquivos_orfaos  # noqa: E402
+        cur.execute(arquivos_orfaos._referencias(cur))
+        refs = {x["nome"] for x in cur.fetchall()}
+    checar("a varredura de órfãos enxerga a imagem do topo (não a apagaria)",
+           str(img.get("imagem_topo", "")).rsplit("/", 1)[-1] in refs)
+    st, r = chamar("DELETE", "/reservas/app/imagem-topo", token=token)
+    checar("tira a imagem: volta a cor do topo", st == 200 and r["imagem_topo"] is None
+           and chamar("GET", "/reservas/app", token=token)[1]["imagem_topo"] is None, (st, r))
 finally:
     with get_cursor() as cur:
         cur.execute("DELETE FROM site_config WHERE id_unidade = %s", (LOJA,))
+        # A imagem de antes (se havia) volta a ser a do topo.
+        if antes and antes.get("imagem_topo"):
+            cur.execute("INSERT INTO site_config (id_unidade, imagem_topo_url) VALUES (%s, %s)",
+                        (LOJA, antes["imagem_topo"]))
     if antes and antes.get("padrao"):
-        chamar("PUT", "/reservas/app", {k: v for k, v in antes.items() if k != "padrao"}, token)
+        chamar("PUT", "/reservas/app", {k: v for k, v in antes.items()
+                                        if k not in ("padrao", "imagem_topo", "cores_da_casa")}, token)
 
 print("\n2. a hora do aniversário e o destino de cada aviso (numa transação desfeita)")
 agora_original = whatsapp.agora_da_casa

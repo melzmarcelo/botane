@@ -446,3 +446,7 @@ class AppDeReservas(BaseModel):
     mostrar_avaliacao: bool | None = None
     mostrar_wifi: bool | None = None
     mostrar_horarios: bool | None = None
+    # 190: as cores do app (#RRGGBB; vazio = a de antes). A imagem do topo tem rota própria (envio de arquivo).
+    cor_topo: str | None = Field(default=None, max_length=7)
+    cor_principal: str | None = Field(default=None, max_length=7)
+    cor_fundo: str | None = Field(default=None, max_length=7)

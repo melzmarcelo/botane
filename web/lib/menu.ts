@@ -281,7 +281,8 @@ export const MENU: GrupoMenu[] = [
         // 🔑 **App de reservas** (187, pedido do dono, 05/12/2026: *"faz o app de reserva configurável pelo cliente
         // por dentro do sistema"*): os textos e o que aparece no início do site, loja por loja.
         href: "/reservas/app",
-        nome: "App de reservas",
+        // 05/12/2026 (dono): "mudo o nome no menu para App".
+        nome: "App",
         icone: "config",
         chave: "reservas.configurar",
         soComReservas: true,

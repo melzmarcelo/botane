@@ -1670,3 +1670,18 @@ mesmo na tela de seleção de loja"*.
   `sem-abas`; escolha de loja, carrinho, telefone). Com a barra à vista, some (o da barra basta).
 - Cobertura: `smoke_app_e_avisos.py` (14) e `verificar-app-reservas.mjs` (12; a escolha de loja é simulada respondendo
   `/publico/lojas` com duas lojas, porque a base local tem uma).
+
+## Imagem do topo, cores do app e o menu "App" (190, 05/12/2026)
+
+🔑 Pedidos do dono: *"permitir configurar a imagem de fundo do topo do app, que hoje está um fundo verde somente. Permitir
+ configurar as cores do app. Adicionar tudo isto na prévia"* e *"mudo o nome no menu para App"*.
+- Menu e título: **App** (rota segue `/reservas/app`).
+- `site_config.imagem_topo_url` (190) — COLUNA, não chave do jsonb: a varredura de órfãos só enxerga coluna `*url*`; no
+  jsonb a imagem seria apagada pela limpeza. `POST/DELETE /reservas/app/imagem-topo` (troca na mesma transação e apaga a
+  anterior). `salvar` não toca na coluna.
+- Cores no jsonb: `cor_topo`, `cor_principal`, `cor_fundo` (#RRGGBB, conferido; vazio = a de antes). Fora dos `padroes`.
+  `GET /reservas/app` traz `imagem_topo` e `cores_da_casa` (Aparência do Cardápio Vivo) para a prévia pintar o real.
+- Site: `aplicarCoresDoApp` (dentro de `aplicarApp`, DEPOIS de `aplicarMarca`): `--erva`, `--papel` (só claro),
+  `--cor-topo` e `.capa.com-imagem` (véu escuro + `--img-topo` com `?w=1200`). Só #RRGGBB e caminho próprio vão ao CSS.
+- Prévia: topo com imagem/cor, faixas brancas com o ícone na cor principal, fundo na cor de fundo (cores fixas do tema claro).
+- Cobertura: `smoke_app_e_avisos.py` (23) e `verificar-app-reservas.mjs` (18).

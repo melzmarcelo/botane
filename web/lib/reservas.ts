@@ -272,8 +272,23 @@ export type AppDeReservas = {
   texto_avaliacao: string; aviso_inicio: string;
   mostrar_catalogos: boolean; mostrar_vales: boolean; mostrar_contato: boolean; mostrar_avaliacao: boolean;
   mostrar_wifi: boolean; mostrar_horarios: boolean;
+  /** 190: as cores do app (#RRGGBB; "" = a de antes, da Aparência do Cardápio Vivo). */
+  cor_topo: string; cor_principal: string; cor_fundo: string;
 };
-export type AppDeReservasResposta = AppDeReservas & { padrao: AppDeReservas };
+/** 190: a imagem do topo vem na leitura, mas se grava pela rota própria (envio de arquivo). */
+export type AppDeReservasResposta = AppDeReservas & {
+  padrao: AppDeReservas;
+  imagem_topo: string | null;
+  /** As cores da Aparência do Cardápio Vivo: valem com o campo em branco (nulas = as do site). */
+  cores_da_casa?: { cor_principal: string | null; cor_fundo: string | null };
+};
 export const verAppDeReservas = () => api.get<AppDeReservasResposta>("/reservas/app");
 export const salvarAppDeReservas = (c: Partial<AppDeReservas>) =>
   api.put<AppDeReservasResposta & { message: string }>("/reservas/app", c);
+export function enviarImagemDoTopo(f: File) {
+  const corpo = new FormData();
+  corpo.append("arquivo", f);
+  return api.upload<{ imagem_topo: string; message: string }>("/reservas/app/imagem-topo", corpo);
+}
+export const removerImagemDoTopo = () =>
+  api.delete<{ imagem_topo: null; message: string }>("/reservas/app/imagem-topo");
