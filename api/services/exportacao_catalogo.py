@@ -2749,6 +2749,39 @@ def _caixa(cur, id_unidade: int, f: dict) -> Saida:
         inicio, fim)
 
 
+def _conferencia_pdv(cur, id_unidade: int, f: dict) -> Saida:
+    """A conferência com o PDV (05/12/2026): o mesmo dia a dia da tela, com o motivo da diferença."""
+    from services import conferencia_pdv
+    inicio, fim = _periodo(f)
+    c = conferencia_pdv.por_dia(cur, id_unidade, inicio, fim)
+    cem = lambda v: Decimal(str(v or 0)).quantize(Decimal("0.01"))
+    nada = lambda v: None if not v else cem(v)
+    linhas = [{"data": d["data"],
+               "pdv_cupons": d["pdv"]["cupons"], "pdv_valor": cem(d["pdv"]["valor"]),
+               "taxa_entrega": nada(d["taxa_entrega"]["valor"]),
+               "acrescimo": nada(d["acrescimo"]["valor"]),
+               "reclassificadas": nada(d["reclassificadas"]["valor"]),
+               "so_botane": nada(d["so_botane"]["valor"]),
+               "botane_cupons": d["botane"]["cupons"], "botane_valor": cem(d["botane"]["valor"]),
+               "diferenca": cem(d["diferenca"])} for d in c["dias"]]
+    t = c["total"]
+    return Saida(
+        linhas,
+        [("data", "Data"), ("pdv_cupons", "Cupons no PDV"), ("pdv_valor", "PDV (como o PDV soma)"),
+         ("taxa_entrega", "(−) Taxa de entrega"), ("acrescimo", "(−) Acréscimos"),
+         ("reclassificadas", "(−) Reclassificadas no Botané"),
+         ("so_botane", "(+) Lançadas só no Botané"), ("botane_cupons", "Cupons no Botané"),
+         ("botane_valor", "Receita do Botané"), ("diferenca", "Diferença (Botané − PDV)")],
+        "Conferência com o PDV",
+        [("Período", _intervalo(inicio, fim)), ("PDV (como o PDV soma)", cem(t["pdv"]["valor"])),
+         ("Taxa de entrega", cem(t["taxa_entrega"]["valor"])),
+         ("Acréscimos", cem(t["acrescimo"]["valor"])),
+         ("Reclassificadas no Botané", cem(t["reclassificadas"]["valor"])),
+         ("Lançadas só no Botané", cem(t["so_botane"]["valor"])),
+         ("Receita do Botané", cem(t["botane"]["valor"])), ("Diferença", cem(t["diferenca"]))],
+        inicio, fim)
+
+
 def _vendas_motivos(cur, id_unidade: int, f: dict) -> Saida:
     """Os documentos que não são venda, por motivo — o mesmo recorte da tela.
 
@@ -4020,6 +4053,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "Dia a dia: o dinheiro que devia estar na gaveta (recebido − troco), o contado e a "
         "diferença, com quem conferiu.",
         "vendas.caixa", "conferencia-caixa", ("periodo",), _caixa),
+    # 🔑 A conferência com o PDV (05/12/2026, pedido do dono).
+    "conferencia-pdv": Relatorio(
+        "Conferência com o PDV",
+        "Dia a dia: o que o PDV soma, o que o Botané soma e o porquê da diferença (taxa de "
+        "entrega, acréscimos, reclassificadas e lançadas só no Botané).",
+        "cmv.painel", "conferencia-pdv", ("periodo",), _conferencia_pdv),
     # 🔑 Os documentos que não são venda, por motivo (26/10/2026, pedido do dono).
     "vendas-motivos": Relatorio(
         "Documentos por motivo",

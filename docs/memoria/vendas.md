@@ -5,6 +5,24 @@
 
 ## O que já existe
 
+- 🔑 **Conferência com o PDV, taxa de entrega e "Total como o PDV"** (migração 191, 05/12/2026,
+  pedido do dono). Novembro: PDV R$ 181.788,45 (o painel "Vendas PDV" do admin.pdvlegal.com.br soma o
+  que foi PAGO) × Botané R$ 182.581,95. Explicado no centavo: +R$ 1.118,50 de 3 vendas MANUAIS que não
+  existem no PDV e −R$ 325,00 de taxa de entrega de 10 cupons DELIVERY (R$ 20 a 45), que não é item.
+  - `vendas.taxa_entrega` e `vendas.acrescimo` (do `valorentrega`/`valoracrescimo` do cabeçalho). **FORA
+    da receita** (`valor_total` segue itens − desconto, base do food cost). A 191 estimou o histórico pela
+    sobra do pago sobre a venda (entrega no DELIVERY, acréscimo nos outros); a releitura (documento
+    repetido com pagamentos, `pagamentos/completar`, revisão de cancelados) grava o valor exato.
+    ⚠️ O nome do campo da taxa não foi visto no bruto real (só na fixture); se a releitura zerar a taxa
+    de um cupom de delivery, conferir o bruto antes de culpar a migração.
+  - Identidade (`services/conferencia_pdv.py`): PDV − taxa − acréscimo − reclassificadas (cupom do PDV
+    com motivo aqui) + só no Botané = receita. Fecha por construção com o gravado; quem confere de
+    verdade é `POST /pdv/conferencia` (relê o PDV, só leitura, até 62 dias): falta, a mais, valor diferente.
+  - Telas: Vendas ▸ Conferência com o PDV (`/vendas/conferencia-pdv`, relatório `conferencia-pdv`),
+    quadro no painel de vendas e a taxa no detalhe da venda. A diferença das formas de pagamento no
+    painel desconta as taxas.
+  - Cobertura: `smoke_conferencia_pdv.py` (27) e `verificar-conferencia-pdv.mjs` (10).
+
 - 🔑 **Conferência do caixa e taxa por forma** (1.3.21, migração 161, 24/11/2026; etapas 3 e 4
   de `docs/pdv-finalizadoras-estudo.md`). `routers/caixa.py`, `services/caixa.py`.
   - **Vendas ▸ Caixa** (`vendas/caixa/`, permissão nova `vendas.caixa`, Administrador e

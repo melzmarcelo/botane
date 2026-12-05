@@ -107,6 +107,9 @@ export type VendaDetalhe = {
   mesa: string | null;
   valor_total: number;
   desconto: number;
+  /** 191: fora da receita; o PDV as soma no total do cupom. */
+  taxa_entrega?: number;
+  acrescimo?: number;
   cancelada: boolean;
   /** Consumo interno (095): fora da receita e do CMV teórico. */
   consumo_interno?: boolean;

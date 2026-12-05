@@ -205,6 +205,17 @@ export default function PaginaVenda() {
               desconto de {reais(Number(venda.desconto))} já descontado
             </p>
           )}
+          {/* 🔑 191 (05/12/2026): a taxa de entrega e o acréscimo do PDV ficam FORA da receita
+              (não têm custo de mercadoria), mas o cliente pagou e o PDV os soma. */}
+          {(Number(venda.taxa_entrega ?? 0) > 0 || Number(venda.acrescimo ?? 0) > 0) && (
+            <p className="mt-1 text-[13px] text-suave" id="venda-taxas">
+              {Number(venda.taxa_entrega ?? 0) > 0 && <>+ taxa de entrega de {reais(Number(venda.taxa_entrega))}</>}
+              {Number(venda.taxa_entrega ?? 0) > 0 && Number(venda.acrescimo ?? 0) > 0 && " · "}
+              {Number(venda.acrescimo ?? 0) > 0 && <>+ acréscimo de {reais(Number(venda.acrescimo))}</>}
+              {" "}— fora da receita; no PDV o cupom soma{" "}
+              {reais(Number(venda.receita) + Number(venda.taxa_entrega ?? 0) + Number(venda.acrescimo ?? 0))}
+            </p>
+          )}
           {/* 🔑 **O valor cheio e o desconto da política** (04/09/2026, pedido
               do dono: "ao acessar este cupom, ver o valor cheio e o valor do
               desconto"). O desconto do CABEÇALHO acima vem do PDV; este vem da

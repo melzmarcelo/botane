@@ -107,6 +107,9 @@ export const MENU: GrupoMenu[] = [
         chave: ["cmv.painel", "cmv.relatorios"] },
       // Os documentos de venda (cupons do PDV e os lançados à mão) — a antiga "Vendas".
       { href: "/vendas", nome: "Documentos", icone: "vendas", chave: "cmv.painel" },
+      // 🔑 05/12/2026: por que o total do Botané difere do PDV, dia a dia, com o motivo.
+      { href: "/vendas/conferencia-pdv", nome: "Conferência com o PDV", icone: "calendario",
+        chave: "cmv.painel" },
       // 🔑 A conferência do caixa (161, 24/11/2026): esperado na gaveta × contado, por dia.
       { href: "/vendas/caixa", nome: "Caixa", icone: "calendario", chave: "vendas.caixa" },
     ],

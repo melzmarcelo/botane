@@ -34,7 +34,7 @@ As regras são as do painel de início, e pelo mesmo motivo:
 from datetime import date, timedelta
 from decimal import Decimal
 
-from services import venda_pagamentos
+from services import conferencia_pdv, venda_pagamentos
 
 AGRUPAMENTOS = {"dia": "Dia", "semana": "Semana", "mes": "Mês"}
 ORDENS = {"receita": "Receita", "quantidade": "Quantidade"}
@@ -321,13 +321,20 @@ def painel(cur, id_unidade: int, inicio: date, fim: date, agrupar: str = "dia",
 
     # 🔑 160: por forma de pagamento. ⚠️ Só sem recorte: o pagamento é do CUPOM inteiro, e
     # "quanto da bebida foi no crédito" não tem resposta honesta.
+    # 🔑 191 (05/12/2026): a conferência com o PDV no período — taxas de entrega e acréscimos,
+    # o que foi lançado só no Botané e o "Total como o PDV". Só sem recorte, como o pagamento.
+    conferencia = None if com_recorte else conferencia_pdv.resumo(cur, id_unidade, inicio, fim)
+    # ⚠️ As formas de pagamento somam a taxa que o cliente pagou: a diferença com a receita
+    # tem de descontá-la, senão o quadro acusaria como "não fecha" a taxa de entrega.
+    taxas = (Decimal(str(conferencia["taxa_entrega"]["valor"]))
+             + Decimal(str(conferencia["acrescimo"]["valor"]))) if conferencia else Decimal(0)
     por_pagamento = None if com_recorte else venda_pagamentos.por_forma(
-        cur, id_unidade, inicio, fim, Decimal(str(totais["receita"])))
+        cur, id_unidade, inicio, fim, Decimal(str(totais["receita"])) + taxas)
 
     return {
         "inicio": inicio, "fim": fim, "agrupar": agrupar, "ordem": ordem,
         "recorte": com_recorte, "bruta": com_recorte,
-        "por_pagamento": por_pagamento,
+        "por_pagamento": por_pagamento, "conferencia_pdv": conferencia,
         "totais": totais, "comparacao": comparacao, "canceladas": canceladas,
         "serie": serie, "por_dia_semana": por_semana,
         "por_hora": por_hora, "sem_hora": sem_hora,

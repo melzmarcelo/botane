@@ -6,6 +6,7 @@
  * batem número a número.
  */
 import { api } from "@/lib/api";
+import type { Somas } from "@/lib/vendas-conferencia";
 
 export type Agrupar = "dia" | "semana" | "mes";
 export type Ordem = "receita" | "quantidade";
@@ -49,6 +50,8 @@ export type PainelVendas = {
   produtos_total: number;
   /** 🔑 160: por forma de pagamento. Nulo com recorte (o pagamento é do cupom inteiro). */
   por_pagamento?: PorPagamento | null;
+  /** 🔑 191 (05/12/2026): a conferência com o PDV no período. Nulo com recorte. */
+  conferencia_pdv?: (Somas & { tem_pdv: boolean }) | null;
 };
 
 export type PorPagamento = {

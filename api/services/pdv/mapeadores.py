@@ -134,6 +134,11 @@ def cupom(bruto: dict) -> dict:
         "canal": CANAIS.get(str(_pega(bruto, "tipovenda", padrao="") or "").upper()[:1]),
         "valor_total": _numero(_pega(bruto, "valortotal", "valorTotal")),
         "desconto": _numero(_pega(bruto, "valordesconto", "valorDesconto")),
+        # 🔑 191 (05/12/2026): a taxa de entrega e o acréscimo do cabeçalho. Não são item, e o
+        # PDV os soma no que mostra como venda — sem eles a conferência de novembro ficou
+        # R$ 325,00 abaixo do PDV (10 cupons de DELIVERY). Ficam FORA da receita.
+        "taxa_entrega": _numero(_pega(bruto, "valorentrega", "valorEntrega")),
+        "acrescimo": _numero(_pega(bruto, "valoracrescimo", "valorAcrescimo")),
         "vendedor": (_pega(bruto, "nomeVendedor") or "")[:60] or None,
         "itens": [item(i) for i in (_pega(bruto, "itens", "Itens", padrao=[]) or [])],
         # 🔑 As finalizadoras (migração 160, pedido do dono de 24/11/2026). Vinham em todo

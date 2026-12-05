@@ -85,6 +85,11 @@ class VendaImportar(BaseModel):
     # regrava os pagamentos da venda que já existe: é assim que a releitura completa o
     # histórico sem duplicar venda.
     pagamentos: list[PagamentoVenda] = Field(default_factory=list)
+    # 🔑 **191: taxa de entrega e acréscimo do cupom** (05/12/2026). Ficam FORA da receita
+    # (`valor_total` é itens − desconto): o painel as soma à parte no "Total como o PDV".
+    # Em documento REPETIDO do PDV, regravam as da venda que já existe, como os pagamentos.
+    taxa_entrega: Decimal = Field(default=Decimal(0), ge=0, max_digits=14, decimal_places=2)
+    acrescimo: Decimal = Field(default=Decimal(0), ge=0, max_digits=14, decimal_places=2)
     itens: list[ItemVenda]
 
 

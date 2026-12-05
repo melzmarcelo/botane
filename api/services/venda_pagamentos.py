@@ -43,6 +43,12 @@ def gravar(cur, id_unidade: int, id_venda: int, pagamentos: list[dict]) -> int:
     return len(pagamentos)
 
 
+def gravar_taxas(cur, id_venda: int, taxa_entrega, acrescimo) -> None:
+    """191: a taxa de entrega e o acréscimo exatos do cupom, relidos do PDV."""
+    cur.execute("UPDATE vendas SET taxa_entrega = %s, acrescimo = %s WHERE id = %s",
+                (taxa_entrega or 0, acrescimo or 0, id_venda))
+
+
 def da_venda(cur, id_venda: int) -> dict:
     """Os pagamentos de uma venda, para a tela dela, com o troco já dito."""
     cur.execute("""SELECT grupo, nome_pdv, valor FROM venda_pagamentos
@@ -144,6 +150,7 @@ def completar(cur, cliente, mapeadores, id_unidade: int, filiais: str,
                 sem_venda += 1
                 continue
             gravar(cur, id_unidade, venda["id"], c["pagamentos"])
+            gravar_taxas(cur, venda["id"], c.get("taxa_entrega"), c.get("acrescimo"))
             completadas += 1
         d += timedelta(days=1)
     return {"inicio": inicio, "fim": fim, "dias": dias, "cupons": cupons,

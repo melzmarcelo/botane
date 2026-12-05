@@ -25,6 +25,7 @@ from services import consumo_pessoa as consumo
 from services import estoque as motor_estoque
 from services import fidelidade
 from services import painel_vendas
+from services import conferencia_pdv as conferencia
 from services import venda_pagamentos
 from services import vendas_motivos
 from services import precos
@@ -328,9 +329,10 @@ def reativar_cupom_do_pdv(cur, id_unidade: int, id_venda: int, venda, id_usuario
     total = bruto - (venda.desconto or 0)
     cur.execute("DELETE FROM venda_itens WHERE id_venda = %s", (id_venda,))
     cur.execute(
-        """UPDATE vendas SET cancelada = false, valor_total = %s, desconto = %s
+        """UPDATE vendas SET cancelada = false, valor_total = %s, desconto = %s,
+                             taxa_entrega = %s, acrescimo = %s
             WHERE id = %s""",
-        (total, venda.desconto or 0, id_venda),
+        (total, venda.desconto or 0, venda.taxa_entrega or 0, venda.acrescimo or 0, id_venda),
     )
     cabecalho = SimpleNamespace(data=atual["data"], hora=venda.hora,
                                 documento=venda.documento, cancelada=False,
@@ -665,6 +667,10 @@ def importar(body: ImportarVendasRequest, ctx: Contexto = Depends(_editar)) -> d
                     if venda.pagamentos:
                         venda_pagamentos.gravar(cur, id_unidade, existente["id"],
                                                 [p.model_dump() for p in venda.pagamentos])
+                        # 🔑 191: com os pagamentos vêm a taxa e o acréscimo EXATOS do cupom,
+                        # trocando a estimativa que a migração tirou do que foi pago.
+                        venda_pagamentos.gravar_taxas(cur, existente["id"], venda.taxa_entrega,
+                                                      venda.acrescimo)
                     continue
 
             # 🔑 **Cada venda num SAVEPOINT** (14/10/2026). O lote era uma transação
@@ -729,9 +735,10 @@ def importar(body: ImportarVendasRequest, ctx: Contexto = Depends(_editar)) -> d
                                            valor_total, desconto, cancelada, id_pessoa,
                                            consumo_interno, motivo, motivo_observacao,
                                            id_motivo_perda, id_premio,
-                                           cupom_base, cupom_desconto_pct, id_usuario)
+                                           cupom_base, cupom_desconto_pct, id_usuario,
+                                           taxa_entrega, acrescimo)
                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                               %s, %s, %s, %s)
+                               %s, %s, %s, %s, %s, %s)
                        RETURNING id""",
                     (id_unidade, venda.data, venda.hora, venda.origem, venda.canal,
                      venda.documento, total, venda.desconto or 0, venda.cancelada,
@@ -742,7 +749,8 @@ def importar(body: ImportarVendasRequest, ctx: Contexto = Depends(_editar)) -> d
                      # cadastro, e sem isto o relatório de março passaria a se
                      # explicar por uma regra de setembro.
                      (politica or {}).get("cupom_base"),
-                     (politica or {}).get("cupom_desconto_pct"), ctx.id_usuario),
+                     (politica or {}).get("cupom_desconto_pct"), ctx.id_usuario,
+                     venda.taxa_entrega or 0, venda.acrescimo or 0),
                 )
                 id_venda = cur.fetchone()["id"]
                 if venda.pagamentos:
@@ -1783,6 +1791,25 @@ def painel(inicio: date | None = None, fim: date | None = None,
                                     setores, produtos, ordem, limite)
 
 
+@router.get("/conferencia-pdv")
+def conferencia_pdv(
+    inicio: date,
+    fim: date,
+    ctx: Contexto = Depends(_ver),
+) -> dict:
+    """A conferência com o PDV Legal, dia a dia, com o motivo de cada diferença (05/12/2026).
+
+    Ver `services/conferencia_pdv.py`. ⚠️ Antes de `/{id_venda}`: senão a rota do número
+    responderia 422 a "conferencia-pdv".
+    """
+    if fim < inicio:
+        raise HTTPException(status_code=422, detail="A data final é anterior à inicial.")
+    if (fim - inicio).days > 92:
+        raise HTTPException(status_code=422, detail="No máximo três meses por vez.")
+    with get_cursor() as cur:
+        return conferencia.por_dia(cur, unidade_atual(cur, ctx), inicio, fim)
+
+
 @router.get("/{id_venda}")
 def detalhe(id_venda: int, ctx: Contexto = Depends(_ver)) -> dict:
     """Uma venda inteira: cabeçalho, itens e o que cada item deixou.
@@ -1797,7 +1824,8 @@ def detalhe(id_venda: int, ctx: Contexto = Depends(_ver)) -> dict:
         id_unidade = unidade_atual(cur, ctx)
         cur.execute(
             """SELECT v.id, v.data, v.hora, v.origem, v.canal, v.documento, v.id_externo,
-                      v.mesa, v.valor_total, v.desconto, v.cancelada, v.importada_em,
+                      v.mesa, v.valor_total, v.desconto, v.taxa_entrega, v.acrescimo,
+                      v.cancelada, v.importada_em,
                       v.id_pessoa, v.cupom_base, v.cupom_desconto_pct, v.consumo_interno,
                       v.motivo, v.motivo_observacao, v.id_motivo_perda,
                       pm.nome AS motivo_perda,

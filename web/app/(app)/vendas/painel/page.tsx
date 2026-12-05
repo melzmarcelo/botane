@@ -12,6 +12,7 @@ import {
 } from "@/lib/vendas-painel";
 
 import { andar, janela, MODOS, nomeDoRecorte, type Modo } from "./periodo";
+import { ConferenciaPdv } from "./conferencia-pdv";
 import { PorPagamento } from "./por-pagamento";
 import { DiaDaSemana, Evolucao, Grupos, PorHora, Produtos, Resumo } from "./quadros";
 
@@ -191,7 +192,12 @@ export default function PainelDeVendas() {
                 {!umDia && <DiaDaSemana p={p} />}
                 <PorHora p={p} largo={!!umDia} />
               </div>
-              {p.por_pagamento && <PorPagamento q={p.por_pagamento} />}
+              {p.conferencia_pdv?.tem_pdv ? (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {p.por_pagamento && <PorPagamento q={p.por_pagamento} />}
+                  <ConferenciaPdv c={p.conferencia_pdv} inicio={p.inicio} fim={p.fim} />
+                </div>
+              ) : p.por_pagamento && <PorPagamento q={p.por_pagamento} />}
               <div className="grid gap-4 lg:grid-cols-2">
                 <Grupos titulo="Por categoria" linhas={p.por_categoria} ativo={cat ? Number(cat) : null}
                         aoClicar={(id) => setCat(id === null || String(id) === cat ? "" : String(id))} />

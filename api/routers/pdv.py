@@ -28,7 +28,7 @@ from database import get_cursor
 from seguranca import Contexto, requer_permissao, unidade_atual
 from models.cmv import ImportarVendasRequest, VendaImportar
 from routers import vendas as rota_vendas
-from services import segredos, venda_pagamentos
+from services import conferencia_pdv, segredos, venda_pagamentos
 from services.pdv import cardapio, envio, importador, mapeadores, vinculo
 from services.pdv.cliente import ClientePdv, ErroPdv
 
@@ -744,6 +744,60 @@ def _filial_do_preco(cur, id_unidade: int, cliente: ClientePdv) -> str:
 class ImportarNovos(BaseModel):
     """Os itens que a pessoa deixou marcados na lista de novos."""
     codigos: list[str] = Field(min_length=1, max_length=5000)
+
+
+class ConferirComPdv(BaseModel):
+    """O período a reler no PDV para a conferência (só leitura)."""
+    inicio: date
+    fim: date
+
+
+# Uma chamada ao PDV por dia: um mês e pouco por vez basta para conferir o mês fechado.
+TETO_CONFERENCIA_DIAS = 62
+
+
+@router.post("/conferencia")
+def conferir_com_o_pdv(
+    body: ConferirComPdv,
+    ctx: Contexto = Depends(requer_permissao("integracao.pdv", "cmv.painel")),
+) -> dict:
+    """Relê o PDV no período e compara cupom a cupom com o que está gravado (05/12/2026).
+
+    🔑 **Só leitura**: não grava venda, pagamento nem taxa. Acha o cupom que não entrou, o que
+    está a mais aqui e o de valor diferente — ver `conferencia_pdv.comparar_com_o_pdv`.
+    ⚠️ `cmv.painel` também abre: é a mesma pessoa que confere o painel de vendas, e ler o PDV
+    não muda nada nele.
+    """
+    if body.fim < body.inicio:
+        raise HTTPException(status_code=422, detail="A data final é anterior à inicial.")
+    dias = (body.fim - body.inicio).days + 1
+    if dias > TETO_CONFERENCIA_DIAS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"No máximo {TETO_CONFERENCIA_DIAS} dias por vez (pedido: {dias}).")
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        cur.execute(
+            "SELECT credenciais FROM integracoes WHERE id_unidade = %s AND servico = %s",
+            (id_unidade, SERVICO))
+        linha = cur.fetchone()
+        if not linha:
+            raise HTTPException(status_code=409,
+                                detail="Esta loja não tem o PDV Legal configurado em Integrações.")
+        cred = segredos.decifrar(linha["credenciais"])
+        cliente = _cliente(cur, id_unidade)
+        filiais = _filiais_da_busca(cred, cliente)
+        cupons: list[dict] = []
+        try:
+            ini = body.inicio
+            while ini <= body.fim:
+                fim_bloco = min(body.fim, ini + timedelta(days=importador.TETO_DE_DIAS - 1))
+                cupons.extend(importador.buscar(cliente, filiais, ini, fim_bloco))
+                ini = fim_bloco + timedelta(days=1)
+        except ErroPdv as e:
+            raise HTTPException(status_code=502, detail=f"PDV Legal: {e.mensagem}")
+        r = conferencia_pdv.comparar_com_o_pdv(cur, id_unidade, body.inicio, body.fim, cupons)
+    return {**r, "modo": cliente.modo}
 
 
 @router.post("/produtos-novos")
