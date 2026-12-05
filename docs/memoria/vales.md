@@ -257,6 +257,8 @@ usada na tela e no PDF), mas só como o quadradinho nativo dentro do "ajustar" �
 - **Meus vales no site** (*"mais visíveis, o código, destacar o saldo, e não precisa a referência VALE1"*): atalho
   próprio no início (`#ir-meus-vales`), saldo em destaque (`.saldo-vale`) na lista e no recibo, "Usar até" no
   pago; a referência `VALE…` só no Pix (é por ela que a casa acha o pagamento no extrato).
+  - ⚠️ **05/12/2026, dono:** o atalho do início SAIU. "Meus vales" fica só dentro do vale-presente, no TOPO da tela
+    (`#vale-ir-meus`, logo abaixo do título), não mais no fim. `verificar-vales-site` confere as duas coisas.
   - 🔴 **DECISÃO DO DONO: o código INTEIRO do vale pago aparece no site** (Meus vales e o recibo, `.codigo-vale`),
     perguntado com o risco à vista: o site identifica só pelo telefone digitado, então quem souber o telefone do
     cliente vê o código e pode gastar o saldo. Aguardando pagamento, nada de código (ele nem existe).

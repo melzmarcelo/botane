@@ -131,6 +131,7 @@ try {
   await s.goto(`${WEB}/portal/?loja=1`, { waitUntil: "networkidle2" });
   await s.waitForSelector("#ir-vale", { timeout: 20000 }).catch(() => {});
   checar("o início do site mostra o atalho Vale-presente", !!(await s.$("#ir-vale")));
+  checar("e NÃO mostra 'Meus vales' (05/12: só dentro do vale-presente)", !(await s.$("#ir-meus-vales")));
   await foto(s, "1-inicio");
   await s.click("#ir-vale");
   await s.waitForSelector('[data-tela="quem"][data-ativa]', { timeout: 10000 });
@@ -140,6 +141,11 @@ try {
   await s.click("#avancar");
   await s.waitForSelector('[data-tela="vale"][data-ativa]', { timeout: 10000 });
   await s.waitForSelector("#vale-valores button", { timeout: 10000 });
+  checar("'Meus vales' fica no topo do vale-presente (antes da escolha do valor)",
+    await s.evaluate(() => {
+      const m = document.querySelector("#vale-ir-meus"), v = document.querySelector("#vale-valores");
+      return !!m && !!(m.compareDocumentPosition(v) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }));
   // Com outros modelos da casa no site, escolhe o desta rodada.
   if (!(await s.$eval("#vale-modelos", (d) => d.hidden))) await s.click(`#vale-modelos button[data-valor="${modelo.id}"]`);
   const valores = await s.$$eval("#vale-valores button", (bs) => bs.map((b) => b.textContent.trim()));

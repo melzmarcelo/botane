@@ -1409,6 +1409,8 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
     <section class="tela" data-tela="vale" aria-labelledby="t-vale">
       <button class="voltar" data-ir="inicio">‹ voltar</button>
       <h2 id="t-vale">Vale-presente</h2>
+      <!-- 🔑 (05/12/2026, pedido do dono) "Meus vales" só aqui, no topo — saiu do início do app. -->
+      <button class="item" id="vale-ir-meus">Meus vales</button>
       <p class="sub-tela">Escolha o vale e o valor. Você paga por Pix e a casa envia o vale no seu WhatsApp.</p>
       <div class="horarios" id="vale-modelos" role="radiogroup" aria-label="qual vale" hidden></div>
       <img class="vale-arte" id="vale-arte" alt="" hidden>
@@ -1425,7 +1427,6 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
       </label>
       <div class="regras" id="aviso-vale" hidden></div>
       <button class="item destaque" id="vale-pedir">Pagar com Pix</button>
-      <button class="item" id="vale-ir-meus">Meus vales</button>
     </section>
 
     <section class="tela" data-tela="vale-pix" aria-labelledby="t-vale-pix">
@@ -2373,15 +2374,8 @@ function montarPortaDoVale() {
   b.innerHTML = `<span class="ico">${ICONES.presente}</span><span class="texto-atalho"><strong>${esc(t("Vale-presente"))}</strong><small>${esc(t("Compre e pague por Pix"))}</small></span>`;
   b.addEventListener("click", () => abrirVale());
   $("#atalhos").appendChild(b);
-  // 🔑 (03/12/2026, pedido do dono) "Meus vales" mais à vista: um atalho próprio no início, e não só dentro do
-  // vale-presente — é onde o cliente volta para ver o saldo.
-  const m = document.createElement("button");
-  m.type = "button";
-  m.className = "atalho atalho-vale";
-  m.id = "ir-meus-vales";
-  m.innerHTML = `<span class="ico">${ICONES.presente}</span><span class="texto-atalho"><strong>${esc(t("Meus vales"))}</strong><small>${esc(t("Seus vales e o saldo"))}</small></span>`;
-  m.addEventListener("click", () => mostrarMeusVales());
-  $("#atalhos").appendChild(m);
+  // ⚠️ (05/12/2026, pedido do dono) o atalho próprio "Meus vales" no início (03/12) SAIU: fica só no topo da tela
+  // do vale-presente (#vale-ir-meus).
 }
 
 /* ===========================================================================
@@ -2600,7 +2594,7 @@ function aplicarApp() {
   document.body.classList.toggle("sem-catalogos", a.mostrar_catalogos === false);
   document.body.classList.toggle("sem-contato", a.mostrar_contato === false);
   document.body.classList.toggle("sem-horarios", a.mostrar_horarios === false);
-  if (a.mostrar_vales === false) { $("#ir-vale")?.remove(); $("#ir-meus-vales")?.remove(); }
+  if (a.mostrar_vales === false) { $("#ir-vale")?.remove(); }
 }
 
 /* 🔑 04/12/2026 (pedido do dono): o botão discreto "Avalie a gente no Google", abaixo do "Fale com a gente". */
