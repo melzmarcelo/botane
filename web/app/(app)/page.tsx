@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { gravarPreferencia, lerPreferencia } from "@/lib/preferencias";
 import { useSessao } from "@/lib/sessao";
 
+import { Atalhos } from "./_inicio/atalhos";
 import Atencao from "./_inicio/atencao";
 import { ACasa, OndeOCustoPesa } from "./_inicio/custo-e-casa";
 import FaixaHoje from "./_inicio/faixa";
@@ -19,7 +20,7 @@ import {
 import { ListaDeMesas, ListaDePedidos, ListaDeProducao } from "./_inicio/listas";
 import PeriodoAteAgora from "./_inicio/periodo";
 import { BarraDePersonalizar, MolduraDoBloco } from "./_inicio/personalizar";
-import { Atalhos, FaturamentoPorDia, MaisVendidos } from "./_inicio/vendas-dias";
+import { FaturamentoPorDia, MaisVendidos } from "./_inicio/vendas-dias";
 import type { Painel } from "./_inicio/tipos";
 
 /**
@@ -127,7 +128,7 @@ export default function Inicio() {
           ? <FaixaHoje p={p} ocultos={editando ? indicadoresOcultos : atual.indicadores_ocultos} /> : null;
       case "faturamento": return diaDasVendas ? <FaturamentoPorDia fim={diaDasVendas} /> : null;
       case "atencao": return <Atencao alertas={p.alertas} deste={p.periodo.termos.deste} />;
-      case "atalhos": return <Atalhos pode={pode} />;
+      case "atalhos": return <Atalhos />;
       case "mais_vendidos": return diaDasVendas ? <MaisVendidos fim={diaDasVendas} /> : null;
       case "periodo": return d ? <PeriodoAteAgora d={d} periodo={p.periodo} /> : null;
       case "pedidos": return p.pedidos ? <ListaDePedidos p={p.pedidos} /> : null;

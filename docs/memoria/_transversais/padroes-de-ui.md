@@ -617,6 +617,19 @@ protótipo navegável (artifact `https://claude.ai/artifact/Jvq2Pku1vEjUVy8DQxeQ
   ⚠️ As suítes da API passavam: quem pegou foi `verificar-contas-pagar`. Mudou a busca, rode os
   roteiros que digitam e dão Tab.
 
+- 🔑 **Favoritos = os Atalhos do Início** (05/12/2026, pedido do dono: *"favoritar telas e elas ficam no
+  dashboard … personalizar os atalhos"* e *"um botão personalizar … mostra todos os menus disponíveis e o
+  usuário pode selecionar até 10"*). O quadro "Atalhos" (`app/(app)/_inicio/atalhos.tsx`) mostra as telas
+  escolhidas por CADA usuário; "Personalizar" abre todas as telas que ele pode abrir (`telasDisponiveis`,
+  agrupadas como o menu, com busca), marca até 10 e ordena. A estrela ☆ na barra do topo
+  (`#favoritar-tela`, em `barra-superior.tsx`) favorita a tela aberta — só em tela que é item do menu.
+  Grava em `preferencias_usuario`, chave `inicio:atalhos` (`{versao:1, telas:[href…]}`), por
+  `lib/atalhos-inicio.ts` (estado único: estrela e quadro mudam juntos; preso ao id do usuário).
+  Sem escolha salva valem os 4 primeiros de `PADRAO_ATALHOS` que a pessoa pode abrir.
+  ⚠️ **Não voltou ao MENU** — a seção abaixo continua valendo. O quadro aparece mesmo vazio (é onde
+  fica o "Personalizar"). Nome repetido ("Painel" de Vendas e de Estoque) leva o grupo embaixo.
+  Cobertura: `verificar-atalhos-inicio.mjs` (16).
+
 - 🔑 **Os atalhos fixados SAÍRAM do menu** (05/10/2026, pedido do dono: *"retira os meus
   atalhos do menu"* — confirmado: o recurso inteiro, para todos). Foram embora a seção "Seus
   atalhos", o alfinete de cada linha, `lib/atalhos.ts`, os estilos `.menu-fixar*`/`.menu-secao`

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useAviso } from "@/components/aviso-flutuante";
 import Icone from "@/components/icone";
 import { api } from "@/lib/api";
+import { gravarAtalhos, MAX_ATALHOS, useAtalhos } from "@/lib/atalhos-inicio";
 import { abrirBuscaDeTelas } from "@/lib/eventos";
 import { useSessao } from "@/lib/sessao";
 
@@ -139,6 +141,9 @@ export default function BarraSuperior({
         </button>}
       </div>
 
+      {/* 🔑 05/12/2026: a estrela favorita a tela aberta nos atalhos do Início. */}
+      {aoAbrirMenu && <EstrelaDaTela caminho={caminho} />}
+
       {/* ⚠️ Visível também no celular: com várias lojas, a etiqueta é o seletor — é o único
           lugar de trocar de loja. */}
       {loja && <div className="min-w-0 shrink">{loja}</div>}
@@ -261,5 +266,52 @@ export default function BarraSuperior({
         )}
       </div>
     </header>
+  );
+}
+
+/**
+ * ☆/★ da tela aberta (pedido do dono, 05/12/2026: "favoritar telas e elas ficam no dashboard").
+ * Só aparece em tela que é ITEM do menu e que a pessoa pode abrir — a ficha de um produto não é
+ * destino de atalho. Grava na hora, no mesmo lugar que o "Personalizar" do Início
+ * (`lib/atalhos-inicio.ts`), com o mesmo teto de 10.
+ */
+function EstrelaDaTela({ caminho }: { caminho: string }) {
+  const aviso = useAviso();
+  const { carregado, escolhidos, disponiveis } = useAtalhos();
+  const [gravando, setGravando] = useState(false);
+  const tela = disponiveis.find((t) => t.href === caminho);
+  if (!tela || !carregado) return null;
+  const visiveis = escolhidos.filter((h) => disponiveis.some((t) => t.href === h));
+  const favorita = visiveis.includes(tela.href);
+
+  async function alternar() {
+    if (!tela) return;
+    if (!favorita && visiveis.length >= MAX_ATALHOS) {
+      aviso.erro(`Já são ${MAX_ATALHOS} atalhos. Tire um em "Personalizar", no quadro Atalhos do Início.`);
+      return;
+    }
+    setGravando(true);
+    try {
+      await gravarAtalhos(favorita ? visiveis.filter((h) => h !== tela.href) : [...visiveis, tela.href]);
+      aviso.sucesso(favorita ? `"${tela.nome}" saiu dos atalhos do Início.` : `"${tela.nome}" está nos atalhos do Início.`);
+    } catch (e) {
+      aviso.erro(e instanceof Error ? e.message : "Falha ao gravar o atalho");
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  return (
+    <button type="button" id="favoritar-tela" aria-pressed={favorita} disabled={gravando}
+            onClick={() => void alternar()}
+            title={favorita ? "Tirar dos atalhos do Início" : "Favoritar: pôr nos atalhos do Início"}
+            aria-label={favorita ? `Tirar ${tela.nome} dos atalhos do Início` : `Favoritar ${tela.nome}`}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] hover:bg-superficie2 ${
+              favorita ? "text-alerta" : "text-suave hover:text-tinta"}`}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill={favorita ? "currentColor" : "none"} stroke="currentColor"
+           strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
+      </svg>
+    </button>
   );
 }
