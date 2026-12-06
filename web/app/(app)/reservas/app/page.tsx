@@ -12,6 +12,8 @@ import {
 } from "@/lib/reservas";
 import { useSessao } from "@/lib/sessao";
 
+import AbasDoApp from "./abas";
+
 /**
  * Portal de Clientes ▸ App de reservas (187, 05/12/2026, pedido do dono: *"faz o app de reserva configurável pelo
  * cliente por dentro do sistema"*). Os textos das faixas do início, um aviso no topo e o que aparece — da loja escolhida
@@ -132,6 +134,7 @@ export default function AppDeReservasPagina() {
           O que o cliente vê no início do app (o site da casa), na loja escolhida no topo. Campo em branco usa o texto
           padrão, que o app traduz para inglês e alemão; o texto próprio aparece como você escrever.
         </ExplicaTela>
+        <AbasDoApp />
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">

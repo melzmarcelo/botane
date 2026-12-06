@@ -2782,6 +2782,41 @@ def _conferencia_pdv(cur, id_unidade: int, f: dict) -> Saida:
         inicio, fim)
 
 
+def _app_metricas(cur, id_unidade: int, f: dict) -> Saida:
+    """As métricas do app (192, 06/12/2026): de onde vieram as visitas, cada cardápio, as telas e os cliques."""
+    from services import app_metricas
+    inicio, fim = _periodo(f)
+    p = app_metricas.painel(cur, id_unidade, inicio, fim)
+    r = p["resumo"]
+    linhas = []
+    for o in p["origens"]:
+        linhas.append({"parte": "Origem", "nome": o["nome"], "visitas": o["visitas"], "pct": o["pct"],
+                       "visitantes": o["visitantes"], "cardapio": o["abriram_cardapio"],
+                       "detalhe": f"{o['reservas']} reserva(s), {o['pedidos']} pedido(s)"})
+    for c in p["catalogos"]:
+        linhas.append({"parte": "Cardápio", "nome": f"{c['nome']} ({c['tipo']})", "visitas": c["visitas"],
+                       "pct": c["pct_das_visitas"], "visitantes": c["visitantes"], "cardapio": c["aberturas"],
+                       "detalhe": f"{c['via_qr']} via QR ({c['via_qr_pct']}%)"
+                                  + (f"; mais visto: {c['pratos'][0]['nome']}" if c["pratos"] else "")})
+    for t in p["telas"]:
+        linhas.append({"parte": "Tela", "nome": t["nome"], "visitas": t["visitas"], "pct": t["pct"],
+                       "visitantes": None, "cardapio": None, "detalhe": f"{t['vezes']} vez(es)"})
+    for c in p["cliques"]:
+        linhas.append({"parte": "Clique", "nome": c["nome"], "visitas": c["visitas"], "pct": c["pct"],
+                       "visitantes": None, "cardapio": None, "detalhe": f"{c['vezes']} clique(s)"})
+    return Saida(
+        linhas,
+        [("parte", "Parte"), ("nome", "O quê"), ("visitas", "Visitas"), ("pct", "% das visitas"),
+         ("visitantes", "Visitantes"), ("cardapio", "Abriram cardápio / aberturas"), ("detalhe", "Detalhe")],
+        "Métricas do app",
+        [("Período", _intervalo(inicio, fim)), ("Visitas", r["visitas"]), ("Visitantes", r["visitantes"]),
+         ("Novos", r["novos"]), ("Pelo QR code", f"{r['via_qr']} ({r['via_qr_pct']}%)"),
+         ("Abriram um cardápio", f"{r['abriram_cardapio']} ({r['abriram_cardapio_pct']}%)"),
+         ("Reservas pelo app", r["reservas"]), ("Pedidos pelo app", r["pedidos"]),
+         ("Conversão", f"{r['conversao_pct']}%")],
+        inicio, fim)
+
+
 def _vendas_motivos(cur, id_unidade: int, f: dict) -> Saida:
     """Os documentos que não são venda, por motivo — o mesmo recorte da tela.
 
@@ -4053,6 +4088,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "Dia a dia: o dinheiro que devia estar na gaveta (recebido − troco), o contado e a "
         "diferença, com quem conferiu.",
         "vendas.caixa", "conferencia-caixa", ("periodo",), _caixa),
+    # 🔑 As métricas do app (192, 06/12/2026, pedido do dono).
+    "app-metricas": Relatorio(
+        "Métricas do app",
+        "De onde vieram as visitas do app (QR code de cada tipo, Instagram, Google, digitado…), "
+        "cada cardápio aberto, as telas e os cliques.",
+        "reservas.configurar", "app-metricas", ("periodo",), _app_metricas),
     # 🔑 A conferência com o PDV (05/12/2026, pedido do dono).
     "conferencia-pdv": Relatorio(
         "Conferência com o PDV",

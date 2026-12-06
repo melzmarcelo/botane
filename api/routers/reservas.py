@@ -115,6 +115,20 @@ def salvar_app(body: AppDeReservas, ctx: Contexto = Depends(_CONFIGURAR)) -> dic
         return cfg | {"padrao": site_config.PADRAO, "message": "App gravado."}
 
 
+@router.get("/app/metricas")
+def metricas_do_app(inicio: date, fim: date, ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
+    """192 (06/12/2026, pedido do dono): a aba Métricas do App — acessos, origem (QR ou outro lugar), cada
+    catálogo, telas, pratos, funil e o Cardápio Vivo, na loja atual. Ver `services/app_metricas.py`."""
+    from services import app_metricas
+    if fim < inicio:
+        raise HTTPException(status_code=422, detail="O fim vem antes do início.")
+    if (fim - inicio).days > 366:
+        raise HTTPException(status_code=422, detail="No máximo um ano por vez.")
+    with get_cursor() as cur:
+        loja = _unidade(cur, ctx)
+        return app_metricas.painel(cur, loja, inicio, fim) | {"links": app_metricas.links_de_divulgacao(cur, loja)}
+
+
 @router.post("/app/imagem-topo")
 async def enviar_imagem_topo(arquivo: UploadFile = File(...), ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
     """190 (05/12/2026, pedido do dono): a imagem de fundo do topo do app (era só o verde).

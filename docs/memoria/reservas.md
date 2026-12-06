@@ -1685,3 +1685,37 @@ mesmo na tela de seleção de loja"*.
   `--cor-topo` e `.capa.com-imagem` (véu escuro + `--img-topo` com `?w=1200`). Só #RRGGBB e caminho próprio vão ao CSS.
 - Prévia: topo com imagem/cor, faixas brancas com o ícone na cor principal, fundo na cor de fundo (cores fixas do tema claro).
 - Cobertura: `smoke_app_e_avisos.py` (23) e `verificar-app-reservas.mjs` (18).
+
+## App ▸ Métricas: acessos, origem (QR ou outro lugar) e cada cardápio (192, 06/12/2026)
+
+🔑 Pedido do dono: *"dentro do menu App, uma nova aba Métricas, onde podemos ter as métricas de quantas vezes cada
+catálogo/cardápio foi acessado, dentre outras, se foi pelo qrcode ou vindo de outro lugar. Informações bem detalhadas
+para analisar a eficácia do app."*
+- **Gravação**: `app_eventos` (192, append-only, sem dado pessoal: `visitante` = id aleatório do navegador em
+  localStorage `botane.visitante`, `sessao` = id da aba em sessionStorage `botane.metricas`, nova após 30 min parada).
+  Site: o bloco `medir` logo depois de `PREVIA` em `site/index.html` (e a cópia em `web/public/portal`). Lote a cada 8 s
+  e no `pagehide`, `fetch keepalive` em `text/plain` para `POST /publico/{loja}/app-eventos` (sem preflight entre
+  origens, como os eventos do Cardápio Vivo). Fora na prévia.
+- 🔑 **A origem é lida ANTES de `lerQrDaMesa` limpar o endereço**: `o=`/`utm_source` (links de divulgação); sem ele, o
+  tipo do QR pelo endereço — `checkin` = fidelidade, `catalogo` = cardápio, `loja` + `#reserva` = reserva, só `loja` =
+  site. ⚠️ Por isso os QR JÁ IMPRESSOS são reconhecidos sem reimprimir (os links do QR não mudaram). `encomenda` =
+  vindo do Cardápio Vivo.
+- O SERVIDOR classifica (`services/app_metricas.classificar`): o que o site afirma (lista fechada; origem inventada =
+  direto), o domínio de onde veio (Instagram, Facebook, WhatsApp, TikTok, Google, outros buscadores, e-mail; pacote
+  `com.instagram…` do Android), o navegador embutido (Instagram, FBAN/FBAV, TikTok) e, sem nada, "direto". Domínio da
+  própria casa não é origem. Aparelho e sistema saem do User-Agent, que é descartado. Robô (bot/crawl/preview) não grava.
+- Uma visita por sessão (índice único parcial `ux_app_evento_visita`): F5 e a volta do Cardápio Vivo não contam de
+  novo. Catálogo/seção/prato repetido em menos de 2 min (F5, voltar) também não. Catálogo de outra loja vira nulo.
+- Eventos: visita, tela (`ir()`), catalogo (`abrirCatalogo`, o link do PDF e o QR que abre PDF), secao, prato, clique
+  (WhatsApp, Como chegar, avaliação, telefone, Instagram), reserva_feita, pedido_feito (inclusive o do Pix),
+  vale_comprado, checkin, cadastro (`cadastro_novo`).
+- **Tela** `/reservas/app/metricas` (abas Configuração | Métricas em `reservas/app/abas.tsx`), `reservas.configurar`,
+  loja do topo, período na URL (`de`/`ate`, atalhos 7/30/90 dias, este mês, mês passado), comparando com o período
+  anterior de mesmo tamanho. `GET /reservas/app/metricas?inicio&fim` (máx. 1 ano): números, de onde vieram (grupos +
+  tabela com domínios, conversão por origem), cada cardápio (aberturas, visitas, pessoas, via QR, leituras do QR dele,
+  detalhe com origem, seções e pratos), visitas por dia (QR × outras), funil, telas, hora, dia da semana, pratos,
+  cliques, aparelho/sistema/idioma/app instalado, o Cardápio Vivo (`cardapio_sessoes`: mesa = QR da mesa; top 10
+  catálogos e 12 mesas) e a conferência com reservas/pedidos `origem='SITE'` que entraram de verdade.
+- **Links para divulgar**: `site_url/?loja=N&o=instagram|whatsapp|facebook|google|tiktok|email|link`, com Copiar.
+- Relatório `app-metricas` (Imprimir). Retenção: 25 meses, no job diário do Cardápio Vivo (`cardapio_vivo.reter`).
+- Cobertura: `smoke_app_metricas.py` (43) e `verificar-app-metricas.mjs` (17, na bateria).

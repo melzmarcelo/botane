@@ -1,6 +1,7 @@
 """Modelos do módulo de Reservas — por enquanto, só a configuração da loja."""
 
 from datetime import date, time
+from uuid import UUID
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -450,3 +451,29 @@ class AppDeReservas(BaseModel):
     cor_topo: str | None = Field(default=None, max_length=7)
     cor_principal: str | None = Field(default=None, max_length=7)
     cor_fundo: str | None = Field(default=None, max_length=7)
+
+
+# ---------------------------------------------------------------- 192: métricas do app
+
+class EventoDoApp(BaseModel):
+    """Um evento do site do cliente. ⚠️ Sem dado pessoal: `alvo` é a tela, a seção, o prato ou o link."""
+
+    tipo: Literal["visita", "tela", "catalogo", "secao", "prato", "clique",
+                  "reserva_feita", "pedido_feito", "vale_comprado", "checkin", "cadastro"]
+    alvo: str | None = Field(None, max_length=80)
+    catalogo: int | None = Field(None, ge=1)
+    # Só na visita:
+    origem: str | None = Field(None, max_length=24, pattern=r"^[a-z-]+$")
+    referencia: str | None = Field(None, max_length=120)
+    novo: bool | None = None
+    idioma: str | None = Field(None, pattern="^(pt|en|de)$")
+    instalado: bool | None = None
+    idade_ms: int | None = Field(None, ge=0)
+
+
+class LoteDoApp(BaseModel):
+    """O que o site manda em lote (`fetch keepalive` com `text/plain`, ver a rota)."""
+
+    visitante: UUID
+    sessao: UUID
+    eventos: list[EventoDoApp] = Field(min_length=1, max_length=200)

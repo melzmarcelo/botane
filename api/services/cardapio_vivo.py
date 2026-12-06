@@ -1041,6 +1041,9 @@ def reter(cur, hoje=None) -> dict:
             """DELETE FROM cardapio_sessoes s WHERE s.id_unidade = %s AND s.ultimo < %s
                  AND NOT EXISTS (SELECT 1 FROM cardapio_eventos e WHERE e.id_sessao = s.id)""",
             (loja["id"], limite))
+    # 192: as métricas do app (o site) pegam carona neste job diário — 25 meses de bruto.
+    from services import app_metricas
+    apagados += app_metricas.reter(cur, hoje)
     return {"agregados": agregados, "apagados": apagados}
 
 

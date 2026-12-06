@@ -1612,6 +1612,122 @@ let LOJA = document.documentElement.dataset.loja || "1";
    catálogo em QUALQUER situação, pela rota de dentro (com o login do sistema, que mora no
    mesmo endereço: `/portal`), e o "enviar" vira um TESTE que o servidor confere e não grava. */
 const PREVIA = Number(new URLSearchParams(location.search).get("previa")) || null;
+
+/* ===========================================================================
+   🔑 **As métricas do app** (192, pedido do dono de 06/12/2026: *"quantas vezes cada catálogo/cardápio
+   foi acessado … se foi pelo QR code ou vindo de outro lugar"*). Aparecem em Portal de Clientes ▸ App ▸
+   Métricas.
+   - **Sem dado pessoal**: o visitante é um id aleatório deste navegador (localStorage) e a sessão, desta
+     aba (sessionStorage, nova depois de 30 min parada). Nada de telefone ou nome.
+   - **A origem é lida AQUI, antes de `lerQrDaMesa` limpar o endereço**: o `o=` dos links de divulgação;
+     sem ele, o tipo do QR pelo endereço (`checkin` = fidelidade, `catalogo` = cardápio, `#reserva` =
+     reserva, só `loja` = site — vale também para os QR já impressos). O resto (de qual domínio veio, o
+     navegador do Instagram…) quem classifica é o servidor.
+   - Lote a cada 8 s e ao sair da página (`fetch keepalive`, `text/plain`: sem preflight entre origens).
+   - ⚠️ Fora na prévia (`?previa=`). Falha de rede é silenciosa: métrica nunca atrapalha o cliente.
+   =========================================================================== */
+const medir = (() => {
+  const q = new URLSearchParams(location.search);
+  const ligado = !PREVIA;
+  const limpa = (s) => String(s || "").toLowerCase().replace(/[^a-z-]/g, "").slice(0, 24);
+  let origem = limpa(q.get("o") || q.get("utm_source")) || null;
+  if (!origem) {
+    if (q.get("encomenda")) origem = "cardapio-vivo";
+    else if (q.get("checkin")) origem = "qr-fidelidade";
+    else if (q.get("catalogo") && q.get("loja")) origem = "qr-cardapio";
+    else if (q.get("loja")) origem = location.hash === "#reserva" ? "qr-reserva" : "qr-site";
+  }
+  const catalogoDoLink = Number(q.get("catalogo")) || null;
+  let referencia = null;
+  try {
+    if (document.referrer) {
+      const u = new URL(document.referrer);
+      referencia = (u.hostname || u.protocol).slice(0, 120);
+    }
+  } catch { /* referência ilegível: fica sem */ }
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+    : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
+        (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16)));
+  let visitante = null, novo = false;
+  try {
+    visitante = localStorage.getItem("botane.visitante");
+    if (!visitante) { visitante = uuid(); novo = true; localStorage.setItem("botane.visitante", visitante); }
+  } catch { visitante = uuid(); novo = true; }
+  const OCIOSA = 30 * 60 * 1000;
+  let sessao = null, jaVisitou = false;
+  try {
+    const s = JSON.parse(sessionStorage.getItem("botane.metricas") || "null");
+    // A aba que volta do Cardápio Vivo, ou um F5, continua a mesma visita.
+    if (s && s.id && Date.now() - s.ultimo < OCIOSA) { sessao = s.id; jaVisitou = !!s.visitou; }
+  } catch { /* sem memória: uma visita por abertura */ }
+  if (!sessao) sessao = uuid();
+  const guardar = () => {
+    try { sessionStorage.setItem("botane.metricas", JSON.stringify({ id: sessao, ultimo: Date.now(), visitou: jaVisitou })); }
+    catch { /* sem memória */ }
+  };
+  guardar();
+  let fila = [], pronto = false, ultimaTela = null;
+  const vistos = new Map();
+  function enviar() {
+    if (!ligado || !pronto || !fila.length) return;
+    const agora = Date.now();
+    const lote = fila.splice(0, 60).map((e) => ({ ...e, idade_ms: agora - e.t, t: undefined }));
+    guardar();
+    try {
+      fetch(`${API}/publico/${LOJA}/app-eventos`, {
+        method: "POST", keepalive: true, headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ visitante, sessao, eventos: lote }),
+      }).catch(() => {});
+    } catch { /* métrica nunca atrapalha */ }
+    if (fila.length) enviar();
+  }
+  function medir(tipo, alvo, catalogo) {
+    if (!ligado) return;
+    // O mesmo catálogo/prato/seção de novo em menos de 2 min (F5, voltar) não conta outra vez.
+    if (tipo === "catalogo" || tipo === "prato" || tipo === "secao") {
+      const k = `${tipo}|${alvo || ""}|${catalogo || ""}`;
+      if (Date.now() - (vistos.get(k) || 0) < 120000) return;
+      vistos.set(k, Date.now());
+    }
+    fila.push({ tipo, alvo: alvo ? String(alvo).slice(0, 80) : undefined, catalogo: catalogo || undefined, t: Date.now() });
+    if (fila.length >= 20) enviar();
+  }
+  medir.tela = (nome) => {
+    if (nome === ultimaTela) return;
+    ultimaTela = nome;
+    medir("tela", nome);
+  };
+  /** A loja está decidida: a visita sai (uma por sessão) e a fila começa a andar. */
+  medir.comecar = () => {
+    if (!ligado || pronto) { pronto = true; return; }
+    pronto = true;
+    if (!jaVisitou) {
+      jaVisitou = true;
+      let instalado = false;
+      try { instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch { /* */ }
+      fila.unshift({ tipo: "visita", origem: origem || undefined, referencia: referencia || undefined, novo,
+                     idioma: IDIOMA, instalado, catalogo: origem === "qr-cardapio" ? catalogoDoLink || undefined : undefined,
+                     alvo: (location.hash || "#inicio").slice(1), t: Date.now() });
+    }
+    enviar();
+  };
+  setInterval(enviar, 8000);
+  addEventListener("pagehide", enviar);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") enviar(); });
+  // Os cliques que saem do app: WhatsApp, mapa, avaliação, telefone, Instagram, PDF do cardápio.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    const h = a.getAttribute("href") || "";
+    if (a.dataset.catalogo) return medir("catalogo", null, Number(a.dataset.catalogo));
+    if (a.id === "avaliar-google") return medir("clique", "avaliacao");
+    if (a.id === "como-chegar" || /google\.[^/]+\/maps|maps\.app\.goo|maps\.apple/.test(h)) return medir("clique", "como-chegar");
+    if (/wa\.me|whatsapp\.com/.test(h)) return medir("clique", "whatsapp");
+    if (/^tel:/.test(h)) return medir("clique", "telefone");
+    if (/instagram\.com/.test(h)) return medir("clique", "instagram");
+  }, true);
+  return medir;
+})();
 /** A pessoa escolheu a casa nesta aba (ou só há uma, e não houve o que escolher). */
 let lojaEscolhida = false;
 /** As casas que recebem pelo site, para o seletor e o "trocar de loja". */
@@ -2214,6 +2330,7 @@ function ir(nome) {
   if (location.hash !== "#" + nome) history.pushState({ tela: nome }, "", "#" + nome);
   // 🔑 Layout novo: a capa só no início (CSS lê o `data-tela`), e a aba acesa.
   document.body.dataset.telaAtual = nome;
+  medir.tela(nome);
   marcarAba(nome);
   atualizarBarra(nome);
 }
@@ -2778,6 +2895,7 @@ async function carregarCatalogos() {
 
 /** Abre um catálogo pelo botão da página inicial. */
 async function abrirCatalogo(c, { semFeed = false } = {}) {
+  medir("catalogo", null, c.id);
   if (c.exige_cadastro && !eu.identificado) return identificarPara(c);
   // 🔑 **O Cardápio Vivo abre o FEED, não a tela de seções** (pedido do dono,
   // 14/10/2026: "ao acessar pelo site, ficaríamos naquela mesma estrutura").
@@ -2988,6 +3106,7 @@ function desenharPrato(item, parte = "") {
  */
 let fechandoPrato = false;
 function abrirPrato(item, parte) {
+  medir("prato", item.nome, aberto && aberto.id);
   const d = $("#prato-aberto");
   d.classList.toggle("com-foto", !!item.foto);
   d.innerHTML = `
@@ -3037,6 +3156,7 @@ function desenharLista(caixa, itens, idCategoria, idSubcategoria, parte) {
 function abrirSecao(indice) {
   const c = cardapio.categorias[indice];
   if (!c) return;
+  medir("secao", c.nome, aberto && aberto.id);
   if (aberto) { aberto.secao = indice; lembrar(); }
   fecharBusca();
   pintarCapa($("#heroi-secao"), fotoDaSecao(c));
@@ -3655,6 +3775,7 @@ async function enviarPedido() {
     `Olá! Fiz o pedido nº ${r.numero} pelo site e quero combinar o pagamento.`);
   $("#zap-pedido").innerHTML = zap
     ? `<a class="item destaque" href="${zap}" target="_blank" rel="noopener">Combinar o pagamento pelo WhatsApp</a>` : "";
+  medir("pedido_feito", null, aberto && aberto.id);
   ir("pedido-pronto");
 }
 
@@ -3750,6 +3871,7 @@ function mostrarPixDoPedido(p, recemEnviado) {
     $("#pedido-enviar-comprovante").textContent = p.comprovante_enviado ? t("Trocar o comprovante") : t("Enviar o comprovante");
   }
   avisar("#aviso-pedido-pix", "");
+  if (recemEnviado) medir("pedido_feito", null, aberto && aberto.id);
   ir("pedido-pix");
 }
 
@@ -3906,6 +4028,7 @@ async function pedirVale() {
   valeEscolha.assinatura = null;
   $("#vale-presenteia").value = "";
   $("#vale-recebe").value = "";
+  medir("vale_comprado");
   mostrarCompra(r);
 }
 
@@ -4310,6 +4433,7 @@ async function identificarParaCatalogo() {
     return avisar("#aviso-quem", e.mensagem || "Não conseguimos conferir seu cadastro.");
   }
   $("#avancar").disabled = false;
+  if (quem && quem.cadastro_novo) medir("cadastro");
   eu.cadastrado = true;
   eu.identificado = true;
   eu.nome = quem.nome || eu.nome;
@@ -4584,6 +4708,7 @@ async function fazerCheckin() {
   }
   $("#fazer-checkin").disabled = false;
   desenharCartao(r);
+  medir("checkin");
   avisar("#aviso-fidelidade", r.premio_novo
     ? t("🎉 Cartão completo! Você ganhou: {premio}. Ele vale a partir da sua próxima "
       + "visita — mostre o código {codigo} no caixa.", r.premio_novo)
@@ -4826,6 +4951,7 @@ $("#confirmar").addEventListener("click", async () => {
         zap ? " " + t("Precisando mudar alguma coisa,") + falar : ""}</span>`
     : `<span>${t("Recebemos seu pedido — a casa confirma em seguida.")}${
         zap ? " " + t("Se preferir adiantar,") + falar : ""}</span>`;
+  medir("reserva_feita");
   ir("pronto");
 });
 
@@ -5036,6 +5162,7 @@ function mostrarLojaAtual() {
 /** Tudo o que é DA LOJA: casa, cardápios, reserva — depois de saber qual é. */
 function carregarLoja() {
   lojaCarregada = true;
+  medir.comecar();
   $("#estado").hidden = false;
   mostrarLojaAtual();
   const aceita = saberSeAceita();
@@ -5186,6 +5313,8 @@ async function restaurarTela() {
     if (catalogoDoQr === c.id && c.origem !== "PRODUTOS" && !c.exige_cadastro
         && c.arquivo_url) {
       catalogoDoQr = null;
+      medir("catalogo", null, c.id);
+      medir.comecar();
       location.assign(`${API}${c.arquivo_url}`);
       return;
     }

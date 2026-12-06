@@ -1334,3 +1334,29 @@ async def comprovante_do_pedido(id_unidade: int, token: str, pedido: Request,
                             depois={"tipo": tipo, "trocou": bool(velho)}, id_unidade=id_unidade)
         return pedidos_servico.publico(cur, p["id"])
 
+
+
+# ---------------------------------------------------------------- 192: métricas do app
+
+@router.post("/{id_unidade}/app-eventos", status_code=204)
+async def eventos_do_app(id_unidade: int, pedido: Request) -> Response:
+    """O lote de eventos do site (a aba Métricas do App, pedido do dono de 06/12/2026).
+
+    ⚠️ **`text/plain`, de propósito**, como os eventos do Cardápio Vivo: é o tipo que o navegador
+    manda entre origens (site em app.*, API em sistema.*) sem preflight, e com `keepalive` o lote
+    chega mesmo com a aba fechando. O JSON é lido à mão e validado pelo modelo.
+    """
+    from pydantic import ValidationError
+    from models.reservas import LoteDoApp
+    from services import app_metricas
+    corpo = await pedido.body()
+    if len(corpo) > 32 * 1024:
+        raise HTTPException(status_code=413, detail="Lote grande demais.")
+    try:
+        lote = LoteDoApp.model_validate_json(corpo)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Lote inválido.")
+    with get_cursor() as cur:
+        app_metricas.registrar(cur, id_unidade, lote.model_dump(), _de_onde_veio(pedido),
+                               pedido.headers.get("user-agent"))
+    return Response(status_code=204)
