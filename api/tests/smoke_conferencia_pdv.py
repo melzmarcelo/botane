@@ -80,9 +80,17 @@ from services.pdv import mapeadores  # noqa: E402
 
 c = mapeadores.cupom({"venda_id": 1, "dtmovimento": "2026-11-25T00:00:00", "tipovenda": "D",
                       "valortotal": 139.0, "valordesconto": 0, "valorentrega": 20.0,
-                      "valoracrescimo": 1.5, "itens": [], "formaPgtos": []})
+                      "valoracrescimo": 21.5, "itens": [], "formaPgtos": []})
 checar("valorentrega vira taxa_entrega", igual(c["taxa_entrega"], 20), c)
-checar("valoracrescimo vira acrescimo", igual(c["acrescimo"], 1.5), c)
+# 🔴 06/12/2026: o `valoracrescimo` do PDV já contém a entrega (cupons 1612032370 e 1612042516).
+checar("o acréscimo é o que passa da entrega (21,50 − 20,00)", igual(c["acrescimo"], 1.5), c)
+c = mapeadores.cupom({"venda_id": 3, "dtmovimento": "2026-12-03T00:00:00", "tipovenda": "D",
+                      "valorentrega": 35.0, "valoracrescimo": 35.0, "itens": [], "formaPgtos": []})
+checar("entrega 35 + acréscimo 35 (o caso real) = só a entrega",
+       igual(c["taxa_entrega"], 35) and igual(c["acrescimo"], 0), c)
+c = mapeadores.cupom({"venda_id": 4, "dtmovimento": "2026-12-03T00:00:00", "tipovenda": "B",
+                      "valoracrescimo": 5.0, "itens": [], "formaPgtos": []})
+checar("acréscimo sem entrega fica inteiro", igual(c["acrescimo"], 5), c)
 c0 = mapeadores.cupom({"venda_id": 2, "dtmovimento": "2026-11-25T00:00:00", "itens": []})
 checar("sem os campos, zero", igual(c0["taxa_entrega"], 0) and igual(c0["acrescimo"], 0), c0)
 

@@ -138,7 +138,12 @@ def cupom(bruto: dict) -> dict:
         # PDV os soma no que mostra como venda — sem eles a conferência de novembro ficou
         # R$ 325,00 abaixo do PDV (10 cupons de DELIVERY). Ficam FORA da receita.
         "taxa_entrega": _numero(_pega(bruto, "valorentrega", "valorEntrega")),
-        "acrescimo": _numero(_pega(bruto, "valoracrescimo", "valorAcrescimo")),
+        # 🔴 06/12/2026: o `valoracrescimo` do PDV JÁ CONTÉM a taxa de entrega. Os dois cupons de
+        # delivery relidos (03 e 04/12) vieram com entrega 35 + acréscimo 35 e entrega 30 + acréscimo 30,
+        # e o cliente pagou itens + 35 e itens + 30: somar os dois contava a taxa duas vezes. O acréscimo
+        # de verdade é o que passa da entrega.
+        "acrescimo": max(_numero(_pega(bruto, "valoracrescimo", "valorAcrescimo"))
+                         - _numero(_pega(bruto, "valorentrega", "valorEntrega")), Decimal("0")),
         "vendedor": (_pega(bruto, "nomeVendedor") or "")[:60] or None,
         "itens": [item(i) for i in (_pega(bruto, "itens", "Itens", padrao=[]) or [])],
         # 🔑 As finalizadoras (migração 160, pedido do dono de 24/11/2026). Vinham em todo
