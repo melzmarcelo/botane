@@ -713,6 +713,30 @@ try:
     checar("e a visão da rede não lhe mostra a filial", FILIAL not in lojas_vistas,
            (st, lojas_vistas))
 
+    print("\n13b. o produto com local de venda da MATRIZ, vendido na filial")
+    # 🔑 06/12/2026, no ar: a busca do PDV da filial deixava de fora todo cupom com produto que controla
+    # estoque, porque a baixa ia para o local do cadastro (da matriz) e o motor recusava ("local de outra loja").
+    st, p = chamar("POST", "/produtos", {
+        "codigo": f"DLA{marca}", "nome": f"AGUA DUAS LOJAS {marca}", "tipo": "REVENDA",
+        "um_estoque": "UN", "controla_estoque": True, "status": "ATIVO",
+        "id_local_padrao": local_m["id"], "id_local_venda": local_m["id"]}, token=token)
+    agua = (p or {}).get("id")
+    if agua:
+        produtos.append(agua)
+    checar("um produto nasce com o local de venda na matriz", st == 201 and bool(agua), (st, p))
+    chamar("POST", "/estoque/entradas", {"id_produto": agua, "quantidade": 5, "custo_unitario": 2,
+                                         "id_local": local_f["id"]}, token=token, unidade=FILIAL)
+    st, r = chamar("POST", "/vendas/importar", {"vendas": [{
+        "data": HOJE, "documento": f"DL-{marca}-AGUA", "origem": "MANUAL",
+        "itens": [{"id_produto": agua, "quantidade": 1, "valor_unitario": 5}]}]},
+        token=token, unidade=FILIAL)
+    checar("a filial vende o produto (a venda entra)",
+           st in (200, 201) and r.get("importadas") == 1 and not r.get("falhas"), (st, r))
+    checar("e a baixa sai do local da FILIAL onde ele está (5 -> 4)",
+           [(x["id_local"], float(x["quantidade"])) for x in saldos(agua, FILIAL)] == [(local_f["id"], 4.0)],
+           saldos(agua, FILIAL))
+    checar("sem tocar na matriz", perto(qtd(agua, MATRIZ), 0), qtd(agua, MATRIZ))
+
 finally:
     print("\n14. limpeza")
     st, vendas = chamar("GET", f"/vendas?busca=DL-{marca}", token=token, unidade=MATRIZ)

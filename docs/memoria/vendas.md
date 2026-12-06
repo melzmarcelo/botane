@@ -225,6 +225,13 @@
   têm aquele código no campo Filiais. ⚠️ Loja **sem** credencial consulta com a da matriz: a
   filial nova nasce sem integração, e é nela que se precisa do código. Cada loja leva só o
   próprio código.
+  🔴 **06/12/2026 — a filial perdia todo cupom com produto que controla estoque.** A baixa da venda
+  usava `coalesce(id_local_venda, id_local_padrao)` do cadastro, que é local da MATRIZ; o motor recusa
+  ("Este local de estoque é de outra loja") e o SAVEPOINT tirava o cupom inteiro. Só entravam cupons
+  sem nada estocável (10 de 26 no dia). A recusa ia para `falhas` da auditoria `vendas/importar`, e a
+  auditoria da integração só mostrava `importadas` + `repetidas` menores que `cupons`. Agora, fora da
+  loja dona do local, a baixa vai para `transferencias.local_sugerido` (onde há saldo aqui, senão o
+  principal) e a produção na hora para o principal da loja. Coberto em `smoke_duas_lojas` 13b.
   🔑 **O catálogo de endpoints não é público, mas apareceu em `GET /help`** — a página de ajuda
   do ASP.NET Web API, que **só responde com o Bearer token** (sem token dá 500). São 173 rotas
   com parâmetros e tipos. O que interessa está em **`docs/pdv-legal-api.md`**, e o HTML cru em

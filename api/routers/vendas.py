@@ -31,6 +31,7 @@ from services import vendas_motivos
 from services import precos
 from services import producao_agenda as agenda
 from services import gondolas
+from services import transferencias
 
 router = APIRouter(prefix="/vendas", tags=["vendas"])
 
@@ -589,10 +590,16 @@ def _baixar(cur, id_unidade: int, id_venda: int, venda, id_produto: int, quantid
                 documento=venda.documento, id_venda=id_venda)
             if feito:
                 r["produzido"] = 1
+            # 🔑 (06/12/2026) O local do cadastro é de UMA loja (a matriz). Na filial ele era recusado
+            # ("Este local de estoque é de outra loja") e o cupom INTEIRO ficava de fora da busca do PDV:
+            # só entravam os cupons sem nada que controla estoque. Fora da loja dona, vale onde o produto
+            # já tem saldo aqui, senão o local principal desta loja (`transferencias.local_sugerido`).
+            local = (feito or {}).get("id_local") or p_venda.get("id_local_padrao")
+            if local and motor_estoque._local_desta_loja(cur, local, id_unidade, None) is None:
+                local = transferencias.local_sugerido(cur, id_produto, id_unidade)
             motor_estoque.lancar(
                 cur, id_unidade=id_unidade,
-                id_local=(feito or {}).get("id_local")
-                         or p_venda.get("id_local_padrao"),
+                id_local=local,
                 id_produto=id_produto,
                 # 🔑 **Consumo interno sai como CONSUMO INTERNO** (095): é
                 # o que o põe na linha "dos quais: consumo interno" da

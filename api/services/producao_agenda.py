@@ -257,9 +257,12 @@ def producao_da_venda(cur, id_unidade: int, id_produto: int, quantidade,
     p = _produto(cur, id_produto)
     if p["modo_producao"] != "NA_HORA" or not p["id_ficha"]:
         return None
+    # 🔑 (06/12/2026) O local do cadastro é de UMA loja: na filial, o da matriz viraria recusa ("local de
+    # outra loja") e a venda inteira ficava de fora. Fora da loja dona, `None` = o local principal de quem vende.
+    local = motor._local_desta_loja(cur, id_local or p["id_local_padrao"], id_unidade, None)
     return motor.produzir(
         cur, id_unidade=id_unidade, id_produto=id_produto, quantidade=float(quantidade),
-        id_local=id_local or p["id_local_padrao"], id_usuario=id_usuario,
+        id_local=local, id_usuario=id_usuario,
         observacao=f"Venda {documento}" if documento else "Venda",
         id_venda=id_venda,
     )
