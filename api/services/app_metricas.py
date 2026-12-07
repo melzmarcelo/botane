@@ -230,17 +230,18 @@ def registrar(cur, id_unidade: int, lote: dict, ip: str | None, navegador: str |
 
 
 def vincular(cur, visitante: str, telefone: str) -> bool:
-    """🔑 195: liga este navegador ao cliente identificado — SÓ com o termo aceito na versão do histórico de acessos.
+    """🔑 195: liga este navegador ao cliente identificado.
 
-    ⚠️ O telefone não é gravado nos eventos: ele só acha o cadastro. Telefone inválido, sem cadastro ou sem o termo em
-    dia: não liga, calado (métrica nunca atrapalha o cliente nem diz quem existe).
+    🔑 **Decisão do dono (07/12/2026):** *"os clientes que já estão na base não precisam aceitar mais, somente os
+    novos"* — o vínculo vale para todo cadastro; o termo novo (que cita o histórico) é o que os NOVOS aceitam.
+    ⚠️ O telefone não é gravado nos eventos: ele só acha o cadastro. Telefone inválido ou sem cadastro: não liga,
+    calado (métrica nunca atrapalha o cliente nem diz quem existe).
     """
     from services import reserva_clientes as clientes
-    from services import termo_consentimento as termo
     fone = clientes.so_digitos(telefone)
     if len(fone) not in (10, 11):
         return False
-    cur.execute("SELECT id FROM reserva_clientes WHERE telefone = %s AND termo_versao = %s", (fone, termo.VERSAO))
+    cur.execute("SELECT id FROM reserva_clientes WHERE telefone = %s", (fone,))
     c = cur.fetchone()
     if not c:
         return False

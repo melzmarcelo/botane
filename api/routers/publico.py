@@ -259,7 +259,7 @@ def _aceite_do_termo(cur, id_cliente: int, aceitou: bool) -> None:
     if aceitou:
         clientes.aceitar_termo(cur, id_cliente)
     cur.execute("SELECT termo_versao FROM reserva_clientes WHERE id = %s", (id_cliente,))
-    if cur.fetchone()["termo_versao"] != termo.VERSAO:
+    if not termo.em_dia(cur.fetchone()["termo_versao"]):
         raise HTTPException(
             status_code=409,
             detail="Para participar da fidelidade, marque que está de acordo com o termo "
@@ -340,7 +340,7 @@ def checkin_fidelidade(id_unidade: int, corpo: CheckinDoSite, pedido: Request) -
             clientes.aceitar_termo(cur, id_cliente)
     with get_cursor() as cur:
         cur.execute("SELECT termo_versao FROM reserva_clientes WHERE id = %s", (id_cliente,))
-        if cur.fetchone()["termo_versao"] != termo.VERSAO:
+        if not termo.em_dia(cur.fetchone()["termo_versao"]):
             raise HTTPException(
                 status_code=409,
                 detail="Para participar da fidelidade, marque que está de acordo com o termo "

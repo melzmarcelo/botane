@@ -3,8 +3,8 @@
 --
 -- 🔑 As métricas (192) seguem anônimas: `app_eventos.visitante` é um id aleatório do navegador. Esta tabela só diz
 -- QUAL cliente se identificou naquele navegador — e o histórico dele são os eventos desses visitantes.
--- 🔑 **Só com consentimento**: o vínculo nasce apenas para quem aceitou o termo na versão que inclui o histórico de
--- acessos (`termo_consentimento.VERSAO` "2026-12-07"). Quem não aceitou continua anônimo.
+-- 🔑 O termo "2026-12-07" (que cita o histórico) é o que os cadastros NOVOS aceitam; por decisão do dono, os da base
+-- não precisam reaceitar e são ligados também.
 -- ⚠️ Apagar o cliente apaga o vínculo (CASCADE); os eventos continuam anônimos, como sempre foram.
 -- Idempotente.
 

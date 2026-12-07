@@ -17,9 +17,18 @@ para a versão a que disseram sim.
 # por isso quem aceitou a anterior aceita de novo antes do primeiro check-in.
 # "2026-09-24.3" acrescenta a localização no check-in (migração 092).
 # "2026-12-07" acrescenta o histórico de acessos ao app de quem está identificado (migração 195, pedido do dono:
-# "ligar as métricas ao usuário"). ⚠️ Finalidade nova: quem aceitou a anterior aceita de novo (no próximo check-in
-# da fidelidade, como nas versões .2 e .3), e só a partir daí o app liga os acessos ao cadastro.
+# "ligar as métricas ao usuário").
 VERSAO = "2026-12-07"
+
+# 🔑 **Decisão do dono (07/12/2026):** *"os clientes que já estão na base não precisam aceitar mais, somente os novos"*.
+# A versão nova vale para quem se cadastra daqui em diante; quem já aceitou a .3 continua EM DIA e não vê o termo de
+# novo. ⚠️ Comparar com `VERSAO` diretamente faria toda a base reaceitar a cada versão — use `em_dia`.
+VERSAO_EXIGIDA = "2026-09-24.3"
+
+
+def em_dia(versao: str | None) -> bool:
+    """A versão aceita basta? As versões são datas ISO com sufixo (".2", ".3"), e a ordem de texto é a do tempo."""
+    return bool(versao) and versao >= VERSAO_EXIGIDA
 
 
 def termo(casa: str, razao_social: str | None, email: str | None,

@@ -1727,11 +1727,13 @@ métricas ao usuário. Exemplo, histórico de acessos."*
   ACESSOS ao app (uma linha por visita: quando, quanto tempo, de onde veio, aparelho, cardápios, pratos, telas, cliques e o
   que fez). `app_metricas.historico_do_cliente`.
 - **O vínculo (195)**: `app_visitantes (visitante, id_cliente)`. O site manda `cliente` (o telefone de `eu`) no lote de
-  métricas; `app_metricas.vincular` liga o navegador ao cadastro SÓ se `termo_versao` = a atual. O telefone não vai para
-  os eventos. O histórico inclui o que o aparelho fez antes de se identificar. Retenção de 25 meses vale para o vínculo.
-- 🔴 **Termo "2026-12-07"** (o histórico de acessos é finalidade nova): quem aceitou a anterior aceita de novo no próximo
-  check-in da fidelidade (`precisa_termo`), como nas versões .2/.3 — até lá, os acessos dele ficam anônimos e a ficha diz
-  por quê. Cadastro novo já nasce com a versão nova.
+  métricas; `app_metricas.vincular` liga o navegador ao cadastro (qualquer cadastro). O telefone não vai para os eventos.
+  O histórico inclui o que o aparelho fez antes de se identificar. Retenção de 25 meses vale para o vínculo.
+- 🔴 **Termo "2026-12-07"** (cita o histórico de acessos). **Decisão do dono (07/12/2026): "os clientes que já estão na
+  base não precisam aceitar mais, somente os novos"** — a versão nova é a que o cadastro novo aceita; a base continua em
+  dia. `termo_consentimento.em_dia(versao)` (≥ `VERSAO_EXIGIDA` "2026-09-24.3") substituiu os `!= VERSAO` da fidelidade
+  (check-in, código do caixa, cartão e a mesa do Cardápio Vivo). ⚠️ Versão nova de termo NÃO deve comparar com `VERSAO`:
+  faria a base inteira reaceitar.
 - Cobertura: `smoke_app_metricas.py` seções 6 e 7 (60 no total).
 
 ## App ▸ Métricas: acessos, origem (QR ou outro lugar) e cada cardápio (192, 06/12/2026)

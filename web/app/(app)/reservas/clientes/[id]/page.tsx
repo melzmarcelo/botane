@@ -12,8 +12,8 @@ import { verCliente, type ClienteDetalhe, type VisitaDoApp } from "@/lib/reserva
  * A ficha de UM cliente do Portal: o cadastro, as reservas, os pedidos e o HISTÓRICO DE ACESSOS ao app.
  *
  * 🔑 Pedido do dono (07/12/2026): *"podemos até ligar as métricas ao usuário. Exemplo, histórico de acessos…"*.
- * ⚠️ O histórico só existe para quem aceitou o termo na versão que o inclui (195): os acessos ficam anônimos até lá, e
- * a ficha DIZ isso em vez de mostrar uma lista vazia que pareceria "nunca entrou".
+ * ⚠️ O histórico começa quando o cliente se identifica no app (195); antes disso a ficha DIZ isso, em vez de uma lista
+ * vazia que pareceria "nunca entrou". Os da base não precisam reaceitar o termo (decisão do dono, 07/12/2026).
  */
 
 const SITUACAO_RESERVA: Record<string, string> = {
@@ -107,10 +107,8 @@ export default function FichaDoCliente() {
               ) : <Vazio>Nenhum acesso guardado (o histórico guarda 25 meses).</Vazio>
             ) : (
               <Vazio>
-                {c.termo_do_historico
-                  ? "Ainda sem acesso registrado: o histórico começa na próxima vez que ele entrar no app identificado."
-                  : "Sem histórico: este cliente ainda não aceitou o termo que inclui os acessos ao app. Os acessos "
-                    + "dele ficam anônimos até ele aceitar (no próximo check-in da fidelidade ou num cadastro novo)."}
+                Ainda sem acesso registrado: o histórico começa na próxima vez que ele entrar no app identificado
+                (pelo telefone).
               </Vazio>
             )}
           </div>

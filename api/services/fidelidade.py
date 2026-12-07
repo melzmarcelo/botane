@@ -228,9 +228,10 @@ def cartao(cur, id_cliente: int) -> dict:
         "datas": sorted({d.isoformat() for d in abertas}),
         "hoje_ja_fez": hoje in abertas or _ja_fez_hoje(cur, id_cliente, hoje),
         "premios": premios,
-        # 🔑 LGPD: o termo em vigor cita a fidelidade; quem aceitou o anterior
-        # aceita de novo antes do primeiro check-in.
-        "precisa_termo": versao != termo.VERSAO,
+        # 🔑 LGPD: o termo em vigor cita a fidelidade; quem aceitou um anterior a ela
+        # aceita de novo antes do primeiro check-in. ⚠️ `em_dia`, não `!= VERSAO`: versão nova
+        # não obriga a base a reaceitar (decisão do dono, 07/12/2026).
+        "precisa_termo": not termo.em_dia(versao),
     }
 
 

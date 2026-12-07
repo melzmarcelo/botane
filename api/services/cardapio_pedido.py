@@ -190,7 +190,7 @@ def identificar(cur, mesa: dict, corpo, posicao: dict | None, exige_completo: bo
     if not fidelidade.ligada(cur, id_unidade):
         return resposta
     cur.execute("SELECT termo_versao FROM reserva_clientes WHERE id = %s", (cliente["id"],))
-    if cur.fetchone()["termo_versao"] != termo.VERSAO:
+    if not termo.em_dia(cur.fetchone()["termo_versao"]):
         if not getattr(corpo, "aceite_termo", False):
             resposta["fidelidade"] = {"precisa_termo": True}
             return resposta
