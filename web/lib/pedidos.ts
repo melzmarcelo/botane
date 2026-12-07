@@ -26,6 +26,10 @@ export type ConfigPedidos = {
   chave_pix_loja?: boolean;
   /** 189: a loja do catálogo — o aviso leva ao cadastro dela, onde mora a chave Pix. */
   id_unidade?: number;
+  /** 198: o produto "Taxa de entrega" cuja tabela (cidade/bairro, por loja) dá a taxa; nulo = a taxa fixa. */
+  id_produto_entrega?: number | null;
+  /** 198: entrega grátis a partir deste subtotal; nulo = nunca. */
+  entrega_gratis_acima?: number | null;
 };
 
 export type PedidoResumo = {

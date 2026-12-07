@@ -97,6 +97,8 @@ class ProdutoBase(BaseModel):
     integrado_pdv: bool = False
     # 🔑 194: o caixa digita o valor na hora (entrega, vale-presente). Não tem preço a conferir.
     preco_no_caixa: bool = False
+    # 🔑 198: serviço que é a taxa de entrega (ganha a aba Entrega: cidades e bairros por loja).
+    taxa_entrega: bool = False
     observacao: str | None = None
     # 🔑 **O que o CLIENTE lê sobre este produto** (migração 083, pedido do dono:
     # *"criar uma nova aba chamada Catálogo. Nesta aba teremos Foto e um campo
@@ -411,6 +413,7 @@ class ProdutoResponse(BaseModel):
     codigo_pdv: str | None = None
     integrado_pdv: bool | None = None
     preco_no_caixa: bool = False
+    taxa_entrega: bool = False
     # Os códigos EXTRAS do cardápio que apontam para este produto: "ENTREGA" tem
     # quatro na conta real, e um campo só perderia três.
     apelidos_pdv: list[str] = []

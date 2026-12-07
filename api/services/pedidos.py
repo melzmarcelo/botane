@@ -25,6 +25,7 @@ from fastapi import HTTPException
 
 from config import FUSO_DA_CASA
 from services.custos import dec
+from services import entrega
 from services import item_do_pedido
 
 ORIGEM_PRODUTOS = "PRODUTOS"
@@ -41,7 +42,9 @@ _CENTAVO = Decimal("0.01")
 
 _PADRAO = {"aceita": False, "retirada": True, "entrega": False, "taxa_entrega": 0.0,
            "pedido_minimo": 0.0, "antecedencia_min": 30, "antecedencia_max_dias": 7,
-           "pagamentos": ["RETIRADA"], "texto_pagamento": None, "pix_modos": []}
+           "pagamentos": ["RETIRADA"], "texto_pagamento": None, "pix_modos": [],
+           # 198: a taxa pela tabela do produto de entrega, e a entrega grátis acima de um valor.
+           "id_produto_entrega": None, "entrega_gratis_acima": None}
 
 # O preço vigente: o da LOJA primeiro, o da casa depois — a MESMA cascata do cardápio
 # público (`routers/publico._montar_cardapio`). Uma segunda regra cobraria diferente do site.
@@ -79,6 +82,8 @@ def config(cur, id_catalogo: int) -> dict:
     c["pedido_minimo"] = _num(c["pedido_minimo"])
     c["pagamentos"] = list(c["pagamentos"] or [])
     c["pix_modos"] = list(c.get("pix_modos") or [])
+    c["entrega_gratis_acima"] = (_num(c["entrega_gratis_acima"])
+                                 if c.get("entrega_gratis_acima") is not None else None)
     return c
 
 
@@ -132,13 +137,22 @@ def salvar_config(cur, id_catalogo: int, dados: dict) -> dict:
                                 detail=f"Com só o Pix pelo app, “{', '.join(sem)}” ficaria sem forma de pagamento.")
     else:
         dados["pix_modos"] = []
+    # 🔑 198: o produto da taxa tem de ser um marcado como "Taxa de entrega".
+    if dados.get("id_produto_entrega"):
+        cur.execute("SELECT taxa_entrega FROM produtos WHERE id = %s", (dados["id_produto_entrega"],))
+        p = cur.fetchone()
+        if not p or not p["taxa_entrega"]:
+            raise HTTPException(status_code=422,
+                                detail="O produto escolhido não está marcado como “Taxa de entrega”.")
     cur.execute(
         """INSERT INTO catalogo_pedidos_config
                (id_catalogo, aceita, retirada, entrega, taxa_entrega, pedido_minimo,
-                antecedencia_min, antecedencia_max_dias, pagamentos, texto_pagamento, pix_modos)
+                antecedencia_min, antecedencia_max_dias, pagamentos, texto_pagamento, pix_modos,
+                id_produto_entrega, entrega_gratis_acima)
            VALUES (%(c)s, %(aceita)s, %(retirada)s, %(entrega)s, %(taxa_entrega)s,
                    %(pedido_minimo)s, %(antecedencia_min)s, %(antecedencia_max_dias)s,
-                   %(pagamentos)s, %(texto_pagamento)s, %(pix_modos)s)
+                   %(pagamentos)s, %(texto_pagamento)s, %(pix_modos)s,
+                   %(id_produto_entrega)s, %(entrega_gratis_acima)s)
            ON CONFLICT (id_catalogo) DO UPDATE SET
                aceita = EXCLUDED.aceita, retirada = EXCLUDED.retirada,
                entrega = EXCLUDED.entrega, taxa_entrega = EXCLUDED.taxa_entrega,
@@ -146,9 +160,12 @@ def salvar_config(cur, id_catalogo: int, dados: dict) -> dict:
                antecedencia_min = EXCLUDED.antecedencia_min,
                antecedencia_max_dias = EXCLUDED.antecedencia_max_dias,
                pagamentos = EXCLUDED.pagamentos, texto_pagamento = EXCLUDED.texto_pagamento,
-               pix_modos = EXCLUDED.pix_modos, atualizado_em = now()""",
+               pix_modos = EXCLUDED.pix_modos, id_produto_entrega = EXCLUDED.id_produto_entrega,
+               entrega_gratis_acima = EXCLUDED.entrega_gratis_acima, atualizado_em = now()""",
         dados | {"c": id_catalogo,
-                 "texto_pagamento": (dados.get("texto_pagamento") or "").strip() or None},
+                 "texto_pagamento": (dados.get("texto_pagamento") or "").strip() or None,
+                 "id_produto_entrega": dados.get("id_produto_entrega"),
+                 "entrega_gratis_acima": dados.get("entrega_gratis_acima")},
     )
     return config(cur, id_catalogo)
 
@@ -225,6 +242,8 @@ def config_publica(cur, id_unidade: int, id_catalogo: int) -> dict | None:
     return {
         "modos": [{"valor": m, "rotulo": MODOS[m]} for m in modos],
         "taxa_entrega": cfg["taxa_entrega"] if cfg["entrega"] else 0.0,
+        # 🔑 198: com a tabela do produto de entrega, o app pede o endereço em campos e mostra a taxa da cidade/bairro.
+        "entrega": entrega.regras_publicas(cur, cfg, id_unidade) if cfg["entrega"] else None,
         "pedido_minimo": cfg["pedido_minimo"],
         "antecedencia_min": cfg["antecedencia_min"],
         "antecedencia_max_dias": cfg["antecedencia_max_dias"],
@@ -348,7 +367,14 @@ def testar(cur, id_unidade: int, id_catalogo: int, dados: dict) -> dict:
     cfg = config(cur, id_catalogo)
     linhas = montar_linhas(cur, id_unidade, id_catalogo, dados["itens"])
     modo = dados.get("modo") or "RETIRADA"
-    taxa = dec(cfg["taxa_entrega"]) if modo == "ENTREGA" else Decimal(0)
+    taxa = Decimal(0)
+    if modo == "ENTREGA":
+        # 198: a taxa da cidade/bairro escolhidos; sem cidade na prévia, a primeira da tabela.
+        id_cidade = dados.get("id_cidade")
+        if not id_cidade and entrega.por_endereco(cur, cfg, id_unidade):
+            id_cidade = entrega.tabela(cur, cfg["id_produto_entrega"], id_unidade)[0]["id_cidade"]
+        subtotal = sum((dec(l["total"]) for l in linhas), Decimal(0))
+        taxa = entrega.calcular(cur, cfg, id_unidade, subtotal, id_cidade, dados.get("id_bairro"))["taxa"]
     tot = _totais(linhas, taxa)
     return {
         "teste": True, "aceita": cfg["aceita"],
@@ -376,6 +402,17 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
     modo = dados["modo"]
     if not cfg[modo.lower()]:
         raise HTTPException(status_code=400, detail=f"{MODOS[modo]} não está disponível.")
+    # 🔑 198: com a tabela de entrega, o endereço vem em campos (guardado ou novo) — é dele que sai a taxa.
+    tabela = modo == "ENTREGA" and entrega.por_endereco(cur, cfg, id_unidade)
+    endereco_ok = None
+    if tabela:
+        if dados.get("id_endereco"):
+            endereco_ok = entrega.endereco_do_cliente(cur, cliente["id"], dados["id_endereco"])
+        elif dados.get("endereco_novo"):
+            endereco_ok = entrega.montar_endereco(cur, dados["endereco_novo"])
+        else:
+            raise HTTPException(status_code=400, detail="Escolha ou informe o endereço de entrega.")
+        dados["endereco"] = entrega.texto_do_endereco(endereco_ok)
     if modo == "ENTREGA" and not dados.get("endereco"):
         raise HTTPException(status_code=400, detail="Informe o endereço de entrega.")
     if dados["forma_pagamento"] not in cfg["pagamentos"]:
@@ -386,27 +423,46 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
     quando = _conferir_quando(cur, id_unidade, cfg, dados.get("para_quando"))
 
     linhas = montar_linhas(cur, id_unidade, id_catalogo, dados["itens"])
-    taxa = dec(cfg["taxa_entrega"]) if modo == "ENTREGA" else Decimal(0)
+    subtotal = sum((dec(l["total"]) for l in linhas), Decimal(0))
+    taxa = Decimal(0)
+    if modo == "ENTREGA":
+        # 198: pela tabela (cidade/bairro) ou a taxa fixa de antes; e a entrega grátis acima do valor do catálogo.
+        taxa = entrega.calcular(cur, cfg, id_unidade, subtotal,
+                                endereco_ok["id_cidade"] if endereco_ok else None,
+                                endereco_ok["id_bairro"] if endereco_ok else None)["taxa"]
     tot = _totais(linhas, taxa)
     if tot["subtotal"] < dec(cfg["pedido_minimo"]):
         raise HTTPException(
             status_code=400,
             detail=f"O pedido mínimo é R$ {cfg['pedido_minimo']:.2f}".replace(".", ",") + ".")
 
+    # 198: o endereço novo marcado para guardar entra na lista do cliente; o guardado marca o uso.
+    id_endereco = None
+    if endereco_ok:
+        if endereco_ok.get("id"):
+            id_endereco = endereco_ok["id"]
+        elif (dados.get("endereco_novo") or {}).get("salvar", True):
+            id_endereco = entrega.guardar_endereco(cur, cliente["id"], endereco_ok)
+        if id_endereco:
+            cur.execute("UPDATE cliente_enderecos SET usado_em = now() WHERE id = %s", (id_endereco,))
+
     numero = _proximo_numero(cur, id_unidade)
     import secrets
     cur.execute(
         """INSERT INTO pedidos (id_unidade, numero, id_catalogo, id_cliente, nome, telefone,
                                 modo, endereco, para_quando, forma_pagamento, observacao,
-                                subtotal, taxa_entrega, total, chave, token)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                subtotal, taxa_entrega, total, chave, token,
+                                id_cidade_entrega, id_bairro_entrega, id_endereco)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            RETURNING id""",
         (id_unidade, numero, id_catalogo, cliente["id"], cliente["nome"], cliente["telefone"],
          modo, dados.get("endereco") if modo == "ENTREGA" else None, quando,
          dados["forma_pagamento"], dados.get("observacao"), tot["subtotal"], taxa,
          tot["total"], dados["chave"],
          # 188: o pedido com Pix é acompanhado pelo token (o Pix e o comprovante), como o vale.
-         secrets.token_urlsafe(24) if pix else None),
+         secrets.token_urlsafe(24) if pix else None,
+         endereco_ok["id_cidade"] if endereco_ok else None,
+         endereco_ok["id_bairro"] if endereco_ok else None, id_endereco),
     )
     id_pedido = cur.fetchone()["id"]
     _gravar_itens(cur, id_pedido, linhas)

@@ -1570,3 +1570,7 @@ informações não deixa alterar"*.
   refeitos a cada salvar. Aviso de saldo abaixo do mínimo. No celular vem antes dos campos.
 - Cobertura: `verificar-cadastro-produto.mjs` (12); o bloco do PDV em `verificar.mjs` passou a
   exigir a caixa travada com o envio desligado.
+
+- 🔑 **Taxa de entrega (198, 07/12/2026)**: serviço com `produtos.taxa_entrega` ganha a aba Entrega (cidades e bairros
+  por loja). A regra e as cidades/bairros oficiais (197) estão em [`catalogos.md`](catalogos.md), seção "Taxa de entrega
+  por cidade e bairro".

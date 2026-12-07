@@ -268,6 +268,15 @@ def identificar(cur, id_unidade: int, corpo, exige_completo: bool) -> dict:
     telefone = telefone_valido(corpo.telefone)
     nascimento = _nascimento_valido(getattr(corpo, "nascimento", None))
     aceitou = bool(getattr(corpo, "aceite_termo", False))
+    # 🔑 197 (pedido do dono, 07/12/2026: "podemos fazer uma busca fixa"): a cidade vem da LISTA OFICIAL. O texto
+    # ("blumenau", "Blumenau/SC") vira a cidade da lista com o código do IBGE; fora da lista, 422 dizendo o que fazer.
+    cidade_ok = None
+    if (getattr(corpo, "cidade", None) or "").strip():
+        from services import entrega
+        cidade_ok = entrega.cidade_pelo_nome(cur, corpo.cidade)
+        if not cidade_ok:
+            raise HTTPException(status_code=422,
+                                detail="Escolha a cidade na lista (comece a digitar e toque no nome).")
 
     cur.execute(
         """SELECT id, nome, genero, cidade FROM reserva_clientes
@@ -288,6 +297,7 @@ def identificar(cur, id_unidade: int, corpo, exige_completo: bool) -> dict:
         cur.execute(
             """UPDATE reserva_clientes
                   SET genero = COALESCE(genero, %s),
+                      id_cidade = CASE WHEN cidade IS NULL THEN %s ELSE id_cidade END,
                       cidade = COALESCE(cidade, %s),
                       nascimento = COALESCE(nascimento, %s),
                       termo_aceito_em = CASE WHEN %s AND termo_versao IS DISTINCT FROM %s
@@ -295,8 +305,8 @@ def identificar(cur, id_unidade: int, corpo, exige_completo: bool) -> dict:
                       termo_versao = CASE WHEN %s THEN %s ELSE termo_versao END,
                       atualizado_em = now()
                 WHERE id = %s""",
-            (corpo.genero, (corpo.cidade or "").strip() or None, nascimento,
-             aceitou, termo.VERSAO, aceitou, termo.VERSAO, achado["id"]),
+            (corpo.genero, cidade_ok["id"] if cidade_ok else None, cidade_ok["nome"] if cidade_ok else None,
+             nascimento, aceitou, termo.VERSAO, aceitou, termo.VERSAO, achado["id"]),
         )
         return {"id": achado["id"], "nome": achado["nome"], "telefone": telefone,
                 "novo": False}
@@ -308,7 +318,7 @@ def identificar(cur, id_unidade: int, corpo, exige_completo: bool) -> dict:
         faltando = []
         if not corpo.genero:
             faltando.append("gênero")
-        if not (corpo.cidade or "").strip():
+        if not cidade_ok:
             faltando.append("cidade")
         if not nascimento:
             faltando.append("data de nascimento")
@@ -334,13 +344,14 @@ def identificar(cur, id_unidade: int, corpo, exige_completo: bool) -> dict:
     # mesmo celular tocando "cadastrar" ao mesmo tempo passam as duas pela
     # consulta acima; quem decide é o índice único, como manda a regra 8.
     cur.execute(
-        """INSERT INTO reserva_clientes (id_unidade, telefone, nome, genero, cidade,
+        """INSERT INTO reserva_clientes (id_unidade, telefone, nome, genero, cidade, id_cidade,
                                          nascimento, termo_aceito_em, termo_versao)
-           VALUES (%s, %s, %s, %s, %s, %s, now(), %s)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, now(), %s)
            ON CONFLICT (telefone) DO UPDATE SET atualizado_em = now()
            RETURNING id, nome""",
         (id_unidade, telefone, corpo.nome.strip(), corpo.genero,
-         (corpo.cidade or "").strip() or None, nascimento, termo.VERSAO),
+         cidade_ok["nome"] if cidade_ok else None, cidade_ok["id"] if cidade_ok else None,
+         nascimento, termo.VERSAO),
     )
     novo = cur.fetchone()
     return {"id": novo["id"], "nome": novo["nome"], "telefone": telefone, "novo": True}

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import { Campo, Cartao, CampoMoeda, Etiqueta } from "@/components/ui";
+import { produtosDeEntrega, type ProdutoDeEntrega } from "@/lib/entrega";
 import { moedaParaNumero, numeroParaMoeda } from "@/lib/numeros";
 import { obterConfig, salvarConfig, type ConfigPedidos, type FormaPagamento } from "@/lib/pedidos";
 
@@ -27,9 +28,11 @@ export default function PedidosDoCatalogo({ idCatalogo, podeEditar }: { idCatalo
   const aviso = useAviso();
   const [cfg, setCfg] = useState<ConfigPedidos | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [produtosEntrega, setProdutosEntrega] = useState<ProdutoDeEntrega[]>([]);
 
   useEffect(() => {
     obterConfig(idCatalogo).then(setCfg).catch(() => setCfg(null));
+    produtosDeEntrega().then(setProdutosEntrega).catch(() => setProdutosEntrega([]));
   }, [idCatalogo]);
 
   if (!cfg) return null;
@@ -82,9 +85,32 @@ export default function PedidosDoCatalogo({ idCatalogo, podeEditar }: { idCatalo
                 </label>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
+                {/* 🔑 198 (07/12/2026): com o produto "Taxa de entrega", a taxa sai da tabela dele (cidade e bairro, por
+                    loja) e o cliente informa o endereço em campos; sem produto, vale o valor fixo. */}
                 <Campo rotulo="Taxa de entrega" dica={cfg.entrega ? undefined : "só com entrega"}>
-                  <CampoMoeda valor={numeroParaMoeda(cfg.taxa_entrega)}
-                              aoMudar={(v) => mudar("taxa_entrega", moedaParaNumero(v) ?? 0)} />
+                  <select className="campo" id="pedidos-produto-entrega" value={cfg.id_produto_entrega ?? ""}
+                          onChange={(e) => mudar("id_produto_entrega", e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">Valor fixo</option>
+                    {produtosEntrega.map((p) => (
+                      <option key={p.id} value={p.id}>Tabela de {p.nome} (por cidade e bairro)</option>
+                    ))}
+                  </select>
+                </Campo>
+                {!cfg.id_produto_entrega ? (
+                  <Campo rotulo="Valor fixo da entrega">
+                    <CampoMoeda valor={numeroParaMoeda(cfg.taxa_entrega)}
+                                aoMudar={(v) => mudar("taxa_entrega", moedaParaNumero(v) ?? 0)} />
+                  </Campo>
+                ) : (
+                  <p className="self-end text-[13px] text-suave">
+                    As cidades e os valores ficam na aba Entrega do{" "}
+                    <Link href={`/produtos/${cfg.id_produto_entrega}?aba=entrega`} className="link-acao">produto</Link>
+                    {" "}(uma tabela por loja).
+                  </p>
+                )}
+                <Campo rotulo="Entrega grátis acima de" opcional dica="vazio = nunca">
+                  <CampoMoeda valor={cfg.entrega_gratis_acima == null ? "" : numeroParaMoeda(cfg.entrega_gratis_acima)}
+                              aoMudar={(v) => mudar("entrega_gratis_acima", moedaParaNumero(v))} />
                 </Campo>
                 <Campo rotulo="Pedido mínimo" dica="0 = sem mínimo">
                   <CampoMoeda valor={numeroParaMoeda(cfg.pedido_minimo)}

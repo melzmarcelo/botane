@@ -48,7 +48,7 @@ from services import site_config
 from services import pedidos as pedidos_servico
 from services import marca
 from services import vales_site
-from models.pedidos import PedidoDoCliente, PedidoDoSite
+from models.pedidos import ConsultaDeCep, EnderecoNovoDoCliente, PedidoDoCliente, PedidoDoSite
 from models.fidelidade import CheckinDoSite, CodigoDoCaixa, PedidoDeCodigo
 
 router = APIRouter(prefix="/publico", tags=["site do cliente"])
@@ -1284,6 +1284,68 @@ def cancelar_pedido(id_unidade: int, numero: int, corpo: PedidoDoCliente,
         _casa_aberta(cur, id_unidade)
         cliente = _cliente_do_pedido(cur, id_unidade, corpo.telefone, corpo.nome, pedido)
         return pedidos_servico.cancelar_pelo_cliente(cur, id_unidade, cliente["id"], numero)
+
+
+# ---- 197/198: cidades e bairros oficiais, o CEP e os endereços do cliente (07/12/2026, pedido do dono).
+
+@router.get("/cidades")
+def cidades_da_lista(busca: str = Query("", max_length=60)) -> list[dict]:
+    """A busca fixa de cidades (IBGE) — o cadastro do app escolhe daqui em vez de digitar livre."""
+    from services import entrega
+    with get_cursor() as cur:
+        return entrega.buscar_cidades(cur, busca)
+
+
+@router.get("/cidades/{id_cidade}/bairros")
+def bairros_da_lista(id_cidade: int) -> list[dict]:
+    """Os bairros de uma cidade: os oficiais do Censo 2022 e os que a casa ou os CEPs acrescentaram."""
+    from services import entrega
+    with get_cursor() as cur:
+        return [{"id": b["id"], "nome": b["nome"]} for b in entrega.bairros_da_cidade(cur, id_cidade)]
+
+
+@router.post("/{id_unidade}/cep")
+def consultar_cep(id_unidade: int, corpo: ConsultaDeCep, pedido: Request) -> dict:
+    """O endereço de um CEP (ViaCEP), já com a cidade e o bairro da lista. ⚠️ Só o CEP sai do servidor."""
+    from services import entrega
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        return entrega.consultar_cep(cur, corpo.cep, _de_onde_veio(pedido))
+
+
+@router.post("/{id_unidade}/enderecos/meus")
+def meus_enderecos(id_unidade: int, corpo: PedidoDoCliente, pedido: Request) -> dict:
+    """Os endereços guardados de quem se identificou — com o número ESCONDIDO (o telefone sozinho abre a lista)."""
+    from services import entrega
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        clientes.marcar_tentativa(cur, id_unidade, _de_onde_veio(pedido))
+        fone = clientes.telefone_valido(corpo.telefone)
+        cliente = clientes.conferir(cur, id_unidade, fone, corpo.nome)
+        return {"enderecos": entrega.meus_enderecos(cur, cliente["id"]) if cliente else []}
+
+
+@router.post("/{id_unidade}/enderecos", status_code=201)
+def guardar_endereco(id_unidade: int, corpo: EnderecoNovoDoCliente, pedido: Request) -> dict:
+    """Guarda um endereço na lista do cliente. Com CEP, rua/bairro/cidade são os da consulta (travados)."""
+    from services import entrega
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        cliente = _cliente_do_pedido(cur, id_unidade, corpo.telefone, corpo.nome, pedido)
+        e = entrega.montar_endereco(cur, corpo.endereco.model_dump(), _de_onde_veio(pedido))
+        id_e = entrega.guardar_endereco(cur, cliente["id"], e)
+        return {"endereco": entrega.meus_enderecos(cur, cliente["id"])[0] | {"id": id_e},
+                "enderecos": entrega.meus_enderecos(cur, cliente["id"])}
+
+
+@router.post("/{id_unidade}/enderecos/{id_endereco}/remover")
+def remover_endereco(id_unidade: int, id_endereco: int, corpo: PedidoDoCliente, pedido: Request) -> dict:
+    from services import entrega
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        cliente = _cliente_do_pedido(cur, id_unidade, corpo.telefone, corpo.nome, pedido)
+        entrega.remover_endereco(cur, cliente["id"], id_endereco)
+        return {"enderecos": entrega.meus_enderecos(cur, cliente["id"])}
 
 
 # ---- 188: o Pix pelo app (05/12/2026, dono: "fazer algo como o vale") — pelo TOKEN do pedido, como o vale.

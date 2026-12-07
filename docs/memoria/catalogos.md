@@ -1214,3 +1214,35 @@ Pedidos do dono (implementar sem perguntar; a TAXA DE ENTREGA POR DISTÂNCIA fic
   em Meus pedidos.
 - Cobertura: `smoke_cesta_e_pix.py` (31) e `web/scripts/verificar-catalogo-cadastro.mjs` (14, na bateria).
 - 🔑 189 (05/12/2026): a chave Pix dos pedidos pelo app é a do CADASTRO DA LOJA (ver `vales.md`, "A chave Pix é do cadastro da loja").
+
+## Taxa de entrega por cidade e bairro, cidades/bairros oficiais e endereços do cliente (197/198, 07/12/2026)
+
+🔑 Pedido do dono: *"quando um produto é serviço, vamos mostrar a opção Taxa de Entrega … uma aba para colocarmos os
+bairros e o valor … limitar as cidades"*; decisões: **1 tabela por loja**, **valor padrão por cidade**, **bairro fora da
+lista = padrão da cidade**, **entrega grátis acima de X no catálogo**, bairros da lista oficial e **endereços guardados no
+app pelo CEP, com o que veio do CEP travado**.
+- **197 — cidades e bairros** (`cidades` = 5.571 municípios do IBGE, id = código IBGE; `bairros` = os 1.729 de SC do
+  Censo 2022 + os que a casa (CASA) ou um CEP (CEP) acrescentam). GERADA por `api/dados/ibge/gerar_197.py` a partir dos
+  arquivos brutos (fora do git; o gerador diz de onde baixar). ⚠️ A API de localidades do IBGE NÃO tem bairros (Blumenau:
+  3 distritos); a lista oficial é o arquivo "Agregados por bairros" do Censo. Busca por `busca_norm(nome)`.
+  A 197 também liga `reserva_clientes.id_cidade` (texto → cidade da lista; UF escrita manda, senão SC).
+- **Cadastro do cliente**: a cidade vem da lista (`entrega.cidade_pelo_nome`); fora dela, 422 "Escolha a cidade na lista".
+  No app, `#cidade` sugere "Cidade/UF" (`datalist` de `GET /publico/cidades`).
+- **198 — a tabela**: `produtos.taxa_entrega` (só SERVIÇO; interruptor no cartão Valores e a aba **Entrega** do produto,
+  `produtos/[id]/entrega.tsx`); `entrega_cidades (produto, loja, cidade, valor)` + `entrega_bairros`. Rotas do sistema em
+  `routers/entrega.py` (`/entrega/cidades`, `/entrega/produtos`, `/entrega/produtos/{id}/tabela` GET/PUT na loja do
+  seletor; a tabela é trocada inteira). Bairro digitado que não existe nasce com origem CASA.
+- **Catálogo** (`catalogo_pedidos_config.id_produto_entrega` e `entrega_gratis_acima`): "Taxa de entrega" = Valor fixo
+  (o de antes) ou "Tabela de <produto>"; a entrega grátis vale nos dois. `entrega.por_endereco` = produto apontado E a loja
+  tem cidade na tabela; sem isso, tudo como antes (textarea e taxa fixa).
+- **Cálculo** (`entrega.calcular`, sempre no servidor — envio e prévia): bairro com valor próprio → ele; senão o padrão
+  da cidade; cidade fora → 400 "Não entregamos nesta cidade. Entregamos em …"; grátis se subtotal ≥ o valor do catálogo.
+  O site mostra a mesma conta (`taxaPrevista`) com as regras de `pedidos.entrega` do cardápio público.
+- **Endereços** (`cliente_enderecos`, até 10 por cliente): `POST /publico/{loja}/cep` (ViaCEP, só o CEP sai; cache 24 h;
+  freio 30/min por origem), `/enderecos/meus` (número ESCONDIDO — o telefone sozinho abre a lista), `/enderecos`,
+  `/enderecos/{id}/remover` (some da lista; o pedido antigo guarda o texto). Com CEP, rua/bairro/cidade são da consulta do
+  servidor (`montar_endereco`); CEP geral sem rua/bairro pede só o que falta. "Não sei o CEP": cidade (das atendidas) +
+  bairro da lista ("Outro bairro" = padrão) + rua. O pedido grava `endereco` por extenso + `id_cidade_entrega`,
+  `id_bairro_entrega`, `id_endereco`; o endereço novo com "Guardar" entra na lista.
+- Termo "2026-12-07.2" cita os endereços (só os novos aceitam — `em_dia` ≥ .3).
+- Cobertura: `smoke_entrega.py` (31; o CEP é testado trocando `entrega.consulta_de_cep`, sem rede).

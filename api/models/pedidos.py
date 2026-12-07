@@ -22,6 +22,10 @@ class ConfigPedidos(BaseModel):
     texto_pagamento: str | None = Field(default=None, max_length=500)
     # 🔑 188: em que modos o "Pix pelo app" vale (retirada e/ou entrega).
     pix_modos: list[Modo] = Field(default_factory=list)
+    # 🔑 198: a taxa pela tabela do produto de entrega (cidade e bairro, por loja); nulo = a taxa fixa acima.
+    id_produto_entrega: int | None = None
+    # 🔑 198: entrega grátis a partir deste subtotal; nulo = nunca.
+    entrega_gratis_acima: float | None = Field(default=None, ge=0, le=99999)
 
     @model_validator(mode="after")
     def _coerente(self):
@@ -44,6 +48,22 @@ class ItemDoCarrinho(BaseModel):
     adicionais: list[int] = Field(default_factory=list, max_length=60)
 
 
+class EnderecoDoSite(BaseModel):
+    """🔑 198: um endereço digitado no app. Com CEP, rua/bairro/cidade vêm da consulta do SERVIDOR (o que vier aqui
+    nesses campos só vale quando o CEP não traz — o CEP geral de uma cidade pequena, por exemplo)."""
+    cep: str | None = Field(default=None, max_length=12)
+    numero: str = Field(min_length=1, max_length=20)
+    complemento: str | None = Field(default=None, max_length=80)
+    referencia: str | None = Field(default=None, max_length=150)
+    apelido: str | None = Field(default=None, max_length=40)
+    logradouro: str | None = Field(default=None, max_length=150)
+    id_cidade: int | None = None
+    id_bairro: int | None = None
+    bairro: str | None = Field(default=None, max_length=100)
+    # Guardar na lista do cliente para os próximos pedidos (padrão: sim).
+    salvar: bool = True
+
+
 class PedidoDoSite(BaseModel):
     """O carrinho enviado. ⚠️ Nenhum preço vem daqui: quem calcula é o servidor."""
     telefone: str = Field(max_length=30)
@@ -51,6 +71,9 @@ class PedidoDoSite(BaseModel):
     chave: str = Field(min_length=8, max_length=60)
     modo: Modo
     endereco: str | None = Field(default=None, max_length=300)
+    # 🔑 198: com a taxa por cidade/bairro, o endereço é um dos guardados OU um novo (em campos).
+    id_endereco: int | None = None
+    endereco_novo: EnderecoDoSite | None = None
     # Nulo = "o quanto antes" (agora + antecedência mínima).
     para_quando: datetime | None = None
     forma_pagamento: Pagamento
@@ -67,12 +90,53 @@ class PedidoDeTeste(BaseModel):
     """O carrinho da PRÉ-VISUALIZAÇÃO (30/10/2026): o servidor confere e não grava."""
     itens: list[ItemDoCarrinho] = Field(min_length=1, max_length=60)
     modo: Modo | None = None
+    # 198: a taxa da prévia pela cidade/bairro escolhidos (sem eles, o padrão da primeira cidade).
+    id_cidade: int | None = None
+    id_bairro: int | None = None
 
 
 class PedidoDoCliente(BaseModel):
     """ "Meus pedidos" e o cancelar pelo site: telefone (e nome, se vier) no corpo."""
     telefone: str = Field(max_length=30)
     nome: str | None = Field(default=None, max_length=120)
+
+
+class EnderecoNovoDoCliente(BaseModel):
+    """🔑 198: guardar um endereço na lista do cliente (pelo app, com o telefone, como o resto do site)."""
+    telefone: str = Field(max_length=30)
+    nome: str | None = Field(default=None, max_length=120)
+    endereco: EnderecoDoSite
+
+
+class ConsultaDeCep(BaseModel):
+    cep: str = Field(max_length=12)
+
+
+class CidadeDaTabela(BaseModel):
+    id_cidade: int
+    valor: float = Field(ge=0, le=9999)
+    bairros: list["BairroDaTabela"] = Field(default_factory=list, max_length=300)
+
+
+class BairroDaTabela(BaseModel):
+    # O bairro da lista (id) OU um nome novo (vira bairro da cidade, origem CASA).
+    id_bairro: int | None = None
+    nome: str | None = Field(default=None, max_length=100)
+    valor: float = Field(ge=0, le=9999)
+
+    @model_validator(mode="after")
+    def _um_dos_dois(self):
+        if not self.id_bairro and not (self.nome or "").strip():
+            raise ValueError("Diga o bairro.")
+        return self
+
+
+class TabelaDeEntrega(BaseModel):
+    """🔑 198: a tabela do produto de taxa de entrega na LOJA do seletor: cidades atendidas, padrão e bairros."""
+    cidades: list[CidadeDaTabela] = Field(default_factory=list, max_length=60)
+
+
+CidadeDaTabela.model_rebuild()
 
 
 class ItemTrocado(BaseModel):

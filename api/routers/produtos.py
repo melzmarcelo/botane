@@ -64,6 +64,8 @@ _EDITAVEIS = (
     "integrado_pdv",
     # 194: o valor é digitado no caixa (entrega, vale-presente).
     "preco_no_caixa",
+    # 198: serviço que é a taxa de entrega — ganha a aba Entrega (cidades e bairros por loja).
+    "taxa_entrega",
     # Vêm do cadastro do Omie e são COMPLETADOS na sincronização — mas
     # continuam editáveis: quem corrige aqui é porque o dado de lá está errado,
     # e a completagem só preenche o que está em branco.

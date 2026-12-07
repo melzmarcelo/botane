@@ -1168,6 +1168,17 @@ label.campo input:focus, label.campo select:focus, label.campo textarea:focus {
 .osso { border-radius: 30px; }
 .osso-porta { border-radius: 30px; }
 .dica-campo { display: block; margin-top: 6px; font: 500 12.5px/1.4 var(--sans); color: var(--tinta-suave); }
+/* 198: os endereços guardados e o endereço novo no carrinho. */
+.enderecos-guardados { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.enderecos-guardados:empty { display: none; }
+.enderecos-guardados .hora.endereco {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  border-radius: 22px; padding: 11px 16px; width: 100%;
+}
+.enderecos-guardados .hora.endereco small { font-weight: 500; opacity: .8; }
+.enderecos-guardados .link-sair { align-self: flex-start; }
+.endereco-novo { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+#end-sem-cep { align-self: end; min-height: 50px; }
 
 /* As abas de baixo: uma folha com o canto de cima redondo, sem a linha dura. */
 .abas { border-top: 0; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 26px -18px rgba(64, 48, 28, .3); }
@@ -1312,8 +1323,12 @@ label.campo input:focus, label.campo select:focus, label.campo textarea:focus {
                 <option value="NAO_INFORMADO">Prefiro não informar</option>
               </select>
             </label>
+            <!-- 🔑 197 (07/12/2026, pedido do dono: "podemos fazer uma busca fixa"): a cidade vem da lista oficial do
+                 IBGE. Digita, a lista sugere ("Blumenau/SC") e o servidor só aceita cidade da lista. -->
             <label class="campo" for="cidade">Cidade
-              <input id="cidade" autocomplete="address-level2" maxlength="80">
+              <input id="cidade" autocomplete="off" maxlength="80" list="cidades-sugeridas"
+                     placeholder="comece a digitar">
+              <datalist id="cidades-sugeridas"></datalist>
             </label>
           </div>
           <!-- 🔑 **Pedido do dono (24/09/2026):** *"adicionar data de nascimento
@@ -1486,6 +1501,36 @@ label.campo input:focus, label.campo select:focus, label.campo textarea:focus {
         <textarea id="endereco-pedido" rows="2" maxlength="300"
                   placeholder="Rua, número, bairro e um ponto de referência"></textarea>
       </label>
+      <!-- 🔑 198 (07/12/2026, pedido do dono): com a taxa por cidade e bairro, o endereço vem em CAMPOS — um dos
+           guardados, ou um novo pelo CEP (rua, bairro e cidade vêm da consulta e não se alteram). -->
+      <div id="bloco-endereco" hidden>
+        <span class="rot">Endereço de entrega</span>
+        <div class="enderecos-guardados" id="enderecos-guardados" role="radiogroup" aria-label="endereços guardados"></div>
+        <div class="endereco-novo" id="endereco-novo" hidden>
+          <div class="dupla">
+            <label class="campo">CEP
+              <input id="end-cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000">
+            </label>
+            <button type="button" class="item" id="end-sem-cep">Não sei o CEP</button>
+          </div>
+          <p class="regras" id="end-achado" hidden></p>
+          <div id="end-manual" hidden>
+            <label class="campo">Cidade <select id="end-cidade"></select></label>
+            <label class="campo">Bairro <select id="end-bairro"></select></label>
+            <label class="campo" id="end-campo-rua">Rua <input id="end-rua" maxlength="150" autocomplete="address-line1"></label>
+          </div>
+          <div class="dupla">
+            <label class="campo">Número <input id="end-numero" maxlength="20" placeholder="ou s/n"></label>
+            <label class="campo">Complemento <input id="end-complemento" maxlength="80" placeholder="opcional"></label>
+          </div>
+          <label class="campo">Ponto de referência <input id="end-referencia" maxlength="150" placeholder="opcional"></label>
+          <div class="dupla">
+            <label class="campo">Nome do endereço <input id="end-apelido" maxlength="40" placeholder="Casa, Trabalho…"></label>
+            <label class="aceite"><input type="checkbox" id="end-salvar" checked> Guardar para os próximos pedidos</label>
+          </div>
+        </div>
+        <p class="regras ruim" id="end-fora" hidden></p>
+      </div>
       <div>
         <span class="rot">Para quando</span>
         <div class="horarios" id="quando-pedido" role="radiogroup" aria-label="para quando">
@@ -3712,6 +3757,8 @@ function abrirCarrinho() {
   avisar("#aviso-pedido", "");
   abrirCarrinhoTotais();
   ir("carrinho");
+  // 198: os endereços guardados chegam depois (uma consulta), e a prévia da taxa se refaz.
+  void prepararEndereco().then(abrirCarrinhoTotais);
 }
 
 /** 🔑 188: o "Pix pelo app" só aparece nos modos em que a casa o ligou (retirada e/ou entrega). */
@@ -3738,16 +3785,227 @@ function desenharPagamentos() {
 function abrirCarrinhoTotais() {
   const cfg = cardapio.pedidos;
   const { total } = somaDoCarrinho();
-  const taxa = pedidoModo === "ENTREGA" ? cfg.taxa_entrega : 0;
-  $("#campo-endereco").hidden = pedidoModo !== "ENTREGA";
+  // 🔑 198: com a tabela de entrega, o endereço vem em campos e a taxa é a da cidade/bairro (prévia; quem cobra é o
+  // servidor). Sem ela, a textarea e a taxa fixa de antes. A entrega grátis vale nos dois.
+  const porEnd = pedidoModo === "ENTREGA" && entregaPorEndereco();
+  $("#campo-endereco").hidden = pedidoModo !== "ENTREGA" || porEnd;
+  $("#bloco-endereco").hidden = !porEnd;
+  let taxa = 0, gratis = false, fora = null, semEndereco = false;
+  if (pedidoModo === "ENTREGA") {
+    const p = taxaPrevista(total);
+    if (p.taxa === null) { fora = p.fora ?? null; semEndereco = fora === null; } else { taxa = p.taxa; gratis = p.gratis; }
+  }
+  const avisoFora = $("#end-fora");
+  avisoFora.hidden = fora === null;
+  if (fora !== null) {
+    const lista = (regrasDeEntrega().cidades || []).map((c) => c.nome);
+    avisoFora.textContent = t("Não entregamos em {cidade}. Entregamos em {lista}.",
+      { cidade: fora || t("nesta cidade"), lista: lista.join(", ") });
+  }
   const falta = cfg.pedido_minimo > 0 && total < cfg.pedido_minimo;
+  const linhaEntrega = pedidoModo !== "ENTREGA" ? ""
+    : gratis ? `<p><span>Entrega</span><span>${esc(t("grátis"))}</span></p>`
+    : porEnd && semEndereco ? `<p><span>Entrega</span><span><small>${esc(t("escolha o endereço"))}</small></span></p>`
+    : taxa ? `<p><span>Entrega</span><span>R$ ${dinheiro(taxa)}</span></p>` : "";
+  const r = regrasDeEntrega();
+  const dicaGratis = pedidoModo === "ENTREGA" && r && r.gratis_acima != null && !gratis && total < r.gratis_acima
+    ? `<p><small>${esc(t("Entrega grátis acima de R$ {valor}", { valor: dinheiro(r.gratis_acima) }))}</small></p>` : "";
   $("#totais-pedido").innerHTML = `
     <p><span>Itens</span><span>R$ ${dinheiro(total)}</span></p>
-    ${taxa ? `<p><span>Entrega</span><span>R$ ${dinheiro(taxa)}</span></p>` : ""}
+    ${linhaEntrega}
     <p class="total"><span>Total</span><span>R$ ${dinheiro(total + taxa)}</span></p>
+    ${dicaGratis}
     ${falta ? `<p><small>${t("Pedido mínimo: R$ {valor}", { valor: dinheiro(cfg.pedido_minimo) })}</small></p>` : ""}`;
-  $("#enviar-pedido").disabled = !total || falta;
+  $("#enviar-pedido").disabled = !total || falta || fora !== null;
 }
+
+/* ===========================================================================
+   198 — O ENDEREÇO EM CAMPOS E A TAXA POR CIDADE E BAIRRO (07/12/2026)
+   ---------------------------------------------------------------------------
+   🔑 Pedido do dono: "no app, não é obrigatório, mas caso for fazer um pedido, podemos fazer um cadastro de endereço
+   do cliente … pode ter mais de um … informando o CEP, carregando as demais informações, e as informações carregadas
+   não deixa alterar". Rua, bairro e cidade do CEP são do SERVIDOR (a consulta é dele); o app só mostra.
+   ⚠️ Os guardados chegam com o número escondido (o telefone sozinho abre a lista).
+   =========================================================================== */
+let enderecosDoCliente = null;     // null = ainda não buscados nesta abertura
+let enderecoEscolhido = null;      // o id de um guardado, ou "novo"
+const ENDERECO_VAZIO = { cep: null, id_cidade: null, id_bairro: null, cidade: null, bairro: null, logradouro: null,
+                         porCep: false, manual: false };
+let novoEndereco = { ...ENDERECO_VAZIO };
+
+function regrasDeEntrega() { return (cardapio && cardapio.pedidos && cardapio.pedidos.entrega) || null; }
+function entregaPorEndereco() { const r = regrasDeEntrega(); return !!(r && r.por_endereco); }
+
+/** O endereço que vale agora: {id_cidade, id_bairro, cidade} — do guardado escolhido ou do novo. */
+function enderecoAlvo() {
+  if (enderecoEscolhido && enderecoEscolhido !== "novo") {
+    const e = (enderecosDoCliente || []).find((x) => x.id === enderecoEscolhido);
+    return e ? { id_cidade: e.id_cidade, id_bairro: e.id_bairro, cidade: e.cidade } : null;
+  }
+  if (enderecoEscolhido === "novo") {
+    const idc = novoEndereco.manual ? Number($("#end-cidade").value) || null : novoEndereco.id_cidade;
+    const b = $("#end-bairro").value;
+    const idb = novoEndereco.manual || (novoEndereco.porCep && !novoEndereco.id_bairro)
+      ? (/^\d+$/.test(b) ? Number(b) : null) : novoEndereco.id_bairro;
+    const nome = novoEndereco.manual ? ($("#end-cidade").selectedOptions[0] || {}).textContent : novoEndereco.cidade;
+    return idc ? { id_cidade: idc, id_bairro: idb, cidade: nome } : null;
+  }
+  return null;
+}
+
+/** A prévia da taxa, pela MESMA regra do servidor: bairro com valor próprio, senão o padrão da cidade. */
+function taxaPrevista(subtotal) {
+  const cfg = cardapio.pedidos;
+  const r = regrasDeEntrega();
+  let taxa = cfg.taxa_entrega || 0;
+  if (r && r.por_endereco) {
+    const alvo = enderecoAlvo();
+    if (!alvo) return { taxa: null };
+    const c = r.cidades.find((x) => x.id_cidade === alvo.id_cidade);
+    if (!c) return { taxa: null, fora: alvo.cidade || "" };
+    taxa = c.valor;
+    const b = c.bairros.find((x) => x.id_bairro === alvo.id_bairro);
+    if (b) taxa = b.valor;
+  }
+  const gratis = !!(r && r.gratis_acima != null && subtotal >= r.gratis_acima && taxa > 0);
+  return { taxa: gratis ? 0 : taxa, gratis };
+}
+
+/** Ao abrir o carrinho: os guardados de quem se identificou (uma vez por abertura), ou só o "novo". */
+async function prepararEndereco() {
+  if (!entregaPorEndereco()) return;
+  if (enderecosDoCliente === null) {
+    enderecosDoCliente = [];
+    if (eu.identificado && eu.telefone && !PREVIA) {
+      try { enderecosDoCliente = (await pedir("/enderecos/meus", { telefone: eu.telefone })).enderecos || []; }
+      catch { enderecosDoCliente = []; }
+    }
+  }
+  desenharGuardados();
+}
+
+function desenharGuardados() {
+  const lista = enderecosDoCliente || [];
+  if (!enderecoEscolhido || (enderecoEscolhido !== "novo" && !lista.some((e) => e.id === enderecoEscolhido))) {
+    enderecoEscolhido = lista.length ? lista[0].id : "novo";
+  }
+  const caixa = $("#enderecos-guardados");
+  caixa.innerHTML = lista.map((e) => `<button type="button" class="hora texto endereco" data-end="${e.id}"
+      aria-pressed="${enderecoEscolhido === e.id}"><b>${esc(e.apelido || e.logradouro)}</b>
+      <small>${esc(e.logradouro)}, nº ••• · ${esc([e.bairro, e.cidade].filter(Boolean).join(", "))}</small></button>`).join("")
+    + (lista.length ? `<button type="button" class="hora texto endereco" data-end="novo"
+      aria-pressed="${enderecoEscolhido === "novo"}">+ ${esc(t("Outro endereço"))}</button>` : "")
+    + (lista.length && enderecoEscolhido !== "novo"
+      ? `<button type="button" class="link-sair" id="end-tirar">${esc(t("Tirar este endereço da lista"))}</button>` : "");
+  $("#endereco-novo").hidden = enderecoEscolhido !== "novo";
+  caixa.onclick = async (ev) => {
+    if (ev.target.closest("#end-tirar")) {
+      try {
+        enderecosDoCliente = (await pedir(`/enderecos/${enderecoEscolhido}/remover`, { telefone: eu.telefone })).enderecos || [];
+        enderecoEscolhido = null;
+      } catch (e) { avisar("#aviso-pedido", e.mensagem || "Não conseguimos tirar o endereço agora."); }
+      desenharGuardados();
+      abrirCarrinhoTotais();
+      return;
+    }
+    const b = ev.target.closest("[data-end]");
+    if (!b) return;
+    enderecoEscolhido = b.dataset.end === "novo" ? "novo" : Number(b.dataset.end);
+    desenharGuardados();
+    abrirCarrinhoTotais();
+  };
+}
+
+/** O CEP com 8 números: o servidor consulta e devolve rua, bairro e cidade — que aqui só são MOSTRADOS. */
+async function buscarCepDoEndereco(digitos) {
+  const achado = $("#end-achado");
+  achado.hidden = false;
+  achado.textContent = t("Procurando o CEP…");
+  $("#end-manual").hidden = true;
+  try {
+    const r = await pedir("/cep", { cep: digitos });
+    novoEndereco = { ...ENDERECO_VAZIO, cep: digitos, id_cidade: r.id_cidade, id_bairro: r.id_bairro, cidade: r.cidade,
+                     bairro: r.bairro, logradouro: r.logradouro, porCep: true };
+    achado.innerHTML = `<b>${esc(r.logradouro || t("O CEP não traz a rua — informe abaixo"))}</b><br>${
+      esc([r.bairro, `${r.cidade}/${r.uf}`].filter(Boolean).join(" · "))}`;
+    // CEP geral (cidade pequena): sem rua e/ou sem bairro — só o que falta fica para digitar; a cidade não muda.
+    if (!r.logradouro || !r.bairro) await mostrarManual({ idCidade: r.id_cidade, pedeRua: !r.logradouro, pedeBairro: !r.bairro });
+  } catch (e) {
+    novoEndereco = { ...ENDERECO_VAZIO };
+    achado.textContent = e.mensagem || t("CEP não encontrado. Confira os números ou toque em “Não sei o CEP”.");
+  }
+  abrirCarrinhoTotais();
+}
+
+/** Sem CEP (ou o CEP não trouxe tudo): a cidade entre as atendidas, o bairro da lista oficial e a rua digitada. */
+async function mostrarManual({ idCidade = null, pedeRua = true, pedeBairro = true } = {}) {
+  const r = regrasDeEntrega();
+  const selCidade = $("#end-cidade");
+  if (!idCidade) {
+    novoEndereco = { ...ENDERECO_VAZIO, manual: true };
+    $("#end-achado").hidden = true;
+    selCidade.innerHTML = `<option value="">${esc(t("escolha a cidade"))}</option>` + (r.cidades || []).map((c) =>
+      `<option value="${c.id_cidade}">${esc(c.nome)}</option>`).join("");
+  }
+  selCidade.closest("label").hidden = !!idCidade;
+  $("#end-campo-rua").hidden = !pedeRua;
+  $("#end-bairro").closest("label").hidden = !pedeBairro;
+  $("#end-manual").hidden = false;
+  const carregarBairros = async (id) => {
+    const sel = $("#end-bairro");
+    sel.innerHTML = `<option value="">${esc(t("escolha o bairro"))}</option>`;
+    if (!id) return;
+    try {
+      const bairros = await (await fetch(`${API}/publico/cidades/${id}/bairros`)).json();
+      sel.innerHTML += bairros.map((b) => `<option value="${b.id}">${esc(b.nome)}</option>`).join("")
+        + `<option value="outro">${esc(t("Outro bairro"))}</option>`;
+    } catch { sel.innerHTML += `<option value="outro">${esc(t("Outro bairro"))}</option>`; }
+  };
+  if (idCidade) await carregarBairros(idCidade);
+  selCidade.onchange = async () => { await carregarBairros(Number(selCidade.value) || null); abrirCarrinhoTotais(); };
+  $("#end-bairro").onchange = () => abrirCarrinhoTotais();
+}
+
+/** O que vai no pedido: o id do guardado, ou o endereço novo (com CEP, só número e complemento valem). */
+function enderecoParaEnviar() {
+  if (enderecoEscolhido && enderecoEscolhido !== "novo") return { id_endereco: enderecoEscolhido };
+  const numero = $("#end-numero").value.trim();
+  if (!numero) return { erro: "Informe o número do endereço (ou “s/n”)." };
+  const alvo = enderecoAlvo();
+  if (!novoEndereco.porCep && !alvo) return { erro: "Informe o CEP ou escolha a cidade e o bairro." };
+  const rua = $("#end-campo-rua").hidden ? null : $("#end-rua").value.trim();
+  if (!$("#end-campo-rua").hidden && !rua) return { erro: "Informe a rua." };
+  return { endereco_novo: {
+    cep: novoEndereco.porCep ? novoEndereco.cep : null, numero,
+    complemento: $("#end-complemento").value.trim() || null, referencia: $("#end-referencia").value.trim() || null,
+    apelido: $("#end-apelido").value.trim() || null, salvar: $("#end-salvar").checked, logradouro: rua,
+    id_cidade: alvo ? alvo.id_cidade : null, id_bairro: alvo ? alvo.id_bairro : null } };
+}
+
+/* A cidade do cadastro pela lista oficial (197): o que se digita sugere "Cidade/UF". */
+(function ligarCidadeDaLista() {
+  const campo = $("#cidade"), lista = $("#cidades-sugeridas");
+  if (!campo || !lista) return;
+  let espera = null;
+  campo.addEventListener("input", () => {
+    clearTimeout(espera);
+    const termo = campo.value.trim();
+    if (termo.length < 2 || /\/[A-Za-z]{2}$/.test(termo)) return;
+    espera = setTimeout(async () => {
+      try {
+        const cidades = await (await fetch(`${API}/publico/cidades?busca=${encodeURIComponent(termo)}`)).json();
+        lista.innerHTML = cidades.map((c) => `<option value="${esc(c.nome)}/${esc(c.uf)}"></option>`).join("");
+      } catch { /* sem sugestão: o servidor ainda confere */ }
+    }, 220);
+  });
+})();
+(function ligarEnderecoNovo() {
+  $("#end-cep").addEventListener("input", () => {
+    const d = $("#end-cep").value.replace(/\D/g, "");
+    if (d.length === 8 && d !== novoEndereco.cep) buscarCepDoEndereco(d);
+  });
+  $("#end-sem-cep").addEventListener("click", () => { $("#end-cep").value = ""; void mostrarManual().then(abrirCarrinhoTotais); });
+})();
 
 /**
  * 🔑 142 — montar o item: "escolha uma opção" (Chocolate Quente → Branco; Monte sua cesta →
@@ -3887,7 +4145,13 @@ async function enviarPedido() {
   }
   const endereco = $("#endereco-pedido").value.trim();
   if (!pedidoPagamento) { ir("carrinho"); return avisar("#aviso-pedido", "Escolha como vai pagar."); }
-  if (pedidoModo === "ENTREGA" && !endereco) {
+  // 🔑 198: com a tabela de entrega, o endereço vai em campos (guardado ou novo); sem ela, o texto de antes.
+  const porEnd = pedidoModo === "ENTREGA" && entregaPorEndereco();
+  let doEndereco = {};
+  if (porEnd) {
+    doEndereco = enderecoParaEnviar();
+    if (doEndereco.erro) { ir("carrinho"); return avisar("#aviso-pedido", t(doEndereco.erro)); }
+  } else if (pedidoModo === "ENTREGA" && !endereco) {
     ir("carrinho");
     return avisar("#aviso-pedido", "Informe o endereço de entrega.");
   }
@@ -3895,8 +4159,8 @@ async function enviarPedido() {
   let r;
   try {
     r = await pedir(`/catalogos/${carrinho.id_catalogo}/pedido`, {
-      telefone: eu.telefone, chave: carrinho.chave, modo: pedidoModo,
-      endereco: pedidoModo === "ENTREGA" ? endereco : null, para_quando: para,
+      telefone: eu.telefone, chave: carrinho.chave, modo: pedidoModo, ...doEndereco,
+      endereco: pedidoModo === "ENTREGA" && !porEnd ? endereco : null, para_quando: para,
       forma_pagamento: pedidoPagamento, observacao: $("#obs-pedido").value.trim() || null,
       itens: Object.values(carrinho.itens).map((i) => ({
         id_item: i.id, quantidade: i.quantidade, observacao: i.observacao || null,
@@ -3914,6 +4178,13 @@ async function enviarPedido() {
   carrinho = null;
   guardarCarrinho();
   $("#obs-pedido").value = "";
+  // 198: o endereço novo guardado entra na lista da próxima abertura; o formulário volta limpo.
+  enderecosDoCliente = null;
+  enderecoEscolhido = null;
+  novoEndereco = { ...ENDERECO_VAZIO };
+  ["#end-cep", "#end-numero", "#end-complemento", "#end-referencia", "#end-apelido", "#end-rua"].forEach((s) => { $(s).value = ""; });
+  $("#end-achado").hidden = true;
+  $("#end-manual").hidden = true;
   // 🔑 188: com o Pix pelo app, a próxima tela é o Pix (QR, copia e cola e o comprovante).
   if (r.token && r.forma_pagamento && r.pix) return mostrarPixDoPedido(r, true);
   const quando = new Date(r.para_quando).toLocaleString(LOCALE,

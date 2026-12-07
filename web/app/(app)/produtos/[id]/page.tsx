@@ -4,7 +4,7 @@ import Traducoes from "@/components/traducoes";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { api, ErroApi, urlArquivo } from "@/lib/api";
+import { api, ErroApi, unidadeAtual, urlArquivo } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
 import { useSessao } from "@/lib/sessao";
 import {
@@ -35,6 +35,7 @@ import { fonteFornecedores, ItemBusca } from "@/lib/busca-cadastro";
 import BensDoProduto from "./bens";
 import CodigosDoProduto, { CodigoExterno } from "./codigos";
 import CardapioVivoDoProduto from "./cardapio-vivo";
+import EntregaDoProduto from "./entrega";
 import ComposicaoKit from "./kit";
 import CustoDoProduto from "./custo";
 import FichaDoProdutoResumo from "./ficha";
@@ -95,6 +96,8 @@ type Form = {
   preco_venda: string;
   /** 🔑 194: o caixa digita o valor na hora (entrega, vale-presente) — sem preço a cobrar aqui. */
   preco_no_caixa: boolean;
+  /** 🔑 198: serviço que é a taxa de entrega — ganha a aba Entrega (cidades e bairros por loja). */
+  taxa_entrega: boolean;
   status: string;
   ativo: boolean;
 };
@@ -107,7 +110,7 @@ const VAZIO: Form = {
   controla_validade: false, estoque_minimo: "", estoque_maximo: "", ncm: "",
   cest: "", marca: "", peso_liquido: "", peso_bruto: "",
   codigo_barras: "", observacao: "", nome_catalogo: "", informacao_adicional: "",
-  preco_venda: "", preco_no_caixa: false, status: "ATIVO", ativo: true,
+  preco_venda: "", preco_no_caixa: false, taxa_entrega: false, status: "ATIVO", ativo: true,
 };
 
 const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
@@ -127,7 +130,7 @@ export default function FormularioProduto() {
   const variasLojas = (eu?.unidades.length ?? 0) > 1;
   /** Qual aba está aberta. Ver a nota do seletor lá embaixo. */
   const [aba, setAba] = useState<
-    "principal" | "fornecedores" | "vinculados" | "estoque" | "movimentacao" | "catalogo"
+    "principal" | "fornecedores" | "vinculados" | "estoque" | "movimentacao" | "catalogo" | "entrega"
   >("principal");
   // 🔑 **O endereço pode pedir a aba** (`?aba=estoque`): é como Etiquetas →
   // Configuração leva direto às validades do produto, sem a pessoa procurar em
@@ -136,7 +139,7 @@ export default function FormularioProduto() {
   useEffect(() => {
     const pedida = new URLSearchParams(window.location.search).get("aba");
     if (pedida === "fornecedores" || pedida === "vinculados" || pedida === "estoque"
-        || pedida === "movimentacao") {
+        || pedida === "movimentacao" || pedida === "entrega") {
       setAba(pedida);
     }
   }, []);
@@ -533,6 +536,8 @@ export default function FormularioProduto() {
       controla_validade: f.controla_validade,
       integrado_pdv: f.integrado_pdv,
       preco_no_caixa: f.preco_no_caixa,
+      // 198: só serviço pode ser a taxa de entrega.
+      taxa_entrega: f.tipo === "SERVICO" && f.taxa_entrega,
       estoque_minimo: num(f.estoque_minimo),
       estoque_maximo: num(f.estoque_maximo),
       ncm: texto(f.ncm),
@@ -997,6 +1002,8 @@ export default function FormularioProduto() {
             // 🔑 **Só na casa que usa Reservas**, e só em produto que já
             // existe: a foto sobe por rota própria e precisa de um id.
             ...(temCatalogo ? ([["catalogo", "Catálogo"]] as const) : []),
+            // 🔑 198: o serviço "Taxa de entrega" ganha a tabela de cidades e bairros.
+            ...(f.taxa_entrega ? ([["entrega", "Entrega"]] as const) : []),
           ] as const)).map(([chave, texto]) => (
             <button
               key={chave}
@@ -1219,6 +1226,28 @@ export default function FormularioProduto() {
                     </span>
                   </span>
                 </label>
+                {/* 🔑 198 (pedido do dono, 07/12/2026): "quando um produto é serviço, vamos mostrar a opção Taxa de
+                    Entrega". Marcado, aparece a aba Entrega (cidades e bairros, por loja). */}
+                {f.tipo === "SERVICO" && (
+                  <label className="mt-3 flex cursor-pointer items-start gap-3">
+                    <input
+                      id="taxa_entrega"
+                      type="checkbox"
+                      role="switch"
+                      className="interruptor mt-0.5"
+                      disabled={!podeEditar}
+                      checked={f.taxa_entrega}
+                      onChange={(e) => set("taxa_entrega", e.target.checked)}
+                    />
+                    <span>
+                      <span className="block text-[14.5px] font-semibold">Taxa de entrega</span>
+                      <span className="mt-0.5 block text-[13px] leading-snug text-suave">
+                        Este serviço é a taxa de entrega dos pedidos pelo app: salve e use a aba Entrega para dizer as
+                        cidades atendidas e o valor de cada bairro.
+                      </span>
+                    </span>
+                  </label>
+                )}
           </div>
           <div>
             {/* 🔑 **O custo, que não tinha onde ser consultado** (pedido do dono,
@@ -2076,6 +2105,17 @@ export default function FormularioProduto() {
           </Cartao>
           {/* 🔑 Cardápio Vivo (113): vídeo, restrições e adicionais — rotas próprias. */}
           {!novo && <CardapioVivoDoProduto idProduto={Number(id)} podeEditar={podeEditar} />}
+        </div>
+      )}
+
+      {/* 🔑 198 (07/12/2026): a tabela de entrega do serviço "Taxa de entrega", por loja. */}
+      {!novo && f.taxa_entrega && (
+        <div hidden={aba !== "entrega"} className="flex flex-col gap-6">
+          <EntregaDoProduto idProduto={Number(id)} podeEditar={podeEditar}
+                            nomeDaLoja={(() => {
+                              const u = eu?.unidades.find((x) => String(x.id) === unidadeAtual());
+                              return u ? (u.apelido || u.nome) : "esta loja";
+                            })()} />
         </div>
       )}
 

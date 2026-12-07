@@ -18,7 +18,8 @@ para a versão a que disseram sim.
 # "2026-09-24.3" acrescenta a localização no check-in (migração 092).
 # "2026-12-07" acrescenta o histórico de acessos ao app de quem está identificado (migração 195, pedido do dono:
 # "ligar as métricas ao usuário").
-VERSAO = "2026-12-07"
+# "2026-12-07.2" acrescenta os endereços de entrega guardados (migração 198).
+VERSAO = "2026-12-07.2"
 
 # 🔑 **Decisão do dono (07/12/2026):** *"os clientes que já estão na base não precisam aceitar mais, somente os novos"*.
 # A versão nova vale para quem se cadastra daqui em diante; quem já aceitou a .3 continua EM DIA e não vê o termo de
@@ -64,12 +65,15 @@ def termo(casa: str, razao_social: str | None, email: str | None,
                 "O que você acessa no nosso app enquanto está identificado: quando entrou, de "
                 "onde veio (um QR code, um link), o tipo de aparelho e as telas, cardápios e "
                 "pratos que abriu.",
+                "Os endereços de entrega que você usar nos pedidos e escolher guardar, para não "
+                "precisar digitá-los de novo. Você pode tirar um endereço da lista quando quiser.",
             ]},
             {"titulo": "Para que usamos", "itens": [
                 "Reconhecer você nas próximas visitas, sem pedir tudo de novo.",
                 "Marcar, confirmar, remarcar e cancelar reservas, e falar com você sobre "
                 "elas.",
                 "Liberar o acesso a cardápios e catálogos que pedem cadastro.",
+                "Entregar os seus pedidos e calcular a taxa de entrega do seu endereço.",
                 "Manter o seu cartão fidelidade: contar as visitas, emitir e conferir os "
                 "prêmios.",
                 "Entender o que você procura no app, para melhorar o atendimento, o cardápio e "
