@@ -94,6 +94,23 @@ checar("acréscimo sem entrega fica inteiro", igual(c["acrescimo"], 5), c)
 c0 = mapeadores.cupom({"venda_id": 2, "dtmovimento": "2026-11-25T00:00:00", "itens": []})
 checar("sem os campos, zero", igual(c0["taxa_entrega"], 0) and igual(c0["acrescimo"], 0), c0)
 
+# 🔴 07/12/2026: o desconto dado NO ITEM ("Desc. Itens" no PDV) ficava fora. Cupom 2978 de
+# 28/08: itens 1.404, desconto da conta 682, desconto dos itens 40 → pago 682.
+from services.pdv import importador  # noqa: E402
+
+cupom_item = mapeadores.cupom({
+    "venda_id": 5, "dtmovimento": "2026-08-28T00:00:00", "tipovenda": "M",
+    "valordesconto": 682.0, "formaPgtos": [],
+    "itens": [
+        {"codproduto": "1", "quantidade": 1, "valortotal": 1004.0, "valordesconto": 40.0},
+        {"codproduto": "2", "quantidade": 1, "valortotal": 400.0, "valordesconto": 0},
+        {"codproduto": "3", "quantidade": 1, "valortotal": 50.0, "valordesconto": 7.0,
+         "iscancelado": True},
+    ]})
+prontas, _ = importador.preparar([cupom_item], {})
+checar("desconto da venda = conta 682 + itens 40 (o do item cancelado fica fora)",
+       len(prontas) == 1 and igual(prontas[0]["desconto"], 722), prontas)
+
 st, r = chamar("POST", "/auth/login", {"email": ADMIN[0], "senha": ADMIN[1]})
 if st != 200:
     print("API não respondeu ao login:", st, r)

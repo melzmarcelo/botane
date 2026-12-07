@@ -29,6 +29,10 @@
     importados (até 03/09 o cupom com item cancelado era descartado) e agosto/setembro 9 cupons com o
     desconto do PDV perdido (até 03/09 o desconto não era gravado; o ar só teve a correção ~10/09).
     O cupom REPETIDO do PDV agora corrige o desconto (e o líquido = itens − desconto); o MANUAL não.
+  - 🔴 **07/12/2026: desconto NO ITEM.** O PDV separa "Desc. Conta" (`valordesconto` do cabeçalho) de
+    "Desc. Itens" (`valordesconto` de cada linha) e o `valortotal` da linha vem CHEIO. O importador
+    descartava o do item: cupom 2978 (28/08, +R$ 40) e 4182 (08/09, +R$ 15) — vistos na tela "Vendas
+    efetivadas" do admin do PDV. Agora o desconto da venda = cabeçalho + itens não cancelados.
 
 - 🔑 **Conferência do caixa e taxa por forma** (1.3.21, migração 161, 24/11/2026; etapas 3 e 4
   de `docs/pdv-finalizadoras-estudo.md`). `routers/caixa.py`, `services/caixa.py`.

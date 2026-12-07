@@ -16,6 +16,7 @@ CMV do período sairia com receita a menos.
 
 import relogio
 from datetime import date, timedelta
+from decimal import Decimal
 
 from services.pdv import mapeadores, vinculo
 from services.pdv.cliente import ClientePdv, ErroPdv
@@ -111,12 +112,18 @@ def preparar(cupons: list[dict], vinculos: dict[str, int] | None = None
             resumo["cancelados"] += 1
 
         itens = []
+        # 🔑 Desconto dado NO ITEM. O PDV separa "Desc. Conta" (o `valordesconto` do
+        # cabeçalho) de "Desc. Itens" (o `valordesconto` de cada linha), e o `valortotal`
+        # da linha vem CHEIO. Sem somar este, o cupom 2978 de 28/08/2026 entrava com
+        # R$ 40 a mais e o 4182 de 08/09 com R$ 15 a mais. Item cancelado leva o dele junto.
+        desconto_itens = Decimal(0)
         for i in c["itens"]:
             if i["cancelado"] and not cancelada:
                 resumo["itens_cancelados"] += 1
                 continue
             if i["quantidade"] <= 0:
                 continue
+            desconto_itens += Decimal(str(i.get("desconto") or 0))
             # ⚠️ O vínculo vai RESOLVIDO daqui. O importador de vendas procura
             # produto pelo código DA CASA e pelo nome; o código do PDV é outra
             # coisa, e sem esta linha toda venda entraria sem vínculo mesmo com
@@ -148,7 +155,8 @@ def preparar(cupons: list[dict], vinculos: dict[str, int] | None = None
             "origem": ORIGEM,
             "cancelada": cancelada,
             # 🔑 O desconto do cupom, que era lido pelo mapeador e morria aqui.
-            "desconto": float(c["desconto"] or 0),
+            "desconto": float((Decimal(str(c["desconto"] or 0)) + desconto_itens)
+                              .quantize(Decimal("0.01"))),
             # 🔑 191: fora da receita, à parte (ver o mapeador).
             "taxa_entrega": float(c.get("taxa_entrega") or 0),
             "acrescimo": float(c.get("acrescimo") or 0),
