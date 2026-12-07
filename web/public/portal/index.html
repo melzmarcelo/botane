@@ -1168,6 +1168,18 @@ label.campo input:focus, label.campo select:focus, label.campo textarea:focus {
 .osso { border-radius: 30px; }
 .osso-porta { border-radius: 30px; }
 .dica-campo { display: block; margin-top: 6px; font: 500 12.5px/1.4 var(--sans); color: var(--tinta-suave); }
+/* 🔑 07/12/2026 (pedido do dono: "no mobile, o campo da data de nascimento está maior que os demais"). O celular (o iOS
+   sobretudo) desenha data e hora com o controle NATIVO: altura e margens próprias, ignorando o padding dos outros campos.
+   `appearance: none` + altura fixa deixa igual aos demais; tocar continua abrindo o seletor do aparelho. */
+label.campo input[type="date"], label.campo input[type="time"], .campo input[type="date"], .campo input[type="time"] {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; box-sizing: border-box;
+  height: 50px; min-height: 50px; line-height: 22px; background-color: var(--superficie); color: var(--tinta);
+}
+input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value {
+  text-align: left; margin: 0; min-height: 22px;
+}
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; }
+label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
 /* 198: os endereços guardados e o endereço novo no carrinho. */
 .enderecos-guardados { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .enderecos-guardados:empty { display: none; }
