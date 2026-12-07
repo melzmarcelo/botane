@@ -107,8 +107,14 @@ igual = produto("B", 8.00, f"9{marca}2")       # igual dos dois lados
 sem_la = produto("C", 5.00, f"9{marca}3")      # sem linha na tabela de lá
 baixou = produto("D", 7.50, f"9{marca}4")      # aqui 7,50 · lá 9,00
 produto("E", 30.00, None)                      # sem código do PDV: não participa
+caixa = produto("F", 40.00, f"9{marca}6")      # aqui 40 · lá 0 — o caixa digita (194)
+st_caixa, r_caixa = chamar("PUT", f"/produtos/{caixa}", {"preco_no_caixa": True}, token=token)
+checar("marca 'valor informado pelo caixa' pelo cadastro", st_caixa == 200, (st_caixa, r_caixa))
+st_caixa, p_caixa = chamar("GET", f"/produtos/{caixa}", token=token)
+checar("e a marca volta no GET do produto", (p_caixa or {}).get("preco_no_caixa") is True, p_caixa)
 
 pdv = PdvDeMentira([
+    {"codProduto": int(f"9{marca}6"), "valor": 0.0},
     {"codProduto": int(f"9{marca}1"), "valor": 10.0},
     # ⚠️ 8.0000000001: em `float`, "diferente" — em centavos, igual. É a doença
     # que faria todo produto parecer eternamente pendente.
@@ -137,6 +143,9 @@ checar("sem linha na tabela de lá não é divergência", sem_la not in desta, d
 checar("mas é CONTADO, para a lista vazia não parecer 'tudo igual'",
        r["sem_preco_no_pdv"] >= 1, r["sem_preco_no_pdv"])
 checar("só os que estão nesta lista de exemplo", len(desta) == 2, sorted(desta))
+checar("o valor informado pelo caixa não é divergência (40 × 0)", caixa not in desta,
+       desta.get(caixa))
+checar("e é contado à parte", r.get("valor_no_caixa", 0) >= 1, r.get("valor_no_caixa"))
 
 print("\n3. sem filial, não se compara com a loja errada")
 try:

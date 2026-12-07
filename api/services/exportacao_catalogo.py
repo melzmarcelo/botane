@@ -1028,6 +1028,8 @@ def _precos_pdv(cur, id_unidade: int, _f: dict) -> Saida:
         ("A subir no PDV", sum(1 for l in linhas if l["diferenca"] > 0)),
         ("A baixar no PDV", sum(1 for l in linhas if l["diferenca"] < 0)),
     ]
+    if r.get("valor_no_caixa"):
+        resumo.append(("Valor informado pelo caixa", f"{r['valor_no_caixa']} — fora da lista"))
     if r["sem_preco_no_pdv"]:
         # ⚠️ Dito no resumo: sem linha na tabela de lá não há o que comparar, e
         # eles NÃO estão na lista — que não pode passar por "tudo conferido".

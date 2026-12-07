@@ -62,6 +62,8 @@ _EDITAVEIS = (
     # antes de existir no PDV (é o que o põe na fila de criação), e um produto
     # que veio de lá pode ser desmarcado para o Botané não mexer nele.
     "integrado_pdv",
+    # 194: o valor é digitado no caixa (entrega, vale-presente).
+    "preco_no_caixa",
     # Vêm do cadastro do Omie e são COMPLETADOS na sincronização — mas
     # continuam editáveis: quem corrige aqui é porque o dado de lá está errado,
     # e a completagem só preenche o que está em branco.
@@ -283,7 +285,7 @@ def listar(
             SELECT p.id, p.codigo, p.nome, p.nome_curto, p.tipo, c.nome AS categoria,
                    s.nome AS setor,
                    p.um_estoque, p.producao_propria, p.controla_estoque, p.controla_lote,
-                   p.status, p.ativo,
+                   p.status, p.ativo, p.preco_no_caixa,
                    -- ⚠️ Nem filtrava por loja: com um preço da casa e um da
                    -- loja, escolhia o de `vigente_de` mais recente, que é
                    -- arbitrário. A regra mora em `services/precos.py`.

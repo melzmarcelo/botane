@@ -190,7 +190,12 @@ export default function PaginaProdutos() {
       case "categoria": return <td key={k} className="text-suave">{p.categoria ?? "—"}</td>;
       case "setor": return <td key={k} className="text-suave">{p.setor ?? "—"}</td>;
       case "unidade": return <td key={k} className="mono">{p.um_estoque ?? "—"}</td>;
-      case "preco": return <td key={k} className="num">{p.preco_venda ? reais(Number(p.preco_venda)) : "—"}</td>;
+      case "preco": return (
+        <td key={k} className="num">
+          {p.preco_no_caixa ? <span className="text-suave" title="O caixa digita o valor na hora">no caixa</span>
+            : p.preco_venda ? reais(Number(p.preco_venda)) : "—"}
+        </td>
+      );
       case "situacao": return (
         <td key={k}>
           <Etiqueta cor={p.status === "RASCUNHO" ? "alerta" : undefined}>{SITUACAO[p.status] ?? p.status}</Etiqueta>

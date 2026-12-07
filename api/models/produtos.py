@@ -95,6 +95,8 @@ class ProdutoBase(BaseModel):
     # cadastro é o mesmo produto nas duas integrações — e isso se lê na tela.
     codigo_pdv: str | None = Field(default=None, max_length=40)
     integrado_pdv: bool = False
+    # 🔑 194: o caixa digita o valor na hora (entrega, vale-presente). Não tem preço a conferir.
+    preco_no_caixa: bool = False
     observacao: str | None = None
     # 🔑 **O que o CLIENTE lê sobre este produto** (migração 083, pedido do dono:
     # *"criar uma nova aba chamada Catálogo. Nesta aba teremos Foto e um campo
@@ -408,6 +410,7 @@ class ProdutoResponse(BaseModel):
     codigo_omie: str | None = None
     codigo_pdv: str | None = None
     integrado_pdv: bool | None = None
+    preco_no_caixa: bool = False
     # Os códigos EXTRAS do cardápio que apontam para este produto: "ENTREGA" tem
     # quatro na conta real, e um campo só perderia três.
     apelidos_pdv: list[str] = []
@@ -476,6 +479,8 @@ class ProdutoResumo(BaseModel):
     status: str
     ativo: bool
     preco_venda: float | None = None
+    # 194: o caixa digita o valor na hora.
+    preco_no_caixa: bool = False
     # 🔑 O nome do PDV: a venda lançada à mão mostra o produto por ele (22/10/2026).
     nome_curto: str | None = None
 

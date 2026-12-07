@@ -124,6 +124,8 @@ export type ProdutoResumo = {
   status: string;
   ativo: boolean;
   preco_venda: number | null;
+  /** 194: o caixa digita o valor na hora. */
+  preco_no_caixa?: boolean;
 };
 
 export const TIPOS_PRODUTO = [

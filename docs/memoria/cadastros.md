@@ -5,6 +5,14 @@
 
 ## O que já existe
 
+- 🔑 **"Valor informado pelo caixa"** (`produtos.preco_no_caixa`, migração 194, 1.3.55, pedido do dono
+  de 07/12/2026): entrega, vale-presente e outros em que o PDV pede o valor na hora (a tabela de
+  preço do PDV devolve 0 para eles). Marcação MANUAL no cartão Valores do produto (`#preco_no_caixa`);
+  marcado, a tela mostra "Valor informado pelo caixa" no lugar do preço, esconde o preço da loja, a
+  lista mostra "no caixa" e o relatório "Preços a acertar no PDV" o deixa fora (contado à parte).
+  ⚠️ Não apaga o preço gravado: desmarcar volta a valer o que estava. Ler isso do cadastro do PDV
+  automaticamente ficou para quando a credencial local do PDV voltar. Cobertura: `smoke_precos_pdv`.
+
 - 🔑 **A busca de produto ignora acento e a ordem das palavras** (migração 169, 01/12/2026). No
   ar, "pão" achava 0 e "pao" achava 17: o cadastro está quase todo sem acento, e o corretor do
   celular põe o acento sozinho. Uma regra só, no banco:

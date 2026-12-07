@@ -687,7 +687,7 @@ def diferencas_de_preco(cur, id_unidade: int, cliente: ClientePdv,
     la = {str(l.get("codProduto")): l.get("valor") for l in tabela}
 
     cur.execute(
-        """SELECT p.id, p.codigo, p.codigo_pdv, p.nome, c.nome AS categoria,
+        """SELECT p.id, p.codigo, p.codigo_pdv, p.nome, c.nome AS categoria, p.preco_no_caixa,
                   (SELECT pp.preco_venda FROM produto_precos pp
                     WHERE pp.id_produto = p.id AND pp.vigente_ate IS NULL
                       AND (pp.id_unidade = %(uni)s OR pp.id_unidade IS NULL)
@@ -696,8 +696,12 @@ def diferencas_de_preco(cur, id_unidade: int, cliente: ClientePdv,
              LEFT JOIN categorias c ON c.id = p.id_categoria
             WHERE p.ativo AND p.codigo_pdv IS NOT NULL AND p.codigo_pdv <> ''
             ORDER BY c.nome NULLS LAST, p.nome""", {"uni": id_unidade})
-    linhas, sem_la, conferidos = [], 0, 0
+    linhas, sem_la, conferidos, no_caixa = [], 0, 0, 0
     for p in cur.fetchall():
+        # 🔑 194: o caixa digita o valor na hora (a tabela do PDV diz 0) — não há preço a acertar.
+        if p["preco_no_caixa"]:
+            no_caixa += 1
+            continue
         if p["preco_venda"] is None:
             continue
         preco_la = la.get(str(p["codigo_pdv"]))
@@ -715,7 +719,7 @@ def diferencas_de_preco(cur, id_unidade: int, cliente: ClientePdv,
             "diferenca": round(aqui - no_pdv, 2),
         })
     return {"linhas": linhas, "conferidos": conferidos, "sem_preco_no_pdv": sem_la,
-            "simulado": cliente.modo == "simulado"}
+            "valor_no_caixa": no_caixa, "simulado": cliente.modo == "simulado"}
 
 
 def _preco_difere(linha: dict, preco_la) -> bool:

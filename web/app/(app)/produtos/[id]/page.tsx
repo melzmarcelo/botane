@@ -93,6 +93,8 @@ type Form = {
    *  recado interno. Ver a aba Catálogo. */
   informacao_adicional: string;
   preco_venda: string;
+  /** 🔑 194: o caixa digita o valor na hora (entrega, vale-presente) — sem preço a cobrar aqui. */
+  preco_no_caixa: boolean;
   status: string;
   ativo: boolean;
 };
@@ -105,7 +107,7 @@ const VAZIO: Form = {
   controla_validade: false, estoque_minimo: "", estoque_maximo: "", ncm: "",
   cest: "", marca: "", peso_liquido: "", peso_bruto: "",
   codigo_barras: "", observacao: "", nome_catalogo: "", informacao_adicional: "",
-  preco_venda: "", status: "ATIVO", ativo: true,
+  preco_venda: "", preco_no_caixa: false, status: "ATIVO", ativo: true,
 };
 
 const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
@@ -530,6 +532,7 @@ export default function FormularioProduto() {
       controla_lote: f.controla_lote,
       controla_validade: f.controla_validade,
       integrado_pdv: f.integrado_pdv,
+      preco_no_caixa: f.preco_no_caixa,
       estoque_minimo: num(f.estoque_minimo),
       estoque_maximo: num(f.estoque_maximo),
       ncm: texto(f.ncm),
@@ -1174,16 +1177,48 @@ export default function FormularioProduto() {
                 {/* ⚠️ Este é o preço da CASA. O da loja tem bloco próprio abaixo:
                     fazer este campo gravar por loja faria o preço "da casa" nunca ser
                     definido — cada filial teria o seu e nenhuma herdaria nada. */}
-                <Campo
-                  rotulo={variasLojas ? "Preço de venda da casa" : "Preço de venda"}
-                  dica="grava com data de vigência"
-                >
-                  <CampoMoeda
-                    valor={f.preco_venda}
-                    aoMudar={(v) => set("preco_venda", v)}
-                    desabilitado={!podeEditar}
+                {f.preco_no_caixa ? (
+                  <div>
+                    <span className="rotulo-campo">
+                      {variasLojas ? "Preço de venda da casa" : "Preço de venda"}
+                    </span>
+                    <p id="preco-informado-pelo-caixa"
+                       className="mt-1.5 text-[15px] font-semibold">
+                      Valor informado pelo caixa
+                    </p>
+                  </div>
+                ) : (
+                  <Campo
+                    rotulo={variasLojas ? "Preço de venda da casa" : "Preço de venda"}
+                    dica="grava com data de vigência"
+                  >
+                    <CampoMoeda
+                      valor={f.preco_venda}
+                      aoMudar={(v) => set("preco_venda", v)}
+                      desabilitado={!podeEditar}
+                    />
+                  </Campo>
+                )}
+                {/* 🔑 194 (pedido do dono, 07/12/2026): entrega, vale-presente e outros que o PDV
+                    pede o valor na hora. Desmarcar volta o preço que estava gravado. */}
+                <label className="mt-3 flex cursor-pointer items-start gap-3">
+                  <input
+                    id="preco_no_caixa"
+                    type="checkbox"
+                    role="switch"
+                    className="interruptor mt-0.5"
+                    disabled={!podeEditar}
+                    checked={f.preco_no_caixa}
+                    onChange={(e) => set("preco_no_caixa", e.target.checked)}
                   />
-                </Campo>
+                  <span>
+                    <span className="block text-[14.5px] font-semibold">Valor informado pelo caixa</span>
+                    <span className="mt-0.5 block text-[13px] leading-snug text-suave">
+                      O caixa digita o valor na hora (taxa de entrega, vale-presente). Fica fora da
+                      conferência de preços com o PDV.
+                    </span>
+                  </span>
+                </label>
           </div>
           <div>
             {/* 🔑 **O custo, que não tinha onde ser consultado** (pedido do dono,
@@ -1221,7 +1256,7 @@ export default function FormularioProduto() {
             este sobrepõe nesta. É a mesma forma da reserva do custo — o específico
             primeiro, o geral depois — e é o que permite a filial cobrar diferente
             sem recadastrar centenas de pratos que custam o mesmo nos dois lugares. */}
-        {variasLojas && !novo && (
+        {variasLojas && !novo && !f.preco_no_caixa && (
           <div className="mt-5 border-t border-linha pt-4">
             <span className="rotulo-campo">Preço nesta loja</span>
             <p className="prosa mt-1 text-[13.5px] text-suave">
@@ -1633,7 +1668,7 @@ export default function FormularioProduto() {
       </div>
       {!novo && (
         <div className="order-first xl:order-none xl:sticky xl:top-20">
-          <ResumoDoProduto idProduto={Number(id)} preco={moedaParaNumero(f.preco_venda)}
+          <ResumoDoProduto idProduto={Number(id)} preco={f.preco_no_caixa ? null : moedaParaNumero(f.preco_venda)}
                            minimo={f.estoque_minimo === "" ? null : Number(f.estoque_minimo)}
                            um={f.um_estoque || null} controlaEstoque={f.controla_estoque}
                            podeVerCusto={pode("estoque.saldos")} vaiAoPdv={vaiAoPdv} recarga={recarga} />
