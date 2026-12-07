@@ -6,6 +6,12 @@
 <title>Botané Deli e Café</title>
 <meta name="description" content="Reserve uma mesa, veja os cardápios e fale com a gente.">
 <meta name="theme-color" content="#234A36">
+<!-- 07/12/2026 (varredura: "aderente ao mobile"): adicionado à tela inicial, abre como app, sem a barra do navegador. -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Botané">
+<meta name="format-detection" content="telephone=no">
 <!-- 🔑 A prévia do link (v1.2.0): quem compartilha o site no WhatsApp ou no Instagram vê o nome,
      a frase e a logo da casa, não o endereço cru. O robô que monta a prévia NÃO roda
      JavaScript: estas linhas valem como estão, e a imagem precisa de endereço absoluto e fixo
@@ -1126,6 +1132,8 @@ body { letter-spacing: .005em; }
 
 /* A capa: brilhos suaves no lugar dos anéis, e a curva de baixo mais generosa. */
 .capa { border-radius: 0 0 38px 38px; }
+/* 07/12/2026: aberto pela tela inicial do iPhone (barra de status translúcida), o topo desce o tamanho do entalhe. */
+.capa { padding-top: max(16px, calc(env(safe-area-inset-top) + 10px)); }
 .capa::before, .capa::after { border: 0; background: radial-gradient(closest-side, rgba(255, 255, 255, .11), transparent); }
 .capa::before { width: 260px; height: 260px; right: -80px; top: -90px; }
 .capa::after { width: 180px; height: 180px; right: auto; left: -70px; top: 30px; opacity: .7; }
@@ -1180,6 +1188,8 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 }
 input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; }
 label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
+/* 07/12/2026 (varredura): os botões de "como ver os pratos" tinham 34 px — abaixo do mínimo confortável ao dedo. */
+.visoes button, .barra-secao .redondo { min-width: 40px; min-height: 40px; }
 /* 198: os endereços guardados e o endereço novo no carrinho. */
 .enderecos-guardados { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .enderecos-guardados:empty { display: none; }
@@ -2556,8 +2566,44 @@ window.addEventListener("popstate", () => {
   if (fechandoPrato) { fechandoPrato = false; return; }
   const prato = $("#prato-aberto");
   if (prato.open) { prato.close(); return; }
-  ir((location.hash || "#inicio").slice(1));
+  // 🔑 07/12/2026 (varredura: "caminhos sem volta"): com outra janela aberta (montar o item, o termo), o "voltar"
+  // fecha a JANELA e fica na tela — antes trocava a tela por baixo e a janela continuava aberta por cima.
+  const janela = document.querySelector("dialog[open]");
+  if (janela) {
+    janela.close();
+    const atual = document.body.dataset.telaAtual || "inicio";
+    history.pushState({ tela: atual }, "", "#" + atual);
+    return;
+  }
+  // ⚠️ Tela que depende de algo que já acabou (o carrinho enviado, o recibo de antes) volta ao início.
+  let destino = (location.hash || "#inicio").slice(1);
+  if (!telaPodeAbrir(destino)) {
+    destino = "inicio";
+    history.replaceState({ tela: destino }, "", "#" + destino);
+  }
+  ir(destino);
 });
+
+/** Dá para abrir esta tela pelo "voltar"/"avançar"? Só se o que ela mostra ainda existe. */
+function telaPodeAbrir(nome) {
+  if (!document.querySelector(`.tela[data-tela="${nome}"]`)) return false;
+  try {
+    if (nome === "pronto" || nome === "pedido-pronto") return false;  // o recibo do que já foi
+    if (nome === "carrinho") return !!(carrinho && Object.keys(carrinho.itens || {}).length);
+    if (nome === "cardapio" || nome === "secao") return !!cardapio;
+    if (nome === "pedido-pix") return !!pedidoPixAberto;
+    if (nome === "vale-pix") return !!compraAberta;
+  } catch { return false; }
+  return true;
+}
+
+/**
+ * 🔑 Depois de CONCLUIR (reserva feita, pedido ou vale enviados), o "voltar" do celular não leva ao formulário que já
+ * foi enviado — de onde dava para enviar de novo. A entrada da tela de formulário vira o início.
+ */
+function semVoltaPara(base = "inicio") {
+  history.replaceState({ tela: base }, "", "#" + base);
+}
 
 /* ---- quem é a casa ---- */
 let casa = null;
@@ -4011,6 +4057,29 @@ function enderecoParaEnviar() {
     }, 220);
   });
 })();
+/* 🔑 07/12/2026 (varredura: "fácil para qualquer usuário"): a máscara enquanto digita — "(47) 99999-9999" e "89010-001".
+   O servidor continua lendo só os dígitos; a máscara é para a pessoa ver que digitou certo. */
+function mascararTelefone(v) {
+  const d = v.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "").slice(0, 11);
+  if (d.length <= 2) return d.length ? `(${d}` : "";
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+(function ligarMascaras() {
+  const fone = $("#fone");
+  if (fone) fone.addEventListener("input", () => {
+    const antes = fone.value;
+    const depois = mascararTelefone(antes);
+    if (depois !== antes) fone.value = depois;
+  });
+  const cep = $("#end-cep");
+  if (cep) cep.addEventListener("input", () => {
+    const d = cep.value.replace(/\D/g, "").slice(0, 8);
+    const v = d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+    if (v !== cep.value) cep.value = v;
+  });
+})();
 (function ligarEnderecoNovo() {
   $("#end-cep").addEventListener("input", () => {
     const d = $("#end-cep").value.replace(/\D/g, "");
@@ -4213,6 +4282,8 @@ async function enviarPedido() {
   $("#zap-pedido").innerHTML = zap
     ? `<a class="item destaque" href="${zap}" target="_blank" rel="noopener">Combinar o pagamento pelo WhatsApp</a>` : "";
   medir("pedido_feito", null, aberto && aberto.id);
+  // 07/12/2026: o "voltar" não leva ao carrinho já enviado (ele está vazio).
+  semVoltaPara("inicio");
   ir("pedido-pronto");
 }
 
@@ -4308,7 +4379,7 @@ function mostrarPixDoPedido(p, recemEnviado) {
     $("#pedido-enviar-comprovante").textContent = p.comprovante_enviado ? t("Trocar o comprovante") : t("Enviar o comprovante");
   }
   avisar("#aviso-pedido-pix", "");
-  if (recemEnviado) medir("pedido_feito", null, aberto && aberto.id);
+  if (recemEnviado) { medir("pedido_feito", null, aberto && aberto.id); semVoltaPara("inicio"); }
   ir("pedido-pix");
 }
 
@@ -4466,6 +4537,8 @@ async function pedirVale() {
   $("#vale-presenteia").value = "";
   $("#vale-recebe").value = "";
   medir("vale_comprado");
+  // 07/12/2026: o "voltar" não leva ao formulário do vale já pedido (dava para pedir de novo).
+  semVoltaPara("inicio");
   mostrarCompra(r);
 }
 
@@ -5389,6 +5462,8 @@ $("#confirmar").addEventListener("click", async () => {
     : `<span>${t("Recebemos seu pedido — a casa confirma em seguida.")}${
         zap ? " " + t("Se preferir adiantar,") + falar : ""}</span>`;
   medir("reserva_feita");
+  // 07/12/2026: o "voltar" não leva ao formulário da reserva já marcada (dava para marcar de novo).
+  semVoltaPara("inicio");
   ir("pronto");
 });
 

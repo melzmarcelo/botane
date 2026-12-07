@@ -1776,3 +1776,20 @@ para analisar a eficácia do app."*
 - **Links para divulgar**: `site_url/?loja=N&o=instagram|whatsapp|facebook|google|tiktok|email|link`, com Copiar.
 - Relatório `app-metricas` (Imprimir). Retenção: 25 meses, no job diário do Cardápio Vivo (`cardapio_vivo.reter`).
 - Cobertura: `smoke_app_metricas.py` (43) e `verificar-app-metricas.mjs` (17, na bateria).
+
+## Varredura de uso no celular e "caminhos sem volta" (1.3.62, 07/12/2026)
+
+🔑 Pedido do dono: *"deixar ele bem aderente ao mobile e de fácil utilização para qualquer usuário sem instrução de uso,
+verificar vulnerabilidades e caminhos sem volta, bem aderente ao mercado."*
+- Medido num quadro de 390 px (todas as telas): nenhuma transborda nem rola de lado; nenhum campo com letra < 16 px (o
+  iPhone não dá zoom); só os botões de "como ver os pratos" tinham 34 px → 40 px.
+- **Caminhos sem volta (o "voltar" do celular)**: `semVoltaPara("inicio")` antes de "Pronto!" (reserva), "Pedido
+  enviado!", o Pix de pedido recém-enviado e o Pix do vale recém-pedido — antes o voltar levava ao formulário já enviado
+  (dava para enviar de novo) ou ao carrinho vazio. O `popstate` fecha QUALQUER `dialog` aberto e fica na tela (antes só o
+  prato; montar o item e o termo ficavam abertos sobre outra tela) e não abre tela cujo conteúdo acabou
+  (`telaPodeAbrir`: recibos, carrinho vazio, cardápio/seção sem cardápio, Pix sem pedido/vale) — vai ao início.
+- Máscara ao digitar: telefone "(47) 99910-5033" (tira o 55) e CEP "89010-001"; o servidor segue lendo só os dígitos.
+- App de tela inicial: `mobile-web-app-capable`, `apple-mobile-web-app-*` (barra translúcida) e a capa desce o tamanho do
+  entalhe (`env(safe-area-inset-top)`).
+- ⚠️ Testes: o perfil `web/scripts/_chrome-perfil-site` guardou o 301 do servidor estático (`/portal` → `/portal/`) e
+  com o 308 do Next deu laço; apagar o `Cache` do perfil resolve. Não testar o site com `python -m http.server` nesse perfil.
