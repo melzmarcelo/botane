@@ -2107,7 +2107,9 @@ try {
       // `Tela farinha` e INSUMO: com o filtro, a busca nao o resolve.
       await buscaFiltrada.click();
       await buscaFiltrada.type(`Tela farinha ${marca}`);
-      await p.keyboard.press("Tab");
+      // ⚠️ (07/12/2026) Enter, nao Tab: desde 03/12 (pedido do dono) toda busca tem a lista suspensa, e sair do
+      // campo com varios resultados (ou nenhum) NAO abre mais a janela — quem abre e o Enter.
+      await p.keyboard.press("Enter");
       await assentar(1500);
       const oQueVeio = await p.evaluate(() => {
         const janelas = [...document.querySelectorAll('[role="dialog"]')];
@@ -3575,7 +3577,11 @@ try {
     // próximo Tab não dispara blur nenhum e a busca nunca acontece.
     c.focus();
   });
-  await p.keyboard.press("Tab");
+  // ⚠️ (07/12/2026) Enter, nao Tab: desde 03/12 (pedido do dono) o Tab com varios resultados nao abre a janela
+  // (era ela "pulando"); o Enter abre. O Escape antes fecha a lista suspensa, se ja tiver aparecido — com ela
+  // aberta, o Enter escolheria a sugestao marcada em vez de abrir a janela.
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Enter");
   // ⚠️ Mesma troca: espera a JANELA existir, nao 1.400 ms.
   await p.waitForSelector('[role="dialog"]', { timeout: 15000 }).catch(() => {});
   await assentar(400);

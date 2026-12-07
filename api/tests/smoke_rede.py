@@ -110,21 +110,24 @@ checar("o valor por loja e a participação (admin vê custo)",
 
 print("\n3. as vendas da rede")
 hoje = str(date.today())
+# ⚠️ (07/12/2026) Preço alto de propósito: o "mais vendido" é o top 15 do DIA na rede, e as suítes deixam vendas
+# de teste datadas de hoje — com R$ 10, a água caía da lista na terceira bateria do mesmo dia.
+PRECO = 10000
 for unidade, qtd in ((1, 3), (F, 1)):
     doc = f"REDE-{MARCA}-{unidade}"
     documentos.append(doc)
     st, r = chamar("POST", "/vendas/importar", {"vendas": [{
         "data": hoje, "hora": "12:00:00", "documento": doc, "origem": "MANUAL",
-        "itens": [{"id_produto": agua["id"], "quantidade": qtd, "valor_unitario": 10}]}]}, token, unidade=unidade)
+        "itens": [{"id_produto": agua["id"], "quantidade": qtd, "valor_unitario": PRECO}]}]}, token, unidade=unidade)
     checar(f"a venda da loja {unidade} entra", st in (200, 201), (st, r))
 st, v = chamar("GET", f"/rede/vendas?inicio={hoje}&fim={hoje}", token=token)
 lv = {x["id"]: x for x in v.get("lojas", [])} if st == 200 else {}
-checar("a filial vendeu 10 hoje", lv.get(F, {}).get("receita") == 10, lv.get(F))
-checar("e a rede soma as duas (a matriz tem ao menos os 30 do teste)",
-       v.get("rede", {}).get("receita", 0) >= 40 and lv.get(1, {}).get("receita", 0) >= 30, v.get("rede"))
+checar("a filial vendeu 1 água hoje", lv.get(F, {}).get("receita") == PRECO, lv.get(F))
+checar("e a rede soma as duas (a matriz tem ao menos as 3 do teste)",
+       v.get("rede", {}).get("receita", 0) >= 4 * PRECO and lv.get(1, {}).get("receita", 0) >= 3 * PRECO, v.get("rede"))
 checar("com a participação de cada loja e a série do dia",
        lv.get(F, {}).get("participacao_pct") is not None and len(v.get("serie", [])) == 1
-       and v["serie"][0]["por_loja"].get(str(F)) == 10, v.get("serie"))
+       and v["serie"][0]["por_loja"].get(str(F)) == PRECO, v.get("serie"))
 
 print("\n4. os mais vendidos da rede")
 agua_v = next((x for x in v.get("mais_vendidos", []) if x.get("id_produto") == agua["id"]), {})
