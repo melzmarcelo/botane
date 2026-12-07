@@ -417,9 +417,14 @@ def filiais(ctx: Contexto = Depends(requer_permissao("integracao.pdv", "admin.in
 def sincronizar(
     dias: int | None = None,
     desde: date | None = None,
+    ate: date | None = None,
     ctx: Contexto = Depends(requer_permissao("integracao.pdv")),
 ) -> dict:
     """Busca as vendas do PDV Legal e as grava pelo caminho de sempre.
+
+    🔑 `desde` + `ate` (06/12/2026) releem um período do passado — é o que a Conferência com o PDV
+    usa para trazer o cupom que falta e o desconto que não tinha sido gravado. Até 60 dias, e o
+    período acima disso é RECUSADO: cortar o começo calado era o que deixava agosto de fora.
 
     ⚠️ **Dia a dia.** O `cupom/get` devolve no máximo 100 registros num intervalo
     de até 10 dias — *exceto* quando a data inicial é igual à final, e aí não há
@@ -430,6 +435,14 @@ def sincronizar(
     ⚠️ **A gravação é do importador de vendas**, não daqui: o mesmo de-para, o
     mesmo custo congelado da ficha e a mesma baixa de estoque da planilha.
     """
+    if ate and not desde:
+        raise HTTPException(status_code=422, detail="Diga o início do período (desde) junto com o fim.")
+    if desde and ate:
+        if ate < desde:
+            raise HTTPException(status_code=422, detail="O período termina antes de começar.")
+        if (ate - desde).days + 1 > importador.TETO_DE_DIAS:
+            raise HTTPException(status_code=422, detail=(
+                f"No máximo {importador.TETO_DE_DIAS} dias por busca: divida o período."))
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
         cur.execute(
@@ -459,7 +472,7 @@ def sincronizar(
             cadastros = {"erro": e.mensagem}
 
         try:
-            r = importador.sincronizar(cur, cliente, id_unidade, filiais, dias, desde)
+            r = importador.sincronizar(cur, cliente, id_unidade, filiais, dias, desde, ate)
         except ErroPdv as e:
             cur.execute(
                 """INSERT INTO integracoes (id_unidade, servico, modo, ultimo_status,
@@ -499,7 +512,8 @@ def sincronizar(
         )
         auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "sincronizar",
                             depois={**r, **{k: gravado.get(k) for k in
-                                            ("importadas", "repetidas", "sem_vinculo")}},
+                                            ("importadas", "repetidas", "sem_vinculo",
+                                             "descontos_corrigidos")}},
                             id_unidade=id_unidade)
 
     return {
@@ -514,6 +528,8 @@ def sincronizar(
         "message": (f"{gravado.get('importadas', 0)} venda(s) nova(s) de {r['cupons']} "
                     f"cupom(ns) — {r['janela']}"
                     + rota_vendas.frase_das_falhas(gravado.get("falhas") or [])
+                    + (f". {len(gravado['descontos_corrigidos'])} venda(s) com o desconto corrigido "
+                       "pelo PDV" if gravado.get("descontos_corrigidos") else "")
                     + (f". {cadastros['criados']} produto(s) novo(s) do PDV"
                        if cadastros.get("criados") else "")
                     + (f", {cadastros['alinhados']} atualizado(s) pelo PDV"

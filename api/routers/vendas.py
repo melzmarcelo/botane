@@ -644,6 +644,8 @@ def importar(body: ImportarVendasRequest, ctx: Contexto = Depends(_editar)) -> d
     primeira_falha: Exception | None = None
     # O que cada documento de prêmio fez com o prêmio (147), para a frase da resposta.
     frases_premio: list[str] = []
+    # Cupons do PDV já gravados cujo desconto a releitura corrigiu (06/12/2026).
+    descontos_corrigidos: list[dict] = []
 
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
@@ -661,13 +663,31 @@ def importar(body: ImportarVendasRequest, ctx: Contexto = Depends(_editar)) -> d
         for venda in body.vendas:
             if venda.documento:
                 cur.execute(
-                    """SELECT id FROM vendas
+                    """SELECT id, desconto, cancelada FROM vendas
                         WHERE id_unidade = %s AND origem = %s AND documento = %s""",
                     (id_unidade, venda.origem, venda.documento),
                 )
                 existente = cur.fetchone()
                 if existente:
                     repetidas += 1
+                    # 🔑 06/12/2026: o DESCONTO do cupom do PDV se corrige na releitura. Até 03/09/2026 a
+                    # importação não o gravava (e o ar só recebeu a correção perto de 10/09): a conferência
+                    # de agosto e setembro achou cupons pagos com 50% ou 25% a menos que os itens, com
+                    # desconto zero aqui. Os itens ficam como estão; muda o desconto e o líquido
+                    # (`valor_total` = itens − desconto, a mesma conta da gravação).
+                    novo = Decimal(str(venda.desconto or 0))
+                    if (venda.origem == "PDV_LEGAL" and not existente["cancelada"]
+                            and abs(novo - Decimal(existente["desconto"] or 0)) >= Decimal("0.01")):
+                        cur.execute(
+                            """UPDATE vendas v
+                                  SET desconto = %s,
+                                      valor_total = (SELECT coalesce(sum(i.valor_total), 0)
+                                                       FROM venda_itens i WHERE i.id_venda = v.id) - %s
+                                WHERE v.id = %s""",
+                            (novo, novo, existente["id"]))
+                        descontos_corrigidos.append({"documento": venda.documento,
+                                                     "antes": float(existente["desconto"] or 0),
+                                                     "depois": float(novo)})
                     # 🔑 160: o repetido não muda — mas, se veio com a forma de pagamento,
                     # ela é gravada. É o que completa as vendas de antes da migração na
                     # busca de sempre, sem duplicar nada.
@@ -808,7 +828,8 @@ def importar(body: ImportarVendasRequest, ctx: Contexto = Depends(_editar)) -> d
                                     "itens": itens_total,
                                     "repetidas": repetidas, "sem_vinculo": sem_vinculo,
                                     "produzidos_na_hora": produzidos_na_hora,
-                                    "baixados": baixados, "falhas": falhas},
+                                    "baixados": baixados, "falhas": falhas,
+                                    "descontos_corrigidos": descontos_corrigidos},
                             id_unidade=id_unidade)
 
     return {
@@ -824,10 +845,13 @@ def importar(body: ImportarVendasRequest, ctx: Contexto = Depends(_editar)) -> d
         "produzidos_na_hora": produzidos_na_hora,
         "itens_baixados": baixados,
         "falhas": falhas,
+        "descontos_corrigidos": descontos_corrigidos,
         "message": f"{importadas} venda(s) importada(s)"
         # ⚠️ Logo depois do número: é a parte que pede ação.
         + frase_das_falhas(falhas)
         + (f", {repetidas} já existiam" if repetidas else "")
+        + (f" ({len(descontos_corrigidos)} com o desconto corrigido pelo PDV)"
+           if descontos_corrigidos else "")
         + (f", {baixados} item(ns) baixado(s) do estoque" if baixados else "")
         + (f" ({produzidos_na_hora} produzido[s] na hora)" if produzidos_na_hora else "")
         # ⚠️ Só quando ACONTECEU: "0 item com ficha em rascunho" em toda

@@ -248,6 +248,32 @@ st, _ = chamar("GET", f"/vendas/conferencia-pdv?inicio={DIA2}&fim={DIA1}", token
 checar("período invertido: 422", st == 422)
 st, _ = chamar("POST", "/pdv/conferencia", {"inicio": DIA2, "fim": DIA1}, token=token)
 checar("releitura com período invertido: 422", st == 422)
+st, _ = chamar("POST", f"/pdv/sincronizar?desde={DIA2}&ate={DIA1}", token=token)
+checar("busca do PDV com período invertido: 422", st == 422, st)
+st, _ = chamar("POST", "/pdv/sincronizar?desde=2026-01-01&ate=2026-03-31", token=token)
+checar("busca do PDV acima de 60 dias: 422 (e não corta calada)", st == 422, st)
+st, _ = chamar("POST", f"/pdv/sincronizar?ate={DIA1}", token=token)
+checar("busca com fim e sem início: 422", st == 422, st)
+
+print("9. a releitura corrige o desconto que não foi gravado (06/12/2026)")
+# O caso de 02/09/2026: itens 39,00, pago 19,50 no PDV, desconto zero aqui — a importação de antes de
+# 03/09 não gravava o desconto, e o repetido nunca o atualizava.
+d_desc = f"CF{marca}D"
+importar(d_desc, DIA2, 39, pagamentos=[{"grupo": "CREDITO", "valor": 19.5}])
+id_desc = id_da_venda(d_desc)
+criadas.append(id_desc)
+st, r = importar(d_desc, DIA2, 39, desconto=19.5, pagamentos=[{"grupo": "CREDITO", "valor": 19.5}])
+_s, det = chamar("GET", f"/vendas/{id_desc}", token=token)
+checar("o repetido do PDV corrige o desconto",
+       r.get("repetidas") == 1 and len(r.get("descontos_corrigidos") or []) == 1, r)
+checar("e o líquido vira itens − desconto (19,50)",
+       igual(det.get("desconto"), 19.5) and igual(det.get("valor_total"), 19.5),
+       (det.get("desconto"), det.get("valor_total")))
+st, r = importar(d_desc, DIA2, 39, desconto=19.5, pagamentos=[{"grupo": "CREDITO", "valor": 19.5}])
+checar("de novo, igual: nada a corrigir", not r.get("descontos_corrigidos"), r)
+st, r = importar(d_manual, DIA1, 184, origem="MANUAL", desconto=10)
+_s, det = chamar("GET", f"/vendas/{id_da_venda(d_manual)}", token=token)
+checar("o lançado à mão não muda pela importação", igual(det.get("desconto"), 0), det.get("desconto"))
 
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for f in falhas:

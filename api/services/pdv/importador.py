@@ -28,7 +28,8 @@ ORIGEM = "PDV_LEGAL"
 TETO_DE_DIAS = 60
 
 
-def janela(cur, id_unidade: int, dias: int | None, desde: date | None) -> tuple[date, date]:
+def janela(cur, id_unidade: int, dias: int | None, desde: date | None,
+           ate: date | None = None) -> tuple[date, date]:
     """De quando até quando buscar.
 
     ⚠️ **Sem parâmetro, vai desde a última venda importada com 2 dias de folga.**
@@ -38,7 +39,9 @@ def janela(cur, id_unidade: int, dias: int | None, desde: date | None) -> tuple[
     """
     hoje = relogio.hoje_da_casa()
     if desde:
-        return desde, hoje
+        # 🔑 06/12/2026: `ate` deixa reler um período do PASSADO (a conferência de agosto). Sem ele,
+        # `desde` ia até hoje e o teto de 60 dias cortava o começo — agosto nunca era alcançado.
+        return desde, min(ate or hoje, hoje)
     if dias:
         return hoje - timedelta(days=dias - 1), hoje
 
@@ -159,13 +162,14 @@ def preparar(cupons: list[dict], vinculos: dict[str, int] | None = None
 
 
 def sincronizar(cur, cliente: ClientePdv, id_unidade: int, filiais: str,
-                dias: int | None = None, desde: date | None = None) -> dict:
+                dias: int | None = None, desde: date | None = None,
+                ate: date | None = None) -> dict:
     """Busca e prepara. **Quem grava é o importador de vendas**, não este arquivo.
 
     Devolve o que a tela precisa dizer: o período, quantos cupons vieram, quantos
     foram descartados e por quê, e a lista pronta para gravar.
     """
-    inicio, fim = janela(cur, id_unidade, dias, desde)
+    inicio, fim = janela(cur, id_unidade, dias, desde, ate)
     try:
         cupons = buscar(cliente, filiais, inicio, fim)
     except ErroPdv:

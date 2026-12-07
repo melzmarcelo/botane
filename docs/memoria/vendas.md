@@ -22,6 +22,13 @@
     quadro no painel de vendas e a taxa no detalhe da venda. A diferença das formas de pagamento no
     painel desconta as taxas.
   - Cobertura: `smoke_conferencia_pdv.py` (27) e `verificar-conferencia-pdv.mjs` (10).
+  - 🔴 **06/12/2026, 193: o `valoracrescimo` JÁ CONTÉM a `valorentrega`.** Dois delivery (03 e 04/12)
+    contavam a taxa duas vezes. O mapeador grava como acréscimo só o que passa da entrega.
+  - 🔑 **06/12/2026: "Trazer do PDV este período"** na Conferência (`POST /pdv/sincronizar?desde&ate`,
+    até 60 dias; acima disso 422, nunca corte calado). Agosto (20–29/08) tinha 29 cupons nunca
+    importados (até 03/09 o cupom com item cancelado era descartado) e agosto/setembro 9 cupons com o
+    desconto do PDV perdido (até 03/09 o desconto não era gravado; o ar só teve a correção ~10/09).
+    O cupom REPETIDO do PDV agora corrige o desconto (e o líquido = itens − desconto); o MANUAL não.
 
 - 🔑 **Conferência do caixa e taxa por forma** (1.3.21, migração 161, 24/11/2026; etapas 3 e 4
   de `docs/pdv-finalizadoras-estudo.md`). `routers/caixa.py`, `services/caixa.py`.

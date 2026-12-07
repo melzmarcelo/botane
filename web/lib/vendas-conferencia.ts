@@ -47,3 +47,12 @@ export const conferenciaPdv = (inicio: string, fim: string) =>
 
 export const relerPdv = (inicio: string, fim: string) =>
   api.post<Releitura>("/pdv/conferencia", { inicio, fim });
+
+/**
+ * 🔑 Traz do PDV os cupons do período (06/12/2026): grava o que falta e corrige o desconto do que já
+ * existe. É a busca de sempre (`/pdv/sincronizar`), com o período da conferência — até 60 dias.
+ */
+export const trazerDoPdv = (inicio: string, fim: string) =>
+  api.post<{ message: string; importadas?: number; falhas?: unknown[];
+             descontos_corrigidos?: unknown[] }>(
+    `/pdv/sincronizar?desde=${encodeURIComponent(inicio)}&ate=${encodeURIComponent(fim)}`);

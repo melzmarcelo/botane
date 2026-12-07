@@ -12,7 +12,7 @@ import { plural, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import {
   type Conferencia, conferenciaPdv, type CupomDoPdv, type DiaConferencia, type DocConferencia,
-  relerPdv, type Releitura, type Somas,
+  relerPdv, type Releitura, type Somas, trazerDoPdv,
 } from "@/lib/vendas-conferencia";
 
 /**
@@ -207,8 +207,26 @@ export default function PaginaConferenciaPdv() {
     }
   }
 
+  const [trazendo, setTrazendo] = useState(false);
+  // 🔑 06/12/2026: o acerto mora AQUI, com o período que acabou de ser conferido. A busca de Vendas vai
+  // só até 60 dias para trás a partir de hoje, e agosto nunca era alcançado.
+  async function trazer() {
+    setTrazendo(true);
+    try {
+      const r = await trazerDoPdv(de, ate);
+      (r.falhas?.length ? aviso.erro : aviso.sucesso)(r.message);
+      await carregar();
+      await reler();
+    } catch (e) {
+      aviso.erro(e instanceof Error ? e.message : "Não foi possível trazer do PDV");
+    } finally {
+      setTrazendo(false);
+    }
+  }
+  const diasDoPeriodo = Math.round((Date.parse(`${ate}T12:00:00`) - Date.parse(`${de}T12:00:00`)) / 86400000) + 1;
+
   const t = dados?.total;
-  const problemas = relido ? relido.faltam_no_botane.length + relido.a_mais_no_botane.length + relido.valor_diferente.length : 0;
+  const problemas =relido ? relido.faltam_no_botane.length + relido.a_mais_no_botane.length + relido.valor_diferente.length : 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -272,8 +290,22 @@ export default function PaginaConferenciaPdv() {
                     <Aviso tipo="ok">Todos os cupons conferem.</Aviso>
                   ) : (
                     <>
+                      {pode("integracao.pdv") && (relido.faltam_no_botane.length > 0 || relido.valor_diferente.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--borda)] p-3">
+                          <button type="button" id="conferencia-trazer" className="btn btn-primario"
+                                  disabled={trazendo || relendo || diasDoPeriodo > 60}
+                                  onClick={() => void trazer()}>
+                            {trazendo ? "Trazendo do PDV…" : "Trazer do PDV este período"}
+                          </button>
+                          <span className="min-w-0 flex-1 text-[12.5px] text-suave">
+                            {diasDoPeriodo > 60
+                              ? "No máximo 60 dias por vez: diminua o período."
+                              : "Grava os cupons que faltam (com a baixa de estoque, na data de cada um) e corrige o desconto dos que já existem. Depois relê."}
+                          </span>
+                        </div>
+                      )}
                       <ListaDoPdv id="conferencia-faltam" titulo="No PDV e não no Botané" itens={relido.faltam_no_botane}
-                                  explica="Use “Buscar no PDV” em Vendas ▸ Documentos para trazer os que não entraram. O cancelado aqui e válido lá se corrige em Integrações ▸ PDV Legal ▸ Cupons com item cancelado." />
+                                  explica="“Trazer do PDV este período” grava os que não entraram. O cancelado aqui e válido lá se corrige em Integrações ▸ PDV Legal ▸ Cupons com item cancelado." />
                       <ListaDoPdv id="conferencia-a-mais" titulo="No Botané e não no PDV" itens={relido.a_mais_no_botane}
                                   explica="Cupom que o PDV cancelou ou estornou depois de importado." />
                       <ListaDoPdv id="conferencia-diferentes" titulo="Com valor diferente" itens={relido.valor_diferente}
