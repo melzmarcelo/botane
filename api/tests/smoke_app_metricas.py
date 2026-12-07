@@ -201,11 +201,16 @@ with get_cursor() as cur:
     cur.execute("""INSERT INTO reserva_clientes (id_unidade, nome, telefone)
                    VALUES (1, %s, %s) RETURNING id""", (f"Hist Sem {marca}", f"477{marca}"))
     id_sem = cur.fetchone()["id"]
+    # No ar há cadastros com o 55 na frente (13 dígitos): o vínculo tem de achá-los também.
+    FONE_55 = f"55479{marca}"
+    cur.execute("""INSERT INTO reserva_clientes (id_unidade, nome, telefone)
+                   VALUES (1, %s, %s) RETURNING id""", (f"Hist 55 {marca}", FONE_55))
+    id_55 = cur.fetchone()["id"]
 
 
 def _apagar_clientes():
     with get_cursor() as cur:
-        cur.execute("DELETE FROM reserva_clientes WHERE id = ANY(%s)", ([id_ok, id_velho, id_sem],))
+        cur.execute("DELETE FROM reserva_clientes WHERE id = ANY(%s)", ([id_ok, id_velho, id_sem, id_55],))
 
 
 atexit.register(_apagar_clientes)
@@ -225,6 +230,11 @@ s = enviar_como([{"tipo": "visita", "origem": "qr-cardapio", "catalogo": cat}, {
 checar("o lote com o telefone entra (204)", s == 204, s)
 enviar_como([{"tipo": "visita"}], FONE_VELHO, v_velho)
 enviar_como([{"tipo": "visita"}], "123", str(uuid.uuid4()))
+v_55 = str(uuid.uuid4())
+enviar_como([{"tipo": "visita"}], FONE_55, v_55)
+with get_cursor() as cur:
+    cur.execute("SELECT id_cliente FROM app_visitantes WHERE visitante = %s", (v_55,))
+    checar("o cadastro com o 55 na frente (13 dígitos) também liga", [r["id_cliente"] for r in cur.fetchall()] == [id_55])
 with get_cursor() as cur:
     cur.execute("SELECT id_cliente FROM app_visitantes WHERE visitante = %s", (v_ok,))
     checar("com o termo em dia, o aparelho fica ligado ao cliente",
@@ -255,11 +265,11 @@ checar("cliente que não existe = 404", s == 404, s)
 
 print("\n7. a lista de clientes: ordem e filtros (07/12/2026)")
 s, lista = chamar("GET", "/reservas/clientes?ordem=cadastro&direcao=desc&limite=5", token=token)
-checar("os mais recentes primeiro (os três de agora no topo)",
-       s == 200 and {x["id"] for x in lista[:3]} == {id_ok, id_velho, id_sem}, [x["id"] for x in lista[:4]])
+checar("os mais recentes primeiro (os quatro de agora no topo)",
+       s == 200 and {x["id"] for x in lista[:4]} == {id_ok, id_velho, id_sem, id_55}, [x["id"] for x in lista[:5]])
 s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&acesso=7", token=token)
-checar("filtro 'acessou nos últimos 7 dias' traz os dois ligados",
-       s == 200 and {x["id"] for x in lista} == {id_ok, id_velho}, [x["id"] for x in lista] if s == 200 else lista)
+checar("filtro 'acessou nos últimos 7 dias' traz os três ligados",
+       s == 200 and {x["id"] for x in lista} == {id_ok, id_velho, id_55}, [x["id"] for x in lista] if s == 200 else lista)
 checar("e com o último acesso preenchido", s == 200 and lista and lista[0].get("ultimo_acesso") and lista[0]["acessos"] >= 1)
 s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&acesso=nunca", token=token)
 checar("'sem acesso registrado' traz o que nunca entrou", s == 200 and [x["id"] for x in lista] == [id_sem])
@@ -267,7 +277,7 @@ s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&origem=leadsfood", t
 checar("origem LeadsFood: nenhum dos dois", s == 200 and lista == [])
 s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&ordem=acesso&direcao=desc", token=token)
 checar("ordem por acesso: quem nunca entrou vai para o fim",
-       s == 200 and [x["id"] for x in lista][-1:] == [id_sem] and len(lista) == 3, [x["id"] for x in lista])
+       s == 200 and [x["id"] for x in lista][-1:] == [id_sem] and len(lista) == 4, [x["id"] for x in lista])
 s, _ = chamar("GET", "/reservas/clientes?ordem=1%3BDROP%20TABLE%20x", token=token)
 checar("ordem fora da lista é ignorada (não vira SQL)", s == 200, s)
 s, _ = chamar("GET", "/reservas/clientes?acesso=15", token=token)
