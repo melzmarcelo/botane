@@ -215,6 +215,46 @@ checar("tira o endereço da lista", st == 200 and r.get("enderecos") == [], (st,
 st, r = pedido(id_endereco=ends[0]["id"] if ends else None)
 checar("e o tirado não serve mais", st == 404, (st, r))
 
+print("\n5b. a tabela por partes: grupo de bairros (07/12/2026) — a tela em grupo e o conector")
+B5 = [nomes[n] for n in ("Velha", "Garcia", "Badenfurt") if nomes.get(n)]
+st, r = chamar("POST", f"/entrega/produtos/{ID_P}/cidades/{IND}/bairros", {"valor": 20, "id_bairros": B5}, token)
+checar("grupo numa cidade fora da tabela é recusado (404)", st == 404, (st, r))
+st, r = chamar("POST", f"/entrega/produtos/{ID_P}/cidades/{BLU}/bairros", {"valor": 20, "id_bairros": [ITOUPAVAZINHA, *B5]},
+               token)
+blu = next((c for c in (r or {}).get("cidades", []) if c["id_cidade"] == BLU), {})
+vals = {b["nome"]: b["valor"] for b in blu.get("bairros", [])}
+checar("o MESMO valor para o grupo (4 bairros a 20), e Itoupavazinha trocou de 15 para 20",
+       st == 200 and r.get("gravados") == 4 and vals.get("Itoupavazinha") == 20 and vals.get("Velha") == 20, (st, vals))
+checar("o bairro novo de antes continuou (22)", any(v == 22 for v in vals.values()), vals)
+st, r = chamar("POST", f"/entrega/produtos/{ID_P}/cidades/{BLU}/bairros", {"valor": 20, "id_bairros": [nomes["Centro"], 999999999]},
+               token)
+checar("bairro de outra cidade no grupo é recusado (422)", st == 422, (st, r))
+st, r = chamar("POST", f"/entrega/produtos/{ID_P}/cidades/{BLU}/bairros/tirar", {"id_bairros": B5}, token)
+checar("tirar o grupo volta ao padrão (3 tirados)", st == 200 and r.get("tirados") == len(B5), (st, r))
+st, r = chamar("PUT", f"/entrega/produtos/{ID_P}/cidades/{IND}", {"valor": 45}, token)
+checar("acrescenta Indaial com 45 pela rota da cidade", st == 200 and any(c["id_cidade"] == IND and c["valor"] == 45
+                                                                          for c in r["cidades"]), (st, r))
+st, r = chamar("PUT", f"/entrega/produtos/{ID_P}/cidades/{BLU}", {"valor": 32}, token)
+blu = next((c for c in (r or {}).get("cidades", []) if c["id_cidade"] == BLU), {})
+checar("trocar o padrão de Blumenau mantém os bairros", st == 200 and blu.get("valor") == 32 and len(blu.get("bairros", [])) == 2,
+       blu)
+st, r = chamar("DELETE", f"/entrega/produtos/{ID_P}/cidades/{IND}", token=token)
+checar("tira Indaial", st == 200 and not any(c["id_cidade"] == IND for c in r["cidades"]), (st, r))
+
+from services import mcp_ferramentas  # noqa: E402
+from main import app  # noqa: E402
+
+# ⚠️ Pelo OpenAPI: os routers não aparecem soltos em `app.routes`.
+rotas = {(m.upper(), caminho) for caminho, ops in app.openapi()["paths"].items() for m in ops}
+novas = ["buscar_cidades", "bairros_da_cidade", "produtos_de_entrega", "tabela_de_entrega", "definir_cidade_da_entrega",
+         "tirar_cidade_da_entrega", "definir_bairros_da_entrega", "tirar_bairros_da_entrega"]
+pelo_nome = {f.nome: f for f in mcp_ferramentas.FERRAMENTAS}
+faltam = [n for n in novas if n not in pelo_nome or (pelo_nome[n].metodo, pelo_nome[n].caminho) not in rotas]
+checar("as 8 ferramentas do conector apontam para rotas que existem, com o método certo", not faltam, faltam)
+ap = pelo_nome.get("atualizar_produto")
+checar("e o atualizar_produto do conector aceita taxa_entrega e preco_no_caixa",
+       ap and {"taxa_entrega", "preco_no_caixa"} <= set(ap.params), list(ap.params)[-6:] if ap else None)
+
 print("\n6. o CEP trava rua, bairro e cidade (consulta trocada, sem rede)")
 from services import entrega  # noqa: E402
 

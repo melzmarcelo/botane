@@ -1245,4 +1245,12 @@ app pelo CEP, com o que veio do CEP travado**.
   bairro da lista ("Outro bairro" = padrão) + rua. O pedido grava `endereco` por extenso + `id_cidade_entrega`,
   `id_bairro_entrega`, `id_endereco`; o endereço novo com "Guardar" entra na lista.
 - Termo "2026-12-07.2" cita os endereços (só os novos aceitam — `em_dia` ≥ .3).
-- Cobertura: `smoke_entrega.py` (31; o CEP é testado trocando `entrega.consulta_de_cep`, sem rede).
+- Cobertura: `smoke_entrega.py` (41; o CEP é testado trocando `entrega.consulta_de_cep`, sem rede).
+- 🔑 **Bairros em grupo e o conector (1.3.61, 07/12/2026, pedido do dono: "selecionar vários bairros e adicionar o valor
+  para todo este grupo … liberar isto para o cadastro de produtos no MCP")**. Tela: cada cidade lista TODOS os bairros
+  (filtro, "Marcar todos/os mostrados", valor para o grupo, "Voltar ao padrão"); continua salvando a tabela inteira.
+  Rotas por partes (nunca trocam a tabela inteira): `PUT|DELETE /entrega/produtos/{p}/cidades/{c}` (valor padrão / tirar),
+  `POST …/cidades/{c}/bairros` (`valor`, `id_bairros`, `nomes`) e `POST …/bairros/tirar`. MCP: `buscar_cidades`,
+  `bairros_da_cidade`, `produtos_de_entrega`, `tabela_de_entrega`, `definir_cidade_da_entrega`, `tirar_cidade_da_entrega`,
+  `definir_bairros_da_entrega`, `tirar_bairros_da_entrega`; e `atualizar_produto` ganhou `taxa_entrega` e `preco_no_caixa`.
+  ⚠️ Teste de "a ferramenta aponta para rota que existe": pelo `app.openapi()`, os routers não aparecem em `app.routes`.

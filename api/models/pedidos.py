@@ -139,6 +139,23 @@ class TabelaDeEntrega(BaseModel):
 CidadeDaTabela.model_rebuild()
 
 
+class ValorDaCidade(BaseModel):
+    """🔑 Por partes (conector e tela): o valor padrão de UMA cidade na tabela da loja."""
+    valor: float = Field(ge=0, le=9999)
+
+
+class BairrosEmGrupo(BaseModel):
+    """🔑 O MESMO valor para vários bairros da cidade de uma vez (pedido do dono, 07/12/2026)."""
+    valor: float = Field(ge=0, le=9999)
+    id_bairros: list[int] = Field(default_factory=list, max_length=500)
+    # Nomes que não estão na lista oficial (viram bairro da cidade, origem CASA).
+    nomes: list[str] = Field(default_factory=list, max_length=50)
+
+
+class BairrosParaTirar(BaseModel):
+    id_bairros: list[int] = Field(min_length=1, max_length=500)
+
+
 class ItemTrocado(BaseModel):
     """Na confirmação, a casa manda a lista como ficou: o id do item do CATÁLOGO para item
     novo, ou o do produto que já estava no pedido."""

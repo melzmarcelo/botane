@@ -861,6 +861,11 @@ FERRAMENTAS: list[Ferramenta] = [
          "codigo_omie": Param("string", "Código no Omie.", no_corpo=True),
          "codigo_pdv": Param("string", "Código no PDV Legal.", no_corpo=True),
          "integrado_pdv": Param("boolean", "Integrado ao PDV Legal.", no_corpo=True),
+         # 194/198 (07/12/2026).
+         "preco_no_caixa": Param("boolean", "O caixa digita o valor na hora (entrega, vale-presente): "
+                                            "fica fora da conferência de preços com o PDV.", no_corpo=True),
+         "taxa_entrega": Param("boolean", "Este SERVIÇO é a taxa de entrega dos pedidos pelo app (ganha a "
+                                          "tabela de cidades e bairros — `tabela_de_entrega`).", no_corpo=True),
          "observacao": Param("string", "Recado interno, para quem trabalha na casa.",
                              no_corpo=True),
          "fornecedores": Param(
@@ -1915,6 +1920,71 @@ FERRAMENTAS: list[Ferramenta] = [
         {"id_produto": Param("integer", "Id do produto.", obrigatorio=True),
          "preco_venda": Param("number", "Preço nesta loja, em reais.", no_corpo=True)},
         metodo="PUT"),
+    # -----------------------------------------------------------------------
+    # 🔑 A taxa de entrega por cidade e bairro (198; pedido do dono, 07/12/2026: "liberar isto para o cadastro de
+    # produtos no MCP"). A tabela é do produto marcado `taxa_entrega` e da LOJA (`id_loja`). Por partes: nada aqui
+    # troca a tabela inteira — um bairro esquecido não some.
+    # -----------------------------------------------------------------------
+    Ferramenta(
+        "buscar_cidades", "Buscar cidades (lista oficial)",
+        "Cidades da lista oficial do IBGE pelo nome (sem acento; SC primeiro). Devolve o `id` (código IBGE) que as "
+        "ferramentas de entrega pedem.",
+        "/entrega/cidades",
+        {"busca": Param("string", "Parte do nome (2 letras ou mais).", obrigatorio=True)}),
+    Ferramenta(
+        "bairros_da_cidade", "Bairros de uma cidade",
+        "Os bairros de uma cidade: os oficiais do Censo 2022 (SC) e os que a casa ou os CEPs acrescentaram. "
+        "Use os `id` em `definir_bairros_da_entrega`.",
+        "/entrega/cidades/{id_cidade}/bairros",
+        {"id_cidade": Param("integer", "Id da cidade (de `buscar_cidades`).", obrigatorio=True)}),
+    Ferramenta(
+        "produtos_de_entrega", "Produtos de taxa de entrega",
+        "Os produtos (serviços) marcados como Taxa de entrega.",
+        "/entrega/produtos"),
+    Ferramenta(
+        "tabela_de_entrega", "Tabela de entrega de uma loja",
+        "As cidades atendidas pela LOJA (`id_loja`) com este produto de entrega, o valor padrão de cada uma e os "
+        "bairros com valor próprio. Bairro fora da lista paga o padrão da cidade; cidade fora não recebe entrega.",
+        "/entrega/produtos/{id_produto}/tabela",
+        {"id_produto": Param("integer", "Id do produto de taxa de entrega.", obrigatorio=True)}),
+    Ferramenta(
+        "definir_cidade_da_entrega", "Pôr cidade (ou trocar o valor padrão) na entrega",
+        "Acrescenta a cidade à tabela de entrega da LOJA (`id_loja`) com o valor padrão, ou troca o valor de uma que "
+        "já está. Os bairros dela ficam como estão. O produto precisa estar marcado `taxa_entrega`.",
+        "/entrega/produtos/{id_produto}/cidades/{id_cidade}",
+        {"id_produto": Param("integer", "Id do produto de taxa de entrega.", obrigatorio=True),
+         "id_cidade": Param("integer", "Id da cidade (de `buscar_cidades`).", obrigatorio=True),
+         "valor": Param("number", "Valor padrão da cidade, em reais.", obrigatorio=True, no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "tirar_cidade_da_entrega", "Tirar cidade da entrega",
+        "Tira a cidade (com os bairros dela) da tabela da LOJA: ela deixa de receber entrega.",
+        "/entrega/produtos/{id_produto}/cidades/{id_cidade}",
+        {"id_produto": Param("integer", "Id do produto de taxa de entrega.", obrigatorio=True),
+         "id_cidade": Param("integer", "Id da cidade.", obrigatorio=True)},
+        metodo="DELETE"),
+    Ferramenta(
+        "definir_bairros_da_entrega", "Valor para um grupo de bairros",
+        "Grava o MESMO valor para vários bairros de uma cidade de uma vez (a cidade precisa já estar na tabela da "
+        "loja). Bairros que já tinham valor próprio ficam com o novo. Bairro que não está na lista vai por `nomes` "
+        "(vira bairro da cidade). Para valores diferentes, uma chamada por valor.",
+        "/entrega/produtos/{id_produto}/cidades/{id_cidade}/bairros",
+        {"id_produto": Param("integer", "Id do produto de taxa de entrega.", obrigatorio=True),
+         "id_cidade": Param("integer", "Id da cidade.", obrigatorio=True),
+         "valor": Param("number", "Valor para todos estes bairros, em reais.", obrigatorio=True, no_corpo=True),
+         "id_bairros": Param("array", "Os bairros (de `bairros_da_cidade`).", no_corpo=True,
+                             itens={"type": "integer"}),
+         "nomes": Param("array", "Bairros que NÃO estão na lista (nome).", no_corpo=True,
+                        itens={"type": "string"})},
+        metodo="POST"),
+    Ferramenta(
+        "tirar_bairros_da_entrega", "Bairros de volta ao padrão",
+        "Tira o valor próprio destes bairros: eles voltam a pagar o valor padrão da cidade.",
+        "/entrega/produtos/{id_produto}/cidades/{id_cidade}/bairros/tirar",
+        {"id_produto": Param("integer", "Id do produto de taxa de entrega.", obrigatorio=True),
+         "id_cidade": Param("integer", "Id da cidade.", obrigatorio=True),
+         "id_bairros": Param("array", "Os bairros.", obrigatorio=True, no_corpo=True, itens={"type": "integer"})},
+        metodo="POST"),
     Ferramenta(
         "kit_do_produto", "Composição de um combo",
         "Os componentes de um produto do tipo KIT e quanto ele custa hoje.",

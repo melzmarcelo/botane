@@ -160,6 +160,87 @@ def salvar_tabela(cur, id_produto: int, id_unidade: int, cidades: list[dict]) ->
     return tabela(cur, id_produto, id_unidade)
 
 
+# ---------------------------------------------------------------- a tabela por partes (o conector e o "em grupo")
+#
+# 🔑 Pedido do dono (07/12/2026): "se tiver muitos bairros isto fica demorado. Pode ter algo de selecionar vários
+# bairros e adicionar o valor para todo este grupo. Liberar isto para o cadastro de produtos no MCP." Trocar a tabela
+# INTEIRA pelo conector é arriscado (um bairro esquecido some); estas mexem só no que foi dito.
+
+def _conferir_produto(cur, id_produto: int) -> None:
+    cur.execute("SELECT taxa_entrega FROM produtos WHERE id = %s", (id_produto,))
+    p = cur.fetchone()
+    if not p:
+        raise HTTPException(status_code=404, detail="Produto não encontrado")
+    if not p["taxa_entrega"]:
+        raise HTTPException(status_code=409, detail="Marque o produto como “Taxa de entrega” antes de montar a tabela.")
+
+
+def _cidade_da_tabela(cur, id_produto: int, id_unidade: int, id_cidade: int) -> int:
+    cur.execute("SELECT id FROM entrega_cidades WHERE id_produto = %s AND id_unidade = %s AND id_cidade = %s",
+                (id_produto, id_unidade, id_cidade))
+    r = cur.fetchone()
+    if not r:
+        raise HTTPException(status_code=404,
+                            detail="Esta cidade não está na tabela desta loja. Acrescente a cidade (com o valor padrão) antes.")
+    return r["id"]
+
+
+def definir_cidade(cur, id_produto: int, id_unidade: int, id_cidade: int, valor) -> list[dict]:
+    """Acrescenta a cidade à tabela da loja, ou troca o valor padrão dela. Os bairros dela ficam."""
+    _conferir_produto(cur, id_produto)
+    if not cidade(cur, id_cidade):
+        raise HTTPException(status_code=422, detail="Cidade fora da lista oficial.")
+    cur.execute("""INSERT INTO entrega_cidades (id_produto, id_unidade, id_cidade, valor) VALUES (%s, %s, %s, %s)
+                   ON CONFLICT (id_produto, id_unidade, id_cidade) DO UPDATE SET valor = EXCLUDED.valor""",
+                (id_produto, id_unidade, id_cidade, _dec(valor)))
+    return tabela(cur, id_produto, id_unidade)
+
+
+def tirar_cidade(cur, id_produto: int, id_unidade: int, id_cidade: int) -> list[dict]:
+    """Tira a cidade (e os bairros dela) da tabela da loja: ela deixa de receber entrega."""
+    _conferir_produto(cur, id_produto)
+    _cidade_da_tabela(cur, id_produto, id_unidade, id_cidade)
+    cur.execute("DELETE FROM entrega_cidades WHERE id_produto = %s AND id_unidade = %s AND id_cidade = %s",
+                (id_produto, id_unidade, id_cidade))
+    return tabela(cur, id_produto, id_unidade)
+
+
+def definir_bairros(cur, id_produto: int, id_unidade: int, id_cidade: int, valor, ids: list[int],
+                    nomes: list[str]) -> dict:
+    """O MESMO valor para um grupo de bairros da cidade (os da lista pelo id; nome novo vira bairro CASA).
+    Bairro que já tinha valor próprio fica com o novo. Devolve a tabela e quantos foram gravados."""
+    _conferir_produto(cur, id_produto)
+    id_ec = _cidade_da_tabela(cur, id_produto, id_unidade, id_cidade)
+    alvos = set()
+    if ids:
+        cur.execute("SELECT id FROM bairros WHERE id = ANY(%s) AND id_cidade = %s", (list(ids), id_cidade))
+        achados = {r["id"] for r in cur.fetchall()}
+        de_fora = set(ids) - achados
+        if de_fora:
+            raise HTTPException(status_code=422, detail=f"{len(de_fora)} bairro(s) não são desta cidade.")
+        alvos |= achados
+    for n in nomes or []:
+        b = bairro_da_cidade(cur, id_cidade, n, "CASA")
+        if b:
+            alvos.add(b)
+    if not alvos:
+        raise HTTPException(status_code=422, detail="Diga ao menos um bairro.")
+    for b in alvos:
+        cur.execute("""INSERT INTO entrega_bairros (id_entrega_cidade, id_bairro, valor) VALUES (%s, %s, %s)
+                       ON CONFLICT (id_entrega_cidade, id_bairro) DO UPDATE SET valor = EXCLUDED.valor""",
+                    (id_ec, b, _dec(valor)))
+    return {"gravados": len(alvos), "cidades": tabela(cur, id_produto, id_unidade)}
+
+
+def tirar_bairros(cur, id_produto: int, id_unidade: int, id_cidade: int, ids: list[int]) -> dict:
+    """Tira o valor próprio destes bairros: eles voltam a pagar o padrão da cidade."""
+    _conferir_produto(cur, id_produto)
+    id_ec = _cidade_da_tabela(cur, id_produto, id_unidade, id_cidade)
+    cur.execute("DELETE FROM entrega_bairros WHERE id_entrega_cidade = %s AND id_bairro = ANY(%s)",
+                (id_ec, list(ids)))
+    return {"tirados": cur.rowcount, "cidades": tabela(cur, id_produto, id_unidade)}
+
+
 # ---------------------------------------------------------------- o cálculo
 
 def por_endereco(cur, cfg: dict, id_unidade: int) -> bool:

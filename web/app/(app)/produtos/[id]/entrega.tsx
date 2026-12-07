@@ -113,25 +113,69 @@ export default function EntregaDoProduto({ idProduto, nomeDaLoja, podeEditar }: 
   );
 }
 
+/** A chave de um bairro na tabela: o id da lista, ou o nome (bairro novo, ainda sem id). */
+const chaveDoBairro = (b: { id_bairro?: number | null; nome: string }) => (b.id_bairro ? `id:${b.id_bairro}` : `nome:${b.nome}`);
+
+/**
+ * 🔑 Uma cidade da tabela, com TODOS os bairros dela em lista (07/12/2026, pedido do dono: "se tiver muitos bairros
+ * isto fica demorado. Pode ter algo se selecionar vários bairros e adicionar o valor para todo este grupo"). Marca
+ * quantos quiser (ou "todos os mostrados" depois de filtrar), digita o valor e aplica ao grupo; ou devolve os marcados
+ * ao padrão da cidade.
+ */
 function CidadeNaTabela({ c, podeEditar, mudar, tirar }: {
   c: CidadeDaTabela; podeEditar: boolean; mudar: (c: CidadeDaTabela) => void; tirar: () => void;
 }) {
   const [bairros, setBairros] = useState<Bairro[] | null>(null);
   const [filtro, setFiltro] = useState("");
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [valorGrupo, setValorGrupo] = useState("");
+  const [aberta, setAberta] = useState(c.bairros.length > 0);
+  const [novoNome, setNovoNome] = useState("");
   useEffect(() => { bairrosDaCidade(c.id_cidade).then(setBairros).catch(() => setBairros([])); }, [c.id_cidade]);
   const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const sugestoes = useMemo(() => {
-    const f = semAcento(filtro.trim());
-    if (!f || !bairros) return [];
-    const ja = new Set(c.bairros.map((b) => b.id_bairro));
-    return bairros.filter((b) => !ja.has(b.id) && semAcento(b.nome).includes(f)).slice(0, 8);
-  }, [filtro, bairros, c.bairros]);
-  const exato = bairros?.some((b) => semAcento(b.nome) === semAcento(filtro.trim()));
 
-  const porBairro = (id: number | null, nome: string) => {
-    mudar({ ...c, bairros: [...c.bairros, { id_bairro: id, nome, valor: c.valor }] });
-    setFiltro("");
-  };
+  // A lista inteira: os bairros da cidade + os novos que só existem na tabela (digitados agora).
+  const linhas = useMemo(() => {
+    const naTabela = new Map(c.bairros.map((b) => [chaveDoBairro(b), b]));
+    const todas = (bairros ?? []).map((b) => {
+      const t = naTabela.get(`id:${b.id}`);
+      return { chave: `id:${b.id}`, id_bairro: b.id as number | null, nome: b.nome, valor: t ? t.valor : null };
+    });
+    for (const b of c.bairros) {
+      if (!b.id_bairro || !(bairros ?? []).some((x) => x.id === b.id_bairro)) {
+        todas.push({ chave: chaveDoBairro(b), id_bairro: b.id_bairro ?? null, nome: b.nome, valor: b.valor });
+      }
+    }
+    return todas.sort((a, b) => semAcento(a.nome).localeCompare(semAcento(b.nome)));
+  }, [bairros, c.bairros]);
+  const f = semAcento(filtro.trim());
+  const mostradas = f ? linhas.filter((l) => semAcento(l.nome).includes(f)) : linhas;
+  const comValor = linhas.filter((l) => l.valor !== null).length;
+
+  const alternar = (k: string) => setMarcados((m) => { const n = new Set(m); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const marcarMostradas = () => setMarcados((m) => new Set([...m, ...mostradas.map((l) => l.chave)]));
+
+  function aplicarAoGrupo() {
+    const valor = moedaParaNumero(valorGrupo);
+    if (valor === null || !marcados.size) return;
+    const fica = c.bairros.filter((b) => !marcados.has(chaveDoBairro(b)));
+    const novos = linhas.filter((l) => marcados.has(l.chave))
+      .map((l) => ({ id_bairro: l.id_bairro, nome: l.nome, valor }));
+    mudar({ ...c, bairros: [...fica, ...novos] });
+    setMarcados(new Set());
+  }
+  function voltarAoPadrao() {
+    mudar({ ...c, bairros: c.bairros.filter((b) => !marcados.has(chaveDoBairro(b))) });
+    setMarcados(new Set());
+  }
+  function acrescentarNovo() {
+    const nome = novoNome.trim();
+    if (nome.length < 2) return;
+    const existe = linhas.find((l) => semAcento(l.nome) === semAcento(nome));
+    if (existe) { setFiltro(nome); setMarcados(new Set([existe.chave])); setNovoNome(""); return; }
+    mudar({ ...c, bairros: [...c.bairros, { id_bairro: null, nome, valor: c.valor }] });
+    setNovoNome("");
+  }
 
   return (
     <div className="rounded-2xl border border-linha p-4" data-cidade={c.id_cidade}>
@@ -150,47 +194,68 @@ function CidadeNaTabela({ c, podeEditar, mudar, tirar }: {
       </div>
 
       <div className="mt-4">
-        <span className="rotulo-campo">Bairros com valor próprio</span>
-        {c.bairros.length === 0 && <p className="mt-1 text-[13px] text-suave">Nenhum — todos os bairros pagam o padrão.</p>}
-        <ul className="mt-2 flex flex-col gap-2">
-          {c.bairros.map((b, i) => (
-            <li key={`${b.id_bairro ?? b.nome}-${i}`} className="flex items-center justify-between gap-3">
-              <span>{b.nome}{!b.id_bairro && <span className="ml-1 text-[12px] text-suave">(novo)</span>}</span>
-              <span className="flex items-center gap-3">
-                <span className="w-[130px]">
-                  <CampoMoeda valor={numeroParaMoeda(b.valor)} desabilitado={!podeEditar}
-                              aoMudar={(v) => mudar({ ...c, bairros: c.bairros.map((x, j) =>
-                                j === i ? { ...x, valor: moedaParaNumero(v) ?? 0 } : x) })} />
-                </span>
-                {podeEditar && (
-                  <button type="button" className="link-acao-erro"
-                          onClick={() => mudar({ ...c, bairros: c.bairros.filter((_, j) => j !== i) })}>tirar</button>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {podeEditar && (
-          <div className="relative mt-3 max-w-[360px]">
-            <input className="campo" placeholder={bairros ? `bairro de ${c.nome} (${bairros.length} na lista)` : "carregando bairros…"}
-                   value={filtro} onChange={(e) => setFiltro(e.target.value)} autoComplete="off" />
-            {(sugestoes.length > 0 || (filtro.trim().length >= 3 && !exato)) && (
-              <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-linha bg-superficie shadow-lg">
-                {sugestoes.map((b) => (
-                  <li key={b.id}>
-                    <button type="button" className="w-full px-3 py-2 text-left hover:bg-erva-claro"
-                            onClick={() => porBairro(b.id, b.nome)}>{b.nome}</button>
+        <button type="button" className="link-acao" onClick={() => setAberta(!aberta)} aria-expanded={aberta}>
+          {aberta ? "▾" : "▸"} Bairros — {comValor ? `${comValor} com valor próprio` : "todos pagam o padrão"}
+          {bairros ? ` · ${linhas.length} na lista` : ""}
+        </button>
+        {aberta && (
+          <div className="mt-3 flex flex-col gap-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="block min-w-[200px] flex-1">
+                <span className="rotulo-campo">Filtrar bairros</span>
+                <input className="campo mt-1.5" placeholder="parte do nome" value={filtro}
+                       onChange={(e) => setFiltro(e.target.value)} autoComplete="off" />
+              </label>
+              {podeEditar && (
+                <button type="button" className="btn btn-secundario" onClick={marcarMostradas}>
+                  Marcar {f ? "os mostrados" : "todos"} ({mostradas.length})
+                </button>
+              )}
+            </div>
+
+            {podeEditar && marcados.size > 0 && (
+              <div className="flex flex-wrap items-end gap-3 rounded-xl bg-erva-claro p-3" data-grupo-entrega>
+                <span className="self-center text-[14px] font-semibold">{marcados.size} marcado(s)</span>
+                <label className="block w-[150px]">
+                  <span className="rotulo-campo">Valor para o grupo</span>
+                  <CampoMoeda valor={valorGrupo} aoMudar={setValorGrupo} />
+                </label>
+                <button type="button" className="btn btn-primario" disabled={moedaParaNumero(valorGrupo) === null}
+                        onClick={aplicarAoGrupo}>Aplicar aos {marcados.size}</button>
+                <button type="button" className="btn btn-secundario" onClick={voltarAoPadrao}>Voltar ao padrão</button>
+                <button type="button" className="link-acao" onClick={() => setMarcados(new Set())}>desmarcar</button>
+              </div>
+            )}
+
+            {!bairros ? <Carregando /> : (
+              <ul className="max-h-[360px] overflow-auto rounded-xl border border-linha">
+                {mostradas.map((l) => (
+                  <li key={l.chave} className="flex items-center justify-between gap-3 border-b border-linha px-3 py-2 last:border-0">
+                    <label className="flex flex-1 cursor-pointer items-center gap-2.5">
+                      {podeEditar && (
+                        <input type="checkbox" checked={marcados.has(l.chave)} onChange={() => alternar(l.chave)} />
+                      )}
+                      <span>{l.nome}{!l.id_bairro && <span className="ml-1 text-[12px] text-suave">(novo)</span>}</span>
+                    </label>
+                    <span className={`mono text-[13.5px] ${l.valor === null ? "text-suave" : "font-semibold"}`}>
+                      {l.valor === null ? `padrão (${numeroParaMoeda(c.valor)})` : `R$ ${numeroParaMoeda(l.valor)}`}
+                    </span>
                   </li>
                 ))}
-                {filtro.trim().length >= 3 && !exato && (
-                  <li>
-                    <button type="button" className="w-full px-3 py-2 text-left text-erva hover:bg-erva-claro"
-                            onClick={() => porBairro(null, filtro.trim())}>
-                      Acrescentar “{filtro.trim()}” (não está na lista oficial)
-                    </button>
-                  </li>
-                )}
+                {!mostradas.length && <li className="px-3 py-3 text-[13px] text-suave">Nenhum bairro com esse nome.</li>}
               </ul>
+            )}
+
+            {podeEditar && (
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="block min-w-[220px] flex-1">
+                  <span className="rotulo-campo">Bairro que não está na lista</span>
+                  <input className="campo mt-1.5" value={novoNome} maxLength={100} placeholder="nome do bairro"
+                         onChange={(e) => setNovoNome(e.target.value)} />
+                </label>
+                <button type="button" className="btn btn-secundario" disabled={novoNome.trim().length < 2}
+                        onClick={acrescentarNovo}>Acrescentar</button>
+              </div>
             )}
           </div>
         )}
