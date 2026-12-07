@@ -16,7 +16,10 @@ para a versão a que disseram sim.
 # o programa de fidelidade (check-in por visita, migração 091) — finalidade nova, e
 # por isso quem aceitou a anterior aceita de novo antes do primeiro check-in.
 # "2026-09-24.3" acrescenta a localização no check-in (migração 092).
-VERSAO = "2026-09-24.3"
+# "2026-12-07" acrescenta o histórico de acessos ao app de quem está identificado (migração 195, pedido do dono:
+# "ligar as métricas ao usuário"). ⚠️ Finalidade nova: quem aceitou a anterior aceita de novo (no próximo check-in
+# da fidelidade, como nas versões .2 e .3), e só a partir daí o app liga os acessos ao cadastro.
+VERSAO = "2026-12-07"
 
 
 def termo(casa: str, razao_social: str | None, email: str | None,
@@ -49,6 +52,9 @@ def termo(casa: str, razao_social: str | None, email: str | None,
                 "distância até a casa naquele check-in.",
                 "O registro das conversas com a nossa equipe, por WhatsApp, telefone ou "
                 "outro meio.",
+                "O que você acessa no nosso app enquanto está identificado: quando entrou, de "
+                "onde veio (um QR code, um link), o tipo de aparelho e as telas, cardápios e "
+                "pratos que abriu.",
             ]},
             {"titulo": "Para que usamos", "itens": [
                 "Reconhecer você nas próximas visitas, sem pedir tudo de novo.",
@@ -57,6 +63,8 @@ def termo(casa: str, razao_social: str | None, email: str | None,
                 "Liberar o acesso a cardápios e catálogos que pedem cadastro.",
                 "Manter o seu cartão fidelidade: contar as visitas, emitir e conferir os "
                 "prêmios.",
+                "Entender o que você procura no app, para melhorar o atendimento, o cardápio e "
+                "as ofertas que enviamos.",
                 "Enviar novidades, eventos, ofertas e datas especiais (como o seu "
                 "aniversário) por WhatsApp ou SMS. Você pode pedir para não receber a "
                 "qualquer momento.",

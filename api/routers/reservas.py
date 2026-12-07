@@ -353,6 +353,16 @@ def ver_painel_de_clientes(meses: int = Query(6, ge=1, le=36),
 def listar_clientes(resposta: Response,
                     busca: str | None = Query(None, max_length=120),
                     limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+                    # 🔑 07/12/2026: ordenação e filtros (pedido do dono). Valor fora da lista é ignorado.
+                    ordem: str = Query("nome", max_length=20), direcao: str = Query("asc", pattern="^(asc|desc)$"),
+                    origem: str | None = Query(None, pattern="^(site|leadsfood)$"),
+                    loja: int | None = Query(None, ge=1),
+                    cadastro_de: date | None = None, cadastro_ate: date | None = None,
+                    reservas: str | None = Query(None, pattern="^(com|sem)$"),
+                    fidelidade: str | None = Query(None, pattern="^com$"),
+                    termo: str | None = Query(None, pattern="^(aceito|sem)$"),
+                    acesso: str | None = Query(None, pattern="^(7|30|90|nunca)$"),
+                    aniversario: str | None = Query(None, pattern="^mes$"),
                     ctx: Contexto = Depends(requer_permissao("reservas.ver"))) -> list[dict]:
     """Os clientes cadastrados pelo site, em grid paginado.
 
@@ -363,14 +373,57 @@ def listar_clientes(resposta: Response,
     """
     with get_cursor() as cur:
         _unidade(cur, ctx)
-        sql, params = clientes.consulta_da_lista(busca)
+        filtros = {"origem": origem, "loja": loja, "cadastro_de": cadastro_de, "cadastro_ate": cadastro_ate,
+                   "reservas": reservas, "fidelidade": fidelidade, "termo": termo, "acesso": acesso,
+                   "aniversario": aniversario}
+        sql, params = clientes.consulta_da_lista(busca, filtros, ordem, direcao)
         linhas = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
     for x in linhas:
         for campo in ("nascimento", "ultima"):
             x[campo] = x[campo].isoformat() if x[campo] else None
-        for campo in ("criado_em", "termo_aceito_em"):
+        for campo in ("criado_em", "termo_aceito_em", "ultimo_acesso"):
             x[campo] = x[campo].isoformat() if x[campo] else None
     return linhas
+
+
+@router.get("/clientes/{id_cliente}")
+def ver_cliente(id_cliente: int, ctx: Contexto = Depends(requer_permissao("reservas.ver"))) -> dict:
+    """Um cliente: o cadastro, as últimas reservas e pedidos e o HISTÓRICO DE ACESSOS ao app (195).
+
+    🔑 Pedido do dono (07/12/2026): *"podemos até ligar as métricas ao usuário. Exemplo, histórico de acessos"*.
+    ⚠️ `reservas.ver`, como a lista: quem vê a agenda já vê nome e telefone. O histórico só existe para quem aceitou o
+    termo na versão que o inclui — sem isso, a tela diz por quê.
+    """
+    from services import app_metricas
+    from services import termo_consentimento as termo_atual
+    with get_cursor() as cur:
+        _unidade(cur, ctx)
+        cur.execute(
+            """SELECT c.id, c.nome, c.telefone, c.genero, c.cidade, c.nascimento, c.criado_em, c.termo_aceito_em,
+                      c.termo_versao, c.origem, c.etiquetas, c.importado_de, coalesce(u.apelido, u.nome) AS loja
+                 FROM reserva_clientes c LEFT JOIN unidades u ON u.id = c.id_unidade WHERE c.id = %s""",
+            (id_cliente,))
+        c = cur.fetchone()
+        if not c:
+            raise HTTPException(status_code=404, detail="Cliente não encontrado")
+        cliente = dict(c)
+        cur.execute(
+            """SELECT r.data, r.hora, r.pessoas, r.status, r.origem, coalesce(u.apelido, u.nome) AS loja
+                 FROM reservas r LEFT JOIN unidades u ON u.id = r.id_unidade
+                WHERE r.id_cliente = %s ORDER BY r.data DESC, r.hora DESC LIMIT 15""", (id_cliente,))
+        reservas_do_cliente = [{**dict(r), "data": r["data"].isoformat(), "hora": r["hora"].strftime("%H:%M")}
+                               for r in cur.fetchall()]
+        cur.execute(
+            """SELECT p.numero, p.situacao, p.modo, p.total, p.criado_em, coalesce(u.apelido, u.nome) AS loja
+                 FROM pedidos p LEFT JOIN unidades u ON u.id = p.id_unidade
+                WHERE p.id_cliente = %s ORDER BY p.criado_em DESC LIMIT 15""", (id_cliente,))
+        pedidos_do_cliente = [{**dict(p), "total": float(p["total"] or 0), "criado_em": p["criado_em"].isoformat()}
+                              for p in cur.fetchall()]
+        historico = app_metricas.historico_do_cliente(cur, id_cliente)
+    for campo in ("nascimento", "criado_em", "termo_aceito_em"):
+        cliente[campo] = cliente[campo].isoformat() if cliente[campo] else None
+    return {**cliente, "termo_do_historico": cliente["termo_versao"] == termo_atual.VERSAO,
+            "reservas": reservas_do_cliente, "pedidos": pedidos_do_cliente, "historico": historico}
 
 
 @router.get("/plano-de-acao")

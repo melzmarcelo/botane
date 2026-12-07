@@ -117,14 +117,70 @@ export type Cliente = {
   etiquetas: string[];
   /** "LEADSFOOD" quando veio da importação. */
   importado_de: string | null;
+  /** 🔑 195: o último acesso ao app e quantas visitas (só de quem aceitou o termo do histórico). */
+  ultimo_acesso: string | null;
+  acessos: number;
+};
+
+/** 🔑 07/12/2026: a ordenação e os filtros da lista (pedido do dono). Vazio = sem o filtro. */
+export type FiltrosClientes = {
+  ordem?: string;
+  direcao?: string;
+  origem?: string;
+  loja?: string;
+  cadastro_de?: string;
+  cadastro_ate?: string;
+  reservas?: string;
+  fidelidade?: string;
+  termo?: string;
+  acesso?: string;
+  aniversario?: string;
 };
 
 /** `parametros` vem de `usePaginacao` (limite, offset e o pedido de total). */
-export const listarClientes = (parametros: Record<string, string>, busca: string) => {
+export const listarClientes = (parametros: Record<string, string>, busca: string, filtros: FiltrosClientes = {}) => {
   const q = new URLSearchParams(parametros);
   if (busca.trim()) q.set("busca", busca.trim());
+  for (const [k, v] of Object.entries(filtros)) if (v) q.set(k, v);
   return api.listar<Cliente>(`/reservas/clientes?${q}`);
 };
+
+/** Uma visita ao app (uma sessão), como o histórico do cliente mostra. */
+export type VisitaDoApp = {
+  inicio: string;
+  fim: string;
+  minutos: number;
+  loja: string | null;
+  origem: string | null;
+  origem_rotulo: string;
+  referencia: string | null;
+  dispositivo: string | null;
+  sistema: string | null;
+  instalado: boolean;
+  telas: string[];
+  catalogos: string[];
+  pratos: string[];
+  cliques: string[];
+  feitos: string[];
+};
+
+/** 🔑 195: um cliente com as reservas, os pedidos e o histórico de acessos ao app. */
+export type ClienteDetalhe = Omit<Cliente, "reservas" | "canceladas" | "ultima" | "no_cartao" | "premios"
+  | "ultimo_acesso" | "acessos"> & {
+  /** Aceitou o termo na versão que inclui o histórico de acessos. */
+  termo_do_historico: boolean;
+  reservas: { data: string; hora: string; pessoas: number; status: string; origem: string | null; loja: string | null }[];
+  pedidos: { numero: number; situacao: string; modo: string; total: number; criado_em: string; loja: string | null }[];
+  historico: {
+    vinculado: boolean;
+    aparelhos: number;
+    desde?: string;
+    resumo: { visitas: number; visitas_30d: number; ultimo: string | null } | null;
+    visitas: VisitaDoApp[];
+  };
+};
+
+export const verCliente = (id: number) => api.get<ClienteDetalhe>(`/reservas/clientes/${id}`);
 
 // ── Plano de ação (30/10/2026) ───────────────────────────────────────────────
 

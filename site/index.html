@@ -32,7 +32,9 @@
 <link rel="preconnect" href="https://sistema.botanedeliecafe.com.br" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<!-- 🔑 07/12/2026 (pedido do dono: "mais suave e intuitivo … botões mais arredondados, sem uma cara de IA, algo mais
+     orgânico"): o corpo passou de Plus Jakarta Sans para Nunito (traço de pontas redondas); os títulos seguem Fraunces. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600&family=Nunito:wght@400;500;600;700;800&display=swap">
 <style>
 /* ===========================================================================
    O site do CLIENTE — reservas.botanedeliecafe.com.br
@@ -1096,6 +1098,83 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
 .termo { border: 0; border-radius: 22px; }
 .termo h3 { font: 600 20px/1.25 var(--serif); }
 
+/* ===========================================================================
+   CAMADA ORGÂNICA (07/12/2026)
+   ---------------------------------------------------------------------------
+   🔑 Pedido do dono: *"deixar ele mais suave e intuitivo. Pode deixar o mesmo layout, mas deixar os botões mais
+   arredondados, sem uma cara de IA. Algo mais orgânico."*
+   ⚠️ **Só a pele**: mesmos ids, mesmas telas, mesma ordem. Esta camada vem por ÚLTIMO e só troca cantos, sombras,
+   fonte e movimento — para voltar ao de antes, basta tirá-la (e a fonte no <head>).
+   - Faixas em cápsula (cantos de 30px), ícones em CÍRCULO e a seta mais leve.
+   - Sombras quentes e macias (marrom, não preto), sem contorno duro; o toque afunda de leve, como um botão de verdade.
+   - A capa perde os anéis desenhados e ganha brilhos suaves e a borda de baixo mais curva.
+   - Fundo com um grão de papel quase invisível (só no tema claro).
+   =========================================================================== */
+:root {
+  --sans: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sombra: 0 1px 1px rgba(64, 48, 28, .04), 0 10px 24px -12px rgba(64, 48, 28, .26);
+  --sombra-toque: 0 1px 1px rgba(64, 48, 28, .05), 0 3px 10px -6px rgba(64, 48, 28, .28);
+  --raio: 24px;
+  --mola-suave: cubic-bezier(.22, .9, .32, 1.12);
+}
+@media (prefers-color-scheme: light) {
+  body {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .16 0 0 0 .045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+}
+body { letter-spacing: .005em; }
+
+/* A capa: brilhos suaves no lugar dos anéis, e a curva de baixo mais generosa. */
+.capa { border-radius: 0 0 38px 38px; }
+.capa::before, .capa::after { border: 0; background: radial-gradient(closest-side, rgba(255, 255, 255, .11), transparent); }
+.capa::before { width: 260px; height: 260px; right: -80px; top: -90px; }
+.capa::after { width: 180px; height: 180px; right: auto; left: -70px; top: 30px; opacity: .7; }
+body:not([data-tela-atual="inicio"]) .capa { border-radius: 0 0 26px 26px; }
+
+/* As faixas do início (reserva, cardápios, fidelidade, vale, contato): cápsulas macias. */
+.porta, .atalhos > .atalho, .atalhos > :only-child, .cartao-catalogo, #itens.carrossel > .cartao-catalogo:only-child {
+  border-radius: 30px; padding: 10px 14px 10px 10px; box-shadow: var(--sombra);
+  transition: transform .35s var(--mola-suave), box-shadow .3s ease, background-color .3s ease;
+}
+.porta-contato { border-radius: 30px; box-shadow: inset 0 0 0 1.5px var(--linha); }
+.porta-icone, .atalho .ico, .cartao-catalogo .capa-cat, #itens.carrossel > .cartao-catalogo:only-child .capa-cat,
+.porta-contato .porta-icone {
+  width: 40px; height: 40px; border-radius: 50%;
+}
+.porta .seta { width: 40px; opacity: .45; }
+.atalho::after, .cartao-catalogo::after { width: 7px; height: 7px; border-width: 1.6px; opacity: .45; margin: 0 16px; }
+.porta:active, .atalho:active, .cartao-catalogo:active, a.item:active, button.item:active {
+  transform: scale(.985); box-shadow: var(--sombra-toque);
+}
+@media (hover: hover) {
+  .porta:hover, .atalho:hover, .cartao-catalogo:hover { transform: translateY(-1px); }
+}
+
+/* Botões, campos e cartões: o mesmo canto redondo em tudo. */
+.item { border-radius: 28px; border-color: transparent; box-shadow: var(--sombra);
+        transition: transform .35s var(--mola-suave), box-shadow .3s ease, background-color .3s ease; }
+.item:hover { border-color: transparent; }
+label.campo input, label.campo select, label.campo textarea {
+  border-radius: 18px; border-color: var(--linha); transition: border-color .2s ease, box-shadow .2s ease;
+}
+label.campo input:focus, label.campo select:focus, label.campo textarea:focus {
+  outline: none; border-color: var(--erva); box-shadow: 0 0 0 4px color-mix(in srgb, var(--erva) 14%, transparent);
+}
+.hora { border-radius: 999px; }
+.dia-chip { border-radius: 22px; border-color: transparent; box-shadow: var(--sombra); }
+.dia-chip[aria-pressed="true"] { border-color: var(--erva); }
+.cartao-dados, .pedido-meu, .wifi-casa, .aviso-inicio, .regras, .vale-arte, .cartao-site { border-radius: 24px; }
+.barra-carrinho { border-radius: 28px; }
+.osso { border-radius: 30px; }
+.osso-porta { border-radius: 30px; }
+
+/* As abas de baixo: uma folha com o canto de cima redondo, sem a linha dura. */
+.abas { border-top: 0; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 26px -18px rgba(64, 48, 28, .3); }
+
+/* As telas entram mais devagar e com menos deslocamento — chega, não salta. */
+.tela[data-ativa] { animation: entra .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
 </style>
 </head>
 <!-- 🔑 `carregando` (07/12/2026, pedido do dono: "no carregar dele, as vezes aparece botão que somem ao final do
@@ -1708,10 +1787,15 @@ const medir = (() => {
     const agora = Date.now();
     const lote = fila.splice(0, 60).map((e) => ({ ...e, idade_ms: agora - e.t, t: undefined }));
     guardar();
+    // 🔑 195 (07/12/2026, pedido do dono: "ligar as métricas ao usuário"): quem se identificou nesta aba manda o
+    // telefone junto, e o SERVIDOR liga este navegador ao cadastro — só se o termo com o histórico estiver aceito.
+    // ⚠️ `eu` é declarado mais abaixo no arquivo: antes disso, fica sem.
+    let cliente;
+    try { cliente = eu.identificado && eu.telefone ? eu.telefone : undefined; } catch { cliente = undefined; }
     try {
       fetch(`${API}/publico/${LOJA}/app-eventos`, {
         method: "POST", keepalive: true, headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({ visitante, sessao, eventos: lote }),
+        body: JSON.stringify({ visitante, sessao, eventos: lote, cliente }),
       }).catch(() => {});
     } catch { /* métrica nunca atrapalha */ }
     if (fila.length) enviar();

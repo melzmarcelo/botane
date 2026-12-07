@@ -185,6 +185,87 @@ checar("período invertido = 422", s == 422, s)
 s, rel = chamar("GET", f"/exportar/app-metricas/dados?inicio={HOJE}&fim={HOJE}", token=token)
 checar("o relatório sai", s == 200, rel if s != 200 else "")
 
+print("\n6. o histórico ligado ao cliente (195, 07/12/2026)")
+from services import termo_consentimento as termo_atual  # noqa: E402
+
+marca = str(uuid.uuid4().int)[-8:]
+FONE_OK, FONE_VELHO = f"479{marca}", f"478{marca}"
+with get_cursor() as cur:
+    cur.execute("""INSERT INTO reserva_clientes (id_unidade, nome, telefone, termo_versao, termo_aceito_em)
+                   VALUES (1, %s, %s, %s, now()) RETURNING id""", (f"Hist Ok {marca}", FONE_OK, termo_atual.VERSAO))
+    id_ok = cur.fetchone()["id"]
+    cur.execute("""INSERT INTO reserva_clientes (id_unidade, nome, telefone, termo_versao, termo_aceito_em)
+                   VALUES (1, %s, %s, '2026-09-24.3', now() - interval '1 day') RETURNING id""",
+                (f"Hist Velho {marca}", FONE_VELHO))
+    id_velho = cur.fetchone()["id"]
+
+
+def _apagar_clientes():
+    with get_cursor() as cur:
+        cur.execute("DELETE FROM reserva_clientes WHERE id = ANY(%s)", ([id_ok, id_velho],))
+
+
+atexit.register(_apagar_clientes)
+
+
+def enviar_como(eventos, telefone, visitante):
+    sessao = str(uuid.uuid4())
+    SESSOES.append(sessao)
+    corpo = json.dumps({"visitante": visitante, "sessao": sessao, "eventos": eventos, "cliente": telefone}).encode()
+    return chamar("POST", "/publico/1/app-eventos", corpo, texto=True)[0]
+
+
+v_ok, v_velho = str(uuid.uuid4()), str(uuid.uuid4())
+s = enviar_como([{"tipo": "visita", "origem": "qr-cardapio", "catalogo": cat}, {"tipo": "catalogo", "catalogo": cat},
+                 {"tipo": "prato", "alvo": "Prato Hist 195", "catalogo": cat}, {"tipo": "clique", "alvo": "whatsapp"}],
+                FONE_OK, v_ok)
+checar("o lote com o telefone entra (204)", s == 204, s)
+enviar_como([{"tipo": "visita"}], FONE_VELHO, v_velho)
+enviar_como([{"tipo": "visita"}], "123", str(uuid.uuid4()))
+with get_cursor() as cur:
+    cur.execute("SELECT id_cliente FROM app_visitantes WHERE visitante = %s", (v_ok,))
+    checar("com o termo em dia, o aparelho fica ligado ao cliente",
+           [r["id_cliente"] for r in cur.fetchall()] == [id_ok])
+    cur.execute("SELECT count(*) AS n FROM app_visitantes WHERE visitante = %s", (v_velho,))
+    checar("termo da versão anterior: NÃO liga (fica anônimo)", cur.fetchone()["n"] == 0)
+    cur.execute("SELECT count(*) AS n FROM app_eventos WHERE visitante = %s::uuid AND alvo LIKE %s",
+                (v_ok, f"%{FONE_OK}%"))
+    checar("o telefone não vai para os eventos", cur.fetchone()["n"] == 0)
+
+s, ficha = chamar("GET", f"/reservas/clientes/{id_ok}", token=token)
+h = (ficha or {}).get("historico") or {}
+checar("a ficha abre com o histórico", s == 200 and h.get("vinculado") is True, (s, ficha))
+visita = (h.get("visitas") or [{}])[0]
+checar("a visita tem a origem, o cardápio, o prato e o clique",
+       visita.get("origem") == "qr-cardapio" and visita.get("catalogos") and "Prato Hist 195" in visita.get("pratos", [])
+       and "WhatsApp da casa" in visita.get("cliques", []), visita)
+s, ficha_velha = chamar("GET", f"/reservas/clientes/{id_velho}", token=token)
+checar("sem o termo novo, a ficha diz que não há histórico",
+       s == 200 and ficha_velha["historico"]["vinculado"] is False and ficha_velha["termo_do_historico"] is False)
+s, _ = chamar("GET", "/reservas/clientes/999999999", token=token)
+checar("cliente que não existe = 404", s == 404, s)
+
+print("\n7. a lista de clientes: ordem e filtros (07/12/2026)")
+s, lista = chamar("GET", "/reservas/clientes?ordem=cadastro&direcao=desc&limite=5", token=token)
+checar("os mais recentes primeiro (os dois de agora no topo)",
+       s == 200 and {x["id"] for x in lista[:2]} == {id_ok, id_velho}, [x["id"] for x in lista[:3]])
+s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&acesso=7", token=token)
+checar("filtro 'acessou nos últimos 7 dias' traz só o ligado", s == 200 and [x["id"] for x in lista] == [id_ok],
+       [x["id"] for x in lista] if s == 200 else lista)
+checar("e com o último acesso preenchido", s == 200 and lista and lista[0].get("ultimo_acesso") and lista[0]["acessos"] >= 1)
+s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&acesso=nunca", token=token)
+checar("'sem acesso registrado' traz o outro", s == 200 and [x["id"] for x in lista] == [id_velho])
+s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&origem=leadsfood", token=token)
+checar("origem LeadsFood: nenhum dos dois", s == 200 and lista == [])
+s, lista = chamar("GET", f"/reservas/clientes?busca={marca}&ordem=acesso&direcao=desc", token=token)
+checar("ordem por acesso: o que acessou vem antes", s == 200 and [x["id"] for x in lista][:1] == [id_ok])
+s, _ = chamar("GET", "/reservas/clientes?ordem=1%3BDROP%20TABLE%20x", token=token)
+checar("ordem fora da lista é ignorada (não vira SQL)", s == 200, s)
+s, _ = chamar("GET", "/reservas/clientes?acesso=15", token=token)
+checar("filtro com valor inválido = 422", s == 422, s)
+s, _ = chamar("GET", "/reservas/clientes?ordem=aniversario", token=token)
+checar("ordem por próximo aniversário", s == 200, s)
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for f in falhas:
     print(f"  - {f}")

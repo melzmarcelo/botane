@@ -477,3 +477,6 @@ class LoteDoApp(BaseModel):
     visitante: UUID
     sessao: UUID
     eventos: list[EventoDoApp] = Field(min_length=1, max_length=200)
+    # 🔑 195: o telefone de quem se identificou nesta aba. Só serve para LIGAR o visitante ao cliente (com o termo
+    # aceito na versão do histórico); não é gravado nos eventos.
+    cliente: str | None = Field(default=None, max_length=20)

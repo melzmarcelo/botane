@@ -1710,6 +1710,30 @@ desempenho e usabilidade. No carregar dele, às vezes aparece botão que somem a
 - Conferido sem achado: todo texto do servidor que vai para HTML passa por `esc`; preço do pedido é do servidor; o lote de
   métricas tem freio e teto de 32 KB; comprovante vai para arquivo privado.
 
+## App orgânico, Clientes com ordem e filtros, e o histórico de acessos do cliente (195, 07/12/2026)
+
+🔑 Pedido do dono: *"deixar ele mais suave e intuitivo … botões mais arredondados, sem uma cara de IA, algo mais orgânico.
+No painel de cliente colocar ordenações, para vermos quem são os últimos cadastrados, filtros. E podemos até ligar as
+métricas ao usuário. Exemplo, histórico de acessos."*
+- **App — camada orgânica**: bloco "CAMADA ORGÂNICA" no FIM do `<style>` (tirar o bloco volta ao de antes): corpo em
+  Nunito (era Plus Jakarta Sans; o `<link>` das fontes trocou junto), faixas em cápsula (30px), ícones em círculo, seta
+  mais leve, sombras quentes sem contorno, toque que afunda (scale .985), capa sem os anéis (brilhos suaves, curva 38px),
+  abas sem a linha dura, grão de papel só no tema claro, telas entrando com 8px em .5s. Mesmos ids e telas.
+- **Clientes** (`/reservas/clientes`): ordem pelos cabeçalhos (`ordem`/`direcao` na URL; abre em `cadastro desc` = os mais
+  recentes), filtros origem, loja do cadastro, acesso ao app (7/30/90/nunca), reservas, aniversário do mês, fidelidade,
+  termo e período do cadastro. `reserva_clientes.ORDENS_DA_LISTA` é lista FECHADA (o texto da URL nunca vira SQL);
+  aniversário ordena por "0MMDD"/"1MMDD" (texto: 29/02 não estoura). Coluna nova "Último acesso". O nome abre a ficha.
+- **Ficha** `/reservas/clientes/[id]` + `GET /reservas/clientes/{id}`: cadastro, últimas 15 reservas e pedidos e os
+  ACESSOS ao app (uma linha por visita: quando, quanto tempo, de onde veio, aparelho, cardápios, pratos, telas, cliques e o
+  que fez). `app_metricas.historico_do_cliente`.
+- **O vínculo (195)**: `app_visitantes (visitante, id_cliente)`. O site manda `cliente` (o telefone de `eu`) no lote de
+  métricas; `app_metricas.vincular` liga o navegador ao cadastro SÓ se `termo_versao` = a atual. O telefone não vai para
+  os eventos. O histórico inclui o que o aparelho fez antes de se identificar. Retenção de 25 meses vale para o vínculo.
+- 🔴 **Termo "2026-12-07"** (o histórico de acessos é finalidade nova): quem aceitou a anterior aceita de novo no próximo
+  check-in da fidelidade (`precisa_termo`), como nas versões .2/.3 — até lá, os acessos dele ficam anônimos e a ficha diz
+  por quê. Cadastro novo já nasce com a versão nova.
+- Cobertura: `smoke_app_metricas.py` seções 6 e 7 (60 no total).
+
 ## App ▸ Métricas: acessos, origem (QR ou outro lugar) e cada cardápio (192, 06/12/2026)
 
 🔑 Pedido do dono: *"dentro do menu App, uma nova aba Métricas, onde podemos ter as métricas de quantas vezes cada

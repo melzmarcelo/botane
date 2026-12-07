@@ -332,7 +332,25 @@ def identificar(cur, id_unidade: int, corpo, exige_completo: bool) -> dict:
     return {"id": novo["id"], "nome": novo["nome"], "telefone": telefone, "novo": True}
 
 
-def consulta_da_lista(busca: str | None) -> tuple[str, list]:
+#: 🔑 07/12/2026 (pedido do dono: "colocar ordenações, para vermos quem são os últimos cadastrados, filtros"). A
+#: chave que a tela manda → a expressão do ORDER BY. ⚠️ Lista FECHADA: o texto nunca vem da URL para o SQL.
+ORDENS_DA_LISTA = {
+    "nome": "lower(c.nome)",
+    "cadastro": "c.criado_em",
+    "ultima": "r.ultima",
+    "reservas": "coalesce(r.reservas, 0)",
+    "acesso": "a.ultimo_acesso",
+    "fidelidade": "(SELECT count(*) FROM fidelidade_checkins f WHERE f.id_cliente = c.id AND f.id_premio IS NULL)",
+    # O próximo aniversário primeiro: "0MMDD" para quem ainda faz este ano, "1MMDD" para quem já fez (vai para o fim).
+    # ⚠️ Texto, não data: 29/02 não existe em todo ano, e `make_date` estouraria.
+    "aniversario": "(CASE WHEN c.nascimento IS NULL THEN NULL "
+                   "WHEN to_char(c.nascimento, 'MMDD') >= to_char(current_date, 'MMDD') "
+                   "THEN '0' || to_char(c.nascimento, 'MMDD') ELSE '1' || to_char(c.nascimento, 'MMDD') END)",
+}
+
+
+def consulta_da_lista(busca: str | None, filtros: dict | None = None, ordem: str = "nome",
+                      direcao: str = "asc") -> tuple[str, list]:
     """Os clientes cadastrados, para o grid do Portal de Clientes — SEM `LIMIT`.
 
     🔑 **Pedido do dono (24/09/2026):** *"dentro do Portal do Cliente, criar o menu
@@ -355,6 +373,40 @@ def consulta_da_lista(busca: str | None) -> tuple[str, list]:
         else:
             onde.append("c.nome ILIKE %s")
             params.append(f"%{termo_busca}%")
+    f = filtros or {}
+    # 🔑 Os filtros (07/12/2026). Cada um é opcional e se soma aos outros (E).
+    if f.get("origem") == "site":
+        onde.append("c.origem IS NULL AND c.importado_de IS NULL")
+    elif f.get("origem") == "leadsfood":
+        onde.append("c.importado_de IS NOT NULL")
+    if f.get("loja"):
+        onde.append("c.id_unidade = %s")
+        params.append(int(f["loja"]))
+    if f.get("cadastro_de"):
+        onde.append("c.criado_em >= %s::date")
+        params.append(f["cadastro_de"])
+    if f.get("cadastro_ate"):
+        onde.append("c.criado_em < %s::date + 1")
+        params.append(f["cadastro_ate"])
+    if f.get("reservas") == "com":
+        onde.append("coalesce(r.reservas, 0) > 0")
+    elif f.get("reservas") == "sem":
+        onde.append("coalesce(r.reservas, 0) = 0")
+    if f.get("fidelidade") == "com":
+        onde.append("EXISTS (SELECT 1 FROM fidelidade_checkins fc WHERE fc.id_cliente = c.id)")
+    if f.get("termo") == "aceito":
+        onde.append("c.termo_aceito_em IS NOT NULL")
+    elif f.get("termo") == "sem":
+        onde.append("c.termo_aceito_em IS NULL")
+    if f.get("acesso") == "nunca":
+        onde.append("a.ultimo_acesso IS NULL")
+    elif f.get("acesso") in ("7", "30", "90"):
+        onde.append("a.ultimo_acesso >= now() - make_interval(days => %s)")
+        params.append(int(f["acesso"]))
+    if f.get("aniversario") == "mes":
+        onde.append("extract(month FROM c.nascimento) = extract(month FROM current_date)")
+    expressao = ORDENS_DA_LISTA.get(ordem, ORDENS_DA_LISTA["nome"])
+    sentido = "DESC" if direcao == "desc" else "ASC"
     sql = f"""
         SELECT c.id, c.nome, c.telefone, c.genero, c.cidade, c.nascimento,
                c.criado_em, c.termo_aceito_em, c.termo_versao,
@@ -363,7 +415,7 @@ def consulta_da_lista(busca: str | None) -> tuple[str, list]:
                coalesce(u.apelido, u.nome) AS loja,
                coalesce(r.reservas, 0) AS reservas,
                coalesce(r.canceladas, 0) AS canceladas,
-               r.ultima,
+               r.ultima, a.ultimo_acesso, coalesce(a.acessos, 0) AS acessos,
                (SELECT count(*) FROM fidelidade_checkins f
                  WHERE f.id_cliente = c.id AND f.id_premio IS NULL) AS no_cartao,
                (SELECT count(*) FROM fidelidade_premios f
@@ -378,8 +430,14 @@ def consulta_da_lista(busca: str | None) -> tuple[str, list]:
                        max(data) AS ultima
                   FROM reservas WHERE id_cliente = c.id
           ) r ON true
+          -- 🔑 195: o último acesso ao app e quantas visitas, pelos aparelhos em que ele se identificou.
+          LEFT JOIN LATERAL (
+                SELECT max(e.quando) AS ultimo_acesso, count(DISTINCT e.sessao) AS acessos
+                  FROM app_visitantes v JOIN app_eventos e ON e.visitante = v.visitante
+                 WHERE v.id_cliente = c.id
+          ) a ON true
          {"WHERE " + " AND ".join(onde) if onde else ""}
-         ORDER BY lower(c.nome), c.id"""
+         ORDER BY {expressao} {sentido} NULLS LAST, lower(c.nome), c.id"""
     return sql, params
 
 

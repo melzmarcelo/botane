@@ -224,7 +224,103 @@ def registrar(cur, id_unidade: int, lote: dict, ip: str | None, navegador: str |
                    VALUES (%s, %s, %s, %s, %s, %s, now() - make_interval(secs => %s))""",
                 (id_unidade, visitante, sessao, e["tipo"], alvo, cat, idade / 1000))
         gravados += cur.rowcount
+    if lote.get("cliente"):
+        vincular(cur, visitante, lote["cliente"])
     return {"gravados": gravados}
+
+
+def vincular(cur, visitante: str, telefone: str) -> bool:
+    """🔑 195: liga este navegador ao cliente identificado — SÓ com o termo aceito na versão do histórico de acessos.
+
+    ⚠️ O telefone não é gravado nos eventos: ele só acha o cadastro. Telefone inválido, sem cadastro ou sem o termo em
+    dia: não liga, calado (métrica nunca atrapalha o cliente nem diz quem existe).
+    """
+    from services import reserva_clientes as clientes
+    from services import termo_consentimento as termo
+    fone = clientes.so_digitos(telefone)
+    if len(fone) not in (10, 11):
+        return False
+    cur.execute("SELECT id FROM reserva_clientes WHERE telefone = %s AND termo_versao = %s", (fone, termo.VERSAO))
+    c = cur.fetchone()
+    if not c:
+        return False
+    cur.execute(
+        """INSERT INTO app_visitantes (visitante, id_cliente) VALUES (%s, %s)
+           ON CONFLICT (visitante, id_cliente) DO UPDATE SET ultimo_em = now()""",
+        (visitante, c["id"]))
+    return True
+
+
+def historico_do_cliente(cur, id_cliente: int, limite_visitas: int = 60) -> dict:
+    """O histórico de acessos ao app de UM cliente (pedido do dono, 07/12/2026: "histórico de acessos").
+
+    🔑 São os eventos dos navegadores em que ele se identificou (`app_visitantes`) — inclusive o que fez naquele
+    aparelho antes de se identificar. Uma linha por VISITA (sessão), com a origem, o aparelho e o que abriu.
+    """
+    cur.execute("SELECT count(*) AS n, min(primeiro_em) AS desde FROM app_visitantes WHERE id_cliente = %s",
+                (id_cliente,))
+    v = cur.fetchone()
+    if not v["n"]:
+        return {"vinculado": False, "aparelhos": 0, "visitas": [], "resumo": None}
+    cur.execute(
+        """WITH ev AS (
+               SELECT e.* FROM app_eventos e
+                WHERE e.visitante IN (SELECT visitante FROM app_visitantes WHERE id_cliente = %(c)s)
+           ), sess AS (
+               SELECT sessao, min(quando) AS inicio, max(quando) AS fim,
+                      max(id_unidade) AS id_unidade,
+                      max(origem) FILTER (WHERE tipo = 'visita') AS origem,
+                      max(referencia) FILTER (WHERE tipo = 'visita') AS referencia,
+                      max(dispositivo) FILTER (WHERE tipo = 'visita') AS dispositivo,
+                      max(sistema) FILTER (WHERE tipo = 'visita') AS sistema,
+                      bool_or(instalado) FILTER (WHERE tipo = 'visita') AS instalado,
+                      array_agg(DISTINCT alvo) FILTER (WHERE tipo = 'tela' AND alvo IS NOT NULL) AS telas,
+                      array_agg(DISTINCT id_catalogo) FILTER (WHERE tipo = 'catalogo' AND id_catalogo IS NOT NULL)
+                          AS catalogos,
+                      array_agg(DISTINCT alvo) FILTER (WHERE tipo = 'prato' AND alvo IS NOT NULL) AS pratos,
+                      array_agg(DISTINCT alvo) FILTER (WHERE tipo = 'clique' AND alvo IS NOT NULL) AS cliques,
+                      array_agg(DISTINCT tipo) FILTER (WHERE tipo IN ('reserva_feita', 'pedido_feito',
+                                                                      'vale_comprado', 'checkin', 'cadastro'))
+                          AS feitos
+                 FROM ev GROUP BY sessao
+           )
+           SELECT s.*, coalesce(u.apelido, u.nome) AS loja FROM sess s
+             LEFT JOIN unidades u ON u.id = s.id_unidade
+            ORDER BY s.inicio DESC LIMIT %(lim)s""",
+        {"c": id_cliente, "lim": limite_visitas})
+    sessoes = cur.fetchall()
+    ids_cat = sorted({c for s in sessoes for c in (s["catalogos"] or [])})
+    nomes_cat: dict[int, str] = {}
+    if ids_cat:
+        cur.execute("SELECT id, nome FROM catalogos WHERE id = ANY(%s)", (ids_cat,))
+        nomes_cat = {r["id"]: r["nome"] for r in cur.fetchall()}
+    feitos_rotulo = {"reserva_feita": "Reservou", "pedido_feito": "Fez pedido", "vale_comprado": "Comprou vale",
+                     "checkin": "Check-in", "cadastro": "Cadastrou-se"}
+    visitas = [{
+        "inicio": s["inicio"].isoformat(), "fim": s["fim"].isoformat(),
+        "minutos": max(0, round((s["fim"] - s["inicio"]).total_seconds() / 60)),
+        "loja": s["loja"], "origem": s["origem"],
+        "origem_rotulo": ORIGENS.get(s["origem"] or "direto", (s["origem"] or "Direto", ""))[0],
+        "referencia": s["referencia"], "dispositivo": s["dispositivo"], "sistema": s["sistema"],
+        "instalado": bool(s["instalado"]),
+        "telas": [TELAS.get(t, t) for t in (s["telas"] or [])],
+        "catalogos": [nomes_cat.get(c, f"Cardápio {c}") for c in (s["catalogos"] or [])],
+        "pratos": list(s["pratos"] or [])[:12],
+        "cliques": [CLIQUES.get(c, c) for c in (s["cliques"] or [])],
+        "feitos": [feitos_rotulo.get(f, f) for f in (s["feitos"] or [])],
+    } for s in sessoes]
+    cur.execute(
+        """SELECT count(DISTINCT sessao) AS visitas, max(quando) AS ultimo,
+                  count(DISTINCT sessao) FILTER (WHERE quando > now() - interval '30 days') AS visitas_30d
+             FROM app_eventos WHERE visitante IN (SELECT visitante FROM app_visitantes WHERE id_cliente = %s)""",
+        (id_cliente,))
+    r = cur.fetchone()
+    return {
+        "vinculado": True, "aparelhos": v["n"], "desde": v["desde"].isoformat(),
+        "resumo": {"visitas": r["visitas"], "visitas_30d": r["visitas_30d"],
+                   "ultimo": r["ultimo"].isoformat() if r["ultimo"] else None},
+        "visitas": visitas,
+    }
 
 
 def reter(cur, hoje: date | None = None) -> int:
@@ -232,7 +328,10 @@ def reter(cur, hoje: date | None = None) -> int:
     from relogio import agora_da_casa
     hoje = hoje or agora_da_casa().date()
     cur.execute("DELETE FROM app_eventos WHERE quando < %s::date", (hoje - timedelta(days=RETENCAO_DIAS),))
-    return cur.rowcount
+    apagados = cur.rowcount
+    # 195: o vínculo aparelho → cliente segue a mesma régua (sem uso há 25 meses, sai).
+    cur.execute("DELETE FROM app_visitantes WHERE ultimo_em < %s::date", (hoje - timedelta(days=RETENCAO_DIAS),))
+    return apagados
 
 
 # --------------------------------------------------------------------------- painel
