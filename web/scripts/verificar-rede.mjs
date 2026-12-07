@@ -46,7 +46,9 @@ await api("POST", "/estoque/entradas", { id_produto: prod.id, quantidade: 40, cu
 const doc = `REDEWEB-${MARCA}`;
 const hoje = new Date().toLocaleDateString("sv-SE");
 await api("POST", "/vendas/importar", { vendas: [{ data: hoje, hora: "12:00:00", documento: doc, origem: "MANUAL",
-  itens: [{ id_produto: prod.id, quantidade: 2, valor_unitario: 10 }] }] }, token, F);
+  // ⚠️ (07/12/2026) Valor alto de propósito: o "mais vendido" é o top 15 do DIA na rede, e as suítes da API deixam
+  // vendas de teste datadas de hoje — com R$ 20, a água caía para fora da lista depois de duas baterias no mesmo dia.
+  itens: [{ id_produto: prod.id, quantidade: 2, valor_unitario: 5000 }] }] }, token, F);
 
 const navegador = await puppeteer.launch({ executablePath: CHROME, headless: "new", args: ["--no-sandbox"],
                                            defaultViewport: { width: 1366, height: 950 } });
@@ -80,8 +82,8 @@ try {
   console.log("\n3. as vendas da rede");
   await p.goto(`${WEB}/rede/vendas?de=${hoje}&ate=${hoje}`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForSelector(`[data-loja-vendas="${F}"]`, { timeout: 30000 });
-  checar("a filial mostra os R$ 20 vendidos hoje",
-    await p.$eval(`[data-loja-vendas="${F}"]`, (e) => /R\$\s?20,00/.test(e.textContent)));
+  checar("a filial mostra os R$ 10.000 vendidos hoje",
+    await p.$eval(`[data-loja-vendas="${F}"]`, (e) => /R\$\s?10\.000,00/.test(e.textContent)));
   checar("o cartão da rede e o 'mais vendido' com a água",
     !!(await p.$("#rede-vendas-total")) && await p.evaluate((n) => document.querySelector("#rede-mais-vendidos")?.textContent.includes(n),
       `AGUA REDEWEB ${MARCA}`));
