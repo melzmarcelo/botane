@@ -141,3 +141,7 @@ export const mensagensWhatsapp = (
   if (status) q.set("status", status);
   return api.listar<MensagemWhatsapp>(`/unidades/${idLoja}/whatsapp/mensagens?${q}`);
 };
+
+/** A mensagem simulada ou que falhou volta à fila, com o mesmo texto (só por número em modo real). */
+export const reenviarMensagemWhatsapp = (idLoja: number, idMensagem: number) =>
+  api.post<{ message: string }>(`/unidades/${idLoja}/whatsapp/mensagens/${idMensagem}/reenviar`, {});

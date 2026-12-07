@@ -1156,3 +1156,19 @@ realizar as configurações de cada uma delas e verificar os logs de envio. Tudo
   - `whatsapp_avisos.hora_envio` (time): os avisos de DATA (ANIVERSARIO, PREMIO_VENCENDO, `hora` em EVENTOS) só saem a
     partir dela (padrão 09:00). Antes saíam na primeira varredura depois da meia-noite. Campo "Enviar a partir de" na
     lista de avisos.
+
+## Reenviar a mensagem que não saiu (1.3.63, 07/12/2026, sem migração)
+
+🔑 Pedido do dono: a notificação da loja saiu SIMULADA (número ainda em modo simulado); ligado o modo real, *"como faço
+para disparar aquela mensagem novamente?"*.
+- ⚠️ **Disparar o fato de novo NÃO adianta**: `whatsapp_mensagens` tem índice único em (unidade, evento, chave) e a
+  simulada ocupa a chave — `enfileirar` faria `DO NOTHING` em silêncio. E o aviso da central só repete quando a
+  quantidade AUMENTA (`loja_notificacoes_estado`).
+- **Botão "Reenviar"** em Administração ▸ WhatsApp ▸ Envios, só em SIMULADA e FALHOU, com `Confirmacao` (vai a uma pessoa
+  real e não se desfaz; mostra o texto, que é o de quando a mensagem nasceu). `POST /unidades/{id}/whatsapp/mensagens/
+  {id_mensagem}/reenviar` (`admin.unidades`, auditado `whatsapp_mensagem`/`reenviar`) → `whatsapp.reenviar`: volta a
+  `FILA`, agendada agora, tentativas 0, erro/id_meta/enviada_em limpos, e a rota já processa a fila.
+- ⚠️ **Recusa (400) se o número por onde sairia ainda está simulado** — seria simulada de novo. O número é decidido de novo
+  por `_por_onde`, começando pelo da mensagem (o original pode ter sido desligado). Já enviada/entregue: 409.
+- Cobertura: `smoke_whatsapp.py` seção 8d (4). O caminho feliz roda no processo do teste com a Meta falsa: pela rota, a
+  API mandaria à Graph API de verdade.

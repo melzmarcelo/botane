@@ -516,6 +516,38 @@ with get_cursor() as cur:
     cur.execute("SELECT whatsapp FROM unidades WHERE id = %s", (UNIDADE,))
     checar("e o cadastro da loja espelha o principal (A)", cur.fetchone()["whatsapp"] == FONE_A)
 
+print("\n8d. reenviar a mensagem que não saiu (07/12/2026)")
+# 🔑 A notificação saiu SIMULADA com o número ainda em modo simulado; ligado o real, era preciso mandá-la.
+# ⚠️ O caminho feliz roda NO PROCESSO do teste (serviço + Meta falsa): pela rota, a API mandaria à Meta de verdade.
+ID_SIM = hist[0]["id"]
+st, r, _h = chamar("POST", f"/unidades/{UNIDADE}/whatsapp/mensagens/{ID_SIM}/reenviar", {}, token)
+with get_cursor() as cur:
+    cur.execute("SELECT status FROM whatsapp_mensagens WHERE id = %s", (ID_SIM,))
+    ainda = cur.fetchone()["status"]
+checar("com o número ainda simulado, recusa (seria simulada de novo) e a mensagem fica como estava",
+       st == 400 and "simulado" in str(r.get("detail")) and ainda == "SIMULADA", (st, r, ainda))
+st, r, _h = chamar("POST", f"/unidades/{UNIDADE}/whatsapp/mensagens/{env['id']}/reenviar", {}, token)
+checar("mensagem já enviada não se reenvia", st == 409, (st, r))
+st, r, _h = chamar("POST", f"/unidades/{UNIDADE}/whatsapp/mensagens/0/reenviar", {}, token)
+checar("mensagem de outra loja (ou que não existe): 404", st == 404, (st, r))
+gravar(avisos_b, com_b=False, modo="real", token_a=f"tok-{marca}")
+pedidos.clear()
+wa.httpx.post = _meta_ok
+try:
+    with get_cursor() as cur:
+        wa.reenviar(cur, UNIDADE, ID_SIM)
+    processar()
+finally:
+    wa.httpx.post = original
+with get_cursor() as cur:
+    cur.execute("SELECT status, id_meta, tentativas, texto FROM whatsapp_mensagens WHERE id = %s", (ID_SIM,))
+    reenv = dict(cur.fetchone())
+checar("com o número em modo real, a simulada volta à fila e sai de verdade, com o mesmo texto",
+       reenv["status"] == "ENVIADA" and (reenv["id_meta"] or "").startswith("wamid.real.")
+       # ⚠️ A mesma volta da fila leva também o que já esperava nela: o pedido certo é o do id_meta.
+       and reenv["texto"] == hist[0]["texto"], (reenv, len(pedidos)))
+gravar(avisos_b, com_b=False)
+
 print("\n9. limpeza")
 _devolver()
 devolver_a_reserva()

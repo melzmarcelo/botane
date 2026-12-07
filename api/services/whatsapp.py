@@ -583,6 +583,42 @@ def _enviar_um(cur, msg: dict) -> None:
                         WHERE id = %s""", (str(e)[:500], integ["id"]))
 
 
+REENVIAVEIS = ("SIMULADA", "FALHOU")
+
+
+def reenviar(cur, id_unidade: int, id_mensagem: int) -> dict:
+    """Devolve à fila uma mensagem que não saiu (simulada ou que falhou), com o mesmo texto.
+
+    🔑 Pedido do dono (07/12/2026): a notificação da loja saiu SIMULADA porque o número ainda estava em modo
+    simulado; ligado o modo real, ela precisava ir. Disparar o fato de novo não adianta: a chave (evento + chave) é
+    única e a mensagem simulada já a ocupa — o novo disparo seria ignorado em silêncio.
+    ⚠️ Só sai por número conectado e em modo REAL: reenviar por um simulado só a marcaria simulada outra vez.
+    O número é decidido de novo (`_por_onde`, começando pelo da mensagem): o original pode ter sido desligado.
+    """
+    cur.execute("""SELECT id, evento, status, id_whatsapp FROM whatsapp_mensagens
+                    WHERE id = %s AND id_unidade = %s FOR UPDATE""", (id_mensagem, id_unidade))
+    m = cur.fetchone()
+    if not m:
+        raise HTTPException(status_code=404, detail="Mensagem não encontrada.")
+    if m["status"] not in REENVIAVEIS:
+        raise HTTPException(status_code=409,
+                            detail="Só se reenvia mensagem simulada ou que falhou: esta já está "
+                                   f"{m['status'].lower()}.")
+    numero = _por_onde(cur, id_unidade, m["evento"], m["id_whatsapp"])
+    if not numero:
+        raise HTTPException(status_code=400, detail="A loja não tem número conectado para enviar.")
+    if numero["modo"] != "real":
+        raise HTTPException(
+            status_code=400,
+            detail=f"O número {numero['rotulo'] or numero['numero']} ainda está em modo simulado: "
+                   "a mensagem seria simulada de novo. Mude-o para \"enviando de verdade\" antes de reenviar.")
+    cur.execute("""UPDATE whatsapp_mensagens
+                      SET status = 'FILA', agendada_para = now(), tentativas = 0, erro = NULL,
+                          enviada_em = NULL, id_meta = NULL, id_whatsapp = %s, atualizada_em = now()
+                    WHERE id = %s""", (numero["id"], id_mensagem))
+    return {"status_anterior": m["status"], "id_whatsapp": numero["id"]}
+
+
 def processar_fila(limite: int = 20) -> int:
     """Envia o que venceu. ⚠️ `SKIP LOCKED`: dois processos nunca pegam a mesma mensagem."""
     with get_cursor() as cur:

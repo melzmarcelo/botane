@@ -141,6 +141,19 @@ def mensagens(id_unidade: int, resposta: Response,
     return linhas
 
 
+@router.post("/mensagens/{id_mensagem}/reenviar")
+def reenviar(id_unidade: int, id_mensagem: int, ctx: Contexto = Depends(_ADMIN)) -> dict:
+    """Devolve à fila uma mensagem simulada ou que falhou e já processa a fila (regra no serviço)."""
+    with get_cursor() as cur:
+        _loja(cur, ctx, id_unidade)
+        r = servico.reenviar(cur, id_unidade, id_mensagem)
+        auditoria.registrar(cur, ctx.id_usuario, "whatsapp_mensagem", id_mensagem, "reenviar",
+                            antes={"status": r["status_anterior"]},
+                            depois={"status": "FILA", "id_whatsapp": r["id_whatsapp"]}, id_unidade=id_unidade)
+    servico.processar_fila()
+    return {"message": "Mensagem reenviada — confira a situação no histórico."}
+
+
 # ---------------------------------------------------------------- o webhook da Meta
 @publico.get("/webhook")
 def verificar(request: Request) -> Response:
