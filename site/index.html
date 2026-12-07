@@ -27,6 +27,9 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%233C4A3E'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" id="icone-do-celular"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%233C4A3E'/%3E%3C/svg%3E">
+<!-- 🔑 07/12/2026 (varredura do app): a API mora em OUTRO endereço (sistema.*). Abrir a conexão já no
+     começo poupa o aperto de mão TLS da primeira chamada (/publico/lojas), que é a que segura a tela. -->
+<link rel="preconnect" href="https://sistema.botanedeliecafe.com.br" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
@@ -480,6 +483,27 @@ button:active, a.item:active, .porta:active, .atalho:active, .cartao-catalogo:ac
 @keyframes entra { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes sobe { from { opacity: .3; transform: translateY(48px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+/* 🔑 O carregamento (07/12/2026, pedido do dono: "aparece botão que somem ao final do carregamento … algo mais suave e
+   mais usual para o cliente"). Com o body em `carregando`, o início mostra só o esqueleto e a capa esconde o texto padrão
+   do HTML (nome, saudação, "…" da tarja e o "Botané" do medalhão). Quando a casa responde, tudo entra de uma vez, com a
+   mesma animação das telas. ⚠️ Quem tira a classe é `terminarCarregamento()` — e há um prazo, para nunca ficar preso. */
+.esqueleto, .carregando-aviso { display: none; }
+body.carregando .esqueleto { display: flex; flex-direction: column; gap: 12px; }
+body.carregando [data-tela="inicio"] > :not(.esqueleto):not(.carregando-aviso) { display: none !important; }
+body.carregando .carregando-aviso {
+  display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+}
+body.carregando .capa-casa > div, body.carregando #estado, body.carregando .marca > * { opacity: 0; }
+.capa-casa > div, #estado, .marca > * { transition: opacity .3s ease; }
+.osso {
+  display: block; height: 62px; border-radius: 18px;
+  background: linear-gradient(100deg, var(--superficie) 30%, color-mix(in srgb, var(--superficie) 70%, var(--linha)) 50%,
+              var(--superficie) 70%);
+  background-size: 240% 100%; animation: brilho 1.4s ease-in-out infinite;
+}
+.osso-porta { height: 84px; border-radius: 22px; }
+.osso-linha { height: 14px; width: 62%; align-self: center; border-radius: 8px; margin-top: 6px; }
+@keyframes brilho { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 /* ⚠️ Quem pediu menos movimento ao aparelho não ganha nenhum. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -1074,7 +1098,9 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
 
 </style>
 </head>
-<body data-tela-atual="inicio" class="sem-abas">
+<!-- 🔑 `carregando` (07/12/2026, pedido do dono: "no carregar dele, as vezes aparece botão que somem ao final do
+     carregamento"): até a casa responder, o início mostra o ESQUELETO, não os botões padrão do HTML. -->
+<body data-tela-atual="inicio" class="sem-abas carregando">
 <div class="folha">
 
   <!-- 🔑 **Layout novo (protótipo aprovado pelo dono, 05/11/2026):** a capa verde só no
@@ -1098,6 +1124,15 @@ body:not([data-tela-atual="secao"]) .subir { display: none; }
 
     <!-- ================= a página inicial ================= -->
     <section class="tela" data-tela="inicio" data-ativa>
+      <!-- 🔑 O esqueleto do início (07/12/2026): só aparece com o body em `carregando`. Os botões de verdade
+           ficam escondidos até a casa dizer quais existem — nada aparece para depois sumir. -->
+      <div class="esqueleto" aria-hidden="true">
+        <span class="osso osso-porta"></span>
+        <span class="osso"></span>
+        <span class="osso"></span>
+        <span class="osso osso-linha"></span>
+      </div>
+      <p class="carregando-aviso" role="status">Carregando…</p>
       <!-- 🔑 A casa escolhida, e a saída para a outra. Só aparece com mais de
            uma loja no site — com uma, não há o que trocar. -->
       <p class="sub loja-atual" id="loja-atual" hidden></p>
@@ -2319,7 +2354,37 @@ async function pedir(rota, corpo) {
   return r.json();
 }
 
+/**
+ * 🔑 Fim do carregamento (07/12/2026, pedido do dono: "algo mais suave e mais usual para o cliente"). Tira o
+ * esqueleto e mostra o início já montado, com a animação de entrada das telas. Uma vez só.
+ * ⚠️ Chamado ao fim da carga da loja, ao ir para OUTRA tela (escolha de loja, F5 numa tela interna) e por um prazo
+ * de 8 s — rede ruim não pode prender a pessoa no esqueleto.
+ */
+let carregamentoTerminado = false;
+let prazoDoCarregamento = setTimeout(() => terminarCarregamento(), 8000);
+/** Volta ao esqueleto — a loja escolhida na tela "Qual casa?" carrega do zero. */
+function comecarCarregamento() {
+  carregamentoTerminado = false;
+  document.body.classList.add("carregando");
+  clearTimeout(prazoDoCarregamento);
+  prazoDoCarregamento = setTimeout(() => terminarCarregamento(), 8000);
+}
+function terminarCarregamento() {
+  if (carregamentoTerminado) return;
+  carregamentoTerminado = true;
+  clearTimeout(prazoDoCarregamento);
+  document.body.classList.remove("carregando");
+  const inicio = document.querySelector('[data-tela="inicio"][data-ativa]');
+  if (inicio) {
+    // Reinicia a animação `entra`: ela já tinha rodado com o início ainda vazio.
+    inicio.style.animation = "none";
+    void inicio.offsetHeight;
+    inicio.style.animation = "";
+  }
+}
+
 function ir(nome) {
+  if (nome !== "inicio") terminarCarregamento();
   document.querySelectorAll(".tela").forEach((t) => {
     if (t.dataset.tela === nome) t.setAttribute("data-ativa", "");
     else t.removeAttribute("data-ativa");
@@ -5041,6 +5106,9 @@ async function escolherLoja() {
           history.replaceState(null, "", location.pathname);
           return location.reload();
         }
+        // 🔑 07/12/2026: de volta ao esqueleto até a loja escolhida responder — senão o início aparecia com os
+        // botões padrão e alguns sumiam em seguida (ex.: "Reserve sua Mesa" na loja que não reserva pelo site).
+        comecarCarregamento();
         ir("inicio");
         pronto();
       });
@@ -5167,7 +5235,12 @@ function carregarLoja() {
   mostrarLojaAtual();
   const aceita = saberSeAceita();
   aceitaPronta = aceita;
-  Promise.all([carregarCasa().then(carregarCatalogos), aceita]).then(montarAbas).then(restaurarTela);
+  // 🔑 07/12/2026: casa, cardápios e reserva ao MESMO tempo — os cardápios não dependem da casa, e esperar um
+  // pelo outro somava duas idas ao servidor antes de o início aparecer.
+  // ⚠️ O início só aparece no fim (`terminarCarregamento`), já com o que a casa oferece: nada de botão que some.
+  Promise.all([carregarCasa(), carregarCatalogos(), aceita]).then(montarAbas).then(restaurarTela)
+    .catch(() => { /* cada parte já trata o próprio erro na tela */ })
+    .finally(terminarCarregamento);
   aceita.then(() => {
     // ⚠️ Quem não marca pelo site continua vendo o aviso de que a mesa se
     // fecha pela conversa; quem marca, não — o rodapé diria o contrário do que
@@ -5182,7 +5255,8 @@ function carregarLoja() {
         + "que a casa tem livres — para confirmar a mesa, a gente fecha pelo WhatsApp.")}`;
     }
   });
-  buscarHorarios();
+  // ⚠️ 07/12/2026: os horários NÃO são buscados aqui. Toda visita fazia essa consulta, mesmo quem nunca abria a
+  // reserva (e na loja sem reserva pelo site ela só voltava erro). Quem busca é `abrirReserva`, ao entrar na tela.
 }
 
 /**

@@ -198,6 +198,10 @@ checar("encomenda para amanhã às 15h entra, com a hora da casa",
 print("\n3. meus pedidos, e o cancelar do cliente")
 st, m = chamar("POST", f"/publico/{U}/pedidos/meus", {"telefone": FONE})
 checar("a cliente vê os três pedidos", st == 200 and len(m.get("pedidos", [])) == 3, (st, m))
+# 🔴 Varredura de 07/12/2026: só com o telefone, o endereço inteiro dizia onde a pessoa mora.
+visto_entrega = next((x for x in m.get("pedidos", []) if x["numero"] == p2.get("numero")), {})
+checar("o endereço sai MASCARADO na lista do cliente (Rua das Flores, •••)",
+       visto_entrega.get("endereco") == "Rua das Flores, •••", visto_entrega.get("endereco"))
 st, r = chamar("POST", f"/publico/{U}/pedidos/{p2['numero']}/cancelar", {"telefone": FONE})
 checar("cancela o pedido ainda NOVO", st == 200 and r.get("situacao") == "CANCELADO", (st, r))
 st, m = chamar("POST", f"/publico/{U}/pedidos/meus", {"telefone": "4799" + "0" * 7})

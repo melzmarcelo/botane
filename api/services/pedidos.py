@@ -488,15 +488,34 @@ def _itens(cur, id_pedido: int) -> list[dict]:
             for r in cur.fetchall()]
 
 
+def endereco_mascarado(endereco: str | None) -> str | None:
+    """A rua sem o número e o resto: "Rua das Flores, 123 - ap 4" → "Rua das Flores, •••".
+
+    🔴 **Varredura de 07/12/2026.** Os pedidos do cliente saem por `POST /publico/{loja}/pedidos/meus`, que pede só o
+    TELEFONE (decisão do dono de 24/09/2026), e a lista trazia o endereço de entrega inteiro: quem soubesse o celular de
+    alguém descobria onde ele mora. O site e o Cardápio Vivo não mostram esse campo — a casa vê o endereço completo
+    pelas telas de dentro, com login.
+    """
+    texto = (endereco or "").strip()
+    if not texto:
+        return None
+    import re
+    numero = re.search(r"\d", texto)
+    rua = texto[:numero.start()] if numero else " ".join(texto.split()[:3])
+    # Tira o "nº"/"n." solto e a pontuação do fim — nunca a última letra de um nome ("Rua Jordan").
+    rua = re.sub(r"[\s,.\-]*(\bn[º°o]?\.?)?[\s,.\-]*$", "", rua, flags=re.IGNORECASE)
+    return f"{rua}, •••" if rua else "•••"
+
+
 def publico(cur, id_pedido: int) -> dict:
-    """O pedido como o CLIENTE o vê — sem id interno, sem quem confirmou."""
+    """O pedido como o CLIENTE o vê — sem id interno, sem quem confirmou, e com o endereço MASCARADO."""
     cur.execute("""SELECT p.*, coalesce(m.nome, p.mesa_nome) AS mesa FROM pedidos p
                      LEFT JOIN mesas m ON m.id = p.id_mesa WHERE p.id = %s""", (id_pedido,))
     p = dict(cur.fetchone())
     return {
         "numero": p["numero"], "situacao": p["situacao"], "motivo": p["motivo"],
         "alterado": p["alterado"], "modo": p["modo"], "modo_rotulo": MODOS[p["modo"]],
-        "endereco": p["endereco"], "mesa": p["mesa"],
+        "endereco": endereco_mascarado(p["endereco"]), "mesa": p["mesa"],
         "para_quando": p["para_quando"].astimezone(_fuso()).isoformat(),
         # ⚠️ O pedido da mesa não tem forma de pagamento: paga-se no caixa, pelo fluxo de sempre.
         "forma_pagamento": PAGAMENTOS.get(p["forma_pagamento"]) if p["forma_pagamento"] else None,

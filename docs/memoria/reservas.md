@@ -1686,6 +1686,30 @@ mesmo na tela de seleção de loja"*.
 - Prévia: topo com imagem/cor, faixas brancas com o ícone na cor principal, fundo na cor de fundo (cores fixas do tema claro).
 - Cobertura: `smoke_app_e_avisos.py` (23) e `verificar-app-reservas.mjs` (18).
 
+## Varredura do app: carregamento sem botão que some, menos espera e o endereço do pedido (07/12/2026, sem migração)
+
+🔑 Pedido do dono: *"varredura no app de reservas para encontrar possíveis falhas e vulnerabilidades, e também melhor de
+desempenho e usabilidade. No carregar dele, às vezes aparece botão que somem ao final do carregamento."*
+- **A causa do botão que some**: o HTML nascia com "Reserve sua Mesa", "Fale com a gente", o nome e o medalhão padrão, e só
+  DEPOIS das respostas (lojas → casa → catálogos, em fila) o site escondia o que a loja não usa — na Raiz,
+  `reservas_no_site: false` apagava a reserva; com duas lojas, o início inteiro dava lugar a "Qual casa?".
+- **Esqueleto**: `<body class="carregando">`; o início mostra `.esqueleto` (faixas com brilho) e a capa esconde nome,
+  saudação, a tarja "…" e o "Botané" do medalhão. `terminarCarregamento()` tira a classe ao fim da carga da loja (`finally`),
+  ao ir para OUTRA tela (`ir()`) e num prazo de 8 s; reinicia a animação `entra` do início. Escolher a loja em "Qual casa?"
+  chama `comecarCarregamento()` antes de `ir("inicio")`. ⚠️ Com a classe, os filhos do início ficam `display:none` — teste
+  que clica por coordenada antes do fim da carga não acha o botão (os de hoje esperam o seletor).
+- **Desempenho**: casa, catálogos e reserva em PARALELO (os catálogos não dependem da casa); `buscarHorarios()` saiu de
+  `carregarLoja` (toda visita consultava horários, e na loja sem reserva só voltava erro) — `abrirReserva` busca ao entrar;
+  `preconnect` à API (outro endereço). O HTML já sai comprimido (`br`, ~82 KB).
+- 🔴 **Privacidade**: `POST /publico/{loja}/pedidos/meus` pede só o telefone e devolvia o ENDEREÇO de entrega inteiro.
+  `pedidos.publico()` agora manda `endereco_mascarado` ("Rua das Flores, •••"); o site e o Cardápio Vivo não mostravam
+  esse campo, e a casa vê o completo pelas telas de dentro. Cobertura: `smoke_pedidos` seção 3.
+- O que ficou como estava, com o dono sabendo: o telefone sozinho abre reservas (ver/cancelar), pedidos (ver/cancelar),
+  o cartão fidelidade e o Wi-Fi — decisão de 24/09/2026; o freio é 20 tentativas/hora por origem EM CADA LOJA. A saída
+  definitiva é um código de confirmação pelo WhatsApp (modelo de autenticação na Meta) — proposta, não feito.
+- Conferido sem achado: todo texto do servidor que vai para HTML passa por `esc`; preço do pedido é do servidor; o lote de
+  métricas tem freio e teto de 32 KB; comprovante vai para arquivo privado.
+
 ## App ▸ Métricas: acessos, origem (QR ou outro lugar) e cada cardápio (192, 06/12/2026)
 
 🔑 Pedido do dono: *"dentro do menu App, uma nova aba Métricas, onde podemos ter as métricas de quantas vezes cada
