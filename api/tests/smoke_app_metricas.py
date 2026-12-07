@@ -201,10 +201,10 @@ with get_cursor() as cur:
     cur.execute("""INSERT INTO reserva_clientes (id_unidade, nome, telefone)
                    VALUES (1, %s, %s) RETURNING id""", (f"Hist Sem {marca}", f"477{marca}"))
     id_sem = cur.fetchone()["id"]
-    # No ar há cadastros com o 55 na frente (13 dígitos): o vínculo tem de achá-los também.
-    FONE_55 = f"55479{marca}"
+    # A aba pode guardar o telefone com o 55 (de antes da correção de 07/12): o vínculo tira o 55 e acha o cadastro.
+    FONE_55 = f"55473{marca}"
     cur.execute("""INSERT INTO reserva_clientes (id_unidade, nome, telefone)
-                   VALUES (1, %s, %s) RETURNING id""", (f"Hist 55 {marca}", FONE_55))
+                   VALUES (1, %s, %s) RETURNING id""", (f"Hist 55 {marca}", FONE_55[2:]))
     id_55 = cur.fetchone()["id"]
 
 
@@ -234,7 +234,8 @@ v_55 = str(uuid.uuid4())
 enviar_como([{"tipo": "visita"}], FONE_55, v_55)
 with get_cursor() as cur:
     cur.execute("SELECT id_cliente FROM app_visitantes WHERE visitante = %s", (v_55,))
-    checar("o cadastro com o 55 na frente (13 dígitos) também liga", [r["id_cliente"] for r in cur.fetchall()] == [id_55])
+    checar("o telefone mandado com o 55 (13 dígitos) liga ao cadastro sem o 55",
+           [r["id_cliente"] for r in cur.fetchall()] == [id_55])
 with get_cursor() as cur:
     cur.execute("SELECT id_cliente FROM app_visitantes WHERE visitante = %s", (v_ok,))
     checar("com o termo em dia, o aparelho fica ligado ao cliente",

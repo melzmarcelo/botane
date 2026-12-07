@@ -52,18 +52,32 @@ def so_digitos(v: str | None) -> str:
     return "".join(c for c in str(v or "") if c.isdigit())
 
 
+def sem_o_55(telefone: str | None) -> str:
+    """Só dígitos e SEM o código do país: "+55 (47) 99910-5033" → "47999105033".
+
+    🔑 **Pedido do dono (07/12/2026):** *"os novos cadastros devem ser cadastrados com DDD + número, mas caso tenha
+    informado um com 13 números, gravar sem o 55"*. O celular preenchia "+55…" sozinho (`autocomplete="tel"`) e,
+    desde 05/12, 7 cadastros entraram com o 55 — 4 deles duplicando quem já existia sem ele (migração 196 juntou).
+    ⚠️ Só tira o 55 de 12 ou 13 dígitos: "55 9xxxx-xxxx" (11) é DDD 55 (RS), não o país.
+    """
+    d = so_digitos(telefone)
+    if len(d) in (12, 13) and d.startswith("55"):
+        d = d[2:]
+    return d
+
+
 def telefone_valido(telefone: str) -> str:
-    """O telefone aparado, ou 422 dizendo o que falta.
+    """O telefone aparado (sem o 55), ou 422 dizendo o que falta.
 
     ⚠️ **Dez ou onze dígitos**, que é DDD + número no Brasil. Aceitar menos deixa
     entrar engano de digitação que a casa só descobre ao ligar; aceitar muito
-    mais deixa entrar lixo de roteiro.
+    mais deixa entrar lixo de roteiro. Com o 55 na frente (12/13), ele sai.
     """
-    d = so_digitos(telefone)
-    if not 10 <= len(d) <= 13:
+    d = sem_o_55(telefone)
+    if not 10 <= len(d) <= 11:
         raise HTTPException(
             status_code=422,
-            detail="Confira o telefone: precisa do DDD e do número, como (47) 99910-5033.",
+            detail="Confira o telefone: só o DDD e o número, como (47) 99910-5033.",
         )
     return d
 

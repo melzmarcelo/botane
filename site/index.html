@@ -1167,6 +1167,7 @@ label.campo input:focus, label.campo select:focus, label.campo textarea:focus {
 .barra-carrinho { border-radius: 28px; }
 .osso { border-radius: 30px; }
 .osso-porta { border-radius: 30px; }
+.dica-campo { display: block; margin-top: 6px; font: 500 12.5px/1.4 var(--sans); color: var(--tinta-suave); }
 
 /* As abas de baixo: uma folha com o canto de cima redondo, sem a linha dura. */
 .abas { border-top: 0; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 26px -18px rgba(64, 48, 28, .3); }
@@ -1283,9 +1284,13 @@ label.campo input:focus, label.campo select:focus, label.campo textarea:focus {
       <h2 id="t-quem">Reserve sua mesa</h2>
       <p class="sub-tela" id="sub-quem">Comece pelo telefone — é assim que a casa reconhece você.</p>
       <div class="passos">
+        <!-- 🔑 07/12/2026 (pedido do dono): só DDD + número. `tel-national` (e não `tel`) é o que impede o celular de
+             preencher sozinho "+55 47 …" — era assim que os cadastros com o 55 na frente entravam desde 05/12. Se vier
+             com 13 dígitos mesmo assim, o servidor grava sem o 55. -->
         <label class="campo" for="fone">Seu telefone, com DDD
-          <input id="fone" type="tel" inputmode="tel" autocomplete="tel"
-                 placeholder="(99) 99999-9999">
+          <input id="fone" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="dica-fone"
+                 placeholder="(47) 99999-9999">
+          <small class="dica-campo" id="dica-fone">Só o DDD e o número, sem o 55.</small>
         </label>
 
         <div id="bloco-quem" hidden>

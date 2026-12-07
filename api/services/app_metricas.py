@@ -238,10 +238,9 @@ def vincular(cur, visitante: str, telefone: str) -> bool:
     calado (métrica nunca atrapalha o cliente nem diz quem existe).
     """
     from services import reserva_clientes as clientes
-    fone = clientes.so_digitos(telefone)
-    # ⚠️ A MESMA régua do cadastro (`telefone_valido`: 10 a 13 dígitos) — no ar há cadastros com o 55 na frente
-    # ("5547999259390"), e cortar em 11 deixaria esses clientes sem histórico.
-    if not 10 <= len(fone) <= 13:
+    # ⚠️ A MESMA régua do cadastro: sem o 55 (a aba pode guardar "5547…" de antes da correção de 07/12).
+    fone = clientes.sem_o_55(telefone)
+    if not 10 <= len(fone) <= 11:
         return False
     cur.execute("SELECT id FROM reserva_clientes WHERE telefone = %s", (fone,))
     c = cur.fetchone()

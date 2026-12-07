@@ -1734,7 +1734,14 @@ métricas ao usuário. Exemplo, histórico de acessos."*
   dia. `termo_consentimento.em_dia(versao)` (≥ `VERSAO_EXIGIDA` "2026-09-24.3") substituiu os `!= VERSAO` da fidelidade
   (check-in, código do caixa, cartão e a mesa do Cardápio Vivo). ⚠️ Versão nova de termo NÃO deve comparar com `VERSAO`:
   faria a base inteira reaceitar.
-- Cobertura: `smoke_app_metricas.py` seções 6 e 7 (60 no total).
+- Cobertura: `smoke_app_metricas.py` seções 6 e 7 (63 no total).
+- 🔑 **Telefone sem o 55 (196, 07/12/2026, pedido do dono).** Desde 05/12 o celular preenchia "+55…" no campo do app
+  (`autocomplete="tel"`): 7 cadastros com 12/13 dígitos, 4 duplicando quem já existia sem o 55 (nenhum com reserva ou
+  fidelidade). Agora: campo `autocomplete="tel-national"` + aviso "Só o DDD e o número, sem o 55" (`#dica-fone`);
+  `reserva_clientes.sem_o_55` em `telefone_valido` (12/13 com 55 → sem; aceita só 10/11 depois) e no vínculo do
+  histórico. ⚠️ DDD 55 (RS) de 10/11 dígitos fica como está. A 196 junta o duplicado no cadastro antigo (completa os
+  campos vazios, leva o termo mais novo, repassa reservas, pedidos, fidelidade, mensagens e app) e tira o 55 do avulso;
+  cada par num bloco com EXCEPTION, para nunca travar o start. Cobertura: `smoke_telefone_55.py` (15).
 
 ## App ▸ Métricas: acessos, origem (QR ou outro lugar) e cada cardápio (192, 06/12/2026)
 
