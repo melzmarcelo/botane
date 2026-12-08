@@ -433,6 +433,19 @@ resp = [x for x in da_loja("RESPOSTA") if x["telefone"] == FONE_CLIENTE]
 checar("o cliente que escreve recebe UMA resposta por dia: o número não é lido",
        len(resp) == 1 and "não recebe mensagens" in resp[0]["texto"], resp)
 checar("e o cliente não cai no assistente", not da_equipe(FONE_CLIENTE))
+# 🔑 200 (08/12/2026, pedido do dono): o que o cliente escreveu fica guardado e aparece na tela.
+mensagem(FONE_CLIENTE, type="audio", audio={"id": "x"})
+_ultimo = f"wamid.eq.{marca}.{_seq[0]}"
+mensagem(FONE_CLIENTE, type="audio", audio={"id": "x"}, id=_ultimo)  # a Meta reentrega o mesmo
+with get_cursor() as cur:
+    cur.execute("SELECT tipo, texto FROM whatsapp_recebidas WHERE telefone = %s ORDER BY id", (FONE_CLIENTE,))
+    guardadas = [dict(x) for x in cur.fetchall()]
+checar("as mensagens do cliente ficam guardadas (texto e o tipo do áudio)",
+       [g["texto"] for g in guardadas] == ["oi, posso levar meu cachorro?", "alô?", None]
+       and guardadas[-1]["tipo"] == "audio", guardadas)
+st, lista = chamar("GET", f"/unidades/{UNIDADE}/whatsapp/recebidas?limite=50", token=token)
+checar("e aparecem em WhatsApp ▸ Envios (rota recebidas)",
+       st == 200 and any(x["texto"] == "alô?" and x["telefone"] == FONE_CLIENTE for x in lista), (st, lista))
 
 print("\n7. o bom dia conta as reservas do dia")
 checar("o resumo junta agenda e reservas",

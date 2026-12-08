@@ -147,3 +147,19 @@ export const mensagensWhatsapp = (
 export const reenviarMensagemWhatsapp = (idLoja: number, idMensagem: number, idWhatsapp: number | null) =>
   api.post<{ message: string }>(`/unidades/${idLoja}/whatsapp/mensagens/${idMensagem}/reenviar`,
     { id_whatsapp: idWhatsapp });
+
+/** 🔑 (08/12/2026, pedido do dono) O que o CLIENTE escreveu para um número da loja que ninguém lê (o de avisos).
+ * Antes só a resposta automática ficava no histórico — o texto do cliente se perdia. */
+export type MensagemRecebida = {
+  id: number;
+  telefone: string;
+  nome: string | null;
+  tipo: string;
+  texto: string | null;
+  recebida_em: string;
+  whatsapp_rotulo: string | null;
+  whatsapp_numero: string | null;
+};
+
+export const mensagensRecebidas = (idLoja: number, parametros: Record<string, string>) =>
+  api.listar<MensagemRecebida>(`/unidades/${idLoja}/whatsapp/recebidas?${new URLSearchParams(parametros)}`);

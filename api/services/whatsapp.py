@@ -818,8 +818,44 @@ def _ninguem_le(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> int:
     return 1
 
 
+def _guardar_recebida(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> None:
+    """🔑 200 (08/12/2026, pedido do dono): guarda o que o CLIENTE escreveu no número que ninguém lê, para a loja ver
+    em WhatsApp ▸ Envios e responder pelo atendimento. Na 1ª mensagem do dia daquele telefone, avisa a equipe
+    (notificação da loja "Cliente escreveu no número de avisos").
+    ⚠️ Nunca levanta: um erro aqui não pode impedir o resto do webhook (savepoint)."""
+    fone = re.sub(r"\D", "", msg.get("from") or "")
+    id_meta = msg.get("id")
+    if not fone or not id_meta:
+        return
+    tipo = msg.get("type") or "?"
+    texto = ((msg.get("text") or {}).get("body") or "").strip()[:4000] if tipo == "text" else None
+    cur.execute("SAVEPOINT recebida")
+    try:
+        cur.execute("""INSERT INTO whatsapp_recebidas (id_unidade, id_whatsapp, telefone, tipo, texto, id_meta)
+                       VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id_meta) DO NOTHING RETURNING id""",
+                    (id_unidade, id_whatsapp, fone, tipo, texto, id_meta))
+        if cur.fetchone():
+            cur.execute("""SELECT nome FROM reserva_clientes WHERE %s LIKE '%%' || telefone
+                            ORDER BY length(telefone) DESC LIMIT 1""", (fone,))
+            c = cur.fetchone()
+            from services import notificacoes_loja
+            notificacoes_loja.avisar(cur, id_unidade, "mensagem_recebida",
+                                     [notificacoes_loja.loja(cur, id_unidade), (c and c["nome"]) or fone],
+                                     f"{fone}:{agora_da_casa().date()}")
+        cur.execute("RELEASE SAVEPOINT recebida")
+    except Exception as e:  # noqa: BLE001
+        cur.execute("ROLLBACK TO SAVEPOINT recebida")
+        try:
+            from services import erros
+            erros.registrar("whatsapp_recebidas", e)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _resposta(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> int:
     payload = None
+    if msg.get("type") in ("text", "audio", "image", "video", "document", "sticker", "location"):
+        _guardar_recebida(cur, id_unidade, msg, id_whatsapp)
     if msg.get("type") == "button":
         payload = (msg.get("button") or {}).get("payload")
     elif msg.get("type") == "interactive":

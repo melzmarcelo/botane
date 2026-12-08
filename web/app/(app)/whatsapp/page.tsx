@@ -12,6 +12,7 @@ import EnviosDoAssistente from "./partes/envios-assistente";
 import HistoricoDoWhatsapp from "./partes/historico";
 import WhatsappDaLojaAba from "./partes/index";
 import NotificacoesDaLojaCartao from "./partes/notificacoes";
+import MensagensRecebidas from "./partes/recebidas";
 
 /**
  * Administração ▸ WhatsApp — TUDO do WhatsApp num lugar só (04/12/2026, pedido do dono: *"unificar as telas sobre
@@ -90,6 +91,8 @@ export default function WhatsappDaCasa() {
           {aba === "assistente" && <AssistenteWhatsappConfig />}
           {aba === "envios" && (
             <div className="flex flex-col gap-6">
+              {/* 🔑 (08/12/2026) O que os clientes escreveram no número de avisos, antes dos envios. */}
+              {daLoja && idLoja > 0 && <MensagensRecebidas key={`r${idLoja}`} idLoja={idLoja} versao={versao} />}
               {daLoja && idLoja > 0 && <HistoricoDoWhatsapp key={idLoja} idLoja={idLoja} versao={versao} />}
               {daCasa && <EnviosDoAssistente versao={versao} />}
             </div>

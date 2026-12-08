@@ -1185,3 +1185,14 @@ para disparar aquela mensagem novamente?"*.
     que falhou) — antes o botão só aparecia depois da terceira falha.
   - Cobertura: mais 4 na 8d. ⚠️ Os reenvios por número em modo real rodam no processo do teste e, na MESMA transação,
     adiam a mensagem uma hora: o laço da API acorda a cada 30 s e a mandaria à Meta de verdade.
+
+## Mensagens recebidas no número de avisos (migração 200, 08/12/2026, 1.3.66)
+🔑 Pedido do dono: *"quando o cliente manda uma mensagem para o número de aviso … a gente consegue ver esta
+mensagem?"* → "pode fazer". `whatsapp._guardar_recebida` grava em `whatsapp_recebidas` todo texto e mídia que chega
+num número da LOJA (não o da equipe/assistente), inclusive as palavras de saída. Mídia vira só o tipo (o arquivo fica
+na Meta). Idempotência pelo `id_meta` único (a Meta reentrega). A resposta automática de antes continua igual.
+Tela: WhatsApp ▸ Envios, cartão "Mensagens recebidas" (acima do histórico), com nome quando há cadastro e o botão
+"Responder no WhatsApp" (wa.me no aparelho de quem clica). Rota `GET /unidades/{id}/whatsapp/recebidas` (admin.unidades).
+Notificação da loja NA_HORA `mensagem_recebida` ("Cliente escreveu no número de avisos"), modelo
+`botane_loja_mensagem_recebida`, uma por telefone por dia (chave `fone:data`); só funciona depois de a Meta aprovar.
+Savepoint: erro ao guardar não derruba o webhook. Cobertura: `smoke_assistente_equipe` seção 6 (36).

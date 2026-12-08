@@ -141,6 +141,29 @@ def mensagens(id_unidade: int, resposta: Response,
     return linhas
 
 
+@router.get("/recebidas")
+def recebidas(id_unidade: int, resposta: Response,
+              limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+              ctx: Contexto = Depends(_ADMIN)) -> list[dict]:
+    """🔑 200 (08/12/2026): o que os clientes escreveram no número de avisos, com o nome quando há cadastro."""
+    with get_cursor() as cur:
+        _loja(cur, ctx, id_unidade)
+        linhas = pagina(
+            cur,
+            """SELECT r.id, r.telefone, r.tipo, r.texto, r.recebida_em,
+                      (SELECT c.nome FROM reserva_clientes c WHERE r.telefone LIKE '%%' || c.telefone
+                        ORDER BY length(c.telefone) DESC LIMIT 1) AS nome,
+                      w.rotulo AS whatsapp_rotulo, w.numero AS whatsapp_numero
+                 FROM whatsapp_recebidas r
+                 LEFT JOIN unidade_whatsapps w ON w.id = r.id_whatsapp
+                WHERE r.id_unidade = %s
+                ORDER BY r.recebida_em DESC, r.id DESC""",
+            (id_unidade,), limite=limite, offset=offset, resposta=resposta)
+    for x in linhas:
+        x["recebida_em"] = x["recebida_em"].isoformat()
+    return linhas
+
+
 @router.post("/mensagens/{id_mensagem}/reenviar")
 def reenviar(id_unidade: int, id_mensagem: int, body: ReenvioWhatsapp | None = None,
              ctx: Contexto = Depends(_ADMIN)) -> dict:
