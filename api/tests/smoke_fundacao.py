@@ -152,8 +152,9 @@ checar("Cozinha tem fichas.editar", cozinha and "fichas.editar" in cozinha["perm
 
 # incluir inativos: a limpeza da rodada anterior desativa este usuário,
 # e sem isso a busca não o acha e o POST bate em 409
-st, r = chamar("GET", "/usuarios?incluir_inativos=true&limite=500", token=token)
-existente = next((u for u in r if u["email"] == TESTE_EMAIL), None) if st == 200 else None
+sys.path.insert(0, __import__("os").path.dirname(__file__))
+from comum import achar_usuario  # noqa: E402
+existente = achar_usuario(chamar, token, TESTE_EMAIL)
 if existente:
     id_teste = existente["id"]
     chamar("PUT", f"/usuarios/{id_teste}",

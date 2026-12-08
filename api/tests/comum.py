@@ -142,14 +142,7 @@ def garantir_cozinha(chamar, token, email: str = "smoke.cozinha@botane.com.br",
     # ⚠️ **E 500 também deixou de bastar** (28/09/2026: 1.101 usuários na base de
     # desenvolvimento). O usuário das suítes caiu da primeira página e o login voltou a dar
     # 401 no lugar do 403. Agora percorre as páginas até achar — a lista não tem busca.
-    existente, offset = None, 0
-    while existente is None:
-        st, usuarios = chamar("GET", f"/usuarios?incluir_inativos=true&limite=500&offset={offset}",
-                              token=token)
-        if not usuarios:
-            break
-        existente = next((u for u in usuarios if u["email"] == email), None)
-        offset += 500
+    existente = achar_usuario(chamar, token, email)
     if existente:
         chamar("PUT", f"/usuarios/{existente['id']}",
                {"ativo": True, "senha": senha, "papeis": [{"id_papel": id_cozinha}]}, token=token)
@@ -558,3 +551,20 @@ def gravar_cardapio(chamar, token, cfg: dict) -> tuple[int, dict]:
         return st, r
     vivo = {k: cfg[k] for k in _CAMPOS_DO_VIVO if k in cfg} | {"principal": True}
     return chamar("PUT", f"/cardapio-vivo/vivos/{cfg['id_catalogo']}", vivo, token)
+
+
+def achar_usuario(chamar, token: str, email: str) -> dict | None:
+    """O usuário pelo e-mail, percorrendo TODAS as páginas de `/usuarios` (a lista não tem busca).
+
+    ⚠️ (08/12/2026) 4.195 usuários na base de desenvolvimento: `limite=500` numa página só deixou de achar o
+    "Smoke Cozinha" (ordem `ativo DESC, nome`), e `smoke_fundacao`/`smoke_tokens_api` quebraram de novo.
+    """
+    offset = 0
+    while True:
+        st, usuarios = chamar("GET", f"/usuarios?incluir_inativos=true&limite=500&offset={offset}", token=token)
+        if st != 200 or not usuarios:
+            return None
+        achado = next((u for u in usuarios if u["email"] == email), None)
+        if achado:
+            return achado
+        offset += 500

@@ -27,7 +27,7 @@ import urllib.request
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
-from comum import garantir_cozinha  # noqa: E402
+from comum import achar_usuario, garantir_cozinha  # noqa: E402
 from database import get_cursor  # noqa: E402
 
 BASE = "http://127.0.0.1:9200"
@@ -69,8 +69,7 @@ st, sessao = chamar("POST", "/auth/login", {"email": ADMIN[0], "senha": ADMIN[1]
 admin = sessao["access_token"]
 id_admin = sessao["usuario"]["id"]
 tok_cozinha_sessao = garantir_cozinha(chamar, admin)
-_, usuarios = chamar("GET", "/usuarios?incluir_inativos=true&limite=500", token=admin)
-id_cozinha = next(u["id"] for u in usuarios if u["email"] == COZINHA)
+id_cozinha = achar_usuario(chamar, admin, COZINHA)["id"]
 criadas: list[tuple[int, int]] = []
 
 

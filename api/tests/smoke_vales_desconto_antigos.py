@@ -171,8 +171,8 @@ print("\n3. o Pix do site cobra o preço")
 st, v4 = chamar("POST", "/vales/emissoes", {"id_modelo": rs["id"], "valor": 100, "chave": PREFIXO + "a4"}, token)
 with get_cursor() as cur:
     linha = vales_emissao.obter(cur, UNIDADE, v4["id"])
-checar("o que o Pix cobra é o preço (90), não o valor (100)", vales_site._cobrar(linha) == Decimal("90.00"),
-       vales_site._cobrar(linha))
+checar("o que o Pix cobra é o preço (90), não o valor (100)", vales_site.cobrar(linha) == Decimal("90.00"),
+       vales_site.cobrar(linha))
 
 print("\n4. o vale antigo")
 codigo_antigo = f"bot-{marca[:6]}"

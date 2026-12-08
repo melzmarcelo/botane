@@ -34,16 +34,10 @@ export default function PaginaUsuario() {
 
   const carregar = useCallback(async () => {
     try {
-      // ⚠️ Não há `GET /usuarios/{id}`: a lista é a fonte. Equipe de restaurante
-      // não passa de algumas dezenas, então trazer todos é honesto aqui — o que
-      // não seria em produtos, com 2.800.
-      const r = await api.listar<Usuario>("/usuarios?incluir_inativos=true&limite=500");
-      const achado = r.itens.find((x) => String(x.id) === String(id));
-      if (!achado) {
-        setErro("Usuário não encontrado.");
-        return;
-      }
-      setU(achado);
+      // ⚠️ (08/12/2026) Era a LISTA (`limite=500`) e o `find` pelo id — escrito quando não havia
+      // `GET /usuarios/{id}`. Com mais de 500 usuários (4.195 na base de testes) o usuário caía fora da
+      // página e a tela dizia "não encontrado". Agora pede o usuário direto; o 404 vira a mesma mensagem.
+      setU(await api.get<Usuario>(`/usuarios/${id}`));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
