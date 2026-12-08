@@ -70,3 +70,4 @@ web/scripts/_capturas*.log
 # Arquivos brutos do IBGE (07/12/2026): o gerador api/dados/ibge/gerar_197.py diz de onde baixar
 api/dados/ibge/*.json
 api/dados/ibge/*.zip
+.backup-local/

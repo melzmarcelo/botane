@@ -78,6 +78,11 @@ OPERACAO = [
     # TRUNCATE falha no meio e quem rodou acha que limpou. Foi a guarda do
     # próprio script que avisou — a mensagem do Postgres passa longe disso.
     "inventario_contadores", "inventario_terminos", "inventario_avulsos", "inventario_itens", "inventarios",
+    # 🔑 (08/12/2026) As tabelas que nasceram depois da última revisão e apontam para o que sai — a guarda recusou a
+    # limpeza: o financeiro (contas fixas e a pagar, recebimentos), os pagamentos das vendas, a gôndola, as ordens de
+    # compra (os itens do inventário apontam para elas) e a taxa de entrega por cidade/bairro (aponta para o produto).
+    "contas_pagar", "contas_fixas", "recebimentos", "venda_pagamentos", "gondola_itens", "ordem_compra_itens",
+    "entrega_bairros", "entrega_cidades",
     # (176) O que se lançou nas gôndolas (reposição e encerramento) é operação.
     "gondola_rodadas",
     # Os envios da equipe (172) apontam para produções, movimentos e pedidos pelo número.
@@ -268,6 +273,11 @@ DESLIGAR = [("usuarios", "id_pessoa", "fornecedores")]
 # Então estas saem por DELETE depois do TRUNCATE, como as filiais. Mais lento,
 # e não importa: são centenas de linhas numa base de desenvolvimento.
 POR_DELETE = {"fornecedores"}
+
+# 🔑 (08/12/2026) **Configuração que aponta para o que sai e FICA.** A do catálogo (pedidos pelo site) aponta para o
+# produto da taxa de entrega (198). O Postgres não deixa truncar `produtos` com ela de fora, e ela é vitrine, não
+# operação: entra no TRUNCATE, mas é guardada antes e volta depois, com as colunas listadas zeradas.
+GUARDAR = {"catalogo_pedidos_config": ["id_produto_entrega"]}
 
 
 def _quem_referencia(cur, tabela: str) -> list[tuple[str, str]]:
@@ -537,6 +547,7 @@ def referenciam(cur, alvos: list[str]) -> set[str]:
     # por causa de `id_pessoa` e só dela: se amanhã o login ganhar outra chave
     # para algo que é truncado, o guarda volta a apitar — que é o serviço dele.
     dispensados = {(tab, col) for tab, col, _ in DESLIGAR}
+    dispensados |= {(tab, col) for tab, cols in GUARDAR.items() for col in cols}
     return {r["tabela"] for r in cur.fetchall()
             if (r["tabela"], r["coluna"]) not in dispensados}
 
@@ -682,8 +693,15 @@ def main() -> int:
                     f'UPDATE "{tabela}" SET "{coluna}" = NULL'
                     f' WHERE "{coluna}" IS NOT NULL')
 
-        lista = ", ".join(f'"{t}"' for t in alvos if t not in POR_DELETE)
+        guardadas = [t for t in GUARDAR if "produtos" in alvos]
+        for t in guardadas:
+            cur.execute(f'CREATE TEMP TABLE "_guarda_{t}" ON COMMIT DROP AS SELECT * FROM "{t}"')
+            for col in GUARDAR[t]:
+                cur.execute(f'UPDATE "_guarda_{t}" SET "{col}" = NULL')
+        lista = ", ".join(f'"{t}"' for t in [*alvos, *guardadas] if t not in POR_DELETE)
         cur.execute(f"TRUNCATE {lista} RESTART IDENTITY")
+        for t in guardadas:
+            cur.execute(f'INSERT INTO "{t}" SELECT * FROM "_guarda_{t}"')
 
         # ⚠️ **Depois do TRUNCATE**, pelo mesmo motivo das filiais: enquanto
         # venda, nota ou produto apontar para a pessoa, o DELETE bate na chave
