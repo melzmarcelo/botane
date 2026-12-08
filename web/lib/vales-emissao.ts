@@ -127,6 +127,12 @@ export async function pdfParaEnviar(id: number): Promise<File> {
 export const registrarEnvio = (id: number, telefone: string | null) =>
   api.post<Vale>(`/vales/emissoes/${id}/whatsapp`, { telefone });
 
+/** 🔑 (08/12/2026, pedido do dono) O lembrete do vale que espera o pagamento: o servidor monta o texto (com o
+ * WhatsApp da loja), a loja manda do celular dela. Não é automático. */
+export type Cobranca = { telefone: string | null; texto: string; numero_da_loja: string | null };
+export const cobranca = (id: number) => api.get<Cobranca>(`/vales/emissoes/${id}/cobranca`);
+export const registrarCobranca = (id: number) => api.post<{ message: string }>(`/vales/emissoes/${id}/cobranca`, {});
+
 /** O texto que vai junto do PDF. */
 export function mensagemDoVale(v: Vale, dia: (d: string) => string): string {
   const valor = v.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

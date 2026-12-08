@@ -360,3 +360,36 @@ def valores_do_cartao(m: dict, valor: Decimal | None) -> dict[str, str]:
     if valor not in [Decimal(str(x)) for x in m["valores"]]:
         raise HTTPException(status_code=409, detail="Este valor não está na lista do modelo.")
     return {"VALOR": em_reais(valor)}
+
+
+def _numero_na_mensagem(digitos: str) -> str:
+    """(47) 2510-0971 / (47) 99999-0000 — o número como o cliente lê."""
+    d = digitos[2:] if len(digitos) in (12, 13) and digitos.startswith("55") else digitos
+    if len(d) not in (10, 11):
+        return digitos
+    return f"({d[:2]}) {d[2:-4]}-{d[-4:]}"
+
+
+def cobranca(cur, id_unidade: int, id_vale: int) -> dict:
+    """🔑 (08/12/2026, pedido do dono) O lembrete do vale que espera o pagamento — NÃO automático.
+
+    *"algo que apareça quando está aguardando pagamento: temos uma emissão de vale pendente de pagamento, caso já
+    tenha realizado, nos envie o comprovante pelo número … da loja"*. Sai pelo WhatsApp do celular da loja, como o
+    envio do vale (`registrar_envio`): o sistema só monta o texto e a conversa. O número citado é o WhatsApp da LOJA,
+    com o da empresa como segundo degrau — o mesmo do "Fale com a gente" do site.
+    """
+    v = obter(cur, id_unidade, id_vale)
+    if v["situacao"] != "AGUARDANDO":
+        raise HTTPException(status_code=409, detail="Só se cobra o vale que ainda espera o pagamento.")
+    cur.execute("""SELECT u.whatsapp AS da_loja, e.whatsapp AS da_empresa,
+                          coalesce(nullif(e.nome_fantasia, ''), nullif(e.razao_social, '')) AS casa
+                     FROM unidades u LEFT JOIN empresa e ON e.id = 1 WHERE u.id = %s""", (id_unidade,))
+    r = cur.fetchone() or {}
+    numero = "".join(ch for ch in (r.get("da_loja") or r.get("da_empresa") or "") if ch.isdigit())
+    nome = (v["comprador"] or v["presenteia"] or "").split(" ")[0].strip()
+    a_pagar = v["preco"] if v.get("preco") is not None else v["valor"]
+    texto = (f"Olá{', ' + nome if nome else ''}! Temos uma emissão de vale-presente de {em_reais(a_pagar)}"
+             f"{' no ' + r['casa'] if r.get('casa') else ''} pendente de pagamento. Caso já tenha realizado, "
+             "nos envie o comprovante "
+             + (f"pelo número {_numero_na_mensagem(numero)} da loja." if numero else "por aqui."))
+    return {"telefone": v["telefone"], "texto": texto, "numero_da_loja": numero or None}

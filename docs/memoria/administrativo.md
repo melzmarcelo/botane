@@ -1117,7 +1117,9 @@ tudo isto no mesmo modelo: reserva de mesa, problemas com produto na gôndola, o
 - Dois jeitos de nascer (`services/notificacoes_loja.py`):
   * **na hora** (`avisar`): reserva nova pelo site (`publico.py`), pedido novo pelo site (`pedidos.criar`, mesa não),
     remessa a caminho (para a loja que RECEBE, `transferencias.enviar`), solicitação de outra loja (para a que ATENDE,
-    `solicitacoes.criar`);
+    `solicitacoes.criar`), e (08/12/2026, 1.3.64, pedido do dono) **vale pedido pelo site** (`vale_pedido`, modelo
+    `botane_loja_vale_pedido`: loja, cliente, valor a pagar; chamado em `routers/vales_site.comprar` só quando o vale
+    NASCE — o toque duplo não avisa de novo). ⚠️ O modelo precisa ser criado e aprovado na Meta antes de marcar;
   * **central de alertas** (`varrer`, a cada 10 min no laço do WhatsApp, transação à parte): as mesmas contagens de
     `alertas.levantar`. ⚠️ **Só avisa quando a quantidade AUMENTA** (`loja_notificacoes_estado`): o que continua igual
     não repete a cada 10 minutos; quando diminui, só guarda o número novo.

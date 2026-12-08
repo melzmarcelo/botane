@@ -17,7 +17,7 @@ from models.vales import ClienteDosVales, ValeDoSite, ValeSiteConfig
 from routers.publico import _casa_aberta, _cliente_do_pedido, _de_onde_veio
 from routers.reservas import _unidade
 from seguranca import Contexto, requer_permissao
-from services import fidelidade_qr, pix, vales
+from services import fidelidade_qr, notificacoes_loja, pix, vales
 from services import reserva_clientes as clientes
 from services import vales_site as servico
 
@@ -79,6 +79,12 @@ def comprar(id_unidade: int, corpo: ValeDoSite, pedido: Request) -> dict:
             auditoria.registrar(cur, None, "vale", v["id"], "pedir_pelo_site",
                                 depois={"modelo": v["modelo"], "valor": float(v["valor"])},
                                 id_unidade=id_unidade)
+            # 🔑 (08/12/2026, pedido do dono) O WhatsApp da LOJA, se ela marcou "vale pedido pelo site" em
+            # Notificações da loja. Na mesma transação; o aviso que falha não desfaz a compra (`avisar` nunca levanta).
+            notificacoes_loja.avisar(
+                cur, id_unidade, "vale_pedido",
+                [notificacoes_loja.loja(cur, id_unidade), v["comprador"] or "cliente",
+                 servico.emissao.em_reais(servico.cobrar(v))[3:]], str(v["id"]))
         return servico.para_o_site(cur, v)
 
 

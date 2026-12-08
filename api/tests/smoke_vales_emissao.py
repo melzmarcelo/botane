@@ -594,8 +594,23 @@ with get_cursor() as cur:
 checar("o alerta avisa que há comprovante para conferir",
        any(a["chave"] == "vales.comprovante" for a in lista_alertas), [a["chave"] for a in lista_alertas])
 
+# 🔑 (08/12/2026, pedido do dono) O lembrete do pagamento, à mão: o texto vem pronto, com o WhatsApp da loja.
+st, cb = chamar("GET", f"/vales/emissoes/{id_site}/cobranca", token=token)
+checar("cobrar o pagamento: o texto pede o comprovante, com o nome, o valor e o telefone do cliente",
+       st == 200 and cb["telefone"] == FONE and "Clara" in cb["texto"] and "R$ 500,00" in cb["texto"]
+       and "pendente de pagamento" in cb["texto"] and "comprovante" in cb["texto"]
+       and (("pelo número" in cb["texto"]) == bool(cb["numero_da_loja"])), (st, cb))
+st, r = chamar("POST", f"/vales/emissoes/{id_site}/cobranca", {}, token)
+with get_cursor() as cur:
+    cur.execute("""SELECT count(*) AS n FROM auditoria WHERE entidade = 'vale' AND id_entidade = %s::text
+                    AND acao = 'cobrar_pagamento'""", (id_site,))
+    n_cob = cur.fetchone()["n"]
+checar("abrir a conversa fica na auditoria", st == 200 and n_cob == 1, (st, r, n_cob))
+checar("sem login, não", chamar("GET", f"/vales/emissoes/{id_site}/cobranca")[0] == 401)
+
 st, r = confirmar(id_site, forma_pagamento="PIX")
 checar("a loja confirma: nasce o código", st == 200 and r["situacao"] == "ATIVO", (st, r))
+checar("vale pago não se cobra (409)", chamar("GET", f"/vales/emissoes/{id_site}/cobranca", token=token)[0] == 409)
 st, c1, _h = publico("GET", f"/vales/compra/{c1['token']}")
 # 🔴 03/12/2026, decisão do dono: o vale PAGO mostra o código inteiro no site (Meus vales).
 with get_cursor() as cur:

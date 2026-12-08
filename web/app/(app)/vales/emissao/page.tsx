@@ -18,6 +18,7 @@ import { moedaParaNumero, numeroParaMoeda, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import * as emissao from "@/lib/vales-emissao";
 import CadastrarValeAntigo from "./vale-antigo";
+import CobrarPagamento from "./cobrar-pagamento";
 
 const frase = (e: unknown) => (e instanceof Error ? e.message : "Não foi possível concluir.");
 const dia = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR");
@@ -483,7 +484,7 @@ function EnviarPeloWhatsapp({ vale, aoFechar, aoGravar }: {
 }
 
 type Janela = { qual: "novo" | "cartoes" | "antigo" }
-  | { qual: "confirmar" | "cancelar" | "codigo" | "whatsapp"; vale: emissao.Vale };
+  | { qual: "confirmar" | "cancelar" | "codigo" | "whatsapp" | "cobrar"; vale: emissao.Vale };
 
 export default function PaginaEmissao() {
   const { pode } = useSessao();
@@ -686,6 +687,11 @@ export default function PaginaEmissao() {
                   <button type="button" className="btn btn-secundario" data-acao="cancelar"
                           onClick={() => { setOk(""); setJanela({ qual: "cancelar", vale: v }); }}>Cancelar vale</button>
                 )}
+                {/* 🔑 (08/12/2026, pedido do dono) O lembrete do pagamento, à mão, pelo WhatsApp da loja. */}
+                {v.situacao === "AGUARDANDO" && podeEmitir && (
+                  <button type="button" className="btn btn-secundario" data-acao="cobrar"
+                          onClick={() => { setOk(""); setJanela({ qual: "cobrar", vale: v }); }}>Cobrar o pagamento</button>
+                )}
                 {v.situacao === "AGUARDANDO" && podeConfirmar && (
                   <button type="button" className="btn btn-primario" data-acao="confirmar"
                           onClick={() => { setOk(""); setJanela({ qual: "confirmar", vale: v }); }}>Confirmar pagamento</button>
@@ -723,6 +729,11 @@ export default function PaginaEmissao() {
       {janela?.qual === "whatsapp" && (
         <EnviarPeloWhatsapp vale={janela.vale} aoFechar={() => setJanela(null)}
                             aoGravar={() => gravou("Envio registrado.")} />
+      )}
+      {janela?.qual === "cobrar" && (
+        <CobrarPagamento vale={janela.vale} descricao={resumo(janela.vale)} telefoneNaTela={telefoneNaTela}
+                         aoFechar={() => setJanela(null)}
+                         aoAbrir={() => { setJanela(null); setOk("Conversa aberta no WhatsApp. Envie a mensagem por lá."); }} />
       )}
       {janela?.qual === "cartoes" && <ImprimirCartoes aoFechar={() => setJanela(null)} />}
       {janela?.qual === "antigo" && (

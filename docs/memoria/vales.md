@@ -274,3 +274,20 @@ usada na tela e no PDF), mas só como o quadradinho nativo dentro do "ajustar" �
   `ligado` e `instrucoes` e recusa ligar sem a chave completa da loja. A tela Venda pelo site só MOSTRA a chave (link à loja).
 - Pedidos pelo app: `pedidos.chave_pix_da_loja` lê a mesma; o aviso da aba Pedidos leva a `/lojas/{id}`.
 - Cobertura: `smoke_vales_emissao` (172), `smoke_cesta_e_pix` (32), `verificar-vales-site.mjs` (34).
+
+## Aviso à equipe e cobrança do pagamento (08/12/2026, 1.3.64, sem migração)
+
+🔑 **Pedido do dono:** *"criar este aviso ao fazer o pedido de vale no app. E outro, não automático, que vai
+aparecer na emissão do vale, quando está aguardando pagamento: temos uma emissão de vale pendente de pagamento,
+caso já tenha realizado, nos envie o comprovante pelo número … da loja."*
+
+- **Aviso à equipe:** novo tipo `vale_pedido` ("Vale pedido pelo site") nas Notificações da loja, na hora em que o
+  cliente pede no app. Modelo `botane_loja_vale_pedido` (precisa ser criado e aprovado na Meta). Ver `administrativo.md`.
+- **Cobrar o pagamento** (botão nos vales AGUARDANDO, chave `vales.emitir`): NÃO é automático e não passa pela
+  API da Meta — como o envio do vale, abre a conversa no WhatsApp do celular da loja (`wa.me`). O texto vem do
+  servidor (`GET /vales/emissoes/{id}/cobranca`): primeiro nome de quem comprou (ou presenteia), o valor A PAGAR
+  (com o desconto do modelo), o nome da casa e o WhatsApp da LOJA (com o da empresa de segundo degrau, o mesmo do
+  "Fale com a gente"); sem nenhum, pede o comprovante "por aqui". A pessoa pode editar antes de abrir.
+  `POST …/cobranca` só registra na auditoria (`cobrar_pagamento`): o sistema não vê o envio. Vale pago: 409.
+- Tela: `vales/emissao/cobrar-pagamento.tsx`. Cobertura: `smoke_vales_emissao` (176), `smoke_notificacoes_loja`
+  (23), `verificar-vales-emissao.mjs` (47, seção 2b).

@@ -136,6 +136,24 @@ try {
   checar("sem código e sem Imprimir antes do pagamento",
     !!aguardando && await aguardando.evaluate((e) => !/Código terminado/.test(e.innerText) && !e.querySelector('[data-acao="imprimir"]')));
 
+  // 🔑 (08/12/2026, pedido do dono) O lembrete do pagamento, à mão, pelo WhatsApp do celular da loja.
+  console.log("\n2b. cobrar o pagamento (não automático)");
+  await p.evaluate(() => { window.__abriu = []; window.open = (u) => { window.__abriu.push(String(u)); return null; }; });
+  checar("o vale aguardando oferece 'Cobrar o pagamento'", !!(await p.$(`${cartao("AGUARDANDO")} [data-acao="cobrar"]`)));
+  await p.click(`${cartao("AGUARDANDO")} [data-acao="cobrar"]`);
+  await p.waitForSelector("#cobrar-texto", { timeout: 15000 }).catch(() => {});
+  const textoCobranca = await p.$eval("#cobrar-texto", (e) => e.value).catch(() => "");
+  checar("a janela traz o telefone do vale e o texto pedindo o comprovante",
+    await p.$eval("#cobrar-telefone", (e) => e.value).catch(() => "") === "(47) 99910-5033"
+      && /pendente de pagamento/.test(textoCobranca) && /comprovante/.test(textoCobranca) && /R\$\s?100,00/.test(textoCobranca),
+    textoCobranca);
+  await p.click("#cobrar-abrir");
+  await p.waitForFunction(() => /Conversa aberta no WhatsApp/.test(document.body.innerText), { timeout: 10000 }).catch(() => {});
+  const abriuCobranca = await p.evaluate(() => window.__abriu);
+  checar("abre a conversa do cliente com o texto e fecha a janela",
+    abriuCobranca.length === 1 && abriuCobranca[0].startsWith("https://wa.me/5547999105033?text=")
+      && decodeURIComponent(abriuCobranca[0]).includes("pendente de pagamento") && !(await p.$("#cobrar-texto")), abriuCobranca);
+
   console.log("\n3. confirmar o pagamento");
   await p.click(`${cartao("AGUARDANDO")} [data-acao="confirmar"]`);
   await p.waitForSelector("#confirmar-forma", { timeout: 10000 });

@@ -100,7 +100,7 @@ def _txid(id_vale: int) -> str:
     return f"VALE{id_vale}"
 
 
-def _cobrar(v: dict) -> Decimal:
+def cobrar(v: dict) -> Decimal:
     """🔑 (177) O que o Pix cobra: o preço com desconto combinado no pedido, ou o valor do vale."""
     return v["preco"] if v.get("preco") is not None else v["valor"]
 
@@ -110,7 +110,7 @@ def para_o_site(cur, v: dict) -> dict:
     saida = {
         "token": v["token"], "situacao": v["situacao"], "modelo": v["modelo"],
         "valor": float(v["valor"]), "presenteia": v["presenteia"], "recebe": v["recebe"],
-        "preco": float(_cobrar(v)),
+        "preco": float(cobrar(v)),
         "criado_em": v["criado_em"], "comprovante_enviado": bool(v["comprovante_url"]),
         "comprovante_em": v["comprovante_em"], "referencia": _txid(v["id"]),
         # 🔴 DECISÃO DO DONO (03/12/2026): "o código inteiro" em Meus vales, do vale PAGO. Perguntado com o risco à
@@ -129,7 +129,7 @@ def para_o_site(cur, v: dict) -> dict:
         if c["chave_pix"]:
             saida["pix"] = {
                 "copia_e_cola": pix.copia_e_cola(c["chave_pix"], c["recebedor"] or "", c["cidade"] or "",
-                                                 _cobrar(v), _txid(v["id"])),
+                                                 cobrar(v), _txid(v["id"])),
                 "chave": c["chave_pix"], "tipo": pix.TIPOS.get(c["tipo_chave"], ""),
                 "recebedor": c["recebedor"], "instrucoes": c["instrucoes"],
             }
@@ -202,7 +202,7 @@ def copia_e_cola(cur, v: dict) -> str:
     c = config(cur, v["id_unidade"])
     if not c["chave_pix"]:
         raise HTTPException(status_code=409, detail="A casa ainda não configurou a chave Pix.")
-    return pix.copia_e_cola(c["chave_pix"], c["recebedor"] or "", c["cidade"] or "", _cobrar(v), _txid(v["id"]))
+    return pix.copia_e_cola(c["chave_pix"], c["recebedor"] or "", c["cidade"] or "", cobrar(v), _txid(v["id"]))
 
 
 def guardar_comprovante(cur, v: dict, url: str) -> str | None:

@@ -109,6 +109,24 @@ def enviado_pelo_whatsapp(id_vale: int, body: ValeEnviado, ctx: Contexto = Depen
         return servico.saida(v)
 
 
+@router.get("/{id_vale}/cobranca")
+def cobranca(id_vale: int, ctx: Contexto = Depends(_EMITIR)) -> dict:
+    """O texto do lembrete de pagamento (vale AGUARDANDO), para a loja mandar do celular dela."""
+    with get_cursor() as cur:
+        return servico.cobranca(cur, _unidade(cur, ctx), id_vale)
+
+
+@router.post("/{id_vale}/cobranca")
+def cobrado(id_vale: int, ctx: Contexto = Depends(_EMITIR)) -> dict:
+    """Registra na auditoria que a loja abriu a conversa de cobrança (o sistema não vê o envio)."""
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        c = servico.cobranca(cur, id_unidade, id_vale)
+        auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "cobrar_pagamento",
+                            depois={"telefone": c["telefone"]}, id_unidade=id_unidade)
+    return {"message": "Cobrança registrada."}
+
+
 @router.post("/{id_vale}/codigo")
 def ver_codigo(id_vale: int, resposta: Response, ctx: Contexto = Depends(_VER_CODIGO)) -> dict:
     """O código inteiro, para escrever no cartão à mão. POST de propósito: nada guarda em cache.

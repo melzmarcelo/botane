@@ -106,6 +106,18 @@ try:
                bool(m) and m[0]["texto"] == "Nova reserva pelo site na loja Loja X: Ana Souza, dia 12/12 às 20:00, 4 pessoa(s). Veja os detalhes na agenda de reservas do sistema."
                and m[0]["modelo"] == "botane_loja_reserva_nova", m[:1])
         checar("a mesma reserva não avisa duas vezes", nl.avisar(cur, LOJA, "reserva_nova", RES, "77") == 0)
+        # 🔑 (08/12/2026, pedido do dono) O vale pedido pelo site: só com o tipo marcado, no modelo dele.
+        checar("vale pedido sem o tipo marcado: não entra",
+               nl.avisar(cur, LOJA, "vale_pedido", ["Loja X", "Clara", "500,00"], "9001") == 0)
+        nl.salvar(cur, LOJA, ["(47) 99999-0001"], ["reserva_nova", "gondolas.ruptura", "vale_pedido"], 1)
+        n = nl.avisar(cur, LOJA, "vale_pedido", ["Loja X", "Clara Site", "500,00"], "9001")
+        ultima = mensagens(cur)[-1:]
+        checar("vale pedido marcado: entra no modelo do vale, com loja, cliente e valor",
+               n == 1 and ultima and ultima[0]["modelo"] == "botane_loja_vale_pedido"
+               and ultima[0]["texto"] == "Novo pedido de vale-presente pelo site na loja Loja X: cliente Clara Site, "
+                                         "valor de R$ 500,00. Confira o pagamento na emissão de vales do sistema.",
+               (n, ultima))
+        nl.salvar(cur, LOJA, ["(47) 99999-0001", "47 99999-0002"], ["reserva_nova", "gondolas.ruptura"], 1)
 
         # Um erro lá dentro não pode deixar a transação abortada (é a da reserva).
         enfileirar_original = whatsapp.enfileirar

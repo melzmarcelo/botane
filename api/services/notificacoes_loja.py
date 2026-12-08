@@ -31,6 +31,8 @@ NA_HORA = {
     "pedido_novo": "Pedido novo pelo site",
     "remessa_a_caminho": "Remessa de outra loja a caminho",
     "solicitacao_recebida": "Solicitação de produtos de outra loja",
+    # 🔑 (08/12/2026, pedido do dono) "criar este aviso ao fazer o pedido de vale no app".
+    "vale_pedido": "Vale pedido pelo site",
 }
 # Os da central de alertas (a chave é a de `alertas.levantar`).
 DA_CENTRAL = {
@@ -69,6 +71,9 @@ MODELOS: dict[str, dict] = {
     "solicitacao_recebida": {"modelo": "botane_loja_solicitacao", "variaveis": ["solicitante", "numero", "loja", "itens"],
                              "texto": "A loja {{1}} enviou a solicitação de produtos nº {{2}} para a loja {{3}}, com "
                                       "{{4}} item(ns). Atenda a solicitação no sistema."},
+    "vale_pedido": {"modelo": "botane_loja_vale_pedido", "variaveis": ["loja", "cliente", "valor"],
+                    "texto": "Novo pedido de vale-presente pelo site na loja {{1}}: cliente {{2}}, valor de R$ {{3}}. "
+                             "Confira o pagamento na emissão de vales do sistema."},
     "gondolas.ruptura": {"modelo": "botane_loja_gondola",
                          "texto": _ALERTA + "produto(s) estão com a gôndola vazia ou no ponto de reposição. Faça a "
                                             "reposição pelo sistema."},
