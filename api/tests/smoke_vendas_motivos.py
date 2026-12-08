@@ -97,7 +97,8 @@ def coluna(linhas, cabecalho: str, linha) -> str:
 _st, r = chamar("POST", "/auth/login", {"email": ADMIN[0], "senha": ADMIN[1]})
 token = (r or {}).get("access_token")
 checar("o administrador entra", bool(token))
-marca = str(time.time_ns() // 100)[-6:]
+# ⚠️ (08/12/2026) 9 dígitos: com 6, a busca "-{marca}" achou o "EP-…" de outra suíte (rodadas acumuladas).
+marca = str(time.time_ns() // 100)[-9:]
 hoje = date.today()
 ontem = hoje - timedelta(days=1)
 antes = hoje - timedelta(days=2)       # cai no período anterior de [ontem, hoje]

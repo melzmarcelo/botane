@@ -229,6 +229,13 @@ st, d = chamar("GET", f"/exportar/vales/dados?inicio={ini}&fim={fim}", token=tok
 texto = json.dumps(d, ensure_ascii=False, default=str)
 checar("o antigo entra nos emitidos do DIA DA VENDA, como 'antes do sistema'",
        st == 200 and "antes do sistema" in texto and marca[:6][-4:].upper() in texto, (st, texto[:300]))
+# 🔑 (08/12/2026, pedido do dono) E também no período em que foi CADASTRADO (hoje), fora do recebido.
+st, d_hoje = chamar("GET", f"/exportar/vales/dados?inicio={HOJE}&fim={HOJE}", token=token)
+texto_d = json.dumps(d_hoje, ensure_ascii=False, default=str)
+checar("o antigo aparece no período em que foi cadastrado, como 'antes do sistema'",
+       st == 200 and "antes do sistema" in texto_d and marca[:6][-4:].upper() in texto_d, (st, texto_d[:300]))
+checar("e o resumo o separa ('cadastrados à mão'), fora do recebido",
+       "Cadastrados à mão no período" in texto_d, texto_d[-600:])
 st, b, _h = pedir("GET", f"/exportar/vales.csv?inicio={HOJE}&fim={HOJE}", token=token)
 texto_hoje = b.decode("utf-8-sig", errors="replace")
 checar("e a baixa 'antes do sistema' não entra como uso de hoje",

@@ -201,7 +201,8 @@ st, csv, cab = chamar("GET", "/exportar/saldos.csv", token=token, bruto=True)
 checar("planilha sai como CSV", st == 200 and csv[:3] == b"\xef\xbb\xbf", (st, csv[:6]))
 checar("e o nome do arquivo termina em .csv",
        ".csv\"" in cab.get("content-disposition", ""), cab.get("content-disposition"))
-st, pdf, cab = chamar("GET", "/exportar/saldos.pdf", token=token, bruto=True)
+# ⚠️ (08/12/2026) Com filtro: a base de testes passou de 5.000 linhas de saldo e o PDF recusa (400, de propósito).
+st, pdf, cab = chamar("GET", "/exportar/saldos.pdf?tipos_produto=UTENSILIO", token=token, bruto=True)
 checar("PDF sai como PDF", st == 200 and pdf[:4] == b"%PDF", (st, pdf[:6]))
 checar("e o nome do arquivo termina em .pdf",
        ".pdf\"" in cab.get("content-disposition", ""), cab.get("content-disposition"))
@@ -833,7 +834,7 @@ for _vez in range(3):
 
 # O PDF DESENHA a logo — nao a busca por HTTP. Com ela no banco, o timbre tem de
 # continuar saindo.
-st, pdf_logo, _cab = chamar("GET", "/exportar/saldos.pdf", token=token, bruto=True)
+st, pdf_logo, _cab = chamar("GET", "/exportar/saldos.pdf?tipos_produto=UTENSILIO", token=token, bruto=True)
 checar("o PDF sai com a logo no timbre", st == 200 and pdf_logo[:5] == b"%PDF-",
        (st, pdf_logo[:8]))
 

@@ -43,7 +43,7 @@ import urllib.request
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
-from comum import garantir_cozinha  # noqa: E402
+from comum import achar_usuario, garantir_cozinha  # noqa: E402
 from database import get_cursor  # noqa: E402
 
 BASE = "http://127.0.0.1:9200"
@@ -202,9 +202,8 @@ def _chamar(metodo, caminho, corpo=None, token=None):
 
 
 garantir_cozinha(_chamar, admin)
-_, _, usuarios = pedir("GET", "/usuarios?incluir_inativos=true&limite=500", token=admin)
-id_cozinha_conector = next(u["id"] for u in usuarios
-                           if u["email"] == "smoke.cozinha@botane.com.br")
+# ⚠️ (08/12/2026) Em todas as páginas: com 4 mil usuários na base de testes ele saía da primeira.
+id_cozinha_conector = achar_usuario(_chamar, admin, "smoke.cozinha@botane.com.br")["id"]
 criadas: list[int] = []
 st, cab, pagina = enviar_formulario(url_autorizar(client_id, desafio),
                                     "smoke.cozinha@botane.com.br", "smoke12345")

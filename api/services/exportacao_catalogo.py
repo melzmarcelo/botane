@@ -2569,8 +2569,13 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
                      v.forma_pagamento, v.cupom, v.presenteia, v.recebe, v.comprador, v.confirmado_em,
                      v.validade, v.codigo, {SALDO_SQL} AS saldo
                 FROM vales v JOIN vale_modelos m ON m.id = v.id_modelo
-               WHERE v.id_unidade = %s AND coalesce(v.vendido_em, v.criado_em::date) BETWEEN %s AND %s"""
-    params: list = [id_unidade, inicio, fim]
+               WHERE v.id_unidade = %s
+                 AND (coalesce(v.vendido_em, v.criado_em::date) BETWEEN %s AND %s
+                      OR (v.origem = 'ANTIGO' AND v.criado_em::date BETWEEN %s AND %s))"""
+    # 🔑 (08/12/2026, pedido do dono: "o relatório não está listando os cadastrados à mão, antes do sistema") O antigo
+    # entra TAMBÉM no período em que foi CADASTRADO — senão, vendido meses antes, não aparecia em relatório nenhum do
+    # dia a dia. Nesse caso ele é listado, mas fica fora do "vendido/recebido" do período (o dinheiro entrou antes).
+    params: list = [id_unidade, inicio, fim, inicio, fim]
     if situacoes:
         sql += " AND v.situacao = ANY(%s)"
         params.append(situacoes)
@@ -2579,6 +2584,7 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
     emitidos = []
     for r in cur.fetchall():
         pago = r["situacao"] == "ATIVO"
+        so_cadastro = r["origem"] == "ANTIGO" and not (inicio <= (r["vendido_em"] or r["criado_em"].date()) <= fim)
         emitidos.append({
             "emitido": (r["vendido_em"].strftime("%d/%m/%Y") if r["vendido_em"]
                         else r["criado_em"].strftime("%d/%m/%Y %H:%M")), "modelo": r["modelo"],
@@ -2591,7 +2597,8 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
             "validade": r["validade"], "usado": cem(r["valor"] - r["saldo"]) if pago else None,
             "saldo": cem(r["saldo"]) if pago else None,
             "codigo": f"…{r['codigo'][-4:]}" if r["codigo"] else None,
-            "_pago": pago, "_valor": r["valor"], "_recebido": r["valor_pago"] or 0,
+            "_pago": pago and not so_cadastro, "_valor": r["valor"], "_recebido": r["valor_pago"] or 0,
+            "_antigo": so_cadastro,
         })
     cur.execute("""SELECT b.criado_em, b.tipo, b.valor, b.cupom, b.motivo, v.codigo, m.nome AS modelo,
                           coalesce(uv.apelido, uv.nome) AS loja_venda, us.nome AS quem
@@ -2616,13 +2623,16 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
                       FROM vales v WHERE v.id_unidade = %s AND v.situacao = 'ATIVO'""", (hoje, hoje, id_unidade))
     s = cur.fetchone()
     pagos = [e for e in emitidos if e["_pago"]]
+    antigos = [e for e in emitidos if e["_antigo"]]
     usado = sum((u["valor"] for u in usados), Decimal("0"))
     for e in emitidos:
-        for k in ("_pago", "_valor", "_recebido"):
+        for k in ("_pago", "_valor", "_recebido", "_antigo"):
             e.pop(k)
     resumo = [
         ("Período", _intervalo(inicio, fim)),
-        ("Vales emitidos", len(emitidos)),
+        ("Vales emitidos", len(emitidos) - len(antigos)),
+        ("Cadastrados à mão no período (vendidos antes do sistema, fora do recebido)",
+         f"{len(antigos)} — {cem(sum((e['valor'] for e in antigos), Decimal('0')))}" if antigos else 0),
         ("Pagos", len(pagos)),
         ("Valor dos vales pagos", cem(sum((e["valor"] for e in pagos), Decimal("0")))),
         ("Recebido (pago pelos clientes)", cem(sum((e["valor_pago"] or 0 for e in pagos), Decimal("0")))),

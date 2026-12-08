@@ -291,3 +291,11 @@ caso já tenha realizado, nos envie o comprovante pelo número … da loja."*
   `POST …/cobranca` só registra na auditoria (`cobrar_pagamento`): o sistema não vê o envio. Vale pago: 409.
 - Tela: `vales/emissao/cobrar-pagamento.tsx`. Cobertura: `smoke_vales_emissao` (176), `smoke_notificacoes_loja`
   (23), `verificar-vales-emissao.mjs` (47, seção 2b).
+
+## Relatório: os cadastrados à mão aparecem no período do CADASTRO (08/12/2026, 1.3.64)
+🔑 Pedido do dono: *"o relatório de vales não está listando os cadastrados à mão, antes do sistema. Considerar."*
+O antigo contava só no dia da VENDA (meses antes): não aparecia no relatório do mês em que foi cadastrado. Agora entra
+também pelo `criado_em` no período; nesse caso fica listado ("antes do sistema"), mas FORA de "Vales emitidos",
+"Pagos", "Valor dos vales pagos" e "Recebido" — o dinheiro entrou antes do sistema. Linha própria no resumo:
+"Cadastrados à mão no período (vendidos antes do sistema, fora do recebido)". Se a venda cai no período, conta como antes.
+Cobertura: `smoke_vales_desconto_antigos` (31).
