@@ -129,6 +129,8 @@ try {
   checar("com foto quando há, e no verde da casa quando não há", entrada.comFoto.join() === "true,false,false", entrada.comFoto);
   checar("a seta mantém o texto 'Acessar ›' para o leitor de tela", entrada.acessar === "Acessar ›", entrada.acessar);
   checar("o 'Fale conosco' continua na capa", entrada.contato);
+  // ⚠️ (08/12) A foto pode ser pedida depois do "load" (carregamento tardio): espera até 10 s antes de olhar.
+  for (let i = 0; i < 40 && !fotosPedidas.length; i++) await esperar(250);
   checar("as fotos são pedidas no tamanho da tela (?w=)", fotosPedidas.length > 0 && fotosPedidas.every((f) => /\?w=\d+$/.test(f)), fotosPedidas);
   checar("nada rola para o lado", await semRolar(p));
   await captura(p, "1-entrada");

@@ -9263,7 +9263,8 @@ try {
       "GET", "/estoque/saldos-rede/inativos?apenas_com_saldo=true", null, token);
     await p.waitForFunction(
       (n) => (n === 0) === !document.querySelector("#fora-da-lista"),
-      { timeout: 15000 }, foraApi.produtos,
+      // ⚠️ (08/12) 45 s: com milhares de inativos com saldo na base de testes a consulta demora.
+      { timeout: 45000 }, foraApi.produtos,
     ).catch(() => {});
     const oAviso = await p.evaluate(() => ({
       texto: document.querySelector("#fora-da-lista")?.textContent?.trim() ?? "",

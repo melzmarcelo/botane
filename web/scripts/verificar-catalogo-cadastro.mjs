@@ -107,11 +107,15 @@ try {
   checar("o grupo 'só da casa' nasce marcado e sem mínimo/máximo",
     await p.$eval(`[data-montar="${A}"] [data-grupo-montar="1"]`, (d) => d.querySelector("[data-grupo-interno]")?.checked
       && !d.querySelector('input[aria-label="máximo"]')).catch(() => false));
-  await p.$eval(`[data-montar="${A}"] [data-mais-descricao="1"]`, (b) => b.click());
+  // ⚠️ (08/12) Esperar o botão do grupo novo ANTES de clicar e o campo dele aparecer: com a máquina lenta
+  // o clique saía antes de o grupo existir, e `campos[1]` era undefined — a suíte estourava sem dizer nada.
+  await p.waitForSelector(`[data-montar="${A}"] [data-mais-descricao="1"]`, { timeout: 15000 }).catch(() => {});
+  await p.$eval(`[data-montar="${A}"] [data-mais-descricao="1"]`, (b) => b.click()).catch(() => {});
   await p.waitForFunction((id) => document.querySelectorAll(`[data-montar="${id}"] [data-item-descricao]`).length === 2,
-    { timeout: 5000 }, A).catch(() => {});
+    { timeout: 15000 }, A).catch(() => {});
   const campos = await p.$$(`[data-montar="${A}"] [data-item-descricao]`);
-  await campos[1].type("Palha");
+  checar("o grupo só da casa ganha o campo do item", campos.length === 2, campos.length);
+  if (campos[1]) await campos[1].type("Palha");
   const resposta = p.waitForResponse((r) => r.url().endsWith(`/produtos/${A}/adicionais`) && r.request().method() === "PUT");
   await p.evaluate((id) => [...document.querySelectorAll(`[data-montar="${id}"] button`)]
     .find((b) => b.textContent.startsWith("Gravar itens"))?.click(), A);
