@@ -29,6 +29,8 @@ export type Vale = {
   cupom: string | null;
   /** Só os números, com DDD. Opcional: a venda pelo WhatsApp pode enviar depois. */
   telefone: string | null;
+  /** 🔑 199: o cartão que o cliente quer; null = de antes da pergunta. */
+  cartao: "FISICO" | "ONLINE" | null;
   /** Quando a pessoa compartilhou pelo WhatsApp do celular da loja (o sistema não vê a entrega). */
   enviado_em: string | null;
   enviado_por: string | null;
@@ -93,7 +95,7 @@ export function listar(parametros: Record<string, string>, filtros: { situacao: 
 
 export const modelos = () => api.get<ModeloParaEmitir[]>("/vales/emissoes/modelos");
 
-export const emitir = (d: { id_modelo: number; valor: number; presenteia: string | null; recebe: string | null; telefone: string | null; chave: string }) =>
+export const emitir = (d: { id_modelo: number; valor: number; presenteia: string | null; recebe: string | null; telefone: string | null; cartao: "FISICO" | "ONLINE"; chave: string }) =>
   api.post<Vale>("/vales/emissoes", d);
 
 export const confirmar = (id: number, d: { forma_pagamento: FormaDePagamento; valor_pago: number | null; cupom: string | null }) =>

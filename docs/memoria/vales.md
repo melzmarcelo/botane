@@ -299,3 +299,10 @@ também pelo `criado_em` no período; nesse caso fica listado ("antes do sistema
 "Pagos", "Valor dos vales pagos" e "Recebido" — o dinheiro entrou antes do sistema. Linha própria no resumo:
 "Cadastrados à mão no período (vendidos antes do sistema, fora do recebido)". Se a venda cai no período, conta como antes.
 Cobertura: `smoke_vales_desconto_antigos` (31).
+
+## Cartão físico ou online (migração 199, 08/12/2026, 1.3.65)
+🔑 Pedido do dono: *"adicionar a opção na emissão do vale se o cliente quer o cartão físico ou online. Colocar esta
+opção no app de reserva também"*. Coluna `vales.cartao` (FISICO | ONLINE; NULL = vale de antes da pergunta ou
+cadastrado à mão). Na emissão do balcão a escolha é obrigatória (o botão Emitir trava sem ela); no app também
+("Escolha se quer o cartão online ou físico."). A API aceita sem (opcional), para não quebrar quem chama sem o campo.
+A lista mostra a etiqueta "cartão físico"/"cartão online". ⚠️ Promovida sem bateria, por ordem do dono.

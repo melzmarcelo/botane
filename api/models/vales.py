@@ -115,6 +115,8 @@ class ValeEmitir(BaseModel):
     recebe: str | None = Field(default=None, max_length=80)
     # 173: o WhatsApp do cliente, opcional (venda pelo WhatsApp; o envio pode ser depois).
     telefone: str | None = Field(default=None, max_length=30)
+    # 🔑 199 (08/12/2026): o cartão que o cliente quer — FISICO (a casa imprime) ou ONLINE (WhatsApp).
+    cartao: Literal["FISICO", "ONLINE"] | None = None
     chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
 
     @field_validator("presenteia", "recebe", "telefone", mode="before")
@@ -202,6 +204,8 @@ class ValeDoSite(BaseModel):
     valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
     presenteia: str | None = Field(default=None, max_length=80)
     recebe: str | None = Field(default=None, max_length=80)
+    # 🔑 199 (08/12/2026): o cartão que o cliente quer — FISICO (a casa imprime) ou ONLINE (WhatsApp).
+    cartao: Literal["FISICO", "ONLINE"] | None = None
     chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
 
     @field_validator("presenteia", "recebe", mode="before")

@@ -216,6 +216,25 @@ def resumo_do_programa(ctx: Contexto = Depends(_OPERAR)) -> dict:
                                       "premio": cfg["premio"], "metodo": cfg["metodo"]}
 
 
+@router.get("/clientes")
+def buscar_clientes(busca: str = Query(..., min_length=2, max_length=80),
+                    ctx: Contexto = Depends(_CONFIGURAR)) -> list[dict]:
+    """🔑 (08/12/2026, pedido do dono: "poder adicionar selos de fidelidade para qualquer usuário, não somente
+    participantes") Qualquer cliente do cadastro, participe ou não, para abrir a ficha e dar selos."""
+    termo = busca.strip()
+    digitos = "".join(c for c in termo if c.isdigit())
+    with get_cursor() as cur:
+        _unidade(cur, ctx)
+        cur.execute(
+            """SELECT c.id, c.nome, c.telefone,
+                      EXISTS (SELECT 1 FROM fidelidade_checkins f WHERE f.id_cliente = c.id) AS participa
+                 FROM reserva_clientes c
+                WHERE c.nome ILIKE %s OR (%s <> '' AND c.telefone LIKE %s)
+                ORDER BY c.nome LIMIT 20""",
+            (f"%{termo}%", digitos, f"%{digitos}%"))
+        return [dict(r) for r in cur.fetchall()]
+
+
 @router.get("/participantes")
 def participantes(resposta: Response,
                   busca: str | None = Query(None, max_length=120),

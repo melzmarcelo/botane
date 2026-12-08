@@ -29,7 +29,7 @@ FORMAS = {"PIX": "Pix", "DINHEIRO": "Dinheiro", "CREDITO": "Crédito", "DEBITO":
 _SQL = """SELECT v.id, v.id_unidade, v.id_modelo, m.nome AS modelo, v.situacao, v.valor, v.validade_meses,
                  v.presenteia, v.recebe, v.codigo, v.validade, v.valor_pago, v.forma_pagamento, v.cupom,
                  v.confirmado_em, uc.nome AS confirmado_por, v.motivo, v.cancelado_em,
-                 v.telefone, v.enviado_em, uv.nome AS enviado_por,
+                 v.telefone, v.enviado_em, uv.nome AS enviado_por, v.cartao,
                  v.origem, v.comprador, v.token, v.comprovante_url, v.comprovante_em, v.preco, v.vendido_em,
                  (v.valor - coalesce((SELECT sum(CASE WHEN b.tipo = 'BAIXA' THEN b.valor ELSE -b.valor END)
                                         FROM vale_baixas b WHERE b.id_vale = v.id), 0)) AS saldo,
@@ -190,11 +190,11 @@ def emitir(cur, id_unidade: int, d: dict, id_usuario: int) -> tuple[dict, bool]:
         raise HTTPException(status_code=409, detail="Este valor não está na lista do modelo.")
     cur.execute(
         """INSERT INTO vales (id_unidade, id_modelo, valor, preco, validade_meses, presenteia, recebe,
-                              telefone, chave, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                              telefone, cartao, chave, criado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (id_unidade, chave) DO NOTHING RETURNING id""",
         (id_unidade, m["id"], d["valor"], vales.preco(m, d["valor"]), m["validade_meses"], d["presenteia"],
-         d["recebe"], d["telefone"], d["chave"], id_usuario))
+         d["recebe"], d["telefone"], d.get("cartao"), d["chave"], id_usuario))
     novo = cur.fetchone()
     if not novo:  # o outro toque gravou no meio do caminho
         return repetido(), False

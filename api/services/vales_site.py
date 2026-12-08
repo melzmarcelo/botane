@@ -173,11 +173,11 @@ def comprar(cur, id_unidade: int, cliente: dict, d: dict) -> tuple[dict, bool]:
                                    "a casa antes de pedir outro.")
     cur.execute(
         """INSERT INTO vales (id_unidade, id_modelo, valor, preco, validade_meses, presenteia, recebe, telefone,
-                              origem, comprador, token, chave)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'SITE', %s, %s, %s)
+                              origem, comprador, token, chave, cartao)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'SITE', %s, %s, %s, %s)
            ON CONFLICT (id_unidade, chave) DO NOTHING RETURNING id""",
         (id_unidade, m["id"], d["valor"], vales.preco(m, d["valor"]), m["validade_meses"], d["presenteia"], d["recebe"],
-         cliente["telefone"], cliente["nome"], secrets.token_urlsafe(24), d["chave"]))
+         cliente["telefone"], cliente["nome"], secrets.token_urlsafe(24), d["chave"], d.get("cartao")))
     novo = cur.fetchone()
     if not novo:
         return repetido(), False

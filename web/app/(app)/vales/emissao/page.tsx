@@ -50,6 +50,8 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
   const [presenteia, setPresenteia] = useState("");
   const [recebe, setRecebe] = useState("");
   const [telefone, setTelefone] = useState("");
+  // 🔑 199 (08/12/2026, pedido do dono): o cliente quer o cartão físico ou online?
+  const [cartao, setCartao] = useState<"FISICO" | "ONLINE" | "">("");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   // 🔑 A mesma chave enquanto a janela está aberta: tentar de novo não cria outro vale.
@@ -69,7 +71,7 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
     try {
       aoGravar(await emissao.emitir({
         id_modelo: idModelo, valor, presenteia: presenteia.trim() || null, recebe: recebe.trim() || null,
-        telefone: telefone.trim() || null, chave,
+        telefone: telefone.trim() || null, cartao: cartao as "FISICO" | "ONLINE", chave,
       }));
     } catch (x) {
       setErro(frase(x));
@@ -133,9 +135,21 @@ function NovoVale({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (v: 
               <input className="campo" id="emitir-telefone" value={telefone} maxLength={20} inputMode="tel"
                      autoComplete="off" placeholder="(47) 99999-9999" onChange={(e) => setTelefone(e.target.value)} />
             </Campo>
+            <Campo rotulo="O cliente quer o cartão">
+              <div className="flex flex-wrap gap-2" role="radiogroup" id="emitir-cartao">
+                {([["FISICO", "Físico (impresso)"], ["ONLINE", "Online (WhatsApp)"]] as const).map(([v, r]) => (
+                  <button key={v} type="button" role="radio" aria-checked={cartao === v} data-cartao={v}
+                          className={`btn ${cartao === v ? "btn-primario" : "btn-secundario"}`}
+                          onClick={() => setCartao(v)}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </Campo>
           </>
         )}
-        <Botoes aoFechar={aoFechar} ocupado={ocupado} rotulo="Emitir" id="emitir-gravar" travado={!modelo || !valor} />
+        <Botoes aoFechar={aoFechar} ocupado={ocupado} rotulo="Emitir" id="emitir-gravar"
+                travado={!modelo || !valor || !cartao} />
       </form>
     </Modal>
   );
@@ -615,6 +629,7 @@ export default function PaginaEmissao() {
                 <span className="flex flex-wrap gap-1.5">
                 {v.origem === "SITE" && <Etiqueta cor="neutro">pelo site</Etiqueta>}
                 {v.origem === "ANTIGO" && <Etiqueta cor="neutro">antes do sistema</Etiqueta>}
+                {v.cartao && <Etiqueta cor="neutro">{v.cartao === "FISICO" ? "cartão físico" : "cartão online"}</Etiqueta>}
                 <Etiqueta cor={v.situacao === "CANCELADO" ? "neutro" : v.situacao === "ATIVO" && !v.vencido ? "erva" : "alerta"}>
                   {v.vencido ? "vencido" : emissao.ROTULO_SITUACAO[v.situacao]}
                 </Etiqueta>

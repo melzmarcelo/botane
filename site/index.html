@@ -1640,6 +1640,14 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
       <label class="campo" for="vale-recebe">Para quem é (opcional)
         <input id="vale-recebe" maxlength="80" autocomplete="off">
       </label>
+      <!-- 🔑 199 (08/12/2026, pedido do dono): cartão físico (a casa imprime) ou online (WhatsApp). -->
+      <div>
+        <span class="rot">Como você quer o cartão</span>
+        <div class="horarios" id="vale-cartao" role="radiogroup" aria-label="tipo do cartão">
+          <button class="hora texto" type="button" data-valor="ONLINE">Online (WhatsApp)</button>
+          <button class="hora texto" type="button" data-valor="FISICO">Físico (retirar na loja)</button>
+        </div>
+      </div>
       <div class="regras" id="aviso-vale" hidden></div>
       <button class="item destaque" id="vale-pedir">Pagar com Pix</button>
     </section>
@@ -2325,6 +2333,11 @@ const TRADUCOES = {
   "Valor": ["Amount", "Betrag"],
   "Quem presenteia (opcional)": ["From (optional)", "Von (optional)"],
   "Para quem é (opcional)": ["To (optional)", "Für (optional)"],
+  "Como você quer o cartão": ["How do you want the card", "Wie möchten Sie die Karte"],
+  "tipo do cartão": ["card type", "Kartentyp"],
+  "Online (WhatsApp)": ["Online (WhatsApp)", "Online (WhatsApp)"],
+  "Físico (retirar na loja)": ["Printed (pick up at the store)", "Gedruckt (im Laden abholen)"],
+  "Escolha se quer o cartão online ou físico.": ["Choose an online or a printed card.", "Wählen Sie Online- oder gedruckte Karte."],
   "Pagar com Pix": ["Pay with Pix", "Mit Pix bezahlen"],
   "Meus vales": ["My gift cards", "Meine Gutscheine"],
   "Escolher o vale": ["Choose the gift card", "Gutschein wählen"],
@@ -4436,7 +4449,12 @@ async function enviarComprovanteDoPedido() {
  */
 const VALE_TOKEN = "botane.vale";
 let vitrineDeVales = null;
-const valeEscolha = { modelo: null, valor: null, chave: null, assinatura: null };
+const valeEscolha = { modelo: null, valor: null, chave: null, assinatura: null, cartao: null };
+document.querySelectorAll("#vale-cartao button").forEach((b) => b.addEventListener("click", () => {
+  valeEscolha.cartao = b.dataset.valor;
+  escolher($("#vale-cartao"), b.dataset.valor);
+  avisar("#aviso-vale", "");
+}));
 let compraAberta = null;
 
 function tokenDoVale() {
@@ -4512,10 +4530,11 @@ async function pedirVale() {
   const m = valeEscolha.modelo;
   if (!m) return avisar("#aviso-vale", "Escolha o vale.");
   if (valeEscolha.valor === null) return avisar("#aviso-vale", "Escolha o valor do vale.");
+  if (!valeEscolha.cartao) return avisar("#aviso-vale", "Escolha se quer o cartão online ou físico.");
   const presenteia = $("#vale-presenteia").value.trim() || null;
   const recebe = $("#vale-recebe").value.trim() || null;
   // 🔑 A mesma chave enquanto nada muda: o toque duplo (ou a rede que falhou) não pede dois vales.
-  const assinatura = JSON.stringify([m.id, valeEscolha.valor, presenteia, recebe]);
+  const assinatura = JSON.stringify([m.id, valeEscolha.valor, presenteia, recebe, valeEscolha.cartao]);
   if (!valeEscolha.chave || valeEscolha.assinatura !== assinatura) {
     valeEscolha.chave = chaveNova();
     valeEscolha.assinatura = assinatura;
@@ -4525,7 +4544,7 @@ async function pedirVale() {
   try {
     r = await pedir("/vales", {
       telefone: eu.telefone, id_modelo: m.id, valor: valeEscolha.valor,
-      presenteia, recebe, chave: valeEscolha.chave,
+      presenteia, recebe, cartao: valeEscolha.cartao, chave: valeEscolha.chave,
     });
   } catch (e) {
     $("#vale-pedir").disabled = false;

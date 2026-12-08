@@ -1793,3 +1793,9 @@ verificar vulnerabilidades e caminhos sem volta, bem aderente ao mercado."*
   entalhe (`env(safe-area-inset-top)`).
 - ⚠️ Testes: o perfil `web/scripts/_chrome-perfil-site` guardou o 301 do servidor estático (`/portal` → `/portal/`) e
   com o 308 do Next deu laço; apagar o `Cache` do perfil resolve. Não testar o site com `python -m http.server` nesse perfil.
+
+## Selos para qualquer cliente (08/12/2026, 1.3.65)
+🔑 Pedido do dono: *"poder adicionar selos de fidelidade para qualquer usuário, não somente participantes"*. O serviço
+`dar_selos` já aceitava qualquer `reserva_clientes`; faltava achar o cliente: `GET /fidelidade/clientes?busca=`
+(fidelidade.configurar, 20 resultados, nome ou telefone) e o cartão "Dar selos a qualquer cliente" no painel da
+fidelidade, que abre a mesma ficha. O primeiro selo faz dele participante.

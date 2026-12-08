@@ -238,3 +238,8 @@ export const ajustarVencimento = (idPremio: number, venceEm: string) =>
   api.put<{ message: string }>(`/fidelidade/premios/${idPremio}/vencimento`, {
     vence_em: venceEm,
   });
+
+/** 🔑 (08/12/2026) Qualquer cliente do cadastro — participe ou não — para dar selos. */
+export type ClienteParaSelos = { id: number; nome: string; telefone: string; participa: boolean };
+export const buscarClientesParaSelos = (busca: string) =>
+  api.get<ClienteParaSelos[]>(`/fidelidade/clientes?busca=${encodeURIComponent(busca)}`);
