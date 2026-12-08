@@ -16,7 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 import auditoria
 from config import API_URL_PUBLICA
 from database import get_cursor
-from models.whatsapp import ConfigWhatsapp, NotificacoesLoja, TesteWhatsapp
+from models.whatsapp import ConfigWhatsapp, NotificacoesLoja, ReenvioWhatsapp, TesteWhatsapp
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao
 from services import notificacoes_loja
@@ -142,11 +142,12 @@ def mensagens(id_unidade: int, resposta: Response,
 
 
 @router.post("/mensagens/{id_mensagem}/reenviar")
-def reenviar(id_unidade: int, id_mensagem: int, ctx: Contexto = Depends(_ADMIN)) -> dict:
+def reenviar(id_unidade: int, id_mensagem: int, body: ReenvioWhatsapp | None = None,
+             ctx: Contexto = Depends(_ADMIN)) -> dict:
     """Devolve à fila uma mensagem simulada ou que falhou e já processa a fila (regra no serviço)."""
     with get_cursor() as cur:
         _loja(cur, ctx, id_unidade)
-        r = servico.reenviar(cur, id_unidade, id_mensagem)
+        r = servico.reenviar(cur, id_unidade, id_mensagem, body.id_whatsapp if body else None)
         auditoria.registrar(cur, ctx.id_usuario, "whatsapp_mensagem", id_mensagem, "reenviar",
                             antes={"status": r["status_anterior"]},
                             depois={"status": "FILA", "id_whatsapp": r["id_whatsapp"]}, id_unidade=id_unidade)

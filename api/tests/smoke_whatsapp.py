@@ -546,6 +546,57 @@ checar("com o número em modo real, a simulada volta à fila e sai de verdade, c
        reenv["status"] == "ENVIADA" and (reenv["id_meta"] or "").startswith("wamid.real.")
        # ⚠️ A mesma volta da fila leva também o que já esperava nela: o pedido certo é o do id_meta.
        and reenv["texto"] == hist[0]["texto"], (reenv, len(pedidos)))
+
+# 🔑 O número (primeiro reenvio no ar, 07/12: foi pelo principal, não pelo de Avisos). A mensagem nasceu pelo A; hoje
+# o aviso aponta para o B — o padrão é o B, e a tela pode escolher outro.
+st, c, _h = gravar(avisos_b, modo="real", token_a=f"tok-{marca}", conectado_b=True, modo_b="real")
+# ⚠️ O B foi removido no fim da 8c: volta com OUTRO id. Os ids de agora, da resposta.
+A_ID, B_ID = numero(c, FONE_A)["id"], numero(c, FONE_B)["id"]
+
+
+def nasce_simulada(chave):
+    with get_cursor() as cur:
+        wa.enfileirar(cur, UNIDADE, "RESERVA_LEMBRETE", chave, "47999300003",
+                      ["Gil", "Casa", "01/01", "12:00", 2], nome="Gil", ignorar_aviso=True, id_whatsapp=A_ID)
+        cur.execute("""UPDATE whatsapp_mensagens SET status = 'SIMULADA', enviada_em = now()
+                        WHERE chave = %s RETURNING id, id_whatsapp""", (chave,))
+        return dict(cur.fetchone())
+
+
+def por_onde_ficou(id_msg):
+    with get_cursor() as cur:
+        cur.execute("SELECT status, id_whatsapp FROM whatsapp_mensagens WHERE id = %s", (id_msg,))
+        return dict(cur.fetchone())
+
+
+def reenviar_sem_sair(id_msg, id_whatsapp=None):
+    """O reenvio, no processo do teste. ⚠️ Na MESMA transação, a mensagem é adiada uma hora e marcada com erro: o laço
+    da API acorda a cada 30 s e, com o número em modo real, a mandaria à Meta de verdade."""
+    with get_cursor() as cur:
+        wa.reenviar(cur, UNIDADE, id_msg, id_whatsapp)
+        cur.execute("""UPDATE whatsapp_mensagens SET erro = 'Invalid parameter', tentativas = 1,
+                              agendada_para = now() + interval '1 hour' WHERE id = %s""", (id_msg,))
+
+
+m1 = nasce_simulada(f"reenvio-aviso:{marca}")
+reenviar_sem_sair(m1["id"])
+checar("sem escolha, sai pelo número que o aviso usa HOJE (B), não pelo gravado na mensagem (A)",
+       m1["id_whatsapp"] == A_ID and por_onde_ficou(m1["id"]) == {"status": "FILA", "id_whatsapp": B_ID},
+       (m1, por_onde_ficou(m1["id"])))
+m2 = nasce_simulada(f"reenvio-escolha:{marca}")
+st, r, _h = chamar("POST", f"/unidades/{UNIDADE}/whatsapp/mensagens/{m2['id']}/reenviar", {"id_whatsapp": 0}, token)
+checar("número que não é da loja: 404, e a mensagem fica como estava",
+       st == 404 and por_onde_ficou(m2["id"])["status"] == "SIMULADA", (st, r))
+reenviar_sem_sair(m2["id"], A_ID)
+checar("com escolha, sai pelo número escolhido (A)", por_onde_ficou(m2["id"])["id_whatsapp"] == A_ID,
+       por_onde_ficou(m2["id"]))
+# m1 está agora na FILA com erro, esperando a próxima tentativa — pelo número que falhou.
+reenviar_sem_sair(m1["id"], A_ID)
+checar("a que está na FILA com erro (esperando a próxima tentativa) também se reenvia, pelo número trocado",
+       por_onde_ficou(m1["id"]) == {"status": "FILA", "id_whatsapp": A_ID}, por_onde_ficou(m1["id"]))
+with get_cursor() as cur:
+    cur.execute("""UPDATE whatsapp_mensagens SET status = 'CANCELADA' WHERE id = ANY(%s) AND status = 'FILA'""",
+                ([m1["id"], m2["id"]],))
 gravar(avisos_b, com_b=False)
 
 print("\n9. limpeza")

@@ -56,6 +56,11 @@ class TesteWhatsapp(BaseModel):
     evento: str = Field(max_length=30)
 
 
+class ReenvioWhatsapp(BaseModel):
+    """O número por onde a mensagem sai de novo; vazio = o que o aviso usa HOJE."""
+    id_whatsapp: int | None = None
+
+
 class NotificacoesLoja(BaseModel):
     """184: as notificações para o WhatsApp da loja (o liga/desliga é o aviso ALERTA_LOJA)."""
     telefones: list[str] = Field(default_factory=list, max_length=10)

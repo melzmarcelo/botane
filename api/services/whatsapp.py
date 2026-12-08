@@ -586,25 +586,39 @@ def _enviar_um(cur, msg: dict) -> None:
 REENVIAVEIS = ("SIMULADA", "FALHOU")
 
 
-def reenviar(cur, id_unidade: int, id_mensagem: int) -> dict:
+def reenviar(cur, id_unidade: int, id_mensagem: int, id_whatsapp: int | None = None) -> dict:
     """Devolve à fila uma mensagem que não saiu (simulada ou que falhou), com o mesmo texto.
 
     🔑 Pedido do dono (07/12/2026): a notificação da loja saiu SIMULADA porque o número ainda estava em modo
     simulado; ligado o modo real, ela precisava ir. Disparar o fato de novo não adianta: a chave (evento + chave) é
     única e a mensagem simulada já a ocupa — o novo disparo seria ignorado em silêncio.
     ⚠️ Só sai por número conectado e em modo REAL: reenviar por um simulado só a marcaria simulada outra vez.
-    O número é decidido de novo (`_por_onde`, começando pelo da mensagem): o original pode ter sido desligado.
+    🔑 O número (07/12/2026, no primeiro reenvio no ar: *"tentou ir pelo número errado, não o de avisos"*):
+    - `id_whatsapp` informado (a tela pergunta): é ele, se for da loja;
+    - senão, o que o aviso usa HOJE (`_por_onde` sem o da mensagem). ⚠️ O número GRAVADO na mensagem é o de quando
+      ela nasceu — muitas vezes o principal, antes de o aviso apontar para o número certo. Só a resposta ao cliente
+      começa por ele: ela tem de sair pelo número em que o cliente escreveu.
     """
-    cur.execute("""SELECT id, evento, status, id_whatsapp FROM whatsapp_mensagens
+    cur.execute("""SELECT id, evento, status, id_whatsapp, erro FROM whatsapp_mensagens
                     WHERE id = %s AND id_unidade = %s FOR UPDATE""", (id_mensagem, id_unidade))
     m = cur.fetchone()
     if not m:
         raise HTTPException(status_code=404, detail="Mensagem não encontrada.")
-    if m["status"] not in REENVIAVEIS:
+    # ⚠️ A que está na FILA com erro também: é a que tentou e falhou, e espera 5 min para tentar de novo — pelo MESMO
+    # número (o errado, no caso do dono). Sem isto, o botão só apareceria depois da terceira falha.
+    if m["status"] not in REENVIAVEIS and not (m["status"] == "FILA" and m["erro"]):
         raise HTTPException(status_code=409,
                             detail="Só se reenvia mensagem simulada ou que falhou: esta já está "
                                    f"{m['status'].lower()}.")
-    numero = _por_onde(cur, id_unidade, m["evento"], m["id_whatsapp"])
+    if id_whatsapp is not None:
+        numero = next((c for c in _conexoes(cur, id_unidade) if c["id"] == id_whatsapp), None)
+        if not numero:
+            raise HTTPException(status_code=404, detail="Esse número não é desta loja.")
+        if not numero["conectado"]:
+            raise HTTPException(status_code=400,
+                                detail=f"O número {numero['rotulo'] or numero['numero']} não está conectado.")
+    else:
+        numero = _por_onde(cur, id_unidade, m["evento"], m["id_whatsapp"] if m["evento"] == RESPOSTA else None)
     if not numero:
         raise HTTPException(status_code=400, detail="A loja não tem número conectado para enviar.")
     if numero["modo"] != "real":

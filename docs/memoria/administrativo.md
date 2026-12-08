@@ -1172,3 +1172,14 @@ para disparar aquela mensagem novamente?"*.
   por `_por_onde`, começando pelo da mensagem (o original pode ter sido desligado). Já enviada/entregue: 409.
 - Cobertura: `smoke_whatsapp.py` seção 8d (4). O caminho feliz roda no processo do teste com a Meta falsa: pela rota, a
   API mandaria à Graph API de verdade.
+- 🔑 **(1.3.64, 07/12/2026) O NÚMERO do reenvio.** No primeiro reenvio no ar o dono viu: *"tentou ir pelo número errado,
+  não o de avisos"*. O número GRAVADO na mensagem é o de quando ela nasceu (o principal, antes de o aviso apontar para
+  Avisos), e o reenvio começava por ele. Agora:
+  - a janela de confirmação pergunta **"Enviar pelo número"** (só os conectados; simulado aparece desabilitado), já com o
+    que o aviso usa HOJE escolhido, e mostra por onde foi da outra vez. Corpo `{id_whatsapp}` (`ReenvioWhatsapp`);
+  - sem escolha, o servidor usa `_por_onde` SEM o número da mensagem (aviso → principal). Só a RESPOSTA ao cliente começa
+    pelo da mensagem — tem de sair pelo número em que o cliente escreveu;
+  - também se reenvia a que está na **FILA com erro** (esperando a próxima tentativa, de 5 em 5 min, pelo mesmo número
+    que falhou) — antes o botão só aparecia depois da terceira falha.
+  - Cobertura: mais 4 na 8d. ⚠️ Os reenvios por número em modo real rodam no processo do teste e, na MESMA transação,
+    adiam a mensagem uma hora: o laço da API acorda a cada 30 s e a mandaria à Meta de verdade.
