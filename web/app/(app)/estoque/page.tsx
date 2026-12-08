@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
@@ -193,11 +193,17 @@ export default function PaginaEstoque() {
     filtros: [movBusca, produtoMov?.id, movTipo, movLocal, movInicio, movFim, movProvisorio],
   });
 
+  // ⚠️ (08/12/2026) A busca dispara uma carga por mudança, e a resposta de uma carga VELHA podia chegar por
+  // último e sobrescrever a nova: limpar o campo deixava o aviso dos inativos com o número da busca anterior
+  // (zero — sumia). Só a carga mais recente escreve na tela.
+  const cargaSaldos = useRef(0);
   const carregar = useCallback(async () => {
     // ⚠️ Espera a preferencia de "por pagina" ser resolvida: buscar antes
     // dispara a busca com o tamanho errado, e a resposta atrasada dela
     // sobrescreve a certa -- era o "seletor em 100, lista com 20".
     if (!pagSaldos.pronto) return;
+    const esta = ++cargaSaldos.current;
+    const atual = () => esta === cargaSaldos.current;
     try {
       const q = new URLSearchParams(pagSaldos.parametros);
       if (produtoSaldo) q.set("id_produto", String(produtoSaldo.id));
@@ -213,6 +219,7 @@ export default function PaginaEstoque() {
         // prometer um corte que não acontece.
         if (inativos) q.set("incluir_inativos", "true");
         const r = await api.listar<SaldoRede>(`/estoque/saldos-rede?${q}`);
+        if (!atual()) return;
         setSaldosRede(r.itens);
         pagSaldos.setTotal(r.total);
         // ⚠️ **Os MESMOS filtros da lista**, e quem responde é o servidor: um
@@ -224,7 +231,8 @@ export default function PaginaEstoque() {
           if (produtoSaldo) f.set("id_produto", String(produtoSaldo.id));
           else if (busca.trim()) f.set("busca", busca.trim());
           if (comSaldo) f.set("apenas_com_saldo", "true");
-          setFora(await api.get(`/estoque/saldos-rede/inativos?${f}`));
+          const foraAgora = await api.get<typeof fora>(`/estoque/saldos-rede/inativos?${f}`);
+          if (atual()) setFora(foraAgora);
         }
         return;
       }
@@ -233,16 +241,18 @@ export default function PaginaEstoque() {
         // filtro que o servidor não usa faria a tela prometer um corte que
         // não acontece. Onde ele está vem em `por_local`.
         const r = await api.listar<SaldoAgrupado>(`/estoque/saldos-agrupados?${q}`);
+        if (!atual()) return;
         setAgrupados(r.itens);
         pagSaldos.setTotal(r.total);
         return;
       }
       if (idLocal) q.set("id_local", idLocal);
       const r = await api.listar<Saldo>(`/estoque/saldos?${q}`);
+      if (!atual()) return;
       setSaldos(r.itens);
       pagSaldos.setTotal(r.total);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao carregar");
+      if (atual()) setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagSaldos.pronto, busca, produtoSaldo, idLocal, comSaldo, visao, inativos, situacao,

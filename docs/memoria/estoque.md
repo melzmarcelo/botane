@@ -1031,3 +1031,6 @@ excluir"*.
   Web: `imprimirRemessa` (`lib/transferencias-estoque.ts`, `api.abrir` numa aba) na tela da remessa, no aviso depois de
   enviar e na lista. A folha feita pela impressão do navegador (03/12) saiu.
   ⚠️ No roteiro de navegador, a aba do PDF trava o resto: fechar as abas extras logo depois.
+
+### Resposta velha não sobrescreve a nova nos saldos (08/12/2026, 1.3.64)
+A busca dos saldos dispara uma carga por mudança e não havia trava: a resposta de uma carga velha podia chegar por último. Visto na bateria — limpar o campo na visão de empresa deixava o aviso "E mais R$ … em N produtos inativos" com o número da busca anterior (zero, então o aviso sumia). Agora um contador (`cargaSaldos`) faz só a carga mais recente escrever lista, aviso e erro.
