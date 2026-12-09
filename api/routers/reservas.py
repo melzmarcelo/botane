@@ -28,7 +28,7 @@ from models.reservas import (
     AppDeReservas, BloqueioCreate, ConfiguracaoReservas, ConjuntoCreate, ConjuntoUpdate, DiaExcecao,
     MesaCreate, MesasEmLote, MesaUpdate, MudarStatus, PlantaDoSalao, ReservaCreate, ReservaRemarcar, SalaoCreate, SalaoUpdate,
 )
-from seguranca import Contexto, requer_permissao, unidade_atual
+from seguranca import Contexto, lojas_da_consulta, requer_permissao, unidade_atual
 from services import clientes_painel
 from services import importacao_leadsfood as importacao
 from services import reserva_clientes as clientes
@@ -116,7 +116,10 @@ def salvar_app(body: AppDeReservas, ctx: Contexto = Depends(_CONFIGURAR)) -> dic
 
 
 @router.get("/app/metricas")
-def metricas_do_app(inicio: date, fim: date, ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
+def metricas_do_app(inicio: date, fim: date,
+                    lojas: str | None = Query(None, max_length=200,
+                                              description="vazio = loja atual; 'todas' = a rede; ou ids: 1,2"),
+                    ctx: Contexto = Depends(_CONFIGURAR)) -> dict:
     """192 (06/12/2026, pedido do dono): a aba Métricas do App — acessos, origem (QR ou outro lugar), cada
     catálogo, telas, pratos, funil e o Cardápio Vivo, na loja atual. Ver `services/app_metricas.py`."""
     from services import app_metricas
@@ -125,8 +128,11 @@ def metricas_do_app(inicio: date, fim: date, ctx: Contexto = Depends(_CONFIGURAR
     if (fim - inicio).days > 366:
         raise HTTPException(status_code=422, detail="No máximo um ano por vez.")
     with get_cursor() as cur:
-        loja = _unidade(cur, ctx)
-        return app_metricas.painel(cur, loja, inicio, fim) | {"links": app_metricas.links_de_divulgacao(cur, loja)}
+        # 🔑 (09/12/2026) Outra loja ou a rede, sem trocar a loja do seletor. Os links de divulgação continuam os
+        # da loja atual: são link de UMA loja (`?loja=`).
+        escolhidas = lojas_da_consulta(cur, ctx, lojas)
+        return app_metricas.painel(cur, escolhidas, inicio, fim) | {
+            "links": app_metricas.links_de_divulgacao(cur, _unidade(cur, ctx))}
 
 
 @router.post("/app/imagem-topo")

@@ -50,7 +50,15 @@ export type MetricasDoApp = {
     catalogos: { id_catalogo: number; nome: string; sessoes: number; mesa: number }[];
   };
   links: { origem: string; nome: string; onde: string; link: string }[];
+  /** 🔑 (09/12/2026) As lojas somadas e, com mais de uma, cada loja lado a lado. */
+  lojas: number[];
+  por_loja: {
+    id_unidade: number; loja: string; visitas: number; visitantes: number; novos: number; via_qr_pct: number;
+    abriram_cardapio_pct: number; reservas: number; pedidos: number; vales: number; conversao_pct: number;
+    pct_das_visitas: number;
+  }[];
 };
 
-export const verMetricasDoApp = (inicio: string, fim: string) =>
-  api.get<MetricasDoApp>(`/reservas/app/metricas?inicio=${inicio}&fim=${fim}`);
+/** `lojas`: "" = a loja do seletor; "todas" = a rede; ou o id de outra loja (`seguranca.lojas_da_consulta`). */
+export const verMetricasDoApp = (inicio: string, fim: string, lojas = "") =>
+  api.get<MetricasDoApp>(`/reservas/app/metricas?inicio=${inicio}&fim=${fim}${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`);

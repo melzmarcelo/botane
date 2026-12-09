@@ -1,0 +1,73 @@
+# De quem é a tela — loja, empresa ou rede (análise de 09/12/2026)
+
+> Pedido do dono: *"Hoje temos 2 lojas em produção, a seleção e a verificação de qual empresa está posicionado não
+> é muito visível, assim como não sabemos bem quais telas são pela empresa toda ou pela loja. … nas telas de dados
+> que podem ser unificados, como métrica do app, poderia ter uma opção para verificar por loja ou da rede, e até
+> verificar da loja que não está posicionado. Talvez outras telas tenham isto também … analisar como melhor fazer."*
+
+## 1. Como funciona hoje (o que a análise achou)
+
+- **Uma loja por vez, para o sistema inteiro.** O seletor do topo grava a loja no navegador, todo pedido à API vai
+  com o cabeçalho `X-Unidade`, e a API resolve a loja num lugar só (`seguranca.unidade_atual`), conferindo se a
+  pessoa enxerga aquela loja. 33 dos 65 grupos de rotas da API trabalham assim.
+- **O que é da empresa não tem loja**: produto, ficha, fornecedor/pessoa, categoria, usuário, papel. Isso é decisão
+  do plano da segunda loja (`docs/segunda-loja.md`, 2.7) e está certo.
+- **Há telas que já mostram a rede sem dizer**: a base de **Clientes** e o **Painel de clientes** (cliente único por
+  telefone desde a migração 087), a **Auditoria** (não filtra por loja) e a **configuração da Fidelidade** (uma para
+  a rede). Quem está "na Raiz" e abre Clientes vê os clientes das duas lojas — e nada na tela avisava.
+- **Telas mistas**: Produtos (cadastro da empresa, mas saldo, custo e preço da loja) e Fichas (receita única, custo
+  calculado com os preços da loja).
+- **Visão de rede só onde foi construída**: menu Rede (Visão geral, Estoque, Vendas) e o CMV (escolha loja/empresa
+  na própria tela).
+- **O seletor era pequeno**: uma etiqueta de 180 px no canto direito, sem rótulo, igual em todas as lojas.
+
+## 2. O que entrou agora (1.3.71)
+
+1. **A faixa no topo de cada tela** (`components/faixa-escopo.tsx`, regra em `web/lib/escopo.ts`), só para quem
+   enxerga mais de uma loja:
+   - **● Loja Matriz** — "os dados desta tela são só desta loja", com **trocar** (abre o seletor);
+   - **▣ Empresa** — "cadastro único, vale para todas as lojas" (e a nota das mistas);
+   - **◎ Rede — todas as lojas** (Rede, Clientes, Auditoria, configuração da Fidelidade);
+   - nas telas com escolha própria, segue a escolha da tela ("o seletor continua em Matriz").
+   Telas pessoais (perfil, senha, meu consumo, ajuda) ficam sem faixa.
+2. **Cada loja tem uma cor**: verde para a matriz, azul para a segunda, âmbar e roxo para as seguintes. A etiqueta do
+   topo ganhou o rótulo "Loja", borda grossa e a cor da loja; a faixa usa a mesma cor. Trocar de loja muda a cor da
+   tela — dá para perceber sem ler.
+3. **"Ver: Matriz · Raiz · Rede" nas Métricas do app**: outra loja ou a rede inteira **sem trocar o seletor**. Na rede,
+   o quadro **Por loja** compara as lojas; o visitante que usou as duas conta uma vez só; o relatório (Imprimir) leva
+   a mesma escolha. A escolha fica no endereço (`?lojas=todas`).
+4. **A peça reaproveitável**: na API, `seguranca.lojas_da_consulta(cur, ctx, lojas)` (o `?lojas=`: vazio, `todas` ou
+   ids, cada loja conferida no acesso da pessoa); no front, `components/escolha-de-lojas.tsx`. Levar outra tela para
+   a escolha é trocar o `id_unidade` do serviço por uma lista e pôr o componente na tela.
+   ⚠️ **Só para CONSULTA.** Gravar continua sempre na loja do seletor.
+
+## 3. A classificação de cada tela
+
+| Abrangência | Telas |
+|---|---|
+| **Empresa** (cadastro único) | Produtos*, Fichas técnicas*, Pessoas, Tabelas de apoio (os locais são da loja), Usuários, Papéis, Empresa, Lojas, Liberação de telas |
+| **Rede** (todas as lojas) | Rede ▸ Visão geral, Estoque e Vendas; Clientes, Painel de clientes e Importar clientes; Auditoria; Fidelidade ▸ Configuração |
+| **Escolha na própria tela** | Métricas do app (loja, outra loja ou rede); CMV (loja ou empresa); Notificações (a loja no topo da tela) |
+| **Loja** (a do seletor) | todas as outras: Início, Compras, Vendas, Estoque, Produção, Inventário, Gôndolas, Patrimônio, Financeiro, Precificação, Reservas, Fidelidade (painel, códigos, prêmios), Vales, Catálogos, Cardápio Vivo, Pedidos, Etiquetas, Relatórios, Estúdio BI, Integrações, Tarefas |
+| Pessoal (sem faixa) | Perfil, Trocar senha, Meu consumo, Ajuda |
+
+\* mistas: o cadastro é da empresa, mas saldo, custo e preço mostrados são da loja do seletor.
+
+## 4. Próxima etapa proposta — onde mais vale o "Ver: loja · outra · rede"
+
+Critério: tela de **consulta**, com dado por loja que **faz sentido somar ou comparar**. Operação do dia (lançar nota,
+contar inventário, produzir, ajustar, transferir, tarefas) continua só pela loja do seletor — misturar lojas ali é
+convite a gravar no lugar errado.
+
+| Prioridade | Tela | Observação |
+|---|---|---|
+| Alta | **Reservas ▸ Painel** | indicadores por período; soma direta |
+| Alta | **Vales ▸ Emissão** (lista e relatório) | ver os vales das duas lojas; ⚠️ confirmar pagamento, cobrar e editar um vale de outra loja precisam usar a loja DO VALE (hoje usam a do seletor) — ou ficar só leitura na rede |
+| Alta | **Vales ▸ Uso** (saldos e baixas) | idem |
+| Alta | **Pedidos ▸ Lista** (histórico) | o Painel de pedidos (operação ao vivo) fica por loja |
+| Alta | **Fidelidade ▸ Painel** | o programa já é da rede; os números ainda são da loja |
+| Média | **Vendas ▸ Painel** | Rede ▸ Vendas já compara; aqui seria o painel completo de outra loja |
+| Média | **Financeiro ▸ Painel, Fluxo e Contas a pagar** | se as contas das duas lojas são pagas pela mesma empresa, a visão da rede é a que importa |
+| Média | **Etiquetas ▸ Painel de validades**, **Patrimônio** (lista e valor) | consulta; útil para quem cuida das duas lojas |
+| Baixa | **CMV** | já tem loja/empresa; migrar para o mesmo componente, com "outra loja" |
+| Baixa | **Reservas ▸ Agenda** | ver a agenda da outra loja só para consulta |

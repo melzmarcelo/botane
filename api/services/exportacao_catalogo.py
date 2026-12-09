@@ -2800,9 +2800,18 @@ def _app_metricas(cur, id_unidade: int, f: dict) -> Saida:
     """As métricas do app (192, 06/12/2026): de onde vieram as visitas, cada cardápio, as telas e os cliques."""
     from services import app_metricas
     inicio, fim = _periodo(f)
-    p = app_metricas.painel(cur, id_unidade, inicio, fim)
+    # 🔑 (09/12/2026) A loja (ou a rede) escolhida na tela; sem escolha, a loja atual.
+    lojas = _lista(f.get("_lojas_escolhidas")) or [id_unidade]
+    p = app_metricas.painel(cur, lojas, inicio, fim)
     r = p["resumo"]
+    cur.execute("SELECT string_agg(coalesce(apelido, nome), ', ' ORDER BY matriz DESC, id) AS n FROM unidades "
+                "WHERE id = ANY(%s)", (lojas,))
+    nomes_lojas = cur.fetchone()["n"] or ""
     linhas = []
+    for x in p["por_loja"]:
+        linhas.append({"parte": "Loja", "nome": x["loja"], "visitas": x["visitas"], "pct": x["pct_das_visitas"],
+                       "visitantes": x["visitantes"], "cardapio": None,
+                       "detalhe": f"{x['reservas']} reserva(s), {x['pedidos']} pedido(s); conversão {x['conversao_pct']}%"})
     for o in p["origens"]:
         linhas.append({"parte": "Origem", "nome": o["nome"], "visitas": o["visitas"], "pct": o["pct"],
                        "visitantes": o["visitantes"], "cardapio": o["abriram_cardapio"],
@@ -2823,7 +2832,8 @@ def _app_metricas(cur, id_unidade: int, f: dict) -> Saida:
         [("parte", "Parte"), ("nome", "O quê"), ("visitas", "Visitas"), ("pct", "% das visitas"),
          ("visitantes", "Visitantes"), ("cardapio", "Abriram cardápio / aberturas"), ("detalhe", "Detalhe")],
         "Métricas do app",
-        [("Período", _intervalo(inicio, fim)), ("Visitas", r["visitas"]), ("Visitantes", r["visitantes"]),
+        [("Período", _intervalo(inicio, fim)), ("Lojas" if len(lojas) > 1 else "Loja", nomes_lojas),
+         ("Visitas", r["visitas"]), ("Visitantes", r["visitantes"]),
          ("Novos", r["novos"]), ("Pelo QR code", f"{r['via_qr']} ({r['via_qr_pct']}%)"),
          ("Abriram um cardápio", f"{r['abriram_cardapio']} ({r['abriram_cardapio_pct']}%)"),
          ("Reservas pelo app", r["reservas"]), ("Pedidos pelo app", r["pedidos"]),

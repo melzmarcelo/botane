@@ -26,7 +26,7 @@ import arquivos
 import auditoria
 import relogio
 from database import get_cursor
-from seguranca import Contexto, contexto_atual, frase_sem_permissao, unidade_atual
+from seguranca import Contexto, contexto_atual, frase_sem_permissao, lojas_da_consulta, unidade_atual
 from services import custos
 from services import estoque as estoque_motor
 from services import exportacao
@@ -205,6 +205,9 @@ class _Filtros:
         busca_bem: str | None = Query(default=None, max_length=80),
         # 🔑 Vende no PDV (10/11/2026): "sim", "nao" ou vazio (todos).
         pdv_produto: str | None = Query(default=None, max_length=3),
+        # 🔑 (09/12/2026) Outra loja ou a rede, nas telas que oferecem (`seguranca.lojas_da_consulta`): vazio = a
+        # loja atual; "todas"; ou ids "1,2". Resolvido em `_com_as_lojas`, com a checagem de acesso.
+        lojas: str | None = Query(default=None, max_length=200),
         # ⚠️ Filtro declarado em `FILTROS` e esquecido aqui é IGNORADO em silêncio: a janela
         # mostra a escolha e o arquivo sai com tudo. Os seis abaixo ficaram assim de 1.3.16 a
         # 1.3.24; `smoke_exportacao_filtros.py` agora confere um contra o outro.
@@ -225,7 +228,7 @@ class _Filtros:
             "situacao_ordem": situacao_ordem, "busca_ordem": busca_ordem,
             "situacao_pagar": situacao_pagar, "categorias_financeiro": categorias_financeiro,
             "situacao_recebimento": situacao_recebimento, "secoes_vendas": secoes_vendas,
-            "pdv_produto": pdv_produto,
+            "pdv_produto": pdv_produto, "lojas": lojas,
             "situacao_entrada": situacao_entrada, "busca_entrada": busca_entrada,
             "situacao_vale": situacao_vale,
             "inicio": inicio, "fim": fim, "data": data, "aba": aba,
@@ -933,6 +936,9 @@ def _com_as_lojas(cur, ctx: Contexto, filtros: dict) -> dict:
     """
     cur.execute("SELECT id FROM unidades WHERE ativo ORDER BY matriz DESC, id")
     filtros["_lojas"] = [r["id"] for r in cur.fetchall() if ctx.ve_unidade(r["id"])]
+    # 🔑 (09/12/2026) A escolha "outra loja / rede" da tela, já conferida. Só os relatórios que a leem a usam.
+    if filtros.get("lojas"):
+        filtros["_lojas_escolhidas"] = lojas_da_consulta(cur, ctx, filtros["lojas"])
     # ⚠️ Também interno: o cadastro de produtos leva o custo de referência só para
     # quem vê custo — a mesma chave do `GET /produtos/{id}`.
     filtros["_ve_custo"] = ctx.pode("estoque.saldos")

@@ -430,3 +430,28 @@ def unidade_atual(cur, ctx: Contexto) -> int:
     if not linha:
         raise HTTPException(status_code=400, detail="Nenhuma loja cadastrada")
     return linha["id"]
+
+
+def lojas_da_consulta(cur, ctx: Contexto, lojas: str | None) -> list[int]:
+    """🔑 (09/12/2026, pedido do dono) Telas de CONSULTA que podem mostrar outra loja ou a rede sem trocar a loja do
+    seletor: *"uma opção para verificar por loja ou da rede, e até verificar da loja que não está posicionado"*.
+
+    `lojas` vem da query (`?lojas=`): ausente = a loja atual (o comportamento de sempre); `todas` = toda loja ATIVA
+    que a pessoa enxerga; `1,2` = essas, cada uma conferida em `ve_unidade` (403 se não enxerga — a mesma porta do
+    `X-Unidade`). ⚠️ Só para LEITURA: gravar continua sempre na loja atual (`unidade_atual`).
+    """
+    if not lojas:
+        return [unidade_atual(cur, ctx)]
+    if lojas == "todas":
+        cur.execute("SELECT id FROM unidades WHERE ativo ORDER BY matriz DESC, id")
+        ids = [r["id"] for r in cur.fetchall() if ctx.ve_unidade(r["id"])]
+        return ids or [unidade_atual(cur, ctx)]
+    try:
+        ids = sorted({int(x) for x in lojas.split(",") if x.strip()})
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Lojas inválidas: use os números separados por vírgula ou 'todas'.")
+    if not ids or len(ids) > 50:
+        raise HTTPException(status_code=422, detail="Escolha de uma a cinquenta lojas.")
+    if any(not ctx.ve_unidade(i) for i in ids):
+        raise HTTPException(status_code=403, detail="Sem acesso a esta loja")
+    return ids

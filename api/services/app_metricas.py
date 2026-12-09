@@ -355,9 +355,9 @@ DIAS_SEMANA = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 _SESSOES = """
 WITH ev AS (
     SELECT * FROM app_eventos
-     WHERE id_unidade = %(loja)s AND quando >= %(inicio)s::date AND quando < %(fim)s::date + 1
+     WHERE id_unidade = ANY(%(lojas)s) AND quando >= %(inicio)s::date AND quando < %(fim)s::date + 1
 ), ses AS (
-    SELECT sessao, min(visitante::text) AS visitante, min(quando) AS inicio,
+    SELECT sessao, min(id_unidade) AS id_unidade, min(visitante::text) AS visitante, min(quando) AS inicio,
            count(*) FILTER (WHERE tipo = 'tela') AS telas,
            bool_or(tipo = 'catalogo') AS catalogo,
            bool_or(tipo = 'prato') AS prato,
@@ -382,8 +382,8 @@ SELECT s.*, extract(isodow FROM s.inicio)::int AS dow, extract(hour FROM s.inici
 """
 
 
-def _sessoes(cur, loja: int, inicio: date, fim: date) -> list[dict]:
-    cur.execute(_SESSOES, {"loja": loja, "inicio": inicio, "fim": fim})
+def _sessoes(cur, lojas: list[int], inicio: date, fim: date) -> list[dict]:
+    cur.execute(_SESSOES, {"lojas": lojas, "inicio": inicio, "fim": fim})
     return [dict(r) for r in cur.fetchall()]
 
 
@@ -419,10 +419,13 @@ def _contar(sessoes: list[dict], chave: str) -> list[dict]:
     return [{"chave": k, "visitas": v, "pct": _pct(v, n)} for k, v in c.most_common()]
 
 
-def painel(cur, loja: int, inicio: date, fim: date) -> dict:
-    sessoes = _sessoes(cur, loja, inicio, fim)
+def painel(cur, lojas: list[int], inicio: date, fim: date) -> dict:
+    """🔑 (09/12/2026) `lojas`: uma (a de sempre), outra, ou a rede inteira. Cada sessão do app é de UMA loja só
+    (`registrar` recusa misturar), então juntar lojas não conta visita duas vezes; visitante é distinto na rede toda.
+    Com mais de uma loja, `por_loja` compara as lojas lado a lado."""
+    sessoes = _sessoes(cur, lojas, inicio, fim)
     dias = (fim - inicio).days + 1
-    antes = _sessoes(cur, loja, inicio - timedelta(days=dias), inicio - timedelta(days=1))
+    antes = _sessoes(cur, lojas, inicio - timedelta(days=dias), inicio - timedelta(days=1))
     n = len(sessoes)
 
     # Origens: visitas, visitantes e o que fizeram.
@@ -451,8 +454,8 @@ def painel(cur, loja: int, inicio: date, fim: date) -> dict:
     por_grupo = [{"grupo": g, "nome": GRUPOS[g], "visitas": grupos[g], "pct": _pct(grupos[g], n)}
                  for g in GRUPOS if grupos[g]]
 
-    params = {"loja": loja, "inicio": inicio, "fim": fim}
-    janela = "id_unidade = %(loja)s AND quando >= %(inicio)s::date AND quando < %(fim)s::date + 1"
+    params = {"lojas": lojas, "inicio": inicio, "fim": fim}
+    janela = "id_unidade = ANY(%(lojas)s) AND quando >= %(inicio)s::date AND quando < %(fim)s::date + 1"
     origem_da = {s["sessao"]: s["origem"] for s in sessoes}
 
     # Catálogos: aberturas, por origem (QR × outros), seções e pratos.
@@ -558,11 +561,11 @@ def painel(cur, loja: int, inicio: date, fim: date) -> dict:
     dows = Counter(s["dow"] for s in sessoes)
 
     # Conferência com o que entrou de verdade (reservas e pedidos pelo site).
-    cur.execute("""SELECT count(*) AS n FROM reservas WHERE id_unidade = %(loja)s AND origem = 'SITE'
+    cur.execute("""SELECT count(*) AS n FROM reservas WHERE id_unidade = ANY(%(lojas)s) AND origem = 'SITE'
                       AND criado_em >= %(inicio)s::date AND criado_em < %(fim)s::date + 1""", params)
     reservas_site = cur.fetchone()["n"]
     cur.execute("""SELECT count(*) AS n, coalesce(sum(total), 0) AS total FROM pedidos
-                    WHERE id_unidade = %(loja)s AND origem = 'SITE'
+                    WHERE id_unidade = ANY(%(lojas)s) AND origem = 'SITE'
                       AND criado_em >= %(inicio)s::date AND criado_em < %(fim)s::date + 1
                       AND situacao NOT IN ('RECUSADO', 'CANCELADO')""", params)
     ped = cur.fetchone()
@@ -570,24 +573,37 @@ def painel(cur, loja: int, inicio: date, fim: date) -> dict:
     # O Cardápio Vivo: a mesa É o QR da mesa; sem mesa, vitrine/link/vindo do app.
     cur.execute("""SELECT count(*) AS sessoes, count(*) FILTER (WHERE id_mesa IS NOT NULL) AS mesa
                      FROM cardapio_sessoes
-                    WHERE id_unidade = %(loja)s AND inicio >= %(inicio)s::date AND inicio < %(fim)s::date + 1""",
+                    WHERE id_unidade = ANY(%(lojas)s) AND inicio >= %(inicio)s::date AND inicio < %(fim)s::date + 1""",
                 params)
     cv = dict(cur.fetchone())
     cur.execute("""SELECT m.nome AS mesa, s2.nome AS salao, count(*) AS sessoes
                      FROM cardapio_sessoes s JOIN mesas m ON m.id = s.id_mesa
                      LEFT JOIN saloes s2 ON s2.id = m.id_salao
-                    WHERE s.id_unidade = %(loja)s AND s.inicio >= %(inicio)s::date AND s.inicio < %(fim)s::date + 1
+                    WHERE s.id_unidade = ANY(%(lojas)s) AND s.inicio >= %(inicio)s::date AND s.inicio < %(fim)s::date + 1
                     GROUP BY m.nome, s2.nome ORDER BY sessoes DESC, m.nome LIMIT 12""", params)
     cv["mesas"] = [dict(r) for r in cur.fetchall()]
     cur.execute("""SELECT e.id_catalogo, c.nome, count(DISTINCT e.id_sessao) AS sessoes,
                           count(DISTINCT e.id_sessao) FILTER (WHERE e.id_mesa IS NOT NULL) AS mesa
                      FROM cardapio_eventos e JOIN catalogos c ON c.id = e.id_catalogo
-                    WHERE e.id_unidade = %(loja)s AND e.quando >= %(inicio)s::date AND e.quando < %(fim)s::date + 1
+                    WHERE e.id_unidade = ANY(%(lojas)s) AND e.quando >= %(inicio)s::date AND e.quando < %(fim)s::date + 1
                     GROUP BY e.id_catalogo, c.nome ORDER BY sessoes DESC, c.nome LIMIT 10""", params)
     cv["catalogos"] = [dict(r) for r in cur.fetchall()]
 
-    cur.execute("SELECT min(quando)::date AS desde FROM app_eventos WHERE id_unidade = %s", (loja,))
+    cur.execute("SELECT min(quando)::date AS desde FROM app_eventos WHERE id_unidade = ANY(%s)", (lojas,))
     desde = cur.fetchone()["desde"]
+
+    por_loja = []
+    if len(lojas) > 1:
+        cur.execute("SELECT id, coalesce(apelido, nome) AS nome FROM unidades WHERE id = ANY(%s) ORDER BY matriz DESC, id",
+                    (lojas,))
+        for u in cur.fetchall():
+            daqui = [x for x in sessoes if x["id_unidade"] == u["id"]]
+            r = _resumo(daqui)
+            por_loja.append({"id_unidade": u["id"], "loja": u["nome"], "visitas": r["visitas"],
+                             "visitantes": r["visitantes"], "novos": r["novos"], "via_qr_pct": r["via_qr_pct"],
+                             "abriram_cardapio_pct": r["abriram_cardapio_pct"], "reservas": r["reservas"],
+                             "pedidos": r["pedidos"], "vales": r["vales"], "conversao_pct": r["conversao_pct"],
+                             "pct_das_visitas": _pct(r["visitas"], n)})
 
     return {
         "inicio": inicio.isoformat(), "fim": fim.isoformat(),
@@ -602,6 +618,7 @@ def painel(cur, loja: int, inicio: date, fim: date) -> dict:
         "idiomas": _contar(sessoes, "idioma"),
         "confirmado": {"reservas_site": reservas_site, "pedidos_site": ped["n"], "pedidos_total": float(ped["total"])},
         "cardapio_vivo": cv,
+        "lojas": lojas, "por_loja": por_loja,
     }
 
 

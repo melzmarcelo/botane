@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import ExplicaTela from "@/components/explica-tela";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Cartao, Carregando, Vazio } from "@/components/ui";
@@ -12,13 +13,15 @@ import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import AbasDoApp from "../abas";
 import {
   Aparelhos, CardapioVivo, Catalogos, Cliques, Confirmado, Funil, Numeros, Origens, PorDia, PorDiaDaSemana,
-  PorHora, Pratos, Telas,
+  PorHora, PorLoja, Pratos, Telas,
 } from "./quadros";
 
 /**
  * Portal de Clientes ▸ App ▸ Métricas (192, 06/12/2026, pedido do dono: *"quantas vezes cada catálogo/cardápio foi
  * acessado, dentre outras, se foi pelo QR code ou vindo de outro lugar. Informações bem detalhadas para analisar a
  * eficácia do app"*). Da loja escolhida no topo; período na URL. As contas: `api/services/app_metricas.py`.
+ * 🔑 (09/12/2026, pedido do dono) "Ver": a loja do seletor, outra loja ou a rede inteira, sem trocar o seletor
+ * (`?lojas=` na URL e na API). Na rede, o quadro "Por loja" compara as lojas; o relatório leva a mesma escolha.
  */
 
 const iso = (d: Date) => d.toLocaleDateString("sv-SE");
@@ -37,17 +40,18 @@ export default function MetricasDoAppPagina() {
   const aviso = useAviso();
   const [de, setDe] = useEstadoNaUrl<string>("de", diasAtras(29), { atraso: 0 });
   const [ate, setAte] = useEstadoNaUrl<string>("ate", iso(new Date()), { atraso: 0 });
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const [m, setM] = useState<MetricasDoApp | null>(null);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
     let vivo = true;
     setM(null);
-    verMetricasDoApp(de, ate)
+    verMetricasDoApp(de, ate, lojas)
       .then((r) => { if (vivo) { setM(r); setErro(""); } })
       .catch((e) => vivo && setErro(e instanceof Error ? e.message : "Falha ao carregar as métricas"));
     return () => { vivo = false; };
-  }, [de, ate]);
+  }, [de, ate, lojas]);
 
   async function copiar(link: string) {
     try {
@@ -64,7 +68,7 @@ export default function MetricasDoAppPagina() {
         <p className="rotulo">Portal de Clientes</p>
         <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[30px]">App</h1>
         <ExplicaTela>
-          Como o app (o site da casa) está sendo usado nesta loja: quantas visitas, de onde vieram (QR code de cada
+          Como o app (o site da casa) está sendo usado — nesta loja, noutra ou na rede inteira: quantas visitas, de onde vieram (QR code de cada
           tipo, Instagram, Google, WhatsApp, digitado…), quais cardápios abriram e o que olharam, e quantas visitas
           viraram reserva ou pedido. Anônimo: conta aparelhos, sem nome nem telefone.
         </ExplicaTela>
@@ -72,6 +76,7 @@ export default function MetricasDoAppPagina() {
       </header>
 
       <div className="flex flex-wrap items-end gap-3" id="metricas-filtros">
+        <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
         <label className="block">
           <span className="rotulo-campo">De</span>
           <input type="date" className="campo mt-1.5" id="metricas-de" value={de} max={ate}
@@ -94,7 +99,7 @@ export default function MetricasDoAppPagina() {
             );
           })}
         </div>
-        <span className="ml-auto"><BotaoExportar relatorio="app-metricas" iniciais={{ inicio: de, fim: ate }} /></span>
+        <span className="ml-auto"><BotaoExportar relatorio="app-metricas" iniciais={{ inicio: de, fim: ate, lojas }} /></span>
       </div>
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -102,7 +107,7 @@ export default function MetricasDoAppPagina() {
         <>
           {!m.desde ? (
             <Aviso tipo="info">
-              Ainda não há acessos medidos nesta loja. A contagem começa a partir desta versão: os QR codes já
+              Ainda não há acessos medidos {m.lojas.length > 1 ? "nestas lojas" : "nesta loja"}. A contagem começa a partir desta versão: os QR codes já
               impressos continuam valendo e passam a ser reconhecidos sozinhos.
             </Aviso>
           ) : m.desde > m.inicio ? (
@@ -110,6 +115,7 @@ export default function MetricasDoAppPagina() {
           ) : null}
 
           <Numeros m={m} />
+          {m.por_loja.length > 1 && <PorLoja m={m} />}
           {!m.resumo.visitas ? <Vazio>Nenhuma visita ao app no período.</Vazio> : (
             <>
               <Origens m={m} />
@@ -129,7 +135,7 @@ export default function MetricasDoAppPagina() {
           <CardapioVivo m={m} />
           {m.resumo.visitas > 0 && <Confirmado m={m} />}
 
-          <Cartao titulo="Links para divulgar"
+          <Cartao titulo={m.lojas.length > 1 ? "Links para divulgar (da loja do seletor)" : "Links para divulgar"}
                   descricao="Use estes links fora da casa (bio do Instagram, status do WhatsApp, Google…): a visita aparece com o nome certo em “De onde vieram”. Os QR codes impressos já são reconhecidos sozinhos.">
             <ul className="flex flex-col gap-2" id="metricas-links">
               {m.links.map((l) => (

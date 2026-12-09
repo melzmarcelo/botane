@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ProvedorSessao, useSessao } from "@/lib/sessao";
 import { api, definirUnidade, urlArquivo } from "@/lib/api";
+import FaixaEscopo from "@/components/faixa-escopo";
+import { corDaLoja } from "@/lib/escopo";
 import { abrirBuscaDeTelas, EVENTO_EMPRESA } from "@/lib/eventos";
 import { NOME_SISTEMA } from "@/lib/marca";
 import { INICIO, blocosDoGrupo, montarMenu, telasDisponiveis, type ItemMenu, GRUPOS_SOLTOS, SECAO_DO_GRUPO } from "@/lib/menu";
@@ -167,8 +169,15 @@ function Casca({ children }: { children: React.ReactNode }) {
       // 🔑 **A loja é uma ETIQUETA à direita da barra** (29/09/2026, pedido do dono, a partir do
       // protótipo da tela inicial). Com várias lojas a etiqueta É o seletor — o mesmo lugar para
       // ver e para trocar.
+      // 🔑 (09/12/2026, pedido do dono: "a seleção de qual loja está posicionado não é muito visível") A
+      // etiqueta ganhou o rótulo "Loja" e a COR da loja (`corDaLoja`), a mesma da faixa de cada tela.
+      <label className="flex items-center gap-1.5">
+      <span className="hidden text-[12px] font-semibold text-suave sm:inline">Loja</span>
       <select
-        className="etiqueta-loja max-w-[180px] cursor-pointer truncate hover:border-erva"
+        id="seletor-loja"
+        className="etiqueta-loja etiqueta-loja-cor max-w-[200px] cursor-pointer truncate"
+        style={{ borderColor: corDaLoja(unidade, eu.unidades).forte, background: corDaLoja(unidade, eu.unidades).claro,
+                 color: corDaLoja(unidade, eu.unidades).forte }}
         value={String(unidade)}
         aria-label="Loja"
         onChange={(e) => {
@@ -185,6 +194,7 @@ function Casca({ children }: { children: React.ReactNode }) {
           </option>
         ))}
       </select>
+      </label>
     ) : loja ? (
       <span className="etiqueta-loja max-w-[180px] truncate">{loja.apelido ?? loja.nome}</span>
     ) : null;
@@ -288,6 +298,8 @@ function Casca({ children }: { children: React.ReactNode }) {
               ser pré-renderizada, é zero neste app: tudo já é cliente atrás do
               login. */}
           {/* ⚠️ A caminho das tarefas, o Início nem monta: ele buscaria o painel inteiro à toa. */}
+          {/* 🔑 (09/12/2026) De quem é o que a tela mostra: a loja, a empresa ou a rede (`lib/escopo.ts`). */}
+          <Suspense fallback={null}>{!paraTarefas && !simples && <FaixaEscopo />}</Suspense>
           <Suspense fallback={<Carregando />}>{paraTarefas ? <Carregando /> : children}</Suspense>
 
           {/* 🔑 **Depois do conteúdo, e não antes** (14/09/2026). Ele vinha no

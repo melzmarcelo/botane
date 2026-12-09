@@ -844,6 +844,19 @@ precisam é só de um teto de altura.
   o fim da tela sem ter pedido.
 
 
+## De quem é a tela: loja, empresa ou rede (1.3.71, 09/12/2026)
+🔑 Pedido do dono (duas lojas no ar). Análise completa e próxima etapa em [`docs/escopo-por-loja.md`](../../escopo-por-loja.md).
+- `web/lib/escopo.ts` classifica cada tela pelo CAMINHO (prefixo mais longo vence): `loja` (padrão), `empresa`,
+  `rede`, `escolha`, `pessoal`. **Tela nova que não é da loja entra lá** — senão a faixa diz "só desta loja" mentindo.
+- `components/faixa-escopo.tsx` no layout (só com 2+ lojas); `corDaLoja` dá uma cor por loja (matriz primeiro), a
+  mesma na etiqueta `#seletor-loja` do topo. ⚠️ A 2ª cor é AZUL de propósito: âmbar é "atenção" no sistema.
+- "Ver outra loja / rede" numa tela de consulta: API `seguranca.lojas_da_consulta(cur, ctx, lojas)` (`?lojas=` vazio,
+  `todas` ou ids; cada um passa por `ve_unidade`) + `components/escolha-de-lojas.tsx` com `useEstadoNaUrl("lojas")`.
+  O relatório recebe o mesmo `lojas` (filtro genérico em `exportacoes._Filtros`, resolvido em `_com_as_lojas` como
+  `_lojas_escolhidas`). ⚠️ Só leitura: gravar segue em `unidade_atual`. Primeira tela: Métricas do app.
+- Cobertura: `api/tests/smoke_lojas_da_consulta.py` (13) e `web/scripts/verificar-escopo-lojas.mjs` (19), ambas com
+  filial de teste desativada no fim.
+
 ## Armadilhas já pagas
 
 - Componente `Aviso` renderiza `<p>`: não colocar dentro de outro `<p>` (erro de hidratação).

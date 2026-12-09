@@ -52,6 +52,41 @@ export function Numeros({ m }: P) {
   );
 }
 
+/** 🔑 (09/12/2026) Na rede (ou com várias lojas escolhidas): cada loja lado a lado. */
+export function PorLoja({ m }: P) {
+  return (
+    <Cartao titulo="Por loja" descricao="As mesmas contas de cima, separadas por loja. Cada visita ao app é de uma loja só.">
+      <div className="grid-rolante" id="metricas-por-loja">
+        <table className="tabela">
+          <thead>
+            <tr>
+              <th>Loja</th><th className="text-right">Visitas</th><th className="text-right">% das visitas</th>
+              <th className="text-right">Pessoas</th><th className="text-right">Pelo QR</th>
+              <th className="text-right">Abriram cardápio</th><th className="text-right">Reservas</th>
+              <th className="text-right">Pedidos</th><th className="text-right">Conversão</th>
+            </tr>
+          </thead>
+          <tbody>
+            {m.por_loja.map((l) => (
+              <tr key={l.id_unidade} data-por-loja={l.id_unidade}>
+                <td>{l.loja}</td>
+                <td className="mono text-right">{inteiro(l.visitas)}</td>
+                <td className="mono text-right">{pct(l.pct_das_visitas)}</td>
+                <td className="mono text-right">{inteiro(l.visitantes)}</td>
+                <td className="mono text-right">{pct(l.via_qr_pct)}</td>
+                <td className="mono text-right">{pct(l.abriram_cardapio_pct)}</td>
+                <td className="mono text-right">{inteiro(l.reservas)}</td>
+                <td className="mono text-right">{inteiro(l.pedidos)}</td>
+                <td className="mono text-right">{pct(l.conversao_pct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Cartao>
+  );
+}
+
 export function Origens({ m }: P) {
   if (!m.origens.length) return null;
   return (

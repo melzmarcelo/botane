@@ -1,0 +1,41 @@
+"use client";
+
+import { corDaLoja } from "@/lib/escopo";
+import { useSessao } from "@/lib/sessao";
+
+/**
+ * 🔑 "Ver: esta loja · outra loja · a rede" (09/12/2026, pedido do dono: *"uma opção para verificar por loja ou da
+ * rede, e até verificar da loja que não está posicionado"*). Só muda o que ESTA tela consulta — o seletor do topo
+ * (e onde se grava) continua na mesma loja. O valor é o `?lojas=` da API (`seguranca.lojas_da_consulta`):
+ * "" = a loja do seletor, "todas" = a rede, ou o id de outra loja. Só aparece para quem enxerga mais de uma loja.
+ */
+export default function EscolhaDeLojas({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+  const { eu, unidade } = useSessao();
+  const lojas = eu?.unidades ?? [];
+  if (lojas.length < 2) return null;
+  const ordem = [...lojas].sort((a, b) => Number(b.matriz) - Number(a.matriz) || a.id - b.id);
+  const marcado = valor === "" ? String(unidade) : valor;
+  const opcoes = [
+    ...ordem.map((l) => ({ v: String(l.id), rotulo: (l.apelido ?? l.nome) + (l.id === unidade ? " (atual)" : ""),
+                           cor: corDaLoja(l.id, lojas).forte })),
+    { v: "todas", rotulo: "Rede — todas", cor: "var(--color-tinta)" },
+  ];
+  return (
+    <div className="block" role="group" aria-label="Ver qual loja">
+      <span className="rotulo-campo">Ver</span>
+      <div className="mt-1.5 flex flex-wrap gap-1" id="escolha-lojas" data-escolha-lojas={marcado}>
+        {opcoes.map((o) => {
+          const ativo = o.v === marcado;
+          return (
+            <button key={o.v} type="button" data-escolha-loja={o.v} aria-pressed={ativo}
+                    className={`btn px-3 py-1.5 text-[13px] ${ativo ? "btn-primario" : "btn-secundario"}`}
+                    style={ativo ? { background: o.cor, borderColor: o.cor } : undefined}
+                    onClick={() => aoMudar(o.v === String(unidade) ? "" : o.v)}>
+              <span aria-hidden style={{ color: ativo ? "inherit" : o.cor }}>{o.v === "todas" ? "◎" : "●"}</span> {o.rotulo}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
