@@ -41,7 +41,10 @@ export default function CalendarioDoMes({
   hoje,
   aoMudarMes,
   aoEscolherDia,
+  lojas = "",
 }: {
+  /** 🔑 (09/12/2026) O id de outra loja: o mês da agenda dela. */
+  lojas?: string;
   mes: string;
   hoje: string;
   aoMudarMes: (mes: string) => void;
@@ -53,14 +56,14 @@ export default function CalendarioDoMes({
   useEffect(() => {
     let vivo = true;
     setDados(null);
-    calendario(mes)
+    calendario(mes, lojas)
       .then((c) => vivo && (setDados(c), setErro("")))
       .catch((e) => vivo && setErro(e instanceof Error ? e.message : "Falha ao carregar o mês"));
     // ⚠️ Trocar de mês rápido dispara vários pedidos: vale o último.
     return () => {
       vivo = false;
     };
-  }, [mes]);
+  }, [mes, lojas]);
 
   const [ano, numMes] = mes.split("-").map(Number);
   const titulo = maiuscula(NOME_MES.format(new Date(ano, numMes - 1, 1)));

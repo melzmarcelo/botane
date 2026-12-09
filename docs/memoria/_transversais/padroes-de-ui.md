@@ -871,7 +871,9 @@ precisam é só de um teto de altura.
   com a regra dela e somar, nunca uma consulta só com `ANY`.
 - Relatório: `_lojas_do_relatorio(cur, id_unidade, f)` devolve as lojas e a linha "Loja(s)" do resumo; a coluna Loja
   só entra na rede (a planilha de uma loja do Patrimônio volta pela importação, não pode mudar).
-- Cobertura: `api/tests/smoke_lojas_da_consulta.py` (42) e `web/scripts/verificar-escopo-lojas.mjs` (44), ambas com
+- Tela que é de UMA loja (agenda de reservas, abas por produto do CMV): aceita outra loja e recusa a rede com 422
+  dizendo "escolha uma loja"; no front, `<EscolhaDeLojas comRede={false}>` ou a aba some na rede com um aviso.
+- Cobertura: `api/tests/smoke_lojas_da_consulta.py` (54) e `web/scripts/verificar-escopo-lojas.mjs` (51), ambas com
   filial de teste desativada no fim.
 
 ## Armadilhas já pagas

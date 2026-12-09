@@ -781,7 +781,16 @@ def _vencimentos(cur, id_unidade: int, f: dict) -> Saida:
 def _cmv(cur, id_unidade: int, f: dict) -> Saida:
     """A apuração aberta linha a linha — é o arquivo que vai para o contador."""
     inicio, fim = _periodo(f)
-    a = cmv_motor.apurar(cur, id_unidade, inicio, fim)
+    # 🔑 (09/12/2026) A loja escolhida na tela (outra loja ou a rede). Na rede, a conta é a SOMA das lojas pela mesma
+    # regra do painel (`routers.cmv._apurar_escopo`, percentuais refeitos dos totais) e o anexo é o "Por loja".
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    rede = len(lojas) > 1
+    if rede:
+        from routers.cmv import _apurar_escopo
+        a = _apurar_escopo(cur, lojas, inicio, fim)
+    else:
+        id_unidade = lojas[0]
+        a = cmv_motor.apurar(cur, id_unidade, inicio, fim)
 
     # ⚠️ **Dinheiro sai em CENTAVOS aqui, e é arredondamento de APRESENTAÇÃO.**
     # A apuração encadeia custo unitário de 6 casas, então o CMV real vinha como
@@ -813,12 +822,29 @@ def _cmv(cur, id_unidade: int, f: dict) -> Saida:
         linhas,
         [("linha", "Composição do CMV"), ("valor", "Valor (R$)")],
         f"CMV — {_intervalo(inicio, fim)}",
-        [("Food cost", f"{a['food_cost_pct']:.2f}%" if a["food_cost_pct"] else "—"),
+        [linha_loja,
+         ("Food cost", f"{a['food_cost_pct']:.2f}%" if a["food_cost_pct"] else "—"),
          ("Cobertura de ficha", f"{a['cobertura_ficha_pct']:.1f}%"),
          ("Vendas no período", a["vendas"])],
         inicio, fim,
-        anexos=_anexo_da_aba(cur, id_unidade, f, inicio, fim),
+        anexos=(_anexo_da_rede(cur, lojas, a, f, inicio, fim) if rede
+                else _anexo_da_aba(cur, id_unidade, f, inicio, fim)),
     )
+
+
+def _anexo_da_rede(cur, lojas: list[int], a: dict, f: dict, inicio: date, fim: date) -> list[tuple]:
+    """Na rede: a Quebra pedida (ela soma as lojas) ou, nas outras abas — que são de UMA loja —, o "Por loja"."""
+    aba = (f.get("aba") or "").strip()
+    if aba.startswith("quebra-"):
+        eixo = aba.split("-", 1)[1]
+        grupos = relatorios.cmv_por_grupo(cur, lojas, inicio, fim, eixo)
+        titulo = {v: n for v, n in ABAS_DO_PAINEL}.get(aba, "Quebra do CMV")
+        return [_quadro_da_quebra(grupos, titulo, titulo.replace("Quebra por ", "").capitalize())]
+    linhas = [{**x, "food_cost": (Decimal(str(x["food_cost_pct"])).quantize(Decimal("0.01"))
+                                  if x["food_cost_pct"] is not None else None)}
+              for x in a.get("por_loja", [])]
+    return [(linhas, [("loja", "Loja"), ("receita", "Receita (R$)"), ("cmv_real", "CMV real (R$)"),
+                      ("cmv_teorico", "CMV teórico (R$)"), ("food_cost", "Food cost (%)")], "Por loja", None)]
 
 
 def _quadro_da_quebra(grupos: list[dict], titulo: str, rotulo_eixo: str) -> tuple:
@@ -3002,6 +3028,9 @@ def _reservas_dia(cur, id_unidade: int, f: dict) -> Saida:
     "aniversário, trazer o bolo às 21h".
     """
     dia = f.get("data") or relogio.hoje_da_casa()
+    # 🔑 (09/12/2026) A agenda de outra loja (só para ver) imprime a folha DELA; a agenda é de uma loja só.
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    id_unidade = lojas[0]
     situacoes = _lista(f.get("situacao_reserva"))
     cur.execute(
         """SELECT r.id, r.hora, r.nome, r.telefone, r.pessoas, r.status, r.origem,
@@ -3036,7 +3065,7 @@ def _reservas_dia(cur, id_unidade: int, f: dict) -> Saida:
         g = por_hora.setdefault(l["hora"], {"hora": l["hora"], "reservas": 0, "pessoas": 0})
         g["reservas"] += 1
         g["pessoas"] += l["pessoas"]
-    resumo = [("Dia", dia), ("Reservas", len(contam)),
+    resumo = [linha_loja, ("Dia", dia), ("Reservas", len(contam)),
               ("Pessoas esperadas", sum(l["pessoas"] for l in contam)),
               ("Aguardando confirmação", sum(1 for l in linhas if l["status"] == "PENDENTE")),
               ("Sem mesa definida", sum(1 for l in contam if not l["mesas"]))]

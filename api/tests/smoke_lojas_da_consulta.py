@@ -345,6 +345,41 @@ try:
     checar("o valor na rede soma o bem da filial e compara as lojas",
            st == 200 and vr2["total"]["bens"] == vm2["total"]["bens"] + 1
            and {x["id_unidade"]: x for x in vr2["por_loja"]}.get(FILIAL, {}).get("valor_compra") == 1000, (st, vr2.get("total")))
+
+    # As telas de prioridade baixa (1.3.76).
+    print("\n13. CMV: outra loja e a rede")
+    J20C = "inicio=2020-01-01&fim=2020-01-31"
+    _, cm = chamar("GET", f"/cmv/apuracao?{J20C}", token=token)
+    st, cr = chamar("GET", f"/cmv/apuracao?{J20C}&lojas=todas", token=token)
+    pl = {x["id_unidade"]: x for x in (cr or {}).get("por_loja", [])}
+    checar("a conta da rede traz cada loja lado a lado, com a receita da filial",
+           st == 200 and MATRIZ in pl and FILIAL in pl and pl[FILIAL]["receita"] == 80, (st, pl))
+    checar("e a receita da rede = a da matriz + a da filial",
+           round(cr["receita"] - cm["receita"], 2) == 80, (cr.get("receita"), cm.get("receita")))
+    st, cf2 = chamar("GET", f"/cmv/apuracao?{J20C}&lojas={FILIAL}", token=token)
+    checar("outra loja: a conta só da filial, sem o quadro por loja",
+           st == 200 and cf2["receita"] == 80 and cf2["por_loja"] == [] and cf2["lojas"] == [FILIAL], (st, cf2))
+    st, _ = chamar("GET", f"/cmv/por-grupo?{J20C}&agrupar=loja&lojas=todas", token=token)
+    checar("a quebra soma a rede", st == 200, st)
+    st, r = chamar("GET", f"/cmv/abc?{J20C}&lojas=todas", token=token)
+    checar("as abas de uma loja só recusam a rede, dizendo o porquê", st == 422 and "uma loja" in r.get("detail", ""), (st, r))
+    st, _ = chamar("GET", f"/cmv/abc?{J20C}&lojas={FILIAL}", token=token)
+    checar("e aceitam a outra loja", st == 200, st)
+    st, _ = chamar("GET", f"/cmv/movimentacao?{J20C}&lojas={FILIAL}", token=token)
+    checar("a movimentação da outra loja responde", st == 200, st)
+    st, d = chamar("GET", f"/exportar/cmv/dados?{J20C}&lojas=todas&aba=conta", token=token)
+    checar("o relatório do CMV na rede diz as lojas", st == 200 and "Lojas" in dict(d.get("resumo", [])), (st, d.get("resumo") if d else None))
+
+    print("\n14. Reservas ▸ Agenda de outra loja (só para ver)")
+    dia_ag = "2020-01-15"
+    st, ag_f = chamar("GET", f"/reservas/agenda?data={dia_ag}&lojas={FILIAL}", token=token)
+    checar("a agenda da outra loja responde", st == 200 and "reservas" in ag_f, (st, ag_f))
+    st, r = chamar("GET", f"/reservas/agenda?data={dia_ag}&lojas=todas", token=token)
+    checar("a agenda não mistura a rede", st == 422, (st, r))
+    st, _ = chamar("GET", f"/reservas/calendario?mes=2020-01&lojas={FILIAL}", token=token)
+    checar("o mês da agenda da outra loja responde", st == 200, st)
+    st, d = chamar("GET", f"/exportar/reservas-dia/dados?data={dia_ag}&lojas={FILIAL}", token=token)
+    checar("a folha do dia da outra loja diz a loja", st == 200 and "Loja" in dict(d.get("resumo", [])), (st, d.get("resumo") if d else None))
 finally:
     _desativar_filiais_de_teste()
 

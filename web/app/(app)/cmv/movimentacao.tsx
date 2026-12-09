@@ -65,7 +65,8 @@ type Resposta = {
 };
 
 
-export default function Movimentacao({ inicio, fim }: { inicio: string; fim: string }) {
+// 🔑 (09/12/2026) `lojas`: a OUTRA loja escolhida no painel (esta aba é de uma loja só; na rede o painel nem a mostra).
+export default function Movimentacao({ inicio, fim, lojas = "" }: { inicio: string; fim: string; lojas?: string }) {
   const [dados, setDados] = useState<Resposta | null>(null);
   const [erro, setErro] = useState("");
   const [busca, setBusca] = useEstadoNaUrl<string>("busca", "");
@@ -79,12 +80,12 @@ export default function Movimentacao({ inicio, fim }: { inicio: string; fim: str
     setDados(null);
     try {
       setDados(
-        await api.get<Resposta>(`/cmv/movimentacao?inicio=${inicio}&fim=${fim}`),
+        await api.get<Resposta>(`/cmv/movimentacao?inicio=${inicio}&fim=${fim}${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`),
       );
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
-  }, [pag.pronto, inicio, fim]);
+  }, [pag.pronto, inicio, fim, lojas]);
 
   useEffect(() => {
     void carregar();

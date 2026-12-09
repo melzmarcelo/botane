@@ -210,6 +210,9 @@ class ApuracaoResponse(BaseModel):
     # no `cmv_real`.
     grupos: list[dict] = Field(default_factory=list)
     tipos_fora_do_cmv: list[str] = Field(default_factory=list)
+    # 🔑 (09/12/2026) As lojas da conta e, na rede, cada uma lado a lado (food cost refeito dos totais dela).
+    lojas: list[int] = Field(default_factory=list)
+    por_loja: list[dict] = Field(default_factory=list)
 
 
 class GrupoCmvRequest(BaseModel):

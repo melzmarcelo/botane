@@ -56,13 +56,14 @@ export default function Quebra({
   inicio,
   fim,
   eixo,
-  escopo,
+  lojas,
   cmvDoPeriodo,
 }: {
   inicio: string;
   fim: string;
   eixo: Eixo;
-  escopo: "loja" | "empresa";
+  /** 🔑 (09/12/2026) "" = a loja do seletor; "todas" = a rede; ou o id de outra loja. */
+  lojas: string;
   /** Para dizer, ao pé, que a soma fecha — é a prova de que o corte é corte. */
   cmvDoPeriodo: number;
 }) {
@@ -78,14 +79,14 @@ export default function Quebra({
     try {
       setLinhas(
         await api.get<Linha[]>(
-          `/cmv/por-grupo?inicio=${inicio}&fim=${fim}&agrupar=${eixo}&escopo=${escopo}`,
+          `/cmv/por-grupo?inicio=${inicio}&fim=${fim}&agrupar=${eixo}${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`,
         ),
       );
       setQuantas(40);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
-  }, [inicio, fim, eixo, escopo]);
+  }, [inicio, fim, eixo, lojas]);
 
   useEffect(() => {
     void carregar();

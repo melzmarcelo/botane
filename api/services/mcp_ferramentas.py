@@ -183,6 +183,8 @@ _PERIODO = {"inicio": Param("string", _DATA + " Sem ele, o início do período a
             "fim": Param("string", _DATA + " Sem ele, hoje.")}
 _ESCOPO = Param("string", "`loja` (a atual) ou `empresa` (todas as lojas).",
                 padrao="loja", enum=["loja", "empresa"])
+# 🔑 (09/12/2026) Outra loja (o id) ou a rede (`todas`) — manda sobre o `escopo`.
+_LOJAS_CMV = Param("string", "Outra loja (o id, de `lojas`) ou `todas` (a rede). Manda sobre `escopo`.")
 
 FERRAMENTAS: list[Ferramenta] = [
     Ferramenta(
@@ -311,7 +313,7 @@ FERRAMENTAS: list[Ferramenta] = [
         "A apuração do CMV: estoque inicial + compras − estoque final, receita e food "
         "cost. Sem datas, o período atual da casa.",
         "/cmv/apuracao",
-        {**_PERIODO, "escopo": _ESCOPO}),
+        {**_PERIODO, "escopo": _ESCOPO, "lojas": _LOJAS_CMV}),
     Ferramenta(
         "cmv_por_grupo", "CMV por grupo",
         "O CMV aberto por setor, categoria, grupo, local, produto ou loja. Linha com "
@@ -320,7 +322,7 @@ FERRAMENTAS: list[Ferramenta] = [
         "/cmv/por-grupo",
         {"agrupar": Param("string", "Como abrir o CMV.", padrao="setor",
                           enum=["setor", "categoria", "grupo", "local", "produto", "loja"]),
-         **_PERIODO, "escopo": _ESCOPO}),
+         **_PERIODO, "escopo": _ESCOPO, "lojas": _LOJAS_CMV}),
     Ferramenta(
         "curva_abc", "Curva ABC",
         "Curva ABC do consumo no período: os insumos que mais pesam no custo.",

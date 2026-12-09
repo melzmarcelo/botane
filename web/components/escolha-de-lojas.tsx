@@ -9,11 +9,13 @@ import { useSessao } from "@/lib/sessao";
  * (e onde se grava) continua na mesma loja. O valor é o `?lojas=` da API (`seguranca.lojas_da_consulta`):
  * "" = a loja do seletor, "todas" = a rede, ou o id de outra loja. Só aparece para quem enxerga mais de uma loja.
  */
-export default function EscolhaDeLojas({ valor, aoMudar, vazio = "loja", rotulo = "Ver" }: {
+export default function EscolhaDeLojas({ valor, aoMudar, vazio = "loja", rotulo = "Ver", comRede = true }: {
   valor: string; aoMudar: (v: string) => void;
   /** O que "" quer dizer nesta tela: a loja do seletor (o comum) ou a REDE (o painel da fidelidade, que sempre
       mostrou o programa inteiro). Na rede como padrão, escolher a loja atual vira o id dela, explícito. */
   vazio?: "loja" | "rede"; rotulo?: string;
+  /** 🔑 (09/12/2026) Sem a opção "Rede" onde a tela é de uma loja só (a agenda de reservas). */
+  comRede?: boolean;
 }) {
   const { eu, unidade } = useSessao();
   const lojas = eu?.unidades ?? [];
@@ -23,7 +25,7 @@ export default function EscolhaDeLojas({ valor, aoMudar, vazio = "loja", rotulo 
   const opcoes = [
     ...ordem.map((l) => ({ v: String(l.id), rotulo: (l.apelido ?? l.nome) + (l.id === unidade ? " (atual)" : ""),
                            cor: corDaLoja(l.id, lojas).forte })),
-    { v: "todas", rotulo: "Rede — todas", cor: "var(--color-tinta)" },
+    ...(comRede ? [{ v: "todas", rotulo: "Rede — todas", cor: "var(--color-tinta)" }] : []),
   ];
   return (
     <div className="block" role="group" aria-label="Ver qual loja">

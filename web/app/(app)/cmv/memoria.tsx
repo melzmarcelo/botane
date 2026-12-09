@@ -104,7 +104,7 @@ function QuadroEstoque({ q, titulo, posicao }: { q: Quadro; titulo: string; posi
   );
 }
 
-export default function MemoriaDeCalculo({ inicio, fim }: { inicio: string; fim: string }) {
+export default function MemoriaDeCalculo({ inicio, fim, lojas = "" }: { inicio: string; fim: string; lojas?: string }) {
   const [m, setM] = useState<Memoria | null>(null);
   const [erro, setErro] = useState("");
 
@@ -112,11 +112,11 @@ export default function MemoriaDeCalculo({ inicio, fim }: { inicio: string; fim:
     setM(null);
     setErro("");
     try {
-      setM(await api.get<Memoria>(`/cmv/memoria?inicio=${inicio}&fim=${fim}&limite=200`));
+      setM(await api.get<Memoria>(`/cmv/memoria?inicio=${inicio}&fim=${fim}&limite=200${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
-  }, [inicio, fim]);
+  }, [inicio, fim, lojas]);
 
   useEffect(() => {
     void carregar();

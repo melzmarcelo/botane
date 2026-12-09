@@ -435,3 +435,12 @@
   retroativo numa loja que ele não enxerga**, o contrário exato do que o fechamento existe para
   fazer. Agora as duas passam por `unidade_atual`, e reabrir de fora devolve **404** e não 403:
   403 confirmaria que aquele número existe.
+
+## Outra loja ou a rede no painel (09/12/2026, 1.3.76)
+O seletor "Escopo" (esta loja / empresa inteira) virou a escolha de lojas das outras telas (`?lojas=`, no endereço).
+`_lojas_do_escopo(cur, ctx, escopo, lojas)`: `lojas` manda; o `escopo` antigo segue aceito (conector, endereço salvo).
+- Na rede, `_apurar_escopo` devolve também `por_loja` (receita, CMV real, teórico e food cost DE CADA loja, refeito dos
+  totais dela) — o quadro "Por loja" da aba A conta e o anexo do relatório na rede.
+- ABC, margem, memória, movimentação e preços são de UMA loja (`_uma_loja`): aceitam a outra loja e recusam a rede
+  com 422; a tela troca a aba por um aviso. A conferência de pendências só roda na loja do seletor (`!lojas`).
+- ⚠️ Pendente de antes, não mexido: com várias lojas, `grupos` e `fechado` da apuração ainda olham só a primeira.

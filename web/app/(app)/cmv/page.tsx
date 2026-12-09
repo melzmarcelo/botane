@@ -8,6 +8,9 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { useSessao } from "@/lib/sessao";
 import { nomeTipo, reais } from "@/lib/cadastros";
 import BotaoExportar from "@/components/exportar";
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
+import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { Aviso, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import RelatoriosDono from "./relatorios-dono";
@@ -21,6 +24,9 @@ import { conferirPeriodo, type PendenciaDoFechamento } from "@/lib/cmv";
 import { pct, plural, qtd } from "@/lib/numeros";
 import LinkProduto from "@/components/link-produto";
 type Apuracao = {
+  /** 🔑 (09/12/2026) Na rede, cada loja lado a lado. */
+  lojas?: number[];
+  por_loja?: { id_unidade: number; loja: string; receita: number; cmv_real: number; cmv_teorico: number; food_cost_pct: number | null }[];
   inicio: string;
   fim: string;
   estoque_inicial: number;
@@ -148,7 +154,12 @@ export default function PaginaCmv() {
    * entram na conta; `eixo` diz como a aba Quebra a fatia. São perguntas
    * diferentes: dá para ver a empresa inteira quebrada por setor.
    */
-  const [escopo, setEscopo] = useState<"loja" | "empresa">("loja");
+  // 🔑 (09/12/2026, pedido do dono) O "Escopo" (esta loja / empresa) virou a escolha das outras telas: esta loja,
+  // OUTRA loja ou a rede, no endereço. A conta e a Quebra somam a rede; as abas de uma loja só (ABC, margem,
+  // movimentação, preços, memória) mostram a outra loja e, na rede, dizem que não somam.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
+  const rede = lojas === "todas";
+  const qLojas = lojas ? `&lojas=${encodeURIComponent(lojas)}` : "";
   const [eixo, setEixo] = useState<Eixo>("setor");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -179,9 +190,9 @@ export default function PaginaCmv() {
     const q = `inicio=${inicio}&fim=${fim}`;
     try {
       const [ap, cur, mar, fec] = await Promise.all([
-        api.get<Apuracao>(`/cmv/apuracao?${q}&escopo=${escopo}`),
-        api.get<LinhaAbc[]>(`/cmv/abc?${q}&limite=30`),
-        api.get<LinhaMargem[]>(`/cmv/margem?${q}&limite=30`),
+        api.get<Apuracao>(`/cmv/apuracao?${q}${qLojas}`),
+        rede ? Promise.resolve([] as LinhaAbc[]) : api.get<LinhaAbc[]>(`/cmv/abc?${q}&limite=30${qLojas}`),
+        rede ? Promise.resolve([] as LinhaMargem[]) : api.get<LinhaMargem[]>(`/cmv/margem?${q}&limite=30${qLojas}`),
         api.get<Fechamento[]>("/cmv/fechamentos"),
       ]);
       setA(ap);
@@ -189,7 +200,7 @@ export default function PaginaCmv() {
       // tela: é aviso, e um aviso fora do ar não pode esconder o número.
       // ⚠️ Só no escopo da loja — a conferência é por loja, como o fechamento.
       setPendencias([]);
-      if (escopo === "loja" && !ap.fechado) {
+      if (!lojas && !ap.fechado) {
         conferirPeriodo(inicio, fim)
           .then((c) => setPendencias(c.itens.filter((i) => i.peso === "distorce")))
           .catch(() => {});
@@ -200,7 +211,7 @@ export default function PaginaCmv() {
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
-  }, [inicio, fim, escopo]);
+  }, [inicio, fim, lojas, rede, qLojas]);
 
   useEffect(() => {
     void carregar();
@@ -322,25 +333,7 @@ export default function PaginaCmv() {
                 </span>
               </label>
             )}
-            {/* 🔑 **O ESCOPO** (16/09/2026, protótipo aprovado): a apuração é por
-                LOJA e está certo — quem opera opera numa de cada vez. Mas quem
-                responde pelas duas precisava trocar de loja no seletor e somar de
-                cabeça. ⚠️ Empresa é o que o USUÁRIO enxerga: quem tem uma loja só
-                continua vendo uma loja, e o escopo amplia até o limite da
-                permissão, nunca além dele. */}
-            <label>
-              <span className="rotulo-campo">Escopo</span>
-              <span className="mt-1.5 block w-[152px]">
-                <select
-                  className="campo"
-                  value={escopo}
-                  onChange={(e) => setEscopo(e.target.value as "loja" | "empresa")}
-                >
-                  <option value="loja">Esta loja</option>
-                  <option value="empresa">Empresa inteira</option>
-                </select>
-              </span>
-            </label>
+            {/* 🔑 O ESCOPO virou a escolha de lojas logo acima (09/12/2026): esta loja, outra ou a rede. */}
             {/* 🔑 **Ver por**: o eixo da aba Quebra. Fica aqui em cima, e não
                 dentro dela, porque é decisão de RECORTE — a mesma família do
                 período e do escopo. */}
@@ -367,6 +360,7 @@ export default function PaginaCmv() {
         }
       />
 
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       {!a ? (
@@ -493,7 +487,7 @@ export default function PaginaCmv() {
                 r: "Food cost", v: cmvNegativo ? "—" : pct(a.food_cost_pct),
                 d: cmvNegativo
                   ? "não se calcula com o CMV negativo"
-                  : `CMV real ÷ receita${escopo === "empresa" ? " · empresa inteira" : ""}`,
+                  : `CMV real ÷ receita${rede ? " · rede inteira" : ""}`,
               },
               // ⚠️ O teórico leva o SELO da cobertura: sem ele, ele compete de
               // igual para igual com o real, e não é a mesma coisa.
@@ -585,11 +579,17 @@ export default function PaginaCmv() {
               <BotaoExportar
                 relatorio="cmv"
                 rotulo="Imprimir"
-                iniciais={{ inicio, fim, aba: aba === "quebra" ? `quebra-${eixo}` : aba }}
+                iniciais={{ inicio, fim, aba: aba === "quebra" ? `quebra-${eixo}` : aba, lojas }}
               />
             </span>
           </nav>
 
+          {aba === "conta" && !!a.por_loja?.length && (
+            <ComparacaoPorLoja linhas={a.por_loja}
+                               colunas={[{ chave: "receita", rotulo: "Receita", formato: (x) => reais(Number(x)) },
+                                         { chave: "cmv_real", rotulo: "CMV real", formato: (x) => reais(Number(x)) },
+                                         { chave: "food_cost_pct", rotulo: "Food cost", formato: (x) => (x == null ? "—" : pct(Number(x))) }]} />
+          )}
           {aba === "conta" && (
             <Cartao
               titulo="Como se chega ao CMV"
@@ -686,18 +686,26 @@ export default function PaginaCmv() {
               inicio={inicio}
               fim={fim}
               eixo={eixo}
-              escopo={escopo}
+              lojas={lojas}
               cmvDoPeriodo={a.cmv_real}
             />
           )}
 
-          {aba === "movimentacao" && <Movimentacao inicio={inicio} fim={fim} />}
+          {rede && ["movimentacao", "precos", "memoria", "abc", "margem"].includes(aba) && (
+            <Cartao titulo="Esta aba é de uma loja só">
+              <Vazio>
+                Na rede, só a conta e a quebra somam as lojas. Para ver esta aba, escolha uma loja acima.
+              </Vazio>
+            </Cartao>
+          )}
 
-          {aba === "precos" && <RelatoriosDono inicio={inicio} fim={fim} />}
+          {!rede && aba === "movimentacao" && <Movimentacao inicio={inicio} fim={fim} lojas={lojas} />}
 
-          {aba === "memoria" && <MemoriaDeCalculo inicio={inicio} fim={fim} />}
+          {!rede && aba === "precos" && <RelatoriosDono inicio={inicio} fim={fim} lojas={lojas} />}
 
-          {aba === "abc" && (
+          {!rede && aba === "memoria" && <MemoriaDeCalculo inicio={inicio} fim={fim} lojas={lojas} />}
+
+          {!rede && aba === "abc" && (
             <Cartao
               titulo="Onde o dinheiro foi parar"
               descricao={`Classe A = os 80% do valor consumido. É neles que negociar preço muda ${a?.termos?.o ?? "o período"}.`}
@@ -746,7 +754,7 @@ export default function PaginaCmv() {
             </Cartao>
           )}
 
-          {aba === "margem" && (
+          {!rede && aba === "margem" && (
             <Cartao
               titulo="O que cada prato deixa"
               descricao="Receita menos o custo da ficha. É a base da engenharia de cardápio."

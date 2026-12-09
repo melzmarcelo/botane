@@ -39,6 +39,8 @@ const REGRAS: Record<string, Regra> = {
   // A tela escolhe a loja (ou a rede) por conta própria.
   "/reservas/app/metricas": { escopo: "escolha" },
   "/reservas/painel": { escopo: "escolha" },
+  // 🔑 1.3.76: as de prioridade baixa. A agenda de outra loja é SÓ PARA VER, e sem rede (uma loja de cada vez).
+  "/reservas/agenda": { escopo: "escolha", nota: "outra loja só para ver; marcar e alterar ficam na loja do seletor" },
   "/vales/emissao": { escopo: "escolha", nota: "emitir fica na loja do seletor; a lista mostra outra loja ou a rede — escolha logo abaixo" },
   "/fidelidade/painel": { escopo: "escolha", padraoRede: true,
                           nota: "os números e gráficos podem ser de uma loja só; a lista de participantes é da rede" },
@@ -53,7 +55,7 @@ const REGRAS: Record<string, Regra> = {
   "/patrimonio": { escopo: "escolha", exato: true, nota: "outra loja ou a rede só para ver; a ficha do bem abre na loja do seletor" },
   "/patrimonio/valor": { escopo: "escolha" },
   "/vales/uso": { escopo: "loja", nota: "o vale vale em todas as lojas; a baixa fica registrada nesta loja" },
-  "/cmv": { escopo: "escolha", nota: "o CMV da empresa inteira se escolhe na própria tela (loja ou empresa)" },
+  "/cmv": { escopo: "escolha", nota: "na rede, a conta e a quebra somam as lojas; as outras abas são de uma loja" },
   "/notificacoes": { escopo: "escolha", nota: "a loja é escolhida no topo da própria tela" },
   // Pessoais.
   "/perfil": { escopo: "pessoal" },

@@ -16,7 +16,7 @@ from models.cmv import (
     GrupoCmvResponse,
 )
 from models.produtos import TIPOS as TIPOS_PRODUTO
-from seguranca import Contexto, requer_permissao, unidade_atual
+from seguranca import Contexto, lojas_da_consulta, requer_permissao, unidade_atual
 from services import cmv as motor
 from services import cmv_conferencia, cmv_grupos, memoria_calculo, periodos, preco_custo, relatorios
 
@@ -73,8 +73,14 @@ def _apurar_escopo(cur, lojas: list[int], inicio: date, fim: date) -> dict:
         return motor.apurar(cur, lojas[0], inicio, fim)
 
     total: dict = {}
+    por_loja = []
     for loja in lojas:
         parte = motor.apurar(cur, loja, inicio, fim)
+        # 🔑 (09/12/2026) Na rede, cada loja lado a lado — com o food cost DELA, refeito dos totais dela.
+        rec = parte.get("receita") or 0
+        por_loja.append({"id_unidade": loja, "receita": _float(rec), "cmv_real": _float(parte["cmv_real"]),
+                         "cmv_teorico": _float(parte.get("cmv_teorico") or 0),
+                         "food_cost_pct": float(parte["cmv_real"] / rec * 100) if rec else None})
         for k, v in parte.items():
             if k in _SOMAVEIS:
                 total[k] = (total.get(k) or 0) + v
@@ -101,7 +107,19 @@ def _apurar_escopo(cur, lojas: list[int], inicio: date, fim: date) -> dict:
     # todo período sem venda — o primeiro minuto de cada dia, de cada semana.
     total["cobertura_ficha_pct"] = (
         float((total.get("receita_com_custo") or 0) / receita * 100) if receita else 0.0)
+    cur.execute("SELECT id, coalesce(apelido, nome) AS loja FROM unidades WHERE id = ANY(%s)", (lojas,))
+    nomes = {r["id"]: r["loja"] for r in cur.fetchall()}
+    total["por_loja"] = [x | {"loja": nomes.get(x["id_unidade"])} for x in por_loja]
     return total
+
+
+def _uma_loja(cur, ctx, lojas: str | None) -> int:
+    """🔑 (09/12/2026) As abas que são de UMA loja (curva ABC, margem, memória, movimentação, preços) mostram a
+    OUTRA loja quando escolhida; a rede não se soma nelas (são listas por produto e documento) — 422 dizendo isso."""
+    ids = lojas_da_consulta(cur, ctx, lojas)
+    if len(ids) > 1:
+        raise HTTPException(status_code=422, detail="Esta aba é de uma loja só: escolha uma loja para ver.")
+    return ids[0]
 
 
 @router.get("/apuracao", response_model=ApuracaoResponse)
@@ -109,10 +127,11 @@ def apuracao(
     inicio: date | None = None,
     fim: date | None = None,
     escopo: str = Query(default="loja", pattern="^(loja|empresa)$"),
+    lojas: str | None = Query(None, max_length=200),
     ctx: Contexto = Depends(requer_permissao("cmv.painel")),
 ) -> dict:
     with get_cursor() as cur:
-        lojas = _lojas_do_escopo(cur, ctx, escopo)
+        lojas = _lojas_do_escopo(cur, ctx, escopo, lojas)
         id_unidade = lojas[0]
         inicio, fim = _periodo(cur, id_unidade, inicio, fim)
         c = periodos.config(cur, id_unidade)
@@ -145,6 +164,8 @@ def apuracao(
     resposta["termos"] = periodos.termos(c["ciclo"])
     resposta["grupos"] = grupos
     resposta["tipos_fora_do_cmv"] = list(r.get("tipos_fora_do_cmv") or [])
+    resposta["lojas"] = lojas
+    resposta["por_loja"] = r.get("por_loja") or []
     return resposta
 
 
@@ -156,10 +177,11 @@ def abc(
     # ⚠️ Com um produto escolhido, o corte por valor deixa de mandar. A classe
     # continua sendo a do período inteiro — é calculada antes do corte.
     id_produto: int | None = None,
+    lojas: str | None = Query(None, max_length=200),
     ctx: Contexto = Depends(requer_permissao("cmv.relatorios", "cmv.painel")),
 ) -> list[dict]:
     with get_cursor() as cur:
-        id_unidade = unidade_atual(cur, ctx)
+        id_unidade = _uma_loja(cur, ctx, lojas)
         inicio, fim = _periodo(cur, id_unidade, inicio, fim)
         return motor.curva_abc(cur, id_unidade, inicio, fim, limite, id_produto)
 
@@ -173,15 +195,16 @@ def margem(
     # cardápio de centenas de itens o que se quer olhar raramente está no topo,
     # e não achá-lo na lista lê como "não vendeu", que é outra coisa.
     id_produto: int | None = None,
+    lojas: str | None = Query(None, max_length=200),
     ctx: Contexto = Depends(requer_permissao("cmv.relatorios", "cmv.painel")),
 ) -> list[dict]:
     with get_cursor() as cur:
-        id_unidade = unidade_atual(cur, ctx)
+        id_unidade = _uma_loja(cur, ctx, lojas)
         inicio, fim = _periodo(cur, id_unidade, inicio, fim)
         return motor.margem_por_prato(cur, id_unidade, inicio, fim, limite, id_produto)
 
 
-def _lojas_do_escopo(cur, ctx, escopo: str) -> list[int]:
+def _lojas_do_escopo(cur, ctx, escopo: str, lojas: str | None = None) -> list[int]:
     """As lojas que a varredura vai correr. `empresa` = todas as do usuário.
 
     🔑 **Pedido do dono (16/09/2026, protótipo aprovado):** *"podendo ter a opção
@@ -193,6 +216,10 @@ def _lojas_do_escopo(cur, ctx, escopo: str) -> list[int]:
     filial com uma loja só continua vendo uma loja quando pede "empresa" — o
     escopo amplia até o limite da permissão, nunca além dele.
     """
+    # 🔑 (09/12/2026) `?lojas=` (outra loja ou a rede, como nas outras telas) manda sobre o `escopo` antigo,
+    # que segue aceito para o conector e para quem tem o endereço salvo.
+    if lojas:
+        return lojas_da_consulta(cur, ctx, lojas)
     if escopo != "empresa":
         return [unidade_atual(cur, ctx)]
     if ctx.unidades:
@@ -208,6 +235,7 @@ def por_grupo(
     escopo: str = Query(default="loja", pattern="^(loja|empresa)$"),
     inicio: date | None = None,
     fim: date | None = None,
+    lojas: str | None = Query(None, max_length=200),
     ctx: Contexto = Depends(requer_permissao("cmv.relatorios", "cmv.painel")),
 ) -> list[dict]:
     """O CMV do período quebrado pelo recorte pedido.
@@ -217,7 +245,7 @@ def por_grupo(
     sentido ao corte, e é o que a bateria cobra em todos os eixos.
     """
     with get_cursor() as cur:
-        lojas = _lojas_do_escopo(cur, ctx, escopo)
+        lojas = _lojas_do_escopo(cur, ctx, escopo, lojas)
         inicio, fim = _periodo(cur, lojas[0], inicio, fim)
         return relatorios.cmv_por_grupo(cur, lojas, inicio, fim, agrupar)
 
@@ -227,6 +255,7 @@ def memoria(
     inicio: date | None = None,
     fim: date | None = None,
     limite: int = Query(default=200, ge=10, le=2000),
+    lojas: str | None = Query(None, max_length=200),
     ctx: Contexto = Depends(requer_permissao("cmv.relatorios", "cmv.painel")),
 ) -> dict:
     """A apuração ABERTA nos documentos que a compõem — a memória de cálculo.
@@ -252,7 +281,7 @@ def memoria(
     para a tela não deixar acreditar que a lista é tudo.
     """
     with get_cursor() as cur:
-        id_unidade = unidade_atual(cur, ctx)
+        id_unidade = _uma_loja(cur, ctx, lojas)
         inicio, fim = _periodo(cur, id_unidade, inicio, fim)
         vespera = inicio - timedelta(days=1)
         a = motor.apurar(cur, id_unidade, inicio, fim)
@@ -313,11 +342,12 @@ def precos(
     inicio: date | None = None,
     fim: date | None = None,
     limite: int = Query(default=40, ge=5, le=200),
+    lojas: str | None = Query(None, max_length=200),
     ctx: Contexto = Depends(requer_permissao("cmv.relatorios", "cmv.painel")),
 ) -> list[dict]:
     """O que subiu e o que caiu entre as notas — ordenado pelo impacto em reais."""
     with get_cursor() as cur:
-        id_unidade = unidade_atual(cur, ctx)
+        id_unidade = _uma_loja(cur, ctx, lojas)
         inicio, fim = _periodo(cur, id_unidade, inicio, fim)
         return relatorios.evolucao_de_preco(cur, id_unidade, inicio, fim, limite)
 
@@ -325,11 +355,12 @@ def precos(
 @router.get("/precos/{id_produto}")
 def preco_do_produto(
     id_produto: int,
+    lojas: str | None = Query(None, max_length=200),
     ctx: Contexto = Depends(requer_permissao("cmv.relatorios", "cmv.painel")),
 ) -> list[dict]:
     """Cada compra do insumo, da mais recente para a mais antiga."""
     with get_cursor() as cur:
-        return relatorios.historico_de_preco(cur, unidade_atual(cur, ctx), id_produto)
+        return relatorios.historico_de_preco(cur, _uma_loja(cur, ctx, lojas), id_produto)
 
 
 @router.get("/preco-custo/{id_produto}")
@@ -353,7 +384,8 @@ def preco_e_custo(
 
 @router.get("/movimentacao")
 def movimentacao(inicio: date | None = None, fim: date | None = None,
-                 ctx: Contexto = Depends(requer_permissao("cmv.painel"))) -> dict:
+                 lojas: str | None = Query(None, max_length=200),
+    ctx: Contexto = Depends(requer_permissao("cmv.painel"))) -> dict:
     """O que cada produto tinha, o que entrou, o que saiu e o que sobrou.
 
     Período FECHADO devolve o que foi congelado no fechamento; período aberto
@@ -361,7 +393,7 @@ def movimentacao(inicio: date | None = None, fim: date | None = None,
     diferença importa: um número que ainda pode mudar não se manda ao contador.
     """
     with get_cursor() as cur:
-        id_unidade = unidade_atual(cur, ctx)
+        id_unidade = _uma_loja(cur, ctx, lojas)
         inicio, fim = _periodo(cur, id_unidade, inicio, fim)
         # Só vale o fechamento que cobre EXATAMENTE o período pedido: um recorte
         # de dez dias dentro de um mês fechado não é o mês fechado.

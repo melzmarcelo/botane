@@ -6,6 +6,7 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta } from "@/components/ui";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { agendaDoDia, mudarStatus, type Agenda, type Reserva } from "@/lib/reservas";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import { useSessao } from "@/lib/sessao";
 import ExplicaTela from "@/components/explica-tela";
 import BotaoExportar from "@/components/exportar";
@@ -44,12 +45,17 @@ const hoje = () => {
 };
 
 export default function AgendaDoDia() {
-  const { pode } = useSessao();
+  const { pode, eu, unidade } = useSessao();
   const aviso = useAviso();
   const [visao, setVisao] = useEstadoNaUrl<string>("visao", "mes", { atraso: 0 });
   const [mes, setMes] = useEstadoNaUrl<string>("mes", mesDe(new Date()), { atraso: 0 });
   const [dia, setDia] = useEstadoNaUrl<string>("dia", hoje(), { atraso: 0 });
   const [modo, setModo] = useEstadoNaUrl<string>("modo", "tempo", { atraso: 0 });
+  // 🔑 (09/12/2026, pedido do dono) A agenda de OUTRA loja, SÓ PARA VER: marcar, alterar, mudar a situação e a
+  // exceção do dia ficam na loja do seletor (a API grava sempre nela). Sem "rede": a agenda é de uma loja só.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
+  const outra = !!lojas && lojas !== String(unidade);
+  const nomeDaOutra = outra ? (eu?.unidades ?? []).find((u) => String(u.id) === lojas) : undefined;
   const [agenda, setAgenda] = useState<Agenda | null>(null);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -62,12 +68,12 @@ export default function AgendaDoDia() {
   const carregar = useCallback(async () => {
     if (visao !== "dia") return;
     try {
-      setAgenda(await agendaDoDia(dia));
+      setAgenda(await agendaDoDia(dia, outra ? lojas : ""));
       setErro("");
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar a agenda");
     }
-  }, [dia, visao]);
+  }, [dia, visao, lojas, outra]);
 
   useEffect(() => {
     void carregar();
@@ -132,7 +138,10 @@ export default function AgendaDoDia() {
             </button>
           </div>
         </div>
-        <CalendarioDoMes mes={mes} hoje={hoje()} aoMudarMes={setMes} aoEscolherDia={abrirDia} />
+        <EscolhaDeLojas valor={outra ? lojas : ""} aoMudar={setLojas} comRede={false} />
+        {outra && <AvisoSoVer nome={nomeDaOutra?.apelido ?? nomeDaOutra?.nome} />}
+        <CalendarioDoMes mes={mes} hoje={hoje()} aoMudarMes={setMes} aoEscolherDia={abrirDia}
+                         lojas={outra ? lojas : ""} />
       </div>
     );
   }
@@ -141,7 +150,7 @@ export default function AgendaDoDia() {
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
   if (!agenda) return <Carregando />;
 
-  const podeEditar = pode("reservas.editar");
+  const podeEditar = pode("reservas.editar") && !outra;
   const reservaAberta = agenda.reservas.find((r) => r.id === aberta) ?? null;
   const nomeDoDia = maiuscula(new Date(`${dia}T12:00`).toLocaleDateString("pt-BR", {
     weekday: "long", day: "2-digit", month: "long",
@@ -182,8 +191,8 @@ export default function AgendaDoDia() {
           </button>
           {/* 🔑 A folha da recepção (23/10/2026): o dia que está na tela. */}
           <BotaoExportar relatorio="reservas-dia" rotulo="Reservas do dia (PDF)"
-                         iniciais={{ data: dia }} formatoPadrao="pdf" />
-          {pode("reservas.configurar") && (
+                         iniciais={{ data: dia, ...(outra ? { lojas } : {}) }} formatoPadrao="pdf" />
+          {pode("reservas.configurar") && !outra && (
             <button className="btn btn-secundario" onClick={() => setExcecao(true)}>
               Exceção do dia
             </button>
@@ -195,6 +204,9 @@ export default function AgendaDoDia() {
           )}
         </div>
       </div>
+
+      <EscolhaDeLojas valor={outra ? lojas : ""} aoMudar={setLojas} comRede={false} />
+      {outra && <AvisoSoVer nome={nomeDaOutra?.apelido ?? nomeDaOutra?.nome} />}
 
       {agenda.bloqueio && (
         <Aviso tipo="erro">
@@ -435,5 +447,15 @@ export default function AgendaDoDia() {
         )}
       </Cartao>
     </div>
+  );
+}
+
+/** A agenda de outra loja é só consulta: diz isso e como agir. */
+function AvisoSoVer({ nome }: { nome?: string | null }) {
+  return (
+    <Aviso tipo="info">
+      Agenda de <strong>{nome ?? "outra loja"}</strong>, só para ver. Para marcar, alterar ou mudar a situação de uma
+      reserva, troque a loja no seletor do topo.
+    </Aviso>
   );
 }

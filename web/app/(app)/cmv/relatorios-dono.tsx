@@ -52,7 +52,7 @@ type Compra = {
 const pct = (n: number) => `${n > 0 ? "+" : ""}${pctDaCasa(n)}`;
 const dataBr = (d: string) => new Date(d + "T00:00").toLocaleDateString("pt-BR");
 
-export default function RelatoriosDono({ inicio, fim }: { inicio: string; fim: string }) {
+export default function RelatoriosDono({ inicio, fim, lojas = "" }: { inicio: string; fim: string; lojas?: string }) {
   const [precos, setPrecos] = useState<Preco[] | null>(null);
   const [aberto, setAberto] = useState<number | null>(null);
   const [serie, setSerie] = useState<Compra[] | null>(null);
@@ -60,8 +60,8 @@ export default function RelatoriosDono({ inicio, fim }: { inicio: string; fim: s
   const carregar = useCallback(async () => {
     setPrecos(null);
     setPrecos(
-      await api.get<Preco[]>(`/cmv/precos?inicio=${inicio}&fim=${fim}`).catch(() => []));
-  }, [inicio, fim]);
+      await api.get<Preco[]>(`/cmv/precos?inicio=${inicio}&fim=${fim}${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`).catch(() => []));
+  }, [inicio, fim, lojas]);
 
   useEffect(() => {
     void carregar();
@@ -74,7 +74,7 @@ export default function RelatoriosDono({ inicio, fim }: { inicio: string; fim: s
     }
     setAberto(id);
     setSerie(null);
-    setSerie(await api.get<Compra[]>(`/cmv/precos/${id}`).catch(() => []));
+    setSerie(await api.get<Compra[]>(`/cmv/precos/${id}${lojas ? `?lojas=${encodeURIComponent(lojas)}` : ""}`).catch(() => []));
   }
 
   return (

@@ -4290,8 +4290,10 @@ try {
   // tela abria dizendo "outro recorte" sobre o período que estava mostrando.
   checar("com o período em curso já escolhido", /em curso/.test(cab.escolhido ?? ""),
     cab.escolhido);
-  checar("os três filtros são Período, Escopo e Ver por",
-    ["Período", "Escopo", "Ver por"].every((r) => cab.rotulos.includes(r)), cab.rotulos);
+  // ⚠️ (09/12/2026, 1.3.76) O "Escopo" saiu do cabeçalho: virou a escolha de lojas das outras telas (esta loja,
+  // outra ou a rede), logo abaixo — e só com mais de uma loja ativa (verificar-escopo-lojas.mjs).
+  checar("os filtros são Período e Ver por, sem o Escopo antigo",
+    ["Período", "Ver por"].every((r) => cab.rotulos.includes(r)) && !cab.rotulos.includes("Escopo"), cab.rotulos);
   // 🔑 **No cabeçalho só o RECORTE** (pedido do dono, 16/09/2026: *"retirar o
   // baixar e o imprimir tela do cabeçalho"*). Uma volta antes eles ficaram ali,
   // separados por um traço; agora saíram. ⚠️ "saber mais" é do `ExplicaTela` e

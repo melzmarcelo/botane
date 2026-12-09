@@ -1822,3 +1822,8 @@ contato pedindo ajuste de data, horario, pessoas..."*. O "remarcar" da agenda (d
 - Conector: `alterar_reserva` com os campos novos. Cobertura: `smoke_reservas_disponibilidade` (13c2),
   `smoke_whatsapp` (telefone novo no lembrete) e `web/scripts/verificar-alterar-reserva.mjs` (monta um salão de teste
   com uma mesa e o desativa no fim — a base local não tem mesa ativa).
+
+## A agenda de outra loja, só para ver (09/12/2026, 1.3.76)
+`/reservas/agenda` e `/reservas/calendario` aceitam `?lojas=<id>` (`_loja_da_agenda`: `_unidade` primeiro, pela trava
+do Portal; rede = 422). Na tela, `EscolhaDeLojas comRede={false}`, `podeEditar` falso e sem "Exceção do dia" quando é
+outra loja, com o aviso de trocar o seletor; a folha "Reservas do dia" imprime a da loja escolhida.

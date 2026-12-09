@@ -69,11 +69,13 @@ export type Calendario = { mes: string; dias: DiaDoCalendario[]; lugares: number
 /** Status que seguram mesa — espelha `VIVOS` no servidor. */
 export const VIVOS = ["PENDENTE", "CONFIRMADA", "CHEGOU", "ENCERRADA"];
 
-export const agendaDoDia = (dia: string) => api.get<Agenda>(`/reservas/agenda?data=${dia}`);
+// 🔑 (09/12/2026) `lojas`: o id de OUTRA loja, para ver a agenda dela (só consulta).
+export const agendaDoDia = (dia: string, lojas = "") =>
+  api.get<Agenda>(`/reservas/agenda?data=${dia}${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`);
 
 /** `mes` no formato AAAA-MM. */
-export const calendario = (mes: string) =>
-  api.get<Calendario>(`/reservas/calendario?mes=${mes}`);
+export const calendario = (mes: string, lojas = "") =>
+  api.get<Calendario>(`/reservas/calendario?mes=${mes}${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`);
 
 export const mudarStatus = (id: number, status: string) =>
   api.put<{ message: string }>(`/reservas/${id}/status`, { status });

@@ -143,6 +143,27 @@ try {
     await p.click('[data-escolha-loja="todas"]').catch(() => {});
     checar(`${caminho}: a rede vai à API com lojas=todas`, !!(await pedido.catch(() => null)));
   }
+  console.log("\n5. as de prioridade baixa (1.3.76): CMV e Reservas ▸ Agenda");
+  f = await faixa("/cmv");
+  checar("CMV: abre na loja do seletor, com a escolha", f?.escopo === "escolha" && f.loja === "1", f);
+  checar("o seletor antigo de Escopo saiu", !(await p.evaluate(() =>
+    [...document.querySelectorAll(".rotulo-campo")].some((e) => e.textContent.trim() === "Escopo"))));
+  await p.waitForSelector('[data-escolha-loja="todas"]', { timeout: 20000 }).catch(() => {});
+  pedido = p.waitForRequest((r) => r.url().includes("/cmv/apuracao") && r.url().includes("lojas=todas"), { timeout: 20000 });
+  await p.click('[data-escolha-loja="todas"]').catch(() => {});
+  checar("CMV: a rede vai à API com lojas=todas", !!(await pedido.catch(() => null)));
+  f = await faixa("/reservas/agenda?visao=dia");
+  checar("Agenda: abre na loja do seletor, com a escolha", f?.escopo === "escolha" && f.loja === "1", f);
+  await p.waitForSelector(`[data-escolha-loja="${FILIAL}"]`, { timeout: 20000 }).catch(() => {});
+  checar("a agenda não oferece a rede (é de uma loja só)", !(await p.$('[data-escolha-loja="todas"]')));
+  pedido = p.waitForRequest((r) => r.url().includes("/reservas/agenda?") && r.url().includes(`lojas=${FILIAL}`), { timeout: 20000 });
+  await p.click(`[data-escolha-loja="${FILIAL}"]`).catch(() => {});
+  checar("a agenda da outra loja vai à API com o id dela", !!(await pedido.catch(() => null)));
+  await p.waitForFunction(() => /só para ver/.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
+  checar("e diz que é só para ver, sem 'Nova reserva' nem 'Exceção do dia'", await p.evaluate(() =>
+    /só para ver/.test(document.body.innerText)
+    && ![...document.querySelectorAll("button")].some((b) => ["Nova reserva", "Exceção do dia"].includes(b.textContent.trim()))));
+
   // A ficha do bem NÃO é tela de escolha (a regra do Patrimônio é exata).
   f = await faixa("/patrimonio/conferencias");
   checar("Patrimônio ▸ Conferência segue da loja (a regra da lista não desce às subpáginas)", f?.escopo === "loja", f);
