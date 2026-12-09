@@ -65,5 +65,8 @@ class NotificacoesLoja(BaseModel):
     """184: as notificações para o WhatsApp da loja (o liga/desliga é o aviso ALERTA_LOJA)."""
     telefones: list[str] = Field(default_factory=list, max_length=10)
     tipos: list[str] = Field(default_factory=list, max_length=40)
-    # 187: para cada tipo, os telefones que recebem (ausente = todos).
+    # 187: para cada tipo, os telefones que recebem (ausente = todos; 201: lista vazia = nenhum).
     destinos: dict[str, list[str]] = Field(default_factory=dict)
+    # 201: os e-mails (até 5) e, por tipo, quais recebem (a mesma regra).
+    emails: list[str] = Field(default_factory=list, max_length=10)
+    destinos_email: dict[str, list[str]] = Field(default_factory=dict)

@@ -538,7 +538,7 @@ export const MENU: GrupoMenu[] = [
       { href: "/papeis", nome: "Papéis e permissões", icone: "chave", chave: "admin.papeis" },
       { href: "/integracoes", nome: "Integrações", icone: "tomada", chave: "admin.integracoes" },
       // 🔑 (04/12/2026, pedido do dono) Tudo do WhatsApp num lugar: escolhe a loja, configura e vê os envios.
-      { href: "/whatsapp", nome: "WhatsApp", icone: "conversa", chave: ["admin.unidades", "admin.integracoes"] },
+      { href: "/notificacoes", nome: "Notificações", icone: "conversa", chave: ["admin.unidades", "admin.integracoes"] },
       { href: "/auditoria", nome: "Auditoria", icone: "lupa", chave: "admin.auditoria" },
       // 🔑 180 (03/12/2026): o menu inteiro, para o programador liberar o que a casa comprou.
       { href: "/liberacao", nome: "Liberação de telas", icone: "chave", soProgramador: true },

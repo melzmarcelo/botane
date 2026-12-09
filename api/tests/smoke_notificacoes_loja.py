@@ -150,6 +150,64 @@ try:
         cur.execute("UPDATE whatsapp_mensagens SET chave = chave || ':velha' WHERE evento = 'ALERTA_LOJA' AND id_unidade = %s", (LOJA,))
         nl.varrer(cur)
         checar("quando aumenta, avisa outra vez", len(mensagens(cur)) - antes == 2)
+
+        # 🔑 201 (09/12/2026, pedido do dono): as notificações também por E-MAIL, cada aviso com os seus e-mails.
+        print("\n1b. por e-mail (201)")
+        def emails_na_fila():
+            cur.execute("SELECT tipo, para, assunto, texto, status FROM notificacao_emails WHERE id_unidade = %s ORDER BY id",
+                        (LOJA,))
+            return [dict(r) for r in cur.fetchall()]
+        cur.execute("DELETE FROM notificacao_emails WHERE id_unidade = %s", (LOJA,))
+        try:
+            nl.salvar(cur, LOJA, [], ["reserva_nova"], 1, emails=["nao-e-email"])
+            checar("e-mail inválido é recusado", False)
+        except HTTPException as e:
+            checar("e-mail inválido é recusado", e.status_code == 422)
+        try:
+            nl.salvar(cur, LOJA, [], ["reserva_nova"], 1, emails=[f"x{i}@exemplo.com" for i in range(6)])
+            checar("mais de 5 e-mails é recusado", False)
+        except HTTPException as e:
+            checar("mais de 5 e-mails é recusado", e.status_code == 422)
+        cfg = nl.salvar(cur, LOJA, ["(47) 99999-0001"], ["reserva_nova", "pedido_novo"], 1,
+                        destinos={"pedido_novo": []},
+                        emails=["Gerente@Exemplo.com", "cozinha@exemplo.com", "gerente@exemplo.com"],
+                        destinos_email={"reserva_nova": ["gerente@exemplo.com"]})
+        checar("grava os e-mails em minúscula, sem repetir, e o destino de cada aviso",
+               cfg["emails"] == ["gerente@exemplo.com", "cozinha@exemplo.com"]
+               and cfg["destinos_email"] == {"reserva_nova": ["gerente@exemplo.com"]}
+               and cfg["destinos"] == {"pedido_novo": []}, cfg)
+        try:
+            nl.salvar(cur, LOJA, ["(47) 99999-0001"], ["reserva_nova"], 1, destinos={"reserva_nova": []},
+                      emails=["gerente@exemplo.com"], destinos_email={"reserva_nova": []})
+            checar("aviso sem nenhum destino (nem telefone, nem e-mail) é recusado", False)
+        except HTTPException as e:
+            checar("aviso sem nenhum destino (nem telefone, nem e-mail) é recusado", e.status_code == 422)
+        antes = len(mensagens(cur))
+        n = nl.avisar(cur, LOJA, "reserva_nova", ["Loja X", "Bia", "13/12", "19:00", 2], "501")
+        fila = emails_na_fila()
+        checar("reserva: um WhatsApp e um e-mail (só o do gerente), com o mesmo texto do modelo",
+               n == 2 and len(mensagens(cur)) - antes == 1 and [f["para"] for f in fila] == ["gerente@exemplo.com"]
+               and fila[0]["texto"].startswith("Nova reserva pelo site na loja Loja X: Bia")
+               and fila[0]["assunto"].startswith("Reserva nova pelo site — ") and fila[0]["status"] == "FILA", (n, fila))
+        antes = len(mensagens(cur))
+        n = nl.avisar(cur, LOJA, "pedido_novo", ["12", "Loja X", "Bia", "45,00"], "502")
+        fila = emails_na_fila()
+        checar("pedido só por e-mail: nenhum WhatsApp, e os dois e-mails",
+               n == 2 and len(mensagens(cur)) == antes
+               and sorted(f["para"] for f in fila if f["tipo"] == "pedido_novo") == ["cozinha@exemplo.com", "gerente@exemplo.com"],
+               (n, fila))
+        checar("o mesmo pedido não manda o e-mail de novo", nl.avisar(cur, LOJA, "pedido_novo", ["12", "Loja X", "Bia", "45,00"], "502") == 0)
+        # Sem o aviso de WhatsApp ligado, o e-mail sai do mesmo jeito.
+        cur.execute("UPDATE whatsapp_avisos SET ativo = false WHERE id_unidade = %s AND evento = 'ALERTA_LOJA'", (LOJA,))
+        n = nl.avisar(cur, LOJA, "pedido_novo", ["13", "Loja X", "Caio", "10,00"], "503")
+        checar("com o WhatsApp desligado, o e-mail sai do mesmo jeito", n == 2, n)
+        # A central de alertas também chega a quem só tem e-mail.
+        nl.salvar(cur, LOJA, [], ["gondolas.ruptura"], 1, emails=["gerente@exemplo.com"])
+        cur.execute("DELETE FROM loja_notificacoes_estado WHERE id_unidade = %s", (LOJA,))
+        quantidade["q"] = 4
+        nl.varrer(cur)
+        checar("a central de alertas manda o e-mail mesmo sem telefone",
+               any(f["tipo"] == "gondolas.ruptura" and ": 4 produto(s)" in f["texto"] for f in emails_na_fila()))
         raise Desfazer
 except Desfazer:
     pass
@@ -164,7 +222,8 @@ print("\n2. as rotas")
 st, login = chamar("POST", "/auth/login", {"email": "admin@botane.com.br", "senha": "botane123"})
 token = login["access_token"]
 with get_cursor() as cur:
-    cur.execute("SELECT telefones, tipos FROM loja_notificacoes WHERE id_unidade = %s", (LOJA,))
+    cur.execute("SELECT telefones, tipos, destinos, emails, destinos_email FROM loja_notificacoes WHERE id_unidade = %s",
+                (LOJA,))
     antes_cfg = cur.fetchone()
 try:
     st, _ = chamar("GET", f"/unidades/{LOJA}/whatsapp/notificacoes")
@@ -178,13 +237,55 @@ try:
            and all(o["modelo"].startswith("botane_loja_") and "{{2}}" in o["texto_do_modelo"] for o in c["opcoes"]), (st, c))
     st, c = chamar("GET", f"/unidades/{LOJA}/whatsapp", token=token)
     checar("o aviso aparece na aba WhatsApp", st == 200 and any(a["evento"] == "ALERTA_LOJA" for a in c["avisos"]))
+    # 201: os e-mails pela rota.
+    st, c = chamar("PUT", f"/unidades/{LOJA}/whatsapp/notificacoes",
+                   {"telefones": [], "tipos": ["remessa_a_caminho"], "emails": ["estoque@exemplo.com"]}, token)
+    checar("grava os e-mails pela rota, e diz se o SMTP está em modo real",
+           st == 200 and c["emails"] == ["estoque@exemplo.com"] and isinstance(c.get("email_real"), bool), (st, c))
+    st, c = chamar("PUT", f"/unidades/{LOJA}/whatsapp/notificacoes",
+                   {"telefones": [], "tipos": [], "emails": ["errado"]}, token)
+    checar("e-mail inválido pela rota: 422", st == 422, (st, c))
 finally:
     with get_cursor() as cur:
         if antes_cfg:
-            cur.execute("UPDATE loja_notificacoes SET telefones = %s, tipos = %s WHERE id_unidade = %s",
-                        (antes_cfg["telefones"], antes_cfg["tipos"], LOJA))
+            cur.execute("""UPDATE loja_notificacoes SET telefones = %s, tipos = %s, destinos = %s, emails = %s,
+                                  destinos_email = %s WHERE id_unidade = %s""",
+                        (antes_cfg["telefones"], antes_cfg["tipos"], json.dumps(antes_cfg["destinos"] or {}),
+                         antes_cfg["emails"], json.dumps(antes_cfg["destinos_email"] or {}), LOJA))
         else:
             cur.execute("DELETE FROM loja_notificacoes WHERE id_unidade = %s", (LOJA,))
+
+# 🔑 201: o envio da fila, fora de transação. Só com o SMTP em modo SIMULADO (grava o .eml): com SMTP real, mandaria
+# e-mail de verdade para um endereço inventado.
+print("\n3. o envio dos e-mails (201)")
+from services import email as _email  # noqa: E402
+with get_cursor() as cur:
+    modo_email = _email.configuracao(cur)["modo"]
+if modo_email != "simulado":
+    print("  (pulado: o SMTP desta base está em modo real)")
+else:
+    MARCA = f"smoke-notif-{os.getpid()}"
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO notificacao_emails (id_unidade, tipo, chave, para, assunto, texto)
+                       VALUES (%s, 'reserva_nova', %s, 'teste@exemplo.invalid', 'Assunto de teste', 'Texto de teste')
+                       RETURNING id""", (LOJA, MARCA))
+        id_email = cur.fetchone()["id"]
+    try:
+        nl.processar_emails()
+        with get_cursor() as cur:
+            cur.execute("SELECT status, tentativas, enviada_em FROM notificacao_emails WHERE id = %s", (id_email,))
+            e = dict(cur.fetchone())
+        checar("a fila sai SIMULADA (o .eml gravado), com a tentativa e a hora", e["status"] == "SIMULADO"
+               and e["tentativas"] == 1 and e["enviada_em"] is not None, e)
+        st, lista = chamar("GET", f"/unidades/{LOJA}/whatsapp/emails?limite=100", token=token)
+        achado = next((x for x in (lista or []) if x["id"] == id_email), None)
+        checar("a rota de envios por e-mail lista, com o nome do aviso",
+               st == 200 and achado and achado["aviso"] == "Reserva nova pelo site" and achado["status"] == "SIMULADO",
+               (st, achado))
+        checar("sem login: 401", chamar("GET", f"/unidades/{LOJA}/whatsapp/emails")[0] == 401)
+    finally:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM notificacao_emails WHERE chave = %s", (MARCA,))
 
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for f in falhas:

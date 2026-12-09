@@ -102,7 +102,7 @@ export default function HistoricoDoWhatsapp({ idLoja, versao }: { idLoja: number
 
   return (
     <Cartao
-      titulo="Envios da loja (clientes e notificações)"
+      titulo="WhatsApp da loja (clientes e notificações)"
       acao={
         <select className="campo text-[13px]" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">todas</option>

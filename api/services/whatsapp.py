@@ -673,6 +673,9 @@ async def laco(parar: asyncio.Event) -> None:
                 await asyncio.to_thread(_varrer_com_cursor)
                 await asyncio.to_thread(_limpar_assistente)
             await asyncio.to_thread(processar_fila)
+            # 201: os e-mails das notificações da loja (o SMTP fora de transação).
+            from services import notificacoes_loja
+            await asyncio.to_thread(notificacoes_loja.processar_emails)
             # 151: de reserva — a resposta do assistente costuma sair logo após o webhook.
             from services import assistente, assistente_acoes, assistente_conversa
             await asyncio.to_thread(assistente_acoes.processar_confirmadas)
@@ -820,7 +823,7 @@ def _ninguem_le(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> int:
 
 def _guardar_recebida(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> None:
     """🔑 200 (08/12/2026, pedido do dono): guarda o que o CLIENTE escreveu no número que ninguém lê, para a loja ver
-    em WhatsApp ▸ Envios e responder pelo atendimento. Na 1ª mensagem do dia daquele telefone, avisa a equipe
+    em Notificações ▸ Recebidos e responder pelo atendimento. Na 1ª mensagem do dia daquele telefone, avisa a equipe
     (notificação da loja "Cliente escreveu no número de avisos").
     ⚠️ Nunca levanta: um erro aqui não pode impedir o resto do webhook (savepoint)."""
     fone = re.sub(r"\D", "", msg.get("from") or "")

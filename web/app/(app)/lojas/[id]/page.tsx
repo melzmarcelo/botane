@@ -266,7 +266,7 @@ export default function PaginaLoja() {
       {/* 🔑 (04/12/2026) O WhatsApp da loja saiu daqui: tudo dele mora em Administração ▸ WhatsApp. */}
       <p className="-mt-2 text-[13.5px] text-suave" id="loja-whatsapp-link">
         Números, avisos, notificações e envios do WhatsApp desta loja:{" "}
-        <Link href={`/whatsapp?loja=${loja.id}`} className="link-acao">Administração ▸ WhatsApp</Link>.
+        <Link href={`/notificacoes?loja=${loja.id}`} className="link-acao">Administração ▸ Notificações</Link>.
       </p>
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}

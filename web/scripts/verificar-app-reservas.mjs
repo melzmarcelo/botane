@@ -138,7 +138,7 @@ try {
       && document.querySelector("#credito-solto").getBoundingClientRect().height > 0));
 
   console.log("\n5. a hora do aniversário na aba WhatsApp");
-  await p.goto(`${WEB}/whatsapp?loja=1&aba=numeros`, { waitUntil: "networkidle2", timeout: 120000 });
+  await p.goto(`${WEB}/notificacoes?loja=1&aba=numeros`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForSelector('[data-hora-aviso="ANIVERSARIO"]', { timeout: 20000 }).catch(() => {});
   checar("o aviso de aniversário tem 'Enviar a partir de'",
     !!(await p.$('[data-hora-aviso="ANIVERSARIO"]')) && !(await p.$('[data-hora-aviso="RESERVA_CONFIRMADA"]')));

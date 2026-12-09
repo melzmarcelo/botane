@@ -44,12 +44,13 @@ try {
                    login.access_token, login.refresh_token);
 
   console.log("\n1. a tela");
-  await p.goto(`${WEB}/whatsapp`, { waitUntil: "networkidle2", timeout: 120000 });
+  await p.goto(`${WEB}/notificacoes`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForSelector("[data-aba-whatsapp]", { timeout: 30000 });
-  checar("o menu tem Administração ▸ WhatsApp", !!(await p.$('aside a[href="/whatsapp"]')));
+  // 🔑 (09/12/2026) A tela virou Notificações (WhatsApp e e-mail).
+  checar("o menu tem Administração ▸ Notificações", !!(await p.$('aside a[href="/notificacoes"]')));
   const abas = await p.$$eval("[data-aba-whatsapp]", (b) => b.map((x) => x.dataset.abaWhatsapp));
-  checar("as quatro abas: números, notificações, assistente e envios",
-    JSON.stringify(abas) === JSON.stringify(["numeros", "notificacoes", "assistente", "envios"]), abas);
+  checar("as cinco abas: números, notificações, assistente, envios e recebidos",
+    JSON.stringify(abas) === JSON.stringify(["numeros", "notificacoes", "assistente", "envios", "recebidos"]), abas);
   checar("o seletor de loja aparece, com a loja atual", await p.$eval("#whatsapp-loja", (s) => s.value) === "1");
   await p.waitForSelector("#whatsapps-da-loja", { timeout: 20000 }).catch(() => {});
   checar("Números e avisos mostra os números da loja", !!(await p.$("#whatsapps-da-loja")));
@@ -64,18 +65,18 @@ try {
     !!(await p.$("#salvar-assistente")) && !(await p.$("#whatsapp-loja")));
 
   await p.click('[data-aba-whatsapp="envios"]');
-  await p.waitForFunction(() => /Envios da loja/.test(document.body.innerText) && /Envios do assistente/.test(document.body.innerText),
+  await p.waitForFunction(() => /WhatsApp da loja/.test(document.body.innerText) && /Envios do assistente/.test(document.body.innerText),
                           { timeout: 20000 }).catch(() => {});
   checar("Envios mostra o histórico da loja e o do assistente",
-    await p.evaluate(() => /Envios da loja/.test(document.body.innerText) && /Envios do assistente/.test(document.body.innerText)));
+    await p.evaluate(() => /WhatsApp da loja/.test(document.body.innerText) && /Envios do assistente/.test(document.body.innerText)));
   await p.waitForFunction(() => location.search.includes("aba=envios"), { timeout: 5000 }).catch(() => {});
   checar("a aba fica no endereço (F5 volta nela)", p.url().includes("aba=envios"), p.url());
 
   console.log("\n2. de onde saiu");
   await p.goto(`${WEB}/lojas/1`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForSelector("#loja-whatsapp-link", { timeout: 20000 }).catch(() => {});
-  checar("o cadastro da loja aponta para Administração ▸ WhatsApp",
-    await p.$eval("#loja-whatsapp-link a", (a) => a.getAttribute("href")).catch(() => null) === "/whatsapp?loja=1");
+  checar("o cadastro da loja aponta para Administração ▸ Notificações",
+    await p.$eval("#loja-whatsapp-link a", (a) => a.getAttribute("href")).catch(() => null) === "/notificacoes?loja=1");
   await p.goto(`${WEB}/integracoes`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForFunction(() => /Omie/.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
   checar("Integrações não tem mais a aba Assistente",

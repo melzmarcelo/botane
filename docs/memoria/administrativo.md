@@ -1196,3 +1196,25 @@ Tela: WhatsApp ▸ Envios, cartão "Mensagens recebidas" (acima do histórico), 
 Notificação da loja NA_HORA `mensagem_recebida` ("Cliente escreveu no número de avisos"), modelo
 `botane_loja_mensagem_recebida`, uma por telefone por dia (chave `fone:data`); só funciona depois de a Meta aprovar.
 Savepoint: erro ao guardar não derruba o webhook. Cobertura: `smoke_assistente_equipe` seção 6 (36).
+
+## A tela vira Notificações; notificações da loja também por e-mail (migração 201, 09/12/2026, 1.3.69)
+🔑 Pedido do dono: *"mudar a tela de Whatsapp para Notificações. Nas notificações da loja, adicionar a opção de enviar
+por e-mail também, com a configuração de cada notificação para um e-mail configurável … manter os envios de whatsapp e
+e-mail. E criar um Recebidos, com os whatsapp recebidos."*
+- Tela em `/notificacoes` (menu Administração ▸ Notificações). `/whatsapp` virou só um redirecionamento que mantém
+  `?loja=`/`?aba=` — o texto aprovado do modelo `botane_loja_mensagem_recebida` ainda diz "WhatsApp, aba Envios" e
+  só muda reenviando à Meta. ⚠️ A pasta não se renomeia com o `next dev` aberto (Windows: Permission denied): copiar e
+  `git rm` a antiga. As rotas da API continuam em `/unidades/{id}/whatsapp/...`.
+- Abas: Números e avisos · Notificações da loja · Assistente da equipe · **Envios** (WhatsApp da loja + E-mails das
+  notificações + assistente) · **Recebidos** (o cartão de mensagens recebidas, que saiu de Envios).
+- `loja_notificacoes.emails` (até 5, minúsculos, validados por `EmailStr`) e `destinos_email` (jsonb, mesma regra de
+  `destinos`: tipo ausente = todos; **lista vazia = nenhum** — vale agora também para telefones). Salvar recusa (422)
+  aviso marcado sem destino algum, quando a loja tem contatos.
+- `avisar()` enfileira em `notificacao_emails` (chave única `tipo:chave:para`, `ON CONFLICT DO NOTHING`), na mesma
+  transação do fato, com o MESMO texto do modelo; assunto "{aviso} — {loja}". ⚠️ O e-mail NÃO depende do aviso
+  `ALERTA_LOJA` ligado — estar na lista basta. `varrer()` também passa pela loja que só tem e-mail.
+- `processar_emails()` roda no `whatsapp.laco` (30 s): reserva FILA com `FOR UPDATE SKIP LOCKED` → ENVIANDO,
+  `email.despachar` FORA de transação, grava ENVIADO/SIMULADO; falha volta à FILA (5 min) até a 3ª tentativa → FALHOU.
+  ENVIANDO preso há >10 min volta à FILA. Rota `GET /unidades/{id}/whatsapp/emails` (admin.unidades).
+- Cobertura: `smoke_notificacoes_loja` (37: 1b e 3 novas; a 3 só roda com SMTP simulado) e
+  `verificar-notificacoes-loja.mjs` (14: redirecionamento, e-mail com destino por aviso, Envios e Recebidos).

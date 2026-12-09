@@ -118,8 +118,13 @@ export type NotificacoesDaLoja = {
   ligado: boolean;
   telefones: string[];
   tipos: string[];
-  /** 187: para cada tipo, os telefones (só dígitos) que recebem; tipo ausente = todos. */
+  /** 187: para cada tipo, os telefones (só dígitos) que recebem; tipo ausente = todos; 201: lista vazia = nenhum. */
   destinos: Record<string, string[]>;
+  /** 201: os e-mails (até 5) e, por tipo, quais recebem (a mesma regra dos telefones). */
+  emails: string[];
+  destinos_email: Record<string, string[]>;
+  /** 201: sem SMTP real (Integrações ▸ E-mail), o e-mail sai simulado — só gravado. */
+  email_real: boolean;
   // 185: cada tipo tem o seu modelo de Utilidade na Meta (nome e texto exatos).
   opcoes: { tipo: string; nome: string; quando: "na hora" | "central de alertas"; modelo: string; texto_do_modelo: string }[];
 };
@@ -127,10 +132,31 @@ export type NotificacoesDaLoja = {
 export const obterNotificacoesDaLoja = (idLoja: number) =>
   api.get<NotificacoesDaLoja>(`/unidades/${idLoja}/whatsapp/notificacoes`);
 
-export const gravarNotificacoesDaLoja = (idLoja: number, telefones: string[], tipos: string[],
-                                         destinos: Record<string, string[]> = {}) =>
-  api.put<NotificacoesDaLoja & { message: string }>(`/unidades/${idLoja}/whatsapp/notificacoes`,
-                                                     { telefones, tipos, destinos });
+export const gravarNotificacoesDaLoja = (idLoja: number, corpo: {
+  telefones: string[]; tipos: string[]; destinos: Record<string, string[]>;
+  emails: string[]; destinos_email: Record<string, string[]>;
+}) => api.put<NotificacoesDaLoja & { message: string }>(`/unidades/${idLoja}/whatsapp/notificacoes`, corpo);
+
+/** 201: um e-mail das notificações da loja. */
+export type EmailDaNotificacao = {
+  id: number;
+  tipo: string;
+  aviso: string;
+  para: string;
+  assunto: string;
+  texto: string;
+  status: "FILA" | "ENVIANDO" | "ENVIADO" | "SIMULADO" | "FALHOU";
+  tentativas: number;
+  erro: string | null;
+  criada_em: string;
+  enviada_em: string | null;
+};
+
+export const emailsDasNotificacoes = (idLoja: number, parametros: Record<string, string>, status: string) => {
+  const q = new URLSearchParams(parametros);
+  if (status) q.set("status", status);
+  return api.listar<EmailDaNotificacao>(`/unidades/${idLoja}/whatsapp/emails?${q}`);
+};
 
 export const mensagensWhatsapp = (
   idLoja: number,

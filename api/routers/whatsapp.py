@@ -108,10 +108,12 @@ def notificacoes(id_unidade: int, ctx: Contexto = Depends(_ADMIN)) -> dict:
 def salvar_notificacoes(id_unidade: int, body: NotificacoesLoja, ctx: Contexto = Depends(_ADMIN)) -> dict:
     with get_cursor() as cur:
         _loja(cur, ctx, id_unidade)
-        cfg = notificacoes_loja.salvar(cur, id_unidade, body.telefones, body.tipos, ctx.id_usuario, body.destinos)
+        cfg = notificacoes_loja.salvar(cur, id_unidade, body.telefones, body.tipos, ctx.id_usuario, body.destinos,
+                                       body.emails, body.destinos_email)
         auditoria.registrar(cur, ctx.id_usuario, "whatsapp", id_unidade, "notificacoes_da_loja",
                             depois={"telefones": cfg["telefones"], "tipos": cfg["tipos"],
-                                    "destinos": cfg["destinos"]}, id_unidade=id_unidade)
+                                    "destinos": cfg["destinos"], "emails": cfg["emails"],
+                                    "destinos_email": cfg["destinos_email"]}, id_unidade=id_unidade)
         return cfg | {"message": "Notificações da loja gravadas."}
 
 
@@ -138,6 +140,28 @@ def mensagens(id_unidade: int, resposta: Response,
         for campo in ("agendada_para", "enviada_em", "respondida_em", "criada_em"):
             x[campo] = x[campo].isoformat() if x[campo] else None
         x["aviso"] = servico.EVENTOS.get(x["evento"], {}).get("nome", "Resposta ao cliente")
+    return linhas
+
+
+@router.get("/emails")
+def emails(id_unidade: int, resposta: Response,
+           status: str | None = Query(None, pattern="^(FILA|ENVIANDO|ENVIADO|SIMULADO|FALHOU)$"),
+           limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+           ctx: Contexto = Depends(_ADMIN)) -> list[dict]:
+    """🔑 201 (09/12/2026): os e-mails das notificações da loja — para quem, qual aviso e o que aconteceu."""
+    with get_cursor() as cur:
+        _loja(cur, ctx, id_unidade)
+        linhas = pagina(
+            cur,
+            """SELECT id, tipo, para, assunto, texto, status, tentativas, erro, criada_em, enviada_em
+                 FROM notificacao_emails
+                WHERE id_unidade = %s AND (%s::text IS NULL OR status = %s)
+                ORDER BY criada_em DESC, id DESC""",
+            (id_unidade, status, status), limite=limite, offset=offset, resposta=resposta)
+    for x in linhas:
+        for campo in ("criada_em", "enviada_em"):
+            x[campo] = x[campo].isoformat() if x[campo] else None
+        x["aviso"] = notificacoes_loja.TIPOS.get(x["tipo"], x["tipo"])
     return linhas
 
 

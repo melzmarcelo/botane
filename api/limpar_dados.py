@@ -135,6 +135,8 @@ OPERACAO = [
     "fidelidade_checkins", "fidelidade_premios", "fidelidade_solicitacoes",
     # O histórico do WhatsApp (099) é operação; os avisos da loja são configuração.
     "whatsapp_mensagens",
+    # 201: a fila dos e-mails das notificações da loja — histórico de envio.
+    "notificacao_emails",
     # A fila das respostas do assistente (151) — conversa, não cadastro.
     "assistente_mensagens",
     "assistente_conversa",

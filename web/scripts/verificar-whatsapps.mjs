@@ -69,7 +69,7 @@ try {
   await p.waitForSelector("#whatsapps-na-aba", { timeout: 20000 }).catch(() => {});
   checar("o cadastro da loja não tem mais a lista: aponta para a aba WhatsApp",
     !!(await p.$("#whatsapps-na-aba")) && !(await p.$("#whatsapps-da-loja")));
-  await p.goto(`${WEB}/whatsapp?loja=1&aba=numeros`, { waitUntil: "networkidle2" });
+  await p.goto(`${WEB}/notificacoes?loja=1&aba=numeros`, { waitUntil: "networkidle2" });
   await p.waitForSelector("#whatsapps-da-loja", { timeout: 20000 }).catch(() => {});
   checar("a aba mostra a lista, com o principal primeiro",
     await p.evaluate(() => document.querySelector('#whatsapps-da-loja input[aria-label="número do WhatsApp"]')?.value)

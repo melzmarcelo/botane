@@ -14,13 +14,20 @@ etc."*
     manda de novo a cada 10 minutos; a que esvaziou outro item, manda.
 ⚠️ A mensagem é dentro da janela da Meta só se a loja tiver número CONECTADO: sem ele, nada entra na fila (o mesmo
 `whatsapp.enfileirar`).
+🔑 **E-mail (201, 09/12/2026, pedido do dono):** *"adicionar a opção de enviar por e-mail também, com a configuração de
+cada notificação para um e-mail configurável"*. A loja tem até 5 e-mails e, por aviso, quais recebem (como os
+telefones). O e-mail NÃO depende do aviso ALERTA_LOJA do WhatsApp estar ligado: estar na lista basta. Ele entra na
+fila `notificacao_emails` dentro da transação do fato e sai pelo laço (`processar_emails`), FORA de transação — o SMTP
+nunca conversa com transação aberta. Sem SMTP real, sai SIMULADO (o `.eml` gravado), como o resto do sistema.
 """
 
 import json
 import re
 
 from fastapi import HTTPException
+from pydantic import TypeAdapter, EmailStr, ValidationError
 
+from database import get_cursor
 from services import alertas, whatsapp
 
 EVENTO = "ALERTA_LOJA"
@@ -54,6 +61,9 @@ DA_CENTRAL = {
 }
 TIPOS = {**NA_HORA, **DA_CENTRAL}
 MAX_TELEFONES = 5
+MAX_EMAILS = 5
+TENTATIVAS_EMAIL = 3
+_EMAIL = TypeAdapter(EmailStr)
 
 # 🔑 (185, 04/12/2026) UM MODELO DE UTILIDADE POR TIPO, com o texto fixo. O modelo único de texto livre ("Aviso do
 # {{1}}: {{2}}") a Meta classificava como Marketing, mesmo reescrito — decisão do dono: um por tipo.
@@ -128,20 +138,35 @@ def montar(tipo: str, variaveis: list) -> str:
 
 
 def configuracao(cur, id_unidade: int) -> dict:
-    cur.execute("SELECT telefones, tipos, destinos FROM loja_notificacoes WHERE id_unidade = %s", (id_unidade,))
+    cur.execute("SELECT telefones, tipos, destinos, emails, destinos_email FROM loja_notificacoes WHERE id_unidade = %s",
+                (id_unidade,))
     r = cur.fetchone() or {}
     aviso = whatsapp._avisos(cur, id_unidade)[EVENTO]
+    from services import email
     return {"ligado": aviso["ativo"],
             "telefones": list(r.get("telefones") or []), "tipos": list(r.get("tipos") or []),
-            # 187: para cada tipo, quais telefones recebem (tipo ausente = todos).
+            # 187: para cada tipo, quais telefones recebem (tipo ausente = todos; lista vazia = nenhum, desde a 201).
             "destinos": dict(r.get("destinos") or {}),
+            # 201: os e-mails e, por tipo, quais recebem (a mesma regra).
+            "emails": list(r.get("emails") or []), "destinos_email": dict(r.get("destinos_email") or {}),
+            # Sem SMTP real, o e-mail sai SIMULADO (só gravado): a tela avisa.
+            "email_real": email.configuracao(cur)["modo"] == "real",
             "opcoes": [{"tipo": k, "nome": v, "quando": "na hora" if k in NA_HORA else "central de alertas",
                         "modelo": MODELOS[k]["modelo"], "texto_do_modelo": MODELOS[k]["texto"]}
                        for k, v in TIPOS.items()]}
 
 
+def _rota(escolha: list[str] | None, todos: list[str], limpar) -> list[str] | None:
+    """O destino de um tipo num canal: None = todos; lista (até vazia) = só esses, que ainda estão na lista."""
+    if escolha is None:
+        return None
+    sel = [x for x in dict.fromkeys(limpar(f) for f in escolha) if x in todos]
+    return None if len(sel) == len(todos) else sel
+
+
 def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usuario: int,
-           destinos: dict[str, list[str]] | None = None) -> dict:
+           destinos: dict[str, list[str]] | None = None, emails: list[str] | None = None,
+           destinos_email: dict[str, list[str]] | None = None) -> dict:
     limpos = []
     for t in telefones:
         if not (t or "").strip():
@@ -153,28 +178,50 @@ def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usua
             limpos.append(d)
     if len(limpos) > MAX_TELEFONES:
         raise HTTPException(status_code=422, detail=f"No máximo {MAX_TELEFONES} telefones.")
+    caixas: list[str] = []
+    for e in emails or []:
+        e = (e or "").strip().lower()
+        if not e:
+            continue
+        try:
+            _EMAIL.validate_python(e)
+        except ValidationError:
+            raise HTTPException(status_code=422, detail=f"E-mail inválido: {e}.")
+        if e not in caixas:
+            caixas.append(e)
+    if len(caixas) > MAX_EMAILS:
+        raise HTTPException(status_code=422, detail=f"No máximo {MAX_EMAILS} e-mails.")
     desconhecidos = sorted(set(tipos) - set(TIPOS))
     if desconhecidos:
         raise HTTPException(status_code=422, detail=f"Aviso desconhecido: {', '.join(desconhecidos)}.")
     escolhidos = [k for k in TIPOS if k in tipos]
     # 🔑 187 (05/12/2026, pedido do dono: "cada notificação da casa poder ir para um número diferente"): para cada tipo
     # marcado, os telefones que recebem — só os da lista. Tipo sem escolha (ou com todos) fica de fora: recebe todos.
+    # 🔑 201: o mesmo para os e-mails; e um canal pode ficar VAZIO para o tipo (só por e-mail, ou só por WhatsApp),
+    # desde que sobre ao menos um destino no total.
+    so_digitos = lambda f: re.sub(r"\D", "", f or "")  # noqa: E731
+    minusculo = lambda f: (f or "").strip().lower()  # noqa: E731
     rotas: dict[str, list[str]] = {}
-    for tipo, fones in (destinos or {}).items():
-        if tipo not in escolhidos:
-            continue
-        sel = [d for d in dict.fromkeys(re.sub(r"\D", "", f or "") for f in fones) if d in limpos]
-        if not sel:
-            raise HTTPException(status_code=422, detail=f"{TIPOS[tipo]}: escolha ao menos um telefone.")
-        if len(sel) < len(limpos):
-            rotas[tipo] = sel
+    rotas_email: dict[str, list[str]] = {}
+    for tipo in escolhidos:
+        fones = _rota((destinos or {}).get(tipo), limpos, so_digitos)
+        caixas_t = _rota((destinos_email or {}).get(tipo), caixas, minusculo)
+        total = (len(limpos) if fones is None else len(fones)) + (len(caixas) if caixas_t is None else len(caixas_t))
+        if (limpos or caixas) and not total:
+            raise HTTPException(status_code=422,
+                                detail=f"{TIPOS[tipo]}: escolha ao menos um telefone ou e-mail.")
+        if fones is not None:
+            rotas[tipo] = fones
+        if caixas_t is not None:
+            rotas_email[tipo] = caixas_t
     cur.execute(
-        """INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, destinos, atualizado_por)
-           VALUES (%s, %s, %s, %s, %s)
+        """INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, destinos, emails, destinos_email, atualizado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (id_unidade) DO UPDATE SET telefones = EXCLUDED.telefones, tipos = EXCLUDED.tipos,
-                                                  destinos = EXCLUDED.destinos,
+                                                  destinos = EXCLUDED.destinos, emails = EXCLUDED.emails,
+                                                  destinos_email = EXCLUDED.destinos_email,
                                                   atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por""",
-        (id_unidade, limpos, escolhidos, json.dumps(rotas), id_usuario))
+        (id_unidade, limpos, escolhidos, json.dumps(rotas), caixas, json.dumps(rotas_email), id_usuario))
     return configuracao(cur, id_unidade)
 
 
@@ -207,18 +254,32 @@ def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str) -> int:
     # savepoint faria a reserva/remessa falhar no comando seguinte.
     cur.execute("SAVEPOINT notificacao_loja")
     try:
-        cur.execute("SELECT telefones, tipos, destinos FROM loja_notificacoes WHERE id_unidade = %s", (id_unidade,))
+        cur.execute("""SELECT telefones, tipos, destinos, emails, destinos_email
+                         FROM loja_notificacoes WHERE id_unidade = %s""", (id_unidade,))
         r = cur.fetchone()
         n = 0
-        if r and tipo in (r["tipos"] or []) and r["telefones"]:
+        if r and tipo in (r["tipos"] or []) and (r["telefones"] or r["emails"]):
             vs = [_texto(str(v), 200) for v in variaveis]
             if len(vs) != len(MODELOS[tipo]["variaveis"]):
                 raise ValueError(f"{tipo}: {len(vs)} variáveis, o modelo pede {len(MODELOS[tipo]['variaveis'])}")
-            # 187: o tipo com destino próprio vai só para os telefones dele (que ainda estão na lista).
-            rota = [t for t in ((r.get("destinos") or {}).get(tipo) or []) if t in r["telefones"]]
-            for tel in (rota or r["telefones"]):
+            texto = montar(tipo, vs)
+            # 187: o tipo com destino próprio vai só para os telefones dele (que ainda estão na lista); 201: a lista
+            # pode ser vazia (o aviso que vai só por e-mail).
+            rotas = r.get("destinos") or {}
+            fones = [t for t in rotas[tipo] if t in r["telefones"]] if tipo in rotas else r["telefones"]
+            for tel in fones:
                 n += whatsapp.enfileirar(cur, id_unidade, EVENTO, f"{tipo}:{chave}:{tel}", tel, vs,
-                                         modelo=MODELOS[tipo]["modelo"], texto=montar(tipo, vs))
+                                         modelo=MODELOS[tipo]["modelo"], texto=texto)
+            # 201: o e-mail entra na fila; o laço manda, fora desta transação.
+            rotas_e = r.get("destinos_email") or {}
+            caixas = [e for e in rotas_e[tipo] if e in r["emails"]] if tipo in rotas_e else r["emails"]
+            for para in caixas:
+                cur.execute(
+                    """INSERT INTO notificacao_emails (id_unidade, tipo, chave, para, assunto, texto)
+                       VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id_unidade, chave) DO NOTHING""",
+                    (id_unidade, tipo, f"{tipo}:{chave}:{para}", para,
+                     f"{TIPOS[tipo]} — {_texto(_loja(cur, id_unidade), 60)}", texto))
+                n += cur.rowcount
         cur.execute("RELEASE SAVEPOINT notificacao_loja")
         return n
     except Exception as e:  # noqa: BLE001
@@ -233,9 +294,11 @@ def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str) -> int:
 
 def varrer(cur) -> int:
     """Os alertas da central, loja por loja: avisa o que AUMENTOU desde o último aviso. Idempotente."""
+    # 201: a loja entra com WhatsApp (aviso ligado e telefones) OU com e-mails.
     cur.execute("""SELECT n.id_unidade, n.tipos FROM loja_notificacoes n
-                    JOIN whatsapp_avisos a ON a.id_unidade = n.id_unidade AND a.evento = %s AND a.ativo
-                   WHERE cardinality(n.telefones) > 0""", (EVENTO,))
+                    LEFT JOIN whatsapp_avisos a ON a.id_unidade = n.id_unidade AND a.evento = %s AND a.ativo
+                   WHERE (a.id_unidade IS NOT NULL AND cardinality(n.telefones) > 0)
+                      OR cardinality(n.emails) > 0""", (EVENTO,))
     lojas = [dict(r) for r in cur.fetchall()]
     n = 0
     for l in lojas:
@@ -260,3 +323,63 @@ def varrer(cur) -> int:
                                notificado_em = coalesce(EXCLUDED.notificado_em, loja_notificacoes_estado.notificado_em)""",
                     (l["id_unidade"], chave, q, q > antes.get(chave, 0)))
     return n
+
+
+# ---------------------------------------------------------------- 201: o envio dos e-mails
+def _rodape(cur) -> str:
+    from services import marca
+    return (f"\n\n—\nAviso automático do sistema de gestão da {marca.nome_da_casa(cur)}. "
+            "Para mudar quem recebe, use Administração ▸ Notificações ▸ Notificações da loja.")
+
+
+def processar_emails(limite: int = 20) -> int:
+    """Manda os e-mails da fila. Chamado pelo laço do WhatsApp, a cada 30 s. Devolve quantos saíram (ou simulados).
+
+    🔴 Em TRÊS tempos, e o SMTP fica fora de transação (1.3.15): (1) pega a fila e marca ENVIANDO, montando as
+    mensagens; (2) fecha a transação e manda; (3) grava o resultado. ENVIANDO esquecido (o processo caiu no meio) volta
+    à fila depois de 10 minutos. Falha: volta à fila até a terceira tentativa, e então FALHOU com o motivo.
+    ⚠️ Nada aqui levanta: é o laço.
+    """
+    from services import email
+    try:
+        with get_cursor() as cur:
+            cur.execute("""UPDATE notificacao_emails SET status = 'FILA'
+                            WHERE status = 'ENVIANDO' AND tentada_em < now() - interval '10 minutes'""")
+            cur.execute("""SELECT id, para, assunto, texto FROM notificacao_emails
+                            WHERE status = 'FILA' AND (tentada_em IS NULL OR tentada_em < now() - interval '5 minutes')
+                            ORDER BY id LIMIT %s FOR UPDATE SKIP LOCKED""", (limite,))
+            fila = [dict(x) for x in cur.fetchall()]
+            if not fila:
+                return 0
+            cur.execute("""UPDATE notificacao_emails SET status = 'ENVIANDO', tentativas = tentativas + 1,
+                                  tentada_em = now() WHERE id = ANY(%s)""", ([f["id"] for f in fila],))
+            rodape = _rodape(cur)
+            prontas = [(f["id"], *email.preparar(cur, f["para"], f["assunto"], f["texto"] + rodape)) for f in fila]
+    except Exception as e:  # noqa: BLE001
+        from services import erros
+        erros.registrar("notificacoes_email", e)
+        return 0
+    feitos = 0
+    resultados = []
+    for id_email, cfg, msg in prontas:
+        try:
+            r = email.despachar(cfg, msg)
+            resultados.append((id_email, "ENVIADO" if r["modo"] == "real" else "SIMULADO", None))
+            feitos += 1
+        except Exception as e:  # noqa: BLE001
+            motivo = getattr(e, "mensagem", None) or str(e) or e.__class__.__name__
+            resultados.append((id_email, None, motivo[:500]))
+    try:
+        with get_cursor() as cur:
+            for id_email, status, erro in resultados:
+                if status:
+                    cur.execute("""UPDATE notificacao_emails SET status = %s, erro = NULL, enviada_em = now()
+                                    WHERE id = %s""", (status, id_email))
+                else:
+                    cur.execute("""UPDATE notificacao_emails
+                                      SET status = CASE WHEN tentativas >= %s THEN 'FALHOU' ELSE 'FILA' END, erro = %s
+                                    WHERE id = %s""", (TENTATIVAS_EMAIL, erro, id_email))
+    except Exception as e:  # noqa: BLE001
+        from services import erros
+        erros.registrar("notificacoes_email", e)
+    return feitos
