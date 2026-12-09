@@ -34,3 +34,5 @@ export const COR: Record<string, "neutro" | "erva" | "alerta"> = {
 
 /** Remarcar é para quem ainda não sentou — ver o comentário na lista. */
 export const podeRemarcar = (status: string) => status === "PENDENTE" || status === "CONFIRMADA";
+/** 🔑 (09/12/2026) Alterar: quem ainda não sentou muda tudo; quem já CHEGOU, só contato e observações. */
+export const podeAlterar = (status: string) => podeRemarcar(status) || status === "CHEGOU";

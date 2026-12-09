@@ -417,6 +417,17 @@ def reserva_mudou(cur, id_unidade: int, id_reserva: int, pela_casa: bool = True)
             WHERE id_reserva = %s AND status = 'FILA' AND chave <> %s""",
         (r["id"], chave),
     )
+    # ⚠️ (09/12/2026) Mesma data e hora, mas outro telefone, nome ou número de pessoas: a chave não muda,
+    # e o lembrete na fila sairia com o dado velho (para o número antigo). Ainda não enviado, sai da fila
+    # e nasce de novo logo abaixo — CANCELADA não serviria: o índice único (evento + chave) barraria o novo.
+    cur.execute(
+        """DELETE FROM whatsapp_mensagens
+            WHERE id_reserva = %s AND status = 'FILA' AND chave = %s
+              AND (telefone IS DISTINCT FROM %s OR nome IS DISTINCT FROM %s
+                   OR variaveis::jsonb <> %s::jsonb)""",
+        (r["id"], chave, telefone_internacional(r["telefone"]), r["nome"],
+         json.dumps([str(v) for v in variaveis])),
+    )
     if r["status"] == "PENDENTE":
         enfileirar(cur, id_unidade, "RESERVA_RECEBIDA", f"{r['id']}", r["telefone"],
                    variaveis, **comum)

@@ -15,7 +15,7 @@ import DetalheDaReserva from "./detalhe";
 import ExcecaoDoDia from "./excecao";
 import { NovaReserva, Remarcar } from "./formularios";
 import LinhaDoTempo from "./linha-do-tempo";
-import { ADIANTE, COR, ROTULO, podeRemarcar } from "./status";
+import { ADIANTE, COR, ROTULO, podeAlterar } from "./status";
 
 /**
  * A agenda — o mês no calendário, o dia por horário, e cada reserva.
@@ -402,13 +402,15 @@ export default function AgendaDoDia() {
                                 quem ainda não sentou — quem já CHEGOU está na
                                 mesa, e mudar o horário dele não descreve nada
                                 que aconteça no salão. */}
-                            {podeRemarcar(r.status) && (
+                            {/* 🔑 (09/12/2026) "remarcar" virou "alterar": dia, hora, pessoas,
+                                contato e observações; quem já CHEGOU, só contato e observações. */}
+                            {podeAlterar(r.status) && (
                               <button
                                 className="link-acao"
                                 aria-busy={ocupado} disabled={ocupado}
                                 onClick={() => setRemarcando(r)}
                               >
-                                remarcar
+                                alterar
                               </button>
                             )}
                             {(ADIANTE[r.status] ?? []).map((a) => (

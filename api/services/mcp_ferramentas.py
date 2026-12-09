@@ -1169,14 +1169,20 @@ FERRAMENTAS: list[Ferramenta] = [
          "observacao_interna": Param("string", "Recado para a equipe.", no_corpo=True)},
         metodo="POST"),
     Ferramenta(
-        "alterar_reserva", "Remarcar uma reserva",
-        "Muda o dia, a hora ou o número de pessoas de uma reserva. Só o que for mandado "
-        "muda.",
+        "alterar_reserva", "Alterar uma reserva",
+        "Muda o dia, a hora, o número de pessoas, o nome, o telefone, a ocasião ou as observações "
+        "de uma reserva. Só o que for mandado muda; dia, hora e pessoas escolhem a mesa de novo "
+        "(recusado, a reserva fica como estava). Texto vazio apaga a observação.",
         "/reservas/{id_reserva}",
         {"id_reserva": Param("integer", "Id (de `agenda_de_reservas`).", obrigatorio=True),
          "data": Param("string", "Novo dia AAAA-MM-DD.", no_corpo=True),
          "hora": Param("string", "Nova hora HH:MM.", no_corpo=True),
-         "pessoas": Param("integer", "Novo número de pessoas.", no_corpo=True, minimo=1)},
+         "pessoas": Param("integer", "Novo número de pessoas.", no_corpo=True, minimo=1),
+         "nome": Param("string", "Nome de quem reserva.", no_corpo=True),
+         "telefone": Param("string", "Telefone de quem reserva.", no_corpo=True),
+         "objetivo": Param("string", "Ocasião (aniversário, reunião...).", no_corpo=True),
+         "observacao_cliente": Param("string", "Observação do cliente.", no_corpo=True),
+         "observacao_interna": Param("string", "Observação interna da casa.", no_corpo=True)},
         metodo="PUT"),
     Ferramenta(
         "mudar_status_da_reserva", "Confirmar, encerrar ou cancelar uma reserva",

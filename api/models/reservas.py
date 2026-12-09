@@ -80,7 +80,12 @@ class ReservaCreate(BaseModel):
 
 
 class ReservaRemarcar(BaseModel):
-    """Mudar dia, hora ou tamanho do grupo — o que vier, fica; o resto não muda.
+    """Alterar a reserva — o que vier, fica; o resto não muda.
+
+    🔑 (09/12/2026, pedido do dono: *"o cliente pode entrar em contato pedindo ajuste de data,
+    horário, pessoas..."*) Além de dia, hora e pessoas, o contato (nome, telefone), a ocasião e as
+    observações. ⚠️ Nos campos de texto, mandar `null` (ou vazio) APAGA; não mandar mantém — por isso
+    o serviço olha `model_fields_set`, não o valor.
 
     🔑 **É a ligação mais comum depois de marcar.** Sem isto, a recepção teria de
     cancelar e recriar, perdendo o histórico da reserva.
@@ -90,12 +95,27 @@ class ReservaRemarcar(BaseModel):
     data: date | None = None
     hora: time | None = None
     pessoas: int | None = Field(default=None, ge=1, le=99)
+    nome: str | None = Field(default=None, min_length=2, max_length=120)
+    telefone: str | None = Field(default=None, max_length=30)
+    objetivo: str | None = Field(default=None, max_length=40)
+    observacao_cliente: str | None = Field(default=None, max_length=2000)
+    observacao_interna: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
     def _algo_mudou(self):
-        if self.data is None and self.hora is None and self.pessoas is None:
-            raise ValueError("Diga o que muda: dia, hora ou número de pessoas.")
+        if not self.model_fields_set:
+            raise ValueError("Diga o que muda: dia, hora, pessoas, contato ou observações.")
+        if "nome" in self.model_fields_set and not (self.nome or "").strip():
+            raise ValueError("O nome de quem reserva não pode ficar em branco.")
         return self
+
+    def mexe_na_mesa(self) -> bool:
+        """Dia, hora ou pessoas: só esses realocam a mesa."""
+        return any(c in self.model_fields_set and getattr(self, c) is not None
+                   for c in ("data", "hora", "pessoas"))
+
+
+ReservaAlterar = ReservaRemarcar
 
 
 class MudarStatus(BaseModel):

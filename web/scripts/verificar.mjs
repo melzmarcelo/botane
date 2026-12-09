@@ -10687,7 +10687,7 @@ try {
   // assim as 13:00 aparece LIVRE para ela — porque o `ignorar` tira a propria
   // reserva da conta. Sem ele, a tela diria "sem mesa" apontando para a mesa que
   // a propria reserva ocupa.
-  checar("a reserva confirmada oferece remarcar", await clicarQuando(p, "remarcar"));
+  checar("a reserva confirmada oferece alterar", await clicarQuando(p, "alterar"));
   // ⚠️ **Espera os HORARIOS, nao o titulo do cartao.** O titulo aparece no mesmo
   // instante do clique; os horarios so depois de a disponibilidade voltar do
   // servidor. Esperar pelo titulo lia a lista ainda vazia — e a falha dizia
@@ -10709,7 +10709,7 @@ try {
     [...document.querySelectorAll("button")]
       .find((b) => b.getAttribute("aria-label") === "horário 13:00")?.click();
   });
-  checar("e o botao fica disponivel depois de escolher", await clicarQuando(p, "Remarcar"));
+  checar("e o botao fica disponivel depois de escolher", await clicarQuando(p, "Salvar alterações"));
   await assentar(1800);
   const depoisRemarcar = await p.evaluate(() => document.body.innerText);
   checar("a agenda mostra a reserva no horario novo",
@@ -11233,7 +11233,7 @@ for (const roteiro of ["verificar-anuncios-feed.mjs", "verificar-cartoes-feed.mj
                        "verificar-site-avaliacao-wifi.mjs", "verificar-app-reservas.mjs",
                        "verificar-catalogo-cadastro.mjs", "verificar-atalhos-inicio.mjs",
                        "verificar-conferencia-pdv.mjs", "verificar-app-metricas.mjs",
-                       "verificar-escopo-lojas.mjs"]) {
+                       "verificar-escopo-lojas.mjs", "verificar-alterar-reserva.mjs"]) {
   console.log(`\n== ${roteiro}`);
   let saida;
   try {

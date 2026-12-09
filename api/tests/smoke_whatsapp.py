@@ -128,7 +128,7 @@ atexit.register(_devolver)
 def msgs(evento=None, id_reserva=None):
     with get_cursor() as cur:
         cur.execute(
-            """SELECT id, evento, status, agendada_para, chave, id_meta, resposta, texto
+            """SELECT id, evento, status, agendada_para, chave, id_meta, resposta, texto, telefone
                  FROM whatsapp_mensagens
                 WHERE id_unidade = %s AND criada_em >= %s
                   AND (%s::text IS NULL OR evento = %s)
@@ -279,6 +279,13 @@ checar("e manda a nova confirmação", len(msgs("RESERVA_CONFIRMADA", ID_R)) == 
 chamar("PUT", f"/reservas/{ID_R}", {"data": str(AMANHA), "hora": "20:00", "pessoas": 2}, token)
 checar("a mesma mudança de novo não duplica nada (índice único)",
        len(msgs("RESERVA_CONFIRMADA", ID_R)) == 2 and len(msgs("RESERVA_LEMBRETE", ID_R)) == 2)
+# 🔑 (09/12/2026) Alterar só o telefone: mesma data e hora, mesma chave — o lembrete que ainda está na fila
+# tem de ir para o número NOVO, e o cliente não recebe outra confirmação.
+st, _r, _h = chamar("PUT", f"/reservas/{ID_R}", {"telefone": "(47) 99930-0077"}, token)
+fila = [m for m in msgs("RESERVA_LEMBRETE", ID_R) if m["status"] == "FILA"]
+checar("trocar o telefone refaz o lembrete da fila para o número novo",
+       st == 200 and len(fila) == 1 and fila[0]["telefone"].endswith("47999300077"), (st, fila))
+checar("sem mandar outra confirmação", len(msgs("RESERVA_CONFIRMADA", ID_R)) == 2)
 
 print("\n3. o webhook: verificação e assinatura")
 st, r, _h = chamar("GET", f"/publico/whatsapp/webhook?hub.mode=subscribe&hub.verify_token={VERIFY}"

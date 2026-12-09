@@ -3,7 +3,7 @@
 import { Etiqueta, Modal } from "@/components/ui";
 import type { Reserva } from "@/lib/reservas";
 
-import { ADIANTE, COR, ROTULO, podeRemarcar } from "./status";
+import { ADIANTE, COR, ROTULO, podeAlterar } from "./status";
 
 /**
  * Uma reserva inteira, aberta a partir da linha do tempo.
@@ -38,8 +38,8 @@ export default function DetalheDaReserva({
     ) : null;
 
   const acoes = podeEditar ? [
-    ...(podeRemarcar(r.status)
-      ? [{ chave: "remarcar", rotulo: "remarcar", perigo: false, fazer: () => aoRemarcar(r) }]
+    ...(podeAlterar(r.status)
+      ? [{ chave: "alterar", rotulo: "alterar", perigo: false, fazer: () => aoRemarcar(r) }]
       : []),
     ...(ADIANTE[r.status] ?? []).map((a) => ({
       chave: a.para, rotulo: a.rotulo, perigo: !!a.perigo, fazer: () => aoMudar(r, a.para, a.rotulo),

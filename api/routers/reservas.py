@@ -602,7 +602,10 @@ def criar_reserva(body: ReservaCreate,
 @router.put("/{id_reserva}")
 def remarcar_reserva(id_reserva: int, body: ReservaRemarcar,
                      ctx: Contexto = Depends(requer_permissao("reservas.editar"))) -> dict:
-    """Passa a reserva para outro dia, outra hora ou outro tamanho de grupo.
+    """Altera a reserva: dia, hora, pessoas e, desde 09/12/2026, nome, telefone, ocasião e observações.
+
+    🔑 Só dia, hora ou pessoas realocam a mesa; o resto muda sem tocar nela (e vale também para quem
+    já CHEGOU — a observação interna se corrige com a mesa ocupada).
 
     ⚠️ **Realoca a mesa, na mesma transação e com os dias travados.** O horário
     novo pode não caber na mesa antiga, e a mesa antiga pode já servir a outra
@@ -619,6 +622,12 @@ def remarcar_reserva(id_reserva: int, body: ReservaRemarcar,
         auditoria.registrar(cur, ctx.id_usuario, "reserva", id_reserva, "remarcar",
                             antes=r["antes"], depois=r["depois"] | {"mesas": r["mesas"]})
     de, para = r["antes"], r["depois"]
+    if not r["mudou_mesa"]:
+        rotulos = {"nome": "nome", "telefone": "telefone", "objetivo": "ocasião",
+                   "observacao_cliente": "observação do cliente", "observacao_interna": "observação interna"}
+        mudou = [rotulos[k] for k in rotulos if k in para]
+        return r | {"message": ("Reserva alterada: " + ", ".join(mudou) + ".") if mudou
+                    else "Nada mudou na reserva."}
     mudou_dia = de["data"] != para["data"]
     return r | {
         "message": ("Remarcada para "

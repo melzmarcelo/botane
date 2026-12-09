@@ -1806,3 +1806,19 @@ DESATIVADA. As filiais do `smoke_lojas_da_consulta` ligam o Portal e só são de
 desligada, as chaves de Reserva seguiam no catálogo e o `verificar.mjs` ("desligar tira as chaves da vitrine")
 falhava. Agora junta `unidades` e exige `u.ativo` — e uma loja que fechou também deixa de segurar as chaves.
 O oráculo do `smoke_reservas_config` segue a mesma regra.
+
+## Alterar a reserva (09/12/2026, 1.3.75)
+🔑 **Pedido do dono:** *"permitir alterar a reserva. deixar o usuario ajustar a reserva. o cliente pode entrar em
+contato pedindo ajuste de data, horario, pessoas..."*. O "remarcar" da agenda (dia, hora e pessoas) já existia; virou
+**alterar** e ganhou nome, telefone, objetivo, observação do cliente e observação interna — o mesmo `PUT /reservas/{id}`.
+- Só dia, hora ou pessoas realocam a mesa (regra antiga, com `ignorar`); o resto só grava (`_textos_alterados`).
+- Texto: não mandar mantém; mandar `null`/vazio APAGA — o serviço olha `model_fields_set`. Nome em branco é 422.
+- Quem já CHEGOU altera contato e observações (a interna se corrige com a mesa ocupada), não dia/hora/pessoas
+  (409 "não sentou", como antes). ENCERRADA, CANCELADA e NAO_COMPARECEU: 409.
+- ⚠️ **O lembrete da fila com a mesma chave** (`id:data:hora`): trocar telefone, nome ou só pessoas não mudava a chave
+  e o lembrete sairia com o dado velho (para o número antigo — já acontecia ao mudar só as pessoas). `reserva_mudou`
+  agora APAGA o da fila que diverge (telefone/nome/variáveis) e enfileira de novo; CANCELADA não serviria, o índice
+  único (evento + chave) barraria o novo. A confirmação já enviada não se repete.
+- Conector: `alterar_reserva` com os campos novos. Cobertura: `smoke_reservas_disponibilidade` (13c2),
+  `smoke_whatsapp` (telefone novo no lembrete) e `web/scripts/verificar-alterar-reserva.mjs` (monta um salão de teste
+  com uma mesa e o desativa no fim — a base local não tem mesa ativa).

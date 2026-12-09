@@ -7,6 +7,7 @@ import { Campo, Cartao } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { Reserva } from "@/lib/reservas";
 import EscolherHorario from "../escolher-horario";
+import { podeRemarcar } from "./status";
 
 /**
  * Os dois formulários da agenda — marcar e remarcar —, fora da página para ela
@@ -165,18 +166,39 @@ export function Remarcar({
   aoFechar: () => void;
   aoRemarcar: () => Promise<void>;
 }) {
+  // 🔑 (09/12/2026, pedido do dono: "o cliente pode entrar em contato pedindo ajuste de data, horário,
+  // pessoas...") Virou ALTERAR: além de dia, hora e pessoas, o contato, a ocasião e as observações.
+  // ⚠️ Quem já CHEGOU só muda o contato e as observações — a mesa dele é a que está ocupada.
   const aviso = useAviso();
+  const podeMesa = podeRemarcar(reserva.status);
   const [dia, setDia] = useState(diaAtual);
   const [pessoas, setPessoas] = useState(reserva.pessoas);
   const [hora, setHora] = useState(reserva.hora);
+  const [nome, setNome] = useState(reserva.nome);
+  const [telefone, setTelefone] = useState(reserva.telefone ?? "");
+  const [objetivo, setObjetivo] = useState(reserva.objetivo ?? "");
+  const [obsCliente, setObsCliente] = useState(reserva.observacao_cliente ?? "");
+  const [obsInterna, setObsInterna] = useState(reserva.observacao_interna ?? "");
   const [ocupado, setOcupado] = useState(false);
 
-  const mudou = dia !== diaAtual || pessoas !== reserva.pessoas || hora !== reserva.hora;
+  const mexeNaMesa = dia !== diaAtual || pessoas !== reserva.pessoas || hora !== reserva.hora;
+  // ⚠️ Só o que MUDA vai ao servidor: a auditoria registra exatamente o que a recepção trocou.
+  const textos: Record<string, string | null> = {};
+  const comparar = (chave: string, novo: string, antigo: string | null) => {
+    if ((novo.trim() || null) !== (antigo || null)) textos[chave] = novo.trim() || null;
+  };
+  comparar("nome", nome, reserva.nome);
+  comparar("telefone", telefone, reserva.telefone);
+  comparar("objetivo", objetivo, reserva.objetivo);
+  comparar("observacao_cliente", obsCliente, reserva.observacao_cliente);
+  comparar("observacao_interna", obsInterna, reserva.observacao_interna);
+  const mudou = mexeNaMesa || Object.keys(textos).length > 0;
+  const nomeOk = nome.trim().length >= 2;
 
-  async function remarcar() {
+  async function salvar() {
     setOcupado(true);
     try {
-      const corpo: Record<string, unknown> = {};
+      const corpo: Record<string, unknown> = { ...textos };
       if (dia !== diaAtual) corpo.data = dia;
       if (hora !== reserva.hora) corpo.hora = hora;
       if (pessoas !== reserva.pessoas) corpo.pessoas = pessoas;
@@ -186,7 +208,7 @@ export function Remarcar({
     } catch (e) {
       // ⚠️ Recusado, a reserva fica como estava — e o servidor diz isso na
       // mensagem. A tela não fecha: quem tentou ainda quer escolher outra hora.
-      aviso.erro(e instanceof Error ? e.message : "Não foi possível remarcar");
+      aviso.erro(e instanceof Error ? e.message : "Não foi possível alterar a reserva");
     } finally {
       setOcupado(false);
     }
@@ -194,62 +216,93 @@ export function Remarcar({
 
   return (
     <Cartao
-      titulo={`Remarcar a reserva de ${reserva.nome}`}
+      titulo={`Alterar a reserva de ${reserva.nome}`}
       descricao={`Hoje: ${reserva.hora}, ${reserva.pessoas} pessoa${
         reserva.pessoas === 1 ? "" : "s"
       }${reserva.mesas ? `, mesa ${reserva.mesas}` : ""}.`}
     >
-      <div className="flex flex-col gap-4">
-        <Campo
-          rotulo="Dia"
-          dica="mudando o dia, ela sai desta agenda e aparece na do dia novo"
-          className="max-w-[220px]"
-        >
-          <input
-            className="campo mono"
-            type="date"
-            aria-label="novo dia da reserva"
-            value={dia}
-            onChange={(e) => {
-              setDia(e.target.value || diaAtual);
-              // ⚠️ Dia novo, horários novos: manter o horário aceso prometeria
-              // uma vaga que ninguém consultou.
-              setHora("");
-            }}
-          />
-        </Campo>
+      <div className="flex flex-col gap-4" id="alterar-reserva">
+        {podeMesa && (
+          <>
+            <Campo
+              rotulo="Dia"
+              dica="mudando o dia, ela sai desta agenda e aparece na do dia novo"
+              className="max-w-[220px]"
+            >
+              <input
+                className="campo mono"
+                type="date"
+                aria-label="novo dia da reserva"
+                value={dia}
+                onChange={(e) => {
+                  setDia(e.target.value || diaAtual);
+                  // ⚠️ Dia novo, horários novos: manter o horário aceso prometeria
+                  // uma vaga que ninguém consultou.
+                  setHora("");
+                }}
+              />
+            </Campo>
 
-        <EscolherHorario
-          dia={dia}
-          pessoas={pessoas}
-          aoMudarPessoas={(n) => {
-            setPessoas(n);
-            setHora("");
-          }}
-          hora={hora}
-          aoMudarHora={setHora}
-          ignorar={reserva.id}
-        />
+            <EscolherHorario
+              dia={dia}
+              pessoas={pessoas}
+              aoMudarPessoas={(n) => {
+                setPessoas(n);
+                setHora("");
+              }}
+              hora={hora}
+              aoMudarHora={setHora}
+              ignorar={reserva.id}
+            />
+          </>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo rotulo="Nome de quem reserva">
+            <input className="campo" aria-label="nome de quem reserva" value={nome}
+                   onChange={(e) => setNome(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Telefone" dica="é por ele que a casa avisa">
+            <input className="campo mono" aria-label="telefone de quem reserva" value={telefone}
+                   onChange={(e) => setTelefone(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Objetivo" dica="almoço, comemoração…">
+            <input className="campo" aria-label="objetivo da reserva" value={objetivo}
+                   onChange={(e) => setObjetivo(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Pedido do cliente" dica="aniversário, cadeirinha…">
+            <input className="campo" aria-label="observação da reserva" value={obsCliente}
+                   onChange={(e) => setObsCliente(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Observação interna" dica="só a casa vê" className="sm:col-span-2">
+            <input className="campo" aria-label="observação interna da reserva" value={obsInterna}
+                   onChange={(e) => setObsInterna(e.target.value)} />
+          </Campo>
+        </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <button
             className="btn btn-primario"
-            aria-busy={ocupado} disabled={ocupado || !hora || !mudou}
-            onClick={() => void remarcar()}
+            aria-busy={ocupado} disabled={ocupado || !mudou || (mexeNaMesa && !hora) || !nomeOk}
+            onClick={() => void salvar()}
           >
-            {!hora
+            {mexeNaMesa && !hora
               ? "Escolha um horário"
-              : mudou
-                ? "Remarcar"
-                : "Nada mudou ainda"}
+              : !nomeOk
+                ? "Falta o nome"
+                : mudou
+                  ? "Salvar alterações"
+                  : "Nada mudou ainda"}
           </button>
           <button className="link-acao" onClick={aoFechar}>
             cancelar
           </button>
-          <span className="text-[12.5px] text-suave">
-            A mesa é escolhida de novo pelo sistema — o horário novo pode não caber na mesa
-            de agora.
-          </span>
+          {mexeNaMesa && (
+            <span className="text-[12.5px] text-suave">
+              A mesa é escolhida de novo pelo sistema — o horário novo pode não caber na mesa
+              de agora.
+            </span>
+          )}
         </div>
       </div>
     </Cartao>

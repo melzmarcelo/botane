@@ -561,13 +561,29 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
     disponibilidade tem o `ignorar` — e é o único chamador dele.
     """
     cur.execute(
-        """SELECT data, hora, pessoas, status, nome FROM reservas
-            WHERE id = %s AND id_unidade = %s""",
+        """SELECT data, hora, pessoas, status, nome, telefone, objetivo, observacao_cliente,
+                  observacao_interna FROM reservas
+            WHERE id = %s AND id_unidade = %s FOR UPDATE""",
         (id_reserva, id_unidade),
     )
     atual = cur.fetchone()
     if not atual:
         raise HTTPException(status_code=404, detail="Reserva não encontrada")
+    # 🔑 (09/12/2026) Contato, ocasião e observações mudam sem tocar na mesa.
+    textos = _textos_alterados(atual, corpo)
+    if not corpo.mexe_na_mesa():
+        if atual["status"] not in REMARCAVEIS + ("CHEGOU",):
+            raise HTTPException(
+                status_code=409,
+                detail=f"A reserva de {atual['nome']} está {atual['status']} e não se altera mais.")
+        if textos:
+            _gravar_textos(cur, id_reserva, textos)
+        cur.execute("""SELECT string_agg(m.nome, '+' ORDER BY m.nome) AS mesas FROM reserva_mesas rm
+                         JOIN mesas m ON m.id = rm.id_mesa WHERE rm.id_reserva = %s""", (id_reserva,))
+        mesas = (cur.fetchone()["mesas"] or "").split("+")
+        base = {"data": str(atual["data"]), "hora": _hm(atual["hora"]), "pessoas": atual["pessoas"]}
+        return {"id": id_reserva, "antes": base | {k: atual[k] for k in textos},
+                "depois": base | textos, "mesas": [m for m in mesas if m], "mudou_mesa": False}
     if atual["status"] not in REMARCAVEIS:
         raise HTTPException(
             status_code=409,
@@ -625,6 +641,8 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
         """UPDATE reservas SET data = %s, hora = %s, pessoas = %s WHERE id = %s""",
         (nova_data, nova_hora, novas_pessoas, id_reserva),
     )
+    if textos:
+        _gravar_textos(cur, id_reserva, textos)
     # ⚠️ As mesas são reescritas: a alocação é resultado do cálculo, não algo que
     # alguém escolheu — casar linha a linha só deixaria mesa órfã presa à reserva.
     cur.execute("DELETE FROM reserva_mesas WHERE id_reserva = %s", (id_reserva,))
@@ -636,11 +654,32 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
     return {
         "id": id_reserva,
         "antes": {"data": str(atual["data"]), "hora": _hm(atual["hora"]),
-                  "pessoas": atual["pessoas"]},
+                  "pessoas": atual["pessoas"]} | {k: atual[k] for k in textos},
         "depois": {"data": str(nova_data), "hora": _hm(nova_hora),
-                   "pessoas": novas_pessoas},
+                   "pessoas": novas_pessoas} | textos,
         "mesas": nomes,
+        "mudou_mesa": True,
     }
+
+
+_TEXTOS = ("nome", "telefone", "objetivo", "observacao_cliente", "observacao_interna")
+
+
+def _textos_alterados(atual, corpo) -> dict:
+    """Os campos de texto que vieram E mudaram. Vazio vira NULO (o nome não: o modelo já recusa)."""
+    novos = {}
+    for c in _TEXTOS:
+        if c not in corpo.model_fields_set:
+            continue
+        v = (getattr(corpo, c) or "").strip() or None
+        if v != atual[c]:
+            novos[c] = v
+    return novos
+
+
+def _gravar_textos(cur, id_reserva: int, textos: dict) -> None:
+    sets = ", ".join(f"{c} = %({c})s" for c in textos)
+    cur.execute(f"UPDATE reservas SET {sets} WHERE id = %(id)s", textos | {"id": id_reserva})
 
 
 def agenda(cur, id_unidade: int, dia: date) -> dict:

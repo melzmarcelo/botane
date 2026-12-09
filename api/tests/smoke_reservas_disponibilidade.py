@@ -410,13 +410,39 @@ linha = next(x for x in ag["reservas"] if x["id"] == rem["id"])
 checar("e a reserva continua inteira depois da recusa",
        linha["hora"] == "11:00" and linha["mesas"], linha)
 
+print("\n13c2. ALTERAR o contato e as observacoes (09/12/2026)")
+st, r = chamar("PUT", f"/reservas/{rem['id']}", {"nome": "Cliente Alterado", "objetivo": "aniversario",
+                                                 "observacao_cliente": "bolo"}, token)
+checar("alterar nome, ocasiao e pedido responde 200 sem mexer na mesa",
+       st == 200 and r.get("mudou_mesa") is False and r["depois"].get("nome") == "Cliente Alterado", (st, r))
+_st, ag = chamar("GET", f"/reservas/agenda?data={DIA_R + timedelta(days=7)}", token=token)
+linha = next(x for x in ag["reservas"] if x["id"] == rem["id"])
+checar("e a agenda mostra o novo, com a mesma mesa e a mesma hora",
+       linha["nome"] == "Cliente Alterado" and linha["objetivo"] == "aniversario"
+       and linha["observacao_cliente"] == "bolo" and linha["hora"] == "11:00" and linha["mesas"], linha)
+st, r = chamar("PUT", f"/reservas/{rem['id']}", {"observacao_cliente": ""}, token)
+_st, ag = chamar("GET", f"/reservas/agenda?data={DIA_R + timedelta(days=7)}", token=token)
+checar("texto vazio apaga a observacao", st == 200 and next(
+    x for x in ag["reservas"] if x["id"] == rem["id"])["observacao_cliente"] is None, (st, r))
+st, r = chamar("PUT", f"/reservas/{rem['id']}", {"nome": " "}, token)
+checar("o nome nao fica em branco", st == 422, (st, r))
+st, r = chamar("PUT", f"/reservas/{rem['id']}", {"pessoas": 2, "observacao_interna": "perto da janela"}, token)
+checar("pessoas e observacao juntas: realoca a mesa e grava a observacao",
+       st == 200 and r.get("mudou_mesa") is True and r["depois"].get("observacao_interna") == "perto da janela",
+       (st, r))
+st, r = chamar("PUT", f"/reservas/{rem['id']}", {"pessoas": linha["pessoas"]}, token)
+
 # 🔑 So o que ainda nao sentou se remarca: CHEGOU quer dizer que as pessoas
 # estao na mesa, e mudar o horario delas nao descreve nada que aconteca no salao.
 chamar("PUT", f"/reservas/{rem['id']}/status", {"status": "CHEGOU"}, token)
 st, r = chamar("PUT", f"/reservas/{rem['id']}", {"hora": "12:00"}, token)
 checar("quem ja chegou nao se remarca", st == 409, (st, r))
 checar("dizendo o porque", "sentou" in (r.get("detail") or "").lower(), r.get("detail"))
+st, r = chamar("PUT", f"/reservas/{rem['id']}", {"observacao_interna": "pediu a conta dividida"}, token)
+checar("mas quem ja chegou ainda tem a observacao corrigida", st == 200 and r.get("mudou_mesa") is False, (st, r))
 chamar("PUT", f"/reservas/{rem['id']}/status", {"status": "ENCERRADA"}, token)
+st, r = chamar("PUT", f"/reservas/{rem['id']}", {"observacao_interna": "depois"}, token)
+checar("encerrada nao se altera mais", st == 409, (st, r))
 
 
 print("\n13d. CONJUNTOS e os DIAS do salao decidem a mesa (migracao 109)")
