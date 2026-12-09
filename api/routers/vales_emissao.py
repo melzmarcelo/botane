@@ -30,10 +30,12 @@ def listar(resposta: Response,
            situacao: str | None = Query(None, pattern="^(AGUARDANDO|ATIVO|CANCELADO)$"),
            busca: str | None = Query(None, max_length=120),
            origem: str | None = Query(None, pattern="^(BALCAO|SITE|ANTIGO)$"),
+           # 🔑 (09/12/2026, pedido do dono) Quem quer o cartão físico ou online; NENHUM = não informado (199).
+           cartao: str | None = Query(None, pattern="^(FISICO|ONLINE|NENHUM)$"),
            limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
            ctx: Contexto = Depends(_VER)) -> list[dict]:
     with get_cursor() as cur:
-        sql, params = servico.consulta(_unidade(cur, ctx), situacao, busca, origem)
+        sql, params = servico.consulta(_unidade(cur, ctx), situacao, busca, origem, cartao)
         linhas = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
     return [servico.saida(dict(x)) for x in linhas]
 

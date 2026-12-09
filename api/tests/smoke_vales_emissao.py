@@ -805,6 +805,30 @@ st, d2 = chamar("GET", f"/exportar/vales/dados?{periodo}&situacao_vale=AGUARDAND
 checar("o filtro de situação chega ao relatório (só os aguardando)",
        st == 200 and d2["total"] >= 1 and d2["total"] < d["total"]
        and all("aguardando" in str(l) for l in d2["linhas"]), (st, d2.get("total"), d.get("total")))
+# 🔑 (09/12/2026, pedido do dono) O cartão físico ou online: filtro na lista e coluna no relatório.
+print("14. cartão físico ou online: filtro e relatório")
+marca_cartao = f"Cartao {marca}"
+vales_cartao = {}
+for qual in ("FISICO", "ONLINE", None):
+    st, r = chamar("POST", "/vales/emissoes",
+                   {"id_modelo": modelo, "valor": 500, "presenteia": marca_cartao, "recebe": None,
+                    "chave": PREFIXO + uuid.uuid4().hex[:8], **({"cartao": qual} if qual else {})}, token)
+    vales_cartao[qual or "NENHUM"] = r.get("id") if st in (200, 201) else None
+checar("emite com cartão físico, online e sem a escolha (a API aceita sem)",
+       all(vales_cartao.values()), vales_cartao)
+for qual, id_esperado in vales_cartao.items():
+    st, b, _h = pedir("GET", f"/vales/emissoes?busca={marca_cartao.replace(' ', '%20')}&cartao={qual}&limite=100",
+                      token=token)
+    ids = [x["id"] for x in json.loads(b)] if st == 200 else []
+    checar(f"o filtro cartao={qual} traz só o vale dele", ids == [id_esperado], (st, ids, id_esperado))
+checar("cartão fora da lista é recusado (422)",
+       pedir("GET", "/vales/emissoes?cartao=CORREIO", token=token)[0] == 422)
+st, d3 = chamar("GET", f"/exportar/vales/dados?{periodo}", token=token)
+cols3 = [c["chave"] for c in d3.get("colunas", [])]
+linhas_cartao = ({l[cols3.index("cartao")] for l in d3.get("linhas", []) if l[cols3.index("presenteia")] == marca_cartao}
+                 if st == 200 and "cartao" in cols3 else None)
+checar("o relatório tem a coluna Cartão, com físico, online e vazio",
+       linhas_cartao == {"físico", "online", ""}, (st, cols3, linhas_cartao))
 st, b, h = pedir("GET", f"/exportar/vales.pdf?{periodo}", token=token)
 texto_rel = "".join(pg.get_text() for pg in fitz.open(stream=b, filetype="pdf")) if st == 200 else ""
 checar("o PDF sai com os dois quadros (emitidos e usados)",

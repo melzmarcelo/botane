@@ -509,12 +509,14 @@ export default function PaginaEmissao() {
   const [lista, setLista] = useState<emissao.Vale[] | null>(null);
   const [situacao, setSituacao] = useState("");
   const [origem, setOrigem] = useState("");
+  // 🔑 (09/12/2026, pedido do dono) Físico, online ou não informado (vale de antes da pergunta, 199).
+  const [cartao, setCartao] = useState("");
   const [busca, setBusca] = useState("");
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState("");
   const [janela, setJanela] = useState<Janela | null>(null);
   const [imprimindo, setImprimindo] = useState(0);
-  const pag = usePaginacao("vales-emissao", { filtros: [situacao, origem, busca] });
+  const pag = usePaginacao("vales-emissao", { filtros: [situacao, origem, cartao, busca] });
   // O alerta "vale do site com comprovante" chega com ?situacao=AGUARDANDO.
   useEffect(() => {
     const s = new URLSearchParams(window.location.search).get("situacao");
@@ -527,7 +529,7 @@ export default function PaginaEmissao() {
     // ⚠️ Só a resposta do ÚLTIMO pedido vale: a de um filtro antigo, atrasada, não volta por cima.
     const este = ++pedido.current;
     try {
-      const r = await emissao.listar(pag.parametros, { situacao, busca, origem });
+      const r = await emissao.listar(pag.parametros, { situacao, busca, origem, cartao });
       if (este !== pedido.current) return;
       setLista(r.itens);
       pag.setTotal(r.total);
@@ -536,7 +538,7 @@ export default function PaginaEmissao() {
       if (este === pedido.current) setErro(frase(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, situacao, origem, busca, pag.offset, pag.porPagina]);
+  }, [pag.pronto, situacao, origem, cartao, busca, pag.offset, pag.porPagina]);
 
   useEffect(() => {
     const t = setTimeout(() => void carregar(), busca ? 300 : 0);
@@ -592,7 +594,7 @@ export default function PaginaEmissao() {
           </div>
         )}
       />
-      <div className="grid gap-3 sm:grid-cols-[240px_160px_minmax(0,360px)]">
+      <div className="grid gap-3 sm:grid-cols-[240px_160px_180px_minmax(0,360px)]">
         <Campo rotulo="Situação">
           <select className="campo" id="filtro-situacao" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
             <option value="">Todas</option>
@@ -609,6 +611,14 @@ export default function PaginaEmissao() {
             <option value="ANTIGO">Antes do sistema</option>
           </select>
         </Campo>
+        <Campo rotulo="Cartão">
+          <select className="campo" id="filtro-cartao" value={cartao} onChange={(e) => setCartao(e.target.value)}>
+            <option value="">Todos</option>
+            <option value="FISICO">Físico (impresso)</option>
+            <option value="ONLINE">Online (WhatsApp)</option>
+            <option value="NENHUM">Não informado</option>
+          </select>
+        </Campo>
         <Campo rotulo="Buscar">
           <input className="campo" id="filtro-busca" value={busca} maxLength={120} placeholder="Nome, modelo, cupom ou telefone"
                  onChange={(e) => setBusca(e.target.value)} />
@@ -618,7 +628,7 @@ export default function PaginaEmissao() {
       {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {!lista ? (!erro && <Carregando />) : !lista.length ? (
-        <Vazio>{situacao || busca || origem ? "Nenhum vale com esse filtro." : "Nenhum vale emitido ainda."}</Vazio>
+        <Vazio>{situacao || busca || origem || cartao ? "Nenhum vale com esse filtro." : "Nenhum vale emitido ainda."}</Vazio>
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2" aria-label="vales emitidos">
           {lista.map((v) => (
@@ -629,12 +639,18 @@ export default function PaginaEmissao() {
                 <span className="flex flex-wrap gap-1.5">
                 {v.origem === "SITE" && <Etiqueta cor="neutro">pelo site</Etiqueta>}
                 {v.origem === "ANTIGO" && <Etiqueta cor="neutro">antes do sistema</Etiqueta>}
-                {v.cartao && <Etiqueta cor="neutro">{v.cartao === "FISICO" ? "cartão físico" : "cartão online"}</Etiqueta>}
                 <Etiqueta cor={v.situacao === "CANCELADO" ? "neutro" : v.situacao === "ATIVO" && !v.vencido ? "erva" : "alerta"}>
                   {v.vencido ? "vencido" : emissao.ROTULO_SITUACAO[v.situacao]}
                 </Etiqueta>
                 </span>
               </div>
+              {/* 🔑 (09/12/2026, pedido do dono) A forma de envio na capa: é o que diz se a casa imprime e
+                  entrega o cartão ou manda pelo WhatsApp. Sem ela (antes da 199 ou à mão), "não informado". */}
+              <p className="text-[14px] font-semibold" data-forma-envio={v.cartao ?? "NENHUM"}>
+                {v.cartao === "FISICO" ? <>Cartão físico <span className="font-normal text-suave">· a casa imprime e entrega</span></>
+                  : v.cartao === "ONLINE" ? <>Cartão online <span className="font-normal text-suave">· vai pelo WhatsApp</span></>
+                  : <span className="font-normal text-suave">Forma de envio não informada</span>}
+              </p>
               <p className="break-words">
                 {v.presenteia ?? <span className="text-suave">Sem nome de quem presenteia</span>}
                 {v.recebe && <> <span className="text-suave">para</span> {v.recebe}</>}

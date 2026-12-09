@@ -2567,7 +2567,7 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
     # 🔑 (177) O vale ANTIGO conta no dia em que foi VENDIDO, não no dia em que foi cadastrado.
     sql = f"""SELECT v.id, v.criado_em, v.vendido_em, m.nome AS modelo, v.origem, v.situacao, v.valor, v.valor_pago,
                      v.forma_pagamento, v.cupom, v.presenteia, v.recebe, v.comprador, v.confirmado_em,
-                     v.validade, v.codigo, {SALDO_SQL} AS saldo
+                     v.validade, v.codigo, v.cartao, {SALDO_SQL} AS saldo
                 FROM vales v JOIN vale_modelos m ON m.id = v.id_modelo
                WHERE v.id_unidade = %s
                  AND (coalesce(v.vendido_em, v.criado_em::date) BETWEEN %s AND %s
@@ -2589,6 +2589,8 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
             "emitido": (r["vendido_em"].strftime("%d/%m/%Y") if r["vendido_em"]
                         else r["criado_em"].strftime("%d/%m/%Y %H:%M")), "modelo": r["modelo"],
             "origem": {"SITE": "site", "ANTIGO": "antes do sistema"}.get(r["origem"], "balcão"),
+            # 🔑 (09/12/2026, pedido do dono) O cartão que o cliente quer (199); vazio = não informado.
+            "cartao": {"FISICO": "físico", "ONLINE": "online"}.get(r["cartao"] or ""),
             "situacao": ("vencido" if pago and r["validade"] < hoje else _SITUACAO_VALE[r["situacao"]]),
             "valor": cem(r["valor"]), "valor_pago": cem(r["valor_pago"]),
             "forma": emissao.FORMAS.get(r["forma_pagamento"] or "", ""), "cupom": r["cupom"],
@@ -2644,7 +2646,7 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
     return Saida(
         emitidos,
         [("emitido", "Emitido em"), ("codigo", "Código"), ("modelo", "Vale"), ("origem", "Origem"),
-         ("situacao", "Situação"), ("valor", "Valor"), ("valor_pago", "Pago"), ("forma", "Forma"),
+         ("cartao", "Cartão"), ("situacao", "Situação"), ("valor", "Valor"), ("valor_pago", "Pago"), ("forma", "Forma"),
          ("cupom", "Cupom da venda"), ("presenteia", "De"), ("recebe", "Para"), ("confirmado", "Pago em"),
          ("validade", "Usar até"), ("usado", "Usado"), ("saldo", "Saldo")],
         f"Vales emitidos e usados — {_intervalo(inicio, fim)}",

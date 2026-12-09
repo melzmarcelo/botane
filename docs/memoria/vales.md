@@ -306,3 +306,16 @@ opção no app de reserva também"*. Coluna `vales.cartao` (FISICO | ONLINE; NUL
 cadastrado à mão). Na emissão do balcão a escolha é obrigatória (o botão Emitir trava sem ela); no app também
 ("Escolha se quer o cartão online ou físico."). A API aceita sem (opcional), para não quebrar quem chama sem o campo.
 A lista mostra a etiqueta "cartão físico"/"cartão online". ⚠️ Promovida sem bateria, por ordem do dono.
+
+## Cartão: filtro, capa e relatório (09/12/2026, 1.3.67, sem migração)
+🔑 Pedido do dono: *"faz o filtro e a coluna no relatório. Mas na própria tela, na listagem de todos os vales, poderia
+ter na capa a forma de envio"*.
+- **Filtro** "Cartão" na Emissão (`#filtro-cartao`): Todos / Físico / Online / Não informado. API:
+  `GET /vales/emissoes?cartao=FISICO|ONLINE|NENHUM` (NENHUM = `cartao IS NULL`, vale de antes da 199 ou à mão).
+- **Capa:** a etiqueta pequena saiu; cada vale tem logo abaixo do valor a linha `[data-forma-envio]`: "Cartão físico ·
+  a casa imprime e entrega", "Cartão online · vai pelo WhatsApp" ou "Forma de envio não informada".
+- **Relatório de vales:** coluna "Cartão" (físico / online / vazio) depois da Origem.
+- 🔴 **A 1.3.65 tinha quebrado duas suítes do navegador** (promovida sem bateria): `verificar-vales-emissao` e
+  `verificar-vales-desconto-antigos` esperavam o Emitir ligar sem a escolha do cartão. Corrigidas aqui.
+- Cobertura: `smoke_vales_emissao` (182, seção 14), `verificar-vales-emissao.mjs` (51),
+  `verificar-vales-desconto-antigos.mjs` (10), `smoke_vales_desconto_antigos` (31).

@@ -85,10 +85,11 @@ export const FORMAS: { v: FormaDePagamento; r: string }[] = [
 /** 177: a forma do vale antigo (não se escolhe na confirmação). */
 export const ROTULO_ANTERIOR = "Antes do sistema";
 
-export function listar(parametros: Record<string, string>, filtros: { situacao: string; busca: string; origem?: string }) {
+export function listar(parametros: Record<string, string>, filtros: { situacao: string; busca: string; origem?: string; cartao?: string }) {
   const q = new URLSearchParams(parametros);
   if (filtros.situacao) q.set("situacao", filtros.situacao);
   if (filtros.origem) q.set("origem", filtros.origem);
+  if (filtros.cartao) q.set("cartao", filtros.cartao);
   if (filtros.busca.trim()) q.set("busca", filtros.busca.trim());
   return api.listar<Vale>(`/vales/emissoes?${q}`);
 }

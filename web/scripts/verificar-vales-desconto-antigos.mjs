@@ -105,6 +105,8 @@ try {
   checar("o botão do valor diz quanto se paga (paga R$ 90,00)",
     /paga\s*R\$\s*90,00/.test((await p.$eval('[data-valor="100"]', (b) => b.textContent)).replace(/\u00a0/g, " ")));
   await p.click('[data-valor="100"]');
+  // 🔑 199 (08/12/2026): a escolha do cartão é obrigatória no balcão.
+  await p.click('#emitir-cartao [data-cartao="ONLINE"]');
   await p.click("#emitir-gravar");
   await p.waitForFunction(() => /Vale emitido/.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
   await p.waitForSelector('[data-emitido][data-situacao="AGUARDANDO"] [data-acao="confirmar"]', { timeout: 15000 });

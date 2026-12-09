@@ -94,7 +94,7 @@ def saida(v: dict) -> dict:
 
 
 def consulta(id_unidade: int, situacao: str | None, busca: str | None,
-             origem: str | None = None) -> tuple[str, list]:
+             origem: str | None = None, cartao: str | None = None) -> tuple[str, list]:
     """A lista, do mais novo para o mais antigo. ⚠️ Não busca pelo código: ele não é dado de lista.
 
     🔑 Os do site com comprovante e ainda sem confirmação vêm PRIMEIRO: é o cliente esperando.
@@ -106,6 +106,12 @@ def consulta(id_unidade: int, situacao: str | None, busca: str | None,
     if origem:
         sql += " AND v.origem = %s"
         params.append(origem)
+    # 🔑 (09/12/2026) NENHUM = o vale de antes da pergunta (199) ou cadastrado à mão.
+    if cartao == "NENHUM":
+        sql += " AND v.cartao IS NULL"
+    elif cartao:
+        sql += " AND v.cartao = %s"
+        params.append(cartao)
     if busca and busca.strip():
         termo = "%" + busca.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         # O cupom entra na busca: é como o caixa acha o vale vendido no PDV. E o telefone, pelos números.

@@ -127,12 +127,27 @@ try {
   await p.type("#emitir-presenteia", QUEM);
   await p.type("#emitir-recebe", "Beto");
   await p.type("#emitir-telefone", "(47) 99910-5033");
+  // 🔑 199 (08/12/2026): a escolha do cartão é obrigatória no balcão.
+  checar("sem escolher o cartão, Emitir fica desligado", await p.$eval("#emitir-gravar", (b) => b.disabled));
+  await p.click('#emitir-cartao [data-cartao="FISICO"]');
   checar("com tudo preenchido, Emitir liga", !(await p.$eval("#emitir-gravar", (b) => b.disabled)));
   await p.click("#emitir-gravar");
   await p.waitForFunction(() => /Vale emitido/.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
   await p.waitForSelector(cartao("AGUARDANDO"), { timeout: 15000 }).catch(() => {});
   const aguardando = await p.$(cartao("AGUARDANDO"));
   checar("o vale aparece aguardando pagamento", !!aguardando);
+  // 🔑 (09/12/2026, pedido do dono) A forma de envio na capa do vale, e o filtro por ela.
+  checar("a capa mostra a forma de envio (cartão físico)",
+    !!aguardando && await aguardando.$eval("[data-forma-envio]", (e) => e.dataset.formaEnvio === "FISICO"
+      && /Cartão físico/.test(e.innerText)).catch(() => false));
+  await p.select("#filtro-cartao", "ONLINE");
+  await p.waitForFunction(() => /Nenhum vale com esse filtro/.test(document.body.innerText), { timeout: 10000 }).catch(() => {});
+  checar("o filtro Cartão: online esconde o vale físico", !(await p.$("[data-emitido]")));
+  await p.select("#filtro-cartao", "FISICO");
+  await p.waitForSelector(cartao("AGUARDANDO"), { timeout: 10000 }).catch(() => {});
+  checar("e Cartão: físico mostra de novo", !!(await p.$(cartao("AGUARDANDO"))));
+  await p.select("#filtro-cartao", "");
+  await new Promise((r) => setTimeout(r, 900));
   checar("sem código e sem Imprimir antes do pagamento",
     !!aguardando && await aguardando.evaluate((e) => !/Código terminado/.test(e.innerText) && !e.querySelector('[data-acao="imprimir"]')));
 
@@ -243,6 +258,7 @@ try {
   await p.waitForSelector('[data-valor="50"]');
   await p.click('[data-valor="50"]');
   await p.type("#emitir-presenteia", `${QUEM} dois`);
+  await p.click('#emitir-cartao [data-cartao="ONLINE"]');
   await p.click("#emitir-gravar");
   await p.waitForSelector(cartao("AGUARDANDO"), { timeout: 15000 });
   await p.click(`${cartao("AGUARDANDO")} [data-acao="cancelar"]`);
@@ -261,6 +277,7 @@ try {
   await p.waitForSelector('[data-valor="50"]');
   await p.click('[data-valor="50"]');
   // No balcão, sem quem presenteia (opcional desde 02/12/2026); quem recebe deixa a busca achar.
+  await p.click('#emitir-cartao [data-cartao="ONLINE"]');
   checar("Emitir liga sem quem presenteia", !(await p.$eval("#emitir-gravar", (b) => b.disabled)));
   await p.type("#emitir-recebe", `${QUEM} balcao`);
   await p.click("#emitir-gravar");
