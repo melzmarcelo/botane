@@ -1218,3 +1218,8 @@ e-mail. E criar um Recebidos, com os whatsapp recebidos."*
   ENVIANDO preso há >10 min volta à FILA. Rota `GET /unidades/{id}/whatsapp/emails` (admin.unidades).
 - Cobertura: `smoke_notificacoes_loja` (37: 1b e 3 novas; a 3 só roda com SMTP simulado) e
   `verificar-notificacoes-loja.mjs` (14: redirecionamento, e-mail com destino por aviso, Envios e Recebidos).
+
+## O alerta de comprovante de vale troca de modelo na Meta (1.3.70, 09/12/2026, sem migração)
+A Meta reclassificou `botane_loja_vale_comprovante` como **Marketing** ("vale(s) vendido(s)…" soou a venda). Por decisão
+do dono (08/12), o alerta `vales.comprovante` passou a sair pelo `botane_loja_vale_conferir` (Utilidade, aprovado), com o
+texto de conferência de pagamento — idêntico ao aprovado. ⚠️ Excluir o antigo na Meta só DEPOIS desta versão estar no ar.

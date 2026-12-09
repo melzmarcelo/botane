@@ -98,9 +98,11 @@ MODELOS: dict[str, dict] = {
     "compras.ordem_a_comprar": {"modelo": "botane_loja_ordem_comprar",
                                 "texto": _ALERTA + "item(ns) aprovados da ordem de compra aguardam a compra. Registre a "
                                                    "compra no sistema."},
-    "vales.comprovante": {"modelo": "botane_loja_vale_comprovante",
-                          "texto": _ALERTA + "vale(s) vendido(s) pelo site têm comprovante de pagamento para conferir. "
-                                             "Confira no sistema."},
+    # ⚠️ (08/12/2026) O `botane_loja_vale_comprovante` ("vale(s) vendido(s) pelo site…") a Meta RECLASSIFICOU como
+    # Marketing — o "vendido" soa a venda. Reescrito como conferência de pagamento, num modelo novo (decisão do dono).
+    "vales.comprovante": {"modelo": "botane_loja_vale_conferir",
+                          "texto": _ALERTA + "comprovante(s) de pagamento de vale-presente aguardam a conferência da "
+                                             "equipe. Confirme cada pagamento na emissão de vales do sistema."},
     "pedidos.parados": {"modelo": "botane_loja_pedido_parado",
                         "texto": _ALERTA + "pedido(s) do site aguardam confirmação há mais de 15 minutos. Responda no "
                                            "painel de pedidos."},
