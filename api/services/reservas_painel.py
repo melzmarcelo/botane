@@ -35,11 +35,14 @@ def inicio_do_periodo(hoje: date, meses: int) -> date:
     return date(m // 12, m % 12 + 1, 1)
 
 
-def painel(cur, id_unidade: int, meses: int, grupo_pessoas: int) -> dict:
+def painel(cur, lojas: int | list[int], meses: int, grupo_pessoas: int) -> dict:
+    """🔑 (09/12/2026, pedido do dono) `lojas`: a do seletor, outra, ou a rede (`seguranca.lojas_da_consulta`).
+    Com mais de uma, `por_loja` compara as lojas no mesmo período. Aceita um id só (quem chama de fora da rota)."""
+    lojas = lojas if isinstance(lojas, list) else [lojas]
     cur.execute("SELECT current_date AS hoje")
     hoje = cur.fetchone()["hoje"]
     de = inicio_do_periodo(hoje, meses)
-    p = {"u": id_unidade, "de": de, "grupo": grupo_pessoas}
+    p = {"u": lojas, "de": de, "grupo": grupo_pessoas}
     base = f"""
         SELECT r.data, r.hora, r.pessoas, r.status, r.objetivo,
                r.status = 'NAO_COMPARECEU' AS faltou,
@@ -47,7 +50,7 @@ def painel(cur, id_unidade: int, meses: int, grupo_pessoas: int) -> dict:
                {FONE} AS fone, lower(trim(r.nome)) AS nome
           FROM reservas r
           {FONE_JUNTAS}
-         WHERE r.id_unidade = %(u)s AND r.data BETWEEN %(de)s AND current_date
+         WHERE r.id_unidade = ANY(%(u)s) AND r.data BETWEEN %(de)s AND current_date
            AND r.status IN {VALIDAS}"""
     soma = """count(*) AS reservas,
               coalesce(sum(pessoas) FILTER (WHERE NOT faltou), 0) AS pessoas,
@@ -65,7 +68,7 @@ def painel(cur, id_unidade: int, meses: int, grupo_pessoas: int) -> dict:
           FROM b""", p)
     r = dict(cur.fetchone())
     cur.execute("""SELECT count(*) AS n FROM reservas
-                    WHERE id_unidade = %(u)s AND status = 'CANCELADA'
+                    WHERE id_unidade = ANY(%(u)s) AND status = 'CANCELADA'
                       AND data BETWEEN %(de)s AND current_date""", p)
     r["canceladas"] = cur.fetchone()["n"]
 
@@ -89,6 +92,20 @@ def painel(cur, id_unidade: int, meses: int, grupo_pessoas: int) -> dict:
     cur.execute(f"""WITH b AS ({base})
         SELECT extract(hour FROM hora)::int AS hora, {soma} FROM b GROUP BY 1 ORDER BY 1""", p)
     por_hora = [dict(x) for x in cur.fetchall()]
+
+    por_loja = []
+    if len(lojas) > 1:
+        base_loja = base.replace("SELECT r.data,", "SELECT r.id_unidade, r.data,")
+        cur.execute(f"""WITH b AS ({base_loja})
+            SELECT u.id AS id_unidade, coalesce(u.apelido, u.nome) AS loja,
+                   count(b.data) AS reservas,
+                   coalesce(sum(b.pessoas) FILTER (WHERE NOT b.faltou), 0) AS pessoas,
+                   count(*) FILTER (WHERE b.faltou) AS faltas,
+                   count(*) FILTER (WHERE b.grupo) AS grupos
+              FROM unidades u LEFT JOIN b ON b.id_unidade = u.id
+             WHERE u.id = ANY(%(u)s)
+             GROUP BY u.id, u.apelido, u.nome, u.matriz ORDER BY u.matriz DESC, u.id""", p)
+        por_loja = [dict(x) for x in cur.fetchall()]
 
     vazio = {"reservas": 0, "pessoas": 0, "faltas": 0}
     meses_lista = []
@@ -119,11 +136,12 @@ def painel(cur, id_unidade: int, meses: int, grupo_pessoas: int) -> dict:
         "por_mes": meses_lista,
         "por_objetivo": _objetivos(objetivos),
         "por_hora": por_hora,
-        **_historia(cur, id_unidade, hoje),
+        **_historia(cur, lojas, hoje),
+        "lojas": lojas, "por_loja": por_loja,
     }
 
 
-def _historia(cur, id_unidade: int, hoje: date) -> dict:
+def _historia(cur, lojas: list[int], hoje: date) -> dict:
     """O ano contra ano e a sazonalidade — sobre a HISTÓRIA INTEIRA, não sobre o período.
 
     🔑 Pedido do dono (04/11/2026), o que faltava do BI do LeadsFood. Os dois olham só
@@ -134,12 +152,13 @@ def _historia(cur, id_unidade: int, hoje: date) -> dict:
     - **Sazonalidade**: a média de cada mês do calendário, do primeiro mês com reserva até o
       último fechado — com ZERO onde não houve reserva (mês vazio é o vale, não um buraco).
     """
+    lojas = lojas if isinstance(lojas, list) else [lojas]
     cur.execute(f"""
         SELECT to_char(data, 'YYYY-MM') AS mes, count(*) AS reservas,
                coalesce(sum(pessoas) FILTER (WHERE status <> 'NAO_COMPARECEU'), 0) AS pessoas
           FROM reservas
-         WHERE id_unidade = %s AND status IN {VALIDAS} AND data < %s
-         GROUP BY 1""", (id_unidade, hoje.replace(day=1)))
+         WHERE id_unidade = ANY(%s) AND status IN {VALIDAS} AND data < %s
+         GROUP BY 1""", (lojas, hoje.replace(day=1)))
     por_mes = {x["mes"]: {"reservas": int(x["reservas"]), "pessoas": int(x["pessoas"])}
                for x in cur.fetchall()}
     zero = {"reservas": 0, "pessoas": 0}

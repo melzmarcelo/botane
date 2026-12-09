@@ -21,7 +21,7 @@ from paginacao import pagina
 import relogio
 from relogio import agora_da_casa
 from routers.reservas import _unidade
-from seguranca import Contexto, requer_permissao
+from seguranca import Contexto, lojas_da_consulta, requer_permissao
 from services import fidelidade as servico
 from services import fidelidade_qr
 
@@ -197,22 +197,34 @@ def cancelar_codigo(id_pedido: int, ctx: Contexto = Depends(_OPERAR)) -> dict:
 # ⚠️ **Ver é do caixa (`operar`); mexer é da gerência (`configurar`)**: dar selo, tirar selo
 # e esticar validade é dar benefício de graça.
 
+def _lojas_do_painel(cur, ctx: Contexto, lojas: str | None) -> list[int] | None:
+    """Sem escolha = a rede inteira para quem enxerga todas (o de sempre); quem só enxerga algumas lojas vê só as
+    dele — o painel não pode somar loja que a pessoa não consulta."""
+    if not lojas or lojas == "todas":
+        return None if ctx.todas_unidades else lojas_da_consulta(cur, ctx, "todas")
+    return lojas_da_consulta(cur, ctx, lojas)
+
+
 @router.get("/painel/graficos")
 def graficos_do_programa(meses: int = Query(6, ge=1, le=24), dias: int = Query(14, ge=7, le=90),
+                         lojas: str | None = Query(None, max_length=200),
                          ctx: Contexto = Depends(_OPERAR)) -> dict:
     """Check-ins por mês e por dia, e quem mais vem (30 dias e sempre). Pedido do dono,
-    04/11/2026 — as contas estão em `services/fidelidade.graficos`."""
+    04/11/2026 — as contas estão em `services/fidelidade.graficos`.
+    🔑 (09/12/2026) `lojas`: sem ele, a REDE (o programa é da rede, e o painel sempre foi assim); com ele, só essas
+    lojas (`lojas_da_consulta` confere o acesso; "todas" = as que a pessoa enxerga)."""
     with get_cursor() as cur:
         _unidade(cur, ctx)
-        return servico.graficos(cur, meses, dias)
+        return servico.graficos(cur, meses, dias, lojas=_lojas_do_painel(cur, ctx, lojas))
 
 
 @router.get("/painel/resumo")
-def resumo_do_programa(ctx: Contexto = Depends(_OPERAR)) -> dict:
+def resumo_do_programa(lojas: str | None = Query(None, max_length=200),
+                       ctx: Contexto = Depends(_OPERAR)) -> dict:
     with get_cursor() as cur:
         _unidade(cur, ctx)
         cfg = servico.config(cur)
-        return servico.resumo(cur) | {"visitas_por_premio": cfg["visitas"],
+        return servico.resumo(cur, _lojas_do_painel(cur, ctx, lojas)) | {"visitas_por_premio": cfg["visitas"],
                                       "premio": cfg["premio"], "metodo": cfg["metodo"]}
 
 

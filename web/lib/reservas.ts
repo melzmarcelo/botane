@@ -257,12 +257,16 @@ export type PainelReservas = {
   };
   /** A média de cada mês do calendário sobre os meses fechados; `null` se o mês nunca passou. */
   sazonalidade: { mes: number; nome: string; anos: number; reservas: number | null; pessoas: number | null }[];
+  /** 🔑 (09/12/2026) As lojas somadas e, com mais de uma, cada uma lado a lado. */
+  lojas: number[];
+  por_loja: { id_unidade: number; loja: string; reservas: number; pessoas: number; faltas: number; grupos: number }[];
 };
 
 export type ContaMensal = { reservas: number; pessoas: number };
 
-export const verPainelReservas = (meses: number, grupoPessoas = 6) =>
-  api.get<PainelReservas>(`/reservas/painel?meses=${meses}&grupo_pessoas=${grupoPessoas}`);
+/** `lojas`: "" = a loja do seletor; "todas" = a rede; ou o id de outra loja. */
+export const verPainelReservas = (meses: number, grupoPessoas = 6, lojas = "") =>
+  api.get<PainelReservas>(`/reservas/painel?meses=${meses}&grupo_pessoas=${grupoPessoas}${lojas ? `&lojas=${encodeURIComponent(lojas)}` : ""}`);
 
 // ── Painel de clientes (04/11/2026) ──────────────────────────────────────────
 

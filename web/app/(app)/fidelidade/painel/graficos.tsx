@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { rotuloMes } from "@/app/(app)/reservas/painel/quadros";
 import { GraficoBarras, GraficoBarrasPareadas, type Barra } from "@/app/(app)/vendas/painel/graficos";
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
 import { Aviso, Cartao, Vazio } from "@/components/ui";
 import { graficosFidelidade, type ClienteDoTop, type GraficosFidelidade } from "@/lib/fidelidade";
 import { dataCurta } from "@/lib/datas";
@@ -17,17 +18,17 @@ import { inteiro } from "@/lib/numeros";
  * sempre. Check-in é a VISITA (o selo manual não conta); as contas estão em
  * `services/fidelidade.graficos`. O nome no ranking abre a ficha do participante.
  */
-export default function GraficosDaFidelidade({ aoAbrir }: { aoAbrir: (id: number) => void }) {
+export default function GraficosDaFidelidade({ aoAbrir, lojas = "" }: { aoAbrir: (id: number) => void; lojas?: string }) {
   const [g, setG] = useState<GraficosFidelidade | null>(null);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
     let vivo = true;
-    graficosFidelidade()
+    graficosFidelidade(lojas)
       .then((r) => vivo && setG(r))
       .catch((e) => vivo && setErro(e instanceof Error ? e.message : "Falha ao carregar os gráficos"));
     return () => { vivo = false; };
-  }, []);
+  }, [lojas]);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
   if (!g) return null;
@@ -40,6 +41,11 @@ export default function GraficosDaFidelidade({ aoAbrir }: { aoAbrir: (id: number
   });
 
   return (
+    <>
+    <ComparacaoPorLoja linhas={g.por_loja} descricao="Check-ins (visitas com selo) feitos em cada loja."
+                       colunas={[{ chave: "checkins", rotulo: "Check-ins no período" },
+                                 { chave: "clientes", rotulo: "Clientes diferentes" },
+                                 { chave: "checkins_dias", rotulo: "Check-ins nos últimos dias" }]} />
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 [&>*]:min-w-0" id="fidelidade-graficos">
       <Cartao titulo="Check-ins por mês"
               descricao="Visitas com selo e quantos clientes diferentes vieram. O último mês ainda está em andamento.">
@@ -64,6 +70,7 @@ export default function GraficosDaFidelidade({ aoAbrir }: { aoAbrir: (id: number
       <Ranking titulo="Quem mais veio (desde sempre)" lista={g.top_sempre} aoAbrir={aoAbrir} id="top-sempre"
                nota="Desde sempre = no Botané, mais os selos em aberto trazidos do LeadsFood." />
     </div>
+    </>
   );
 }
 

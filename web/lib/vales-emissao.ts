@@ -12,6 +12,9 @@ export type FormaDePagamento = "PIX" | "DINHEIRO" | "CREDITO" | "DEBITO" | "PDV"
 
 export type Vale = {
   id: number;
+  /** 🔑 (09/12/2026) De que loja é o vale — aparece na capa quando a lista mostra outra loja ou a rede. */
+  id_unidade: number;
+  loja: string;
   id_modelo: number;
   modelo: string;
   situacao: SituacaoDoVale;
@@ -85,8 +88,11 @@ export const FORMAS: { v: FormaDePagamento; r: string }[] = [
 /** 177: a forma do vale antigo (não se escolhe na confirmação). */
 export const ROTULO_ANTERIOR = "Antes do sistema";
 
-export function listar(parametros: Record<string, string>, filtros: { situacao: string; busca: string; origem?: string; cartao?: string }) {
+export function listar(parametros: Record<string, string>,
+                       filtros: { situacao: string; busca: string; origem?: string; cartao?: string; lojas?: string }) {
   const q = new URLSearchParams(parametros);
+  // 🔑 (09/12/2026) "" = a loja do seletor; "todas" = a rede; ou o id de outra loja.
+  if (filtros.lojas) q.set("lojas", filtros.lojas);
   if (filtros.situacao) q.set("situacao", filtros.situacao);
   if (filtros.origem) q.set("origem", filtros.origem);
   if (filtros.cartao) q.set("cartao", filtros.cartao);

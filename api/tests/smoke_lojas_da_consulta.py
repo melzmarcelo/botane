@@ -27,6 +27,7 @@ JANELA = "inicio=2020-01-01&fim=2020-01-31"
 ok = 0
 falhas: list[str] = []
 SESSOES: list[str] = []
+CLIENTES: list[int] = []
 
 
 def checar(nome, cond, detalhe=""):
@@ -67,6 +68,11 @@ def _desativar_filiais_de_teste():
     if SESSOES:
         with get_cursor() as cur:
             cur.execute("DELETE FROM app_eventos WHERE sessao = ANY(%s::uuid[])", (SESSOES,))
+    if CLIENTES:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM fidelidade_checkins WHERE id_cliente = ANY(%s)", (CLIENTES,))
+            cur.execute("DELETE FROM reserva_clientes WHERE id = ANY(%s)", (CLIENTES,))
+        CLIENTES.clear()
 
 
 atexit.register(_desativar_filiais_de_teste)
@@ -148,6 +154,93 @@ try:
     resumo = dict((d or {}).get("resumo", []))
     checar("sem escolha: a loja do seletor", st == 200 and str(resumo.get("Visitas")) == "3"
            and "Loja" in resumo, (st, resumo))
+
+    # As telas de prioridade alta (09/12/2026). ⚠️ A base tem dado de verdade na matriz: as contas comparam
+    # "a rede = a matriz + o que esta suíte gravou na filial", e não números absolutos.
+    print("\n5. Reservas ▸ Painel")
+    with get_cursor() as cur:
+        for pessoas, status in ((4, "ENCERRADA"), (8, "NAO_COMPARECEU")):
+            cur.execute("""INSERT INTO reservas (id_unidade, data, hora, pessoas, status, nome)
+                           VALUES (%s, current_date - 1, '12:00', %s, %s, 'Teste lojas da consulta')""",
+                        (FILIAL, pessoas, status))
+    _, so_m = chamar("GET", "/reservas/painel?meses=3", token=token)
+    st, so_f = chamar("GET", f"/reservas/painel?meses=3&lojas={FILIAL}", token=token)
+    checar("outra loja: só as 2 reservas da filial (4 pessoas, 1 falta)",
+           st == 200 and so_f["resumo"]["reservas"] == 2 and so_f["resumo"]["pessoas"] == 4
+           and so_f["resumo"]["faltas"] == 1 and so_f["por_loja"] == [], (st, (so_f or {}).get("resumo")))
+    st, rede = chamar("GET", "/reservas/painel?meses=3&lojas=todas", token=token)
+    pl = {x["id_unidade"]: x for x in (rede or {}).get("por_loja", [])}
+    checar("a rede soma a matriz e a filial, e compara as duas",
+           st == 200 and rede["resumo"]["reservas"] == so_m["resumo"]["reservas"] + 2
+           and pl.get(FILIAL, {}).get("reservas") == 2 and pl.get(MATRIZ, {}).get("reservas") == so_m["resumo"]["reservas"],
+           (st, (rede or {}).get("resumo"), pl))
+
+    print("\n6. Vales ▸ Emissão")
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO vale_modelos (id_unidade, nome, vigencia_de) VALUES (%s, 'Modelo teste', current_date)
+                       RETURNING id""", (FILIAL,))
+        id_modelo = cur.fetchone()["id"]
+        cur.execute("""INSERT INTO vales (id_unidade, id_modelo, valor, validade_meses, chave, presenteia, criado_por)
+                       VALUES (%s, %s, 50, 6, %s, 'Teste lojas da consulta',
+                               (SELECT id FROM usuarios ORDER BY id LIMIT 1)) RETURNING id""",
+                    (FILIAL, id_modelo, uuid.uuid4().hex))
+        id_vale = cur.fetchone()["id"]
+    st, vm = chamar("GET", "/vales/emissoes?limite=100", token=token)
+    checar("sem escolha: o vale da filial NÃO aparece", st == 200 and all(v["id"] != id_vale for v in vm), st)
+    st, vf = chamar("GET", f"/vales/emissoes?lojas={FILIAL}", token=token)
+    checar("outra loja: o vale da filial, com o nome da loja",
+           st == 200 and [v["id"] for v in vf] == [id_vale] and vf[0]["loja"] == f"LC{marca}"
+           and vf[0]["id_unidade"] == FILIAL, (st, vf))
+    st, v = chamar("POST", f"/vales/emissoes/{id_vale}/cancelar", {"motivo": "teste de outra loja"}, token=token)
+    checar("cancelar o vale da filial estando na matriz age na loja DO VALE",
+           st == 200 and v.get("situacao") == "CANCELADO", (st, v))
+    st, d = chamar("GET", "/exportar/vales/dados?lojas=todas&inicio=2000-01-01&fim=2100-12-31", token=token)
+    resumo = dict((d or {}).get("resumo", []))
+    checar("o relatório dos vales na rede diz as lojas e tem a coluna Loja",
+           st == 200 and "Lojas" in resumo and "loja" in [c["chave"] for c in (d or {}).get("colunas", [])], (st, resumo,
+           (d or {}).get("colunas")))
+
+    print("\n7. Pedidos ▸ Lista")
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO pedidos (id_unidade, numero, nome, telefone, forma_pagamento, modo, para_quando, total,
+                                            chave, situacao)
+                       VALUES (%s, 1, 'Teste lojas da consulta', '47999990000', 'RETIRADA', 'RETIRADA', now(), 30,
+                               %s, 'NOVO') RETURNING id""",
+                    (FILIAL, uuid.uuid4().hex))
+        id_pedido = cur.fetchone()["id"]
+    st, pm = chamar("GET", "/pedidos?situacao=todos&limite=200", token=token)
+    checar("sem escolha: o pedido da filial NÃO aparece", st == 200 and all(p["id"] != id_pedido for p in pm), st)
+    st, pr = chamar("GET", "/pedidos?situacao=todos&lojas=todas&limite=200", token=token)
+    meu = [p for p in (pr or []) if p["id"] == id_pedido]
+    checar("na rede: o pedido da filial, com a loja", st == 200 and meu and meu[0]["loja"] == f"LC{marca}", (st, meu))
+    st, p = chamar("GET", f"/pedidos/{id_pedido}", token=token)
+    checar("abrir o pedido da filial estando na matriz (loja DO pedido)", st == 200 and p.get("id") == id_pedido, st)
+    st, d = chamar("GET", "/exportar/pedidos/dados?lojas=todas&inicio=2000-01-01&fim=2100-12-31", token=token)
+    resumo = dict((d or {}).get("resumo", []))
+    checar("o relatório de pedidos na rede diz as lojas e tem a coluna Loja",
+           st == 200 and "Lojas" in resumo and "loja" in [c["chave"] for c in (d or {}).get("colunas", [])], (st, resumo))
+
+    print("\n8. Fidelidade ▸ Painel")
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO reserva_clientes (telefone, nome) VALUES (%s, 'Teste lojas da consulta')
+                       RETURNING id""", ("479" + uuid.uuid4().hex[:8].translate(str.maketrans("abcdef", "123456")),))
+        id_cliente = cur.fetchone()["id"]
+        CLIENTES.append(id_cliente)
+        cur.execute("""INSERT INTO fidelidade_checkins (id_cliente, id_unidade, data)
+                       VALUES (%s, %s, (now() AT TIME ZONE 'America/Sao_Paulo')::date)""", (id_cliente, FILIAL))
+    st, rf = chamar("GET", f"/fidelidade/painel/resumo?lojas={FILIAL}", token=token)
+    checar("uma loja só: a visita de hoje da filial", st == 200 and rf["visitas_hoje"] == 1
+           and rf["participantes"] == 1, (st, rf))
+    _, rm = chamar("GET", f"/fidelidade/painel/resumo?lojas={MATRIZ}", token=token)
+    st, rr = chamar("GET", "/fidelidade/painel/resumo", token=token)
+    checar("sem escolha: a REDE (o de sempre) = matriz + filial",
+           st == 200 and rr["visitas_hoje"] == rm["visitas_hoje"] + 1, (st, rr, rm))
+    st, g = chamar("GET", "/fidelidade/painel/graficos", token=token)
+    gl = {x["id_unidade"]: x for x in (g or {}).get("por_loja", [])}
+    checar("os gráficos da rede comparam as lojas", st == 200 and gl.get(FILIAL, {}).get("checkins") == 1, (st, gl))
+    st, g = chamar("GET", f"/fidelidade/painel/graficos?lojas={FILIAL}", token=token)
+    checar("os gráficos de uma loja só, sem comparação",
+           st == 200 and g["por_loja"] == [] and sum(x["n"] for x in g["por_dia"]) == 1, (st, (g or {}).get("por_loja")))
 finally:
     _desativar_filiais_de_teste()
 

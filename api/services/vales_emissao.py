@@ -26,7 +26,8 @@ TAMANHO = 12
 FORMAS = {"PIX": "Pix", "DINHEIRO": "Dinheiro", "CREDITO": "Crédito", "DEBITO": "Débito", "PDV": "PDV",
          "ANTERIOR": "Antes do sistema"}  # 177: o vale antigo, vendido antes do cadastro
 
-_SQL = """SELECT v.id, v.id_unidade, v.id_modelo, m.nome AS modelo, v.situacao, v.valor, v.validade_meses,
+_SQL = """SELECT v.id, v.id_unidade, (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = v.id_unidade) AS loja,
+                 v.id_modelo, m.nome AS modelo, v.situacao, v.valor, v.validade_meses,
                  v.presenteia, v.recebe, v.codigo, v.validade, v.valor_pago, v.forma_pagamento, v.cupom,
                  v.confirmado_em, uc.nome AS confirmado_por, v.motivo, v.cancelado_em,
                  v.telefone, v.enviado_em, uv.nome AS enviado_por, v.cartao,
@@ -93,13 +94,14 @@ def saida(v: dict) -> dict:
             "codigo_final": codigo[-4:] if codigo else None, "vencido": vencido}
 
 
-def consulta(id_unidade: int, situacao: str | None, busca: str | None,
+def consulta(lojas: int | list[int], situacao: str | None, busca: str | None,
              origem: str | None = None, cartao: str | None = None) -> tuple[str, list]:
     """A lista, do mais novo para o mais antigo. ⚠️ Não busca pelo código: ele não é dado de lista.
 
     🔑 Os do site com comprovante e ainda sem confirmação vêm PRIMEIRO: é o cliente esperando.
     """
-    sql, params = f"{_SQL} WHERE v.id_unidade = %s", [id_unidade]
+    # 🔑 (09/12/2026) Uma loja ou várias (a rede): `lojas_da_consulta`.
+    sql, params = f"{_SQL} WHERE v.id_unidade = ANY(%s)", [lojas if isinstance(lojas, list) else [lojas]]
     if situacao:
         sql += " AND v.situacao = %s"
         params.append(situacao)

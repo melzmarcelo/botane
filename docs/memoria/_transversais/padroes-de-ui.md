@@ -854,7 +854,16 @@ precisam é só de um teto de altura.
   `todas` ou ids; cada um passa por `ve_unidade`) + `components/escolha-de-lojas.tsx` com `useEstadoNaUrl("lojas")`.
   O relatório recebe o mesmo `lojas` (filtro genérico em `exportacoes._Filtros`, resolvido em `_com_as_lojas` como
   `_lojas_escolhidas`). ⚠️ Só leitura: gravar segue em `unidade_atual`. Primeira tela: Métricas do app.
-- Cobertura: `api/tests/smoke_lojas_da_consulta.py` (13) e `web/scripts/verificar-escopo-lojas.mjs` (19), ambas com
+- **1.3.72**: Reservas ▸ Painel, Vales ▸ Emissão, Pedidos ▸ Lista e Fidelidade ▸ Painel com a mesma escolha; Vales ▸
+  Uso só ganhou nota na faixa. 🔑 **Ação num item listado da rede age na loja DO ITEM** (`_loja_do_vale`,
+  `_loja_do_pedido`: lê o `id_unidade`, confere `ve_unidade`, 404 se não), não na do seletor — senão o vale da Raiz
+  dava "não encontrado" estando na Matriz. ⚠️ **Trocar `_unidade` por `lojas_da_consulta` perde a trava do módulo**
+  (o 409 "Portal não ligado"): chamar `_unidade(cur, ctx)` antes. O smoke_painel_reservas pegou isso.
+- Tela cujo padrão é a REDE (Fidelidade ▸ Painel): `padraoRede: true` em `escopo.ts` e `<EscolhaDeLojas vazio="rede">`
+  — aí "" = rede e a loja atual vira o id explícito. Na API, sem `lojas` = rede para quem enxerga todas; quem só vê
+  algumas recebe só as dele (`_lojas_do_painel`).
+- Teste da API com dado real na matriz: comparar "rede = matriz + o que a suíte gravou na filial", nunca absolutos.
+- Cobertura: `api/tests/smoke_lojas_da_consulta.py` (27) e `web/scripts/verificar-escopo-lojas.mjs` (29), ambas com
   filial de teste desativada no fim.
 
 ## Armadilhas já pagas

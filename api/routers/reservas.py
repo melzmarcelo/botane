@@ -460,6 +460,7 @@ def ver_plano_de_acao(
 @router.get("/painel")
 def ver_painel(meses: int = Query(12, ge=1, le=36),
                grupo_pessoas: int = Query(6, ge=2, le=99),
+               lojas: str | None = Query(None, max_length=200),
                ctx: Contexto = Depends(requer_permissao("reservas.ver"))) -> dict:
     """Como a agenda andou: dia da semana, mês, objetivo, horário e grupos grandes.
 
@@ -467,7 +468,10 @@ def ver_painel(meses: int = Query(12, ge=1, le=36),
     definições (válida, pessoas que passaram, no-show) estão em `services/reservas_painel.py`.
     """
     with get_cursor() as cur:
-        return painel_reservas.painel(cur, _unidade(cur, ctx), meses, grupo_pessoas)
+        # 🔑 (09/12/2026) Outra loja ou a rede, sem trocar o seletor (`?lojas=`). ⚠️ A loja do seletor continua
+        # tendo de ter o Portal ligado (o 409 de sempre): `_unidade` antes de olhar as outras.
+        _unidade(cur, ctx)
+        return painel_reservas.painel(cur, lojas_da_consulta(cur, ctx, lojas), meses, grupo_pessoas)
 
 
 @router.post("/importar-leadsfood")

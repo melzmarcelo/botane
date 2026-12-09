@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
+import { corDaLoja } from "@/lib/escopo";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
+import { useSessao } from "@/lib/sessao";
 import { COR, ROTULO, fone, listar, quando, reais, type PedidoResumo } from "@/lib/pedidos";
 
 /**
@@ -30,14 +33,19 @@ export default function ListaDePedidos() {
   const [situacao, setSituacao] = useEstadoNaUrl<string>("situacao", "abertos");
   const [dia, setDia] = useEstadoNaUrl<string>("dia", "");
   const [busca, setBusca] = useEstadoNaUrl<string>("busca", "");
+  // 🔑 (09/12/2026, pedido do dono) Os pedidos de outra loja ou da rede, sem trocar o seletor. Abrir e agir num
+  // pedido acontece na loja DO PEDIDO (a API confere); o link leva a loja no endereço para a faixa dizer qual é.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
+  const { eu, unidade } = useSessao();
+  const href = (p: PedidoResumo) => `/pedidos/${p.id}${p.id_unidade !== unidade ? `?lojas=${p.id_unidade}` : ""}`;
   const [lista, setLista] = useState<PedidoResumo[] | null>(null);
   const [erro, setErro] = useState("");
-  const pag = usePaginacao("pedidos", { filtros: [situacao, dia, busca] });
+  const pag = usePaginacao("pedidos", { filtros: [situacao, dia, busca, lojas] });
 
   const carregar = useCallback(async () => {
     if (!pag.pronto) return;
     try {
-      const r = await listar(pag.parametros, { situacao, dia, busca });
+      const r = await listar(pag.parametros, { situacao, dia, busca, lojas });
       setLista(r.itens);
       pag.setTotal(r.total);
       setErro("");
@@ -45,7 +53,7 @@ export default function ListaDePedidos() {
       setErro(e instanceof Error ? e.message : "Falha ao carregar os pedidos");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, situacao, dia, busca, pag.offset, pag.porPagina]);
+  }, [pag.pronto, situacao, dia, busca, lojas, pag.offset, pag.porPagina]);
 
   useEffect(() => {
     const t = setTimeout(() => void carregar(), busca ? 300 : 0);
@@ -63,7 +71,7 @@ export default function ListaDePedidos() {
             {/* 🔑 Os pedidos do período em PDF ou planilha (23/10/2026). O dia da tela,
                 quando escolhido, vira o período da janela. */}
             <BotaoExportar relatorio="pedidos" rotulo="Relatório de pedidos"
-                           iniciais={dia ? { inicio: dia, fim: dia } : {}} />
+                           iniciais={{ ...(dia ? { inicio: dia, fim: dia } : {}), lojas }} />
             <Link href="/pedidos/painel" className="btn btn-primario">Painel</Link>
           </div>
         }
@@ -71,6 +79,7 @@ export default function ListaDePedidos() {
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       <Cartao>
+        <div className="mb-3"><EscolhaDeLojas valor={lojas} aoMudar={setLojas} /></div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <label className="min-w-0 flex-1">
             <span className="rotulo-campo">Buscar</span>
@@ -99,6 +108,7 @@ export default function ListaDePedidos() {
             <table className="tabela">
               <thead>
                 <tr>
+                  {lojas && <th>Loja</th>}
                   <th className="w-[70px]">Nº</th>
                   <th>Cliente</th>
                   <th>Para quando</th>
@@ -109,10 +119,15 @@ export default function ListaDePedidos() {
               </thead>
               <tbody>
                 {lista.map((p) => (
-                  <tr key={p.id}>
-                    <td className="mono"><Link className="link-acao" href={`/pedidos/${p.id}`}>{p.numero}</Link></td>
+                  <tr key={p.id} data-pedido-loja={p.id_unidade}>
+                    {lojas && (
+                      <td className="text-[13px]">
+                        <span aria-hidden style={{ color: corDaLoja(p.id_unidade, eu?.unidades ?? []).forte }}>●</span> {p.loja}
+                      </td>
+                    )}
+                    <td className="mono"><Link className="link-acao" href={href(p)}>{p.numero}</Link></td>
                     <td>
-                      <Link className="link-acao" href={`/pedidos/${p.id}`}>{p.nome}</Link>
+                      <Link className="link-acao" href={href(p)}>{p.nome}</Link>
                       <span className="mono block text-[12px] text-suave">{fone(p.telefone)}</span>
                     </td>
                     <td className="mono text-[13px]">{quando(p.para_quando)}</td>

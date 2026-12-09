@@ -61,11 +61,11 @@ convite a gravar no lugar errado.
 
 | Prioridade | Tela | Observação |
 |---|---|---|
-| Alta | **Reservas ▸ Painel** | indicadores por período; soma direta |
-| Alta | **Vales ▸ Emissão** (lista e relatório) | ver os vales das duas lojas; ⚠️ confirmar pagamento, cobrar e editar um vale de outra loja precisam usar a loja DO VALE (hoje usam a do seletor) — ou ficar só leitura na rede |
-| Alta | **Vales ▸ Uso** (saldos e baixas) | idem |
-| Alta | **Pedidos ▸ Lista** (histórico) | o Painel de pedidos (operação ao vivo) fica por loja |
-| Alta | **Fidelidade ▸ Painel** | o programa já é da rede; os números ainda são da loja |
+| ✅ 1.3.72 | **Reservas ▸ Painel** | indicadores por período; soma direta; quadro "Por loja" na rede |
+| ✅ 1.3.72 | **Vales ▸ Emissão** (lista e relatório) | a lista mostra outra loja ou a rede, com a loja na capa; confirmar, cobrar, enviar, ver o código e cancelar agem na loja DO VALE (`_loja_do_vale`); emitir e cadastrar antigo seguem na loja do seletor; relatório com coluna Loja na rede |
+| ✅ 1.3.72 | **Vales ▸ Uso** (saldos e baixas) | ficou da loja: o uso é por código e o vale vale em todas; a faixa avisa que a baixa fica registrada nesta loja |
+| ✅ 1.3.72 | **Pedidos ▸ Lista** (histórico) | coluna Loja na rede; abrir e agir num pedido usa a loja DO PEDIDO (`_loja_do_pedido`); relatório com a mesma escolha; o Painel (operação ao vivo) fica por loja |
+| ✅ 1.3.72 | **Fidelidade ▸ Painel** | abre na REDE, como sempre (`padraoRede`); números e gráficos de uma loja só por escolha; quadro "Por loja"; a lista de participantes segue da rede |
 | Média | **Vendas ▸ Painel** | Rede ▸ Vendas já compara; aqui seria o painel completo de outra loja |
 | Média | **Financeiro ▸ Painel, Fluxo e Contas a pagar** | se as contas das duas lojas são pagas pela mesma empresa, a visão da rede é a que importa |
 | Média | **Etiquetas ▸ Painel de validades**, **Patrimônio** (lista e valor) | consulta; útil para quem cuida das duas lojas |

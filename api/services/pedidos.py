@@ -648,7 +648,9 @@ def _ligar_venda(cur, p: dict) -> dict:
 
 
 _LISTA = """
-    SELECT p.id, p.numero, p.nome, p.telefone, p.modo, p.endereco, p.para_quando,
+    SELECT p.id, p.id_unidade,
+           (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = p.id_unidade) AS loja,
+           p.numero, p.nome, p.telefone, p.modo, p.endereco, p.para_quando,
            p.forma_pagamento, p.total, p.situacao, p.motivo, p.alterado, p.lancado_pdv_em,
            p.cupom_pdv, p.id_venda, p.pago_em, p.pago_como, p.entregue_em, p.criado_em,
            p.origem, coalesce(m.nome, p.mesa_nome) AS mesa, s.nome AS salao,
@@ -679,8 +681,9 @@ def _linha(r: dict) -> dict:
                                  else "No caixa")}
 
 
-def listar(cur, id_unidade: int, situacao: str, dia: date | None, busca: str | None,
+def listar(cur, lojas: int | list[int], situacao: str, dia: date | None, busca: str | None,
            limite: int, offset: int, resposta) -> list[dict]:
+    """🔑 (09/12/2026) `lojas`: a do seletor, outra, ou a rede (`seguranca.lojas_da_consulta`)."""
     from paginacao import pagina
     if situacao not in _FILTROS:
         raise HTTPException(status_code=400, detail="Situação inválida")
@@ -691,11 +694,11 @@ def listar(cur, id_unidade: int, situacao: str, dia: date | None, busca: str | N
     linhas = pagina(
         cur,
         _LISTA + f"""
-         WHERE p.id_unidade = %s AND {_FILTROS[situacao]}
+         WHERE p.id_unidade = ANY(%s) AND {_FILTROS[situacao]}
            AND (%s::date IS NULL OR (p.para_quando AT TIME ZONE %s)::date = %s::date)
            AND (%s::text IS NULL OR p.nome ILIKE %s OR p.telefone ILIKE %s OR p.numero = %s)
          ORDER BY {ordem}""",
-        (id_unidade, dia, FUSO_DA_CASA, dia, termo, termo, termo, numero),
+        (lojas if isinstance(lojas, list) else [lojas], dia, FUSO_DA_CASA, dia, termo, termo, termo, numero),
         limite=limite, offset=offset, resposta=resposta)
     return [_linha(l) for l in linhas]
 

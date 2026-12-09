@@ -2562,20 +2562,24 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
     from services import vales_emissao as emissao
     from services.vales_uso import SALDO_SQL
     inicio, fim = _periodo(f)
+    # 🔑 (09/12/2026) A loja (ou a rede) escolhida na tela; sem escolha, a loja atual.
+    lojas = _lista(f.get("_lojas_escolhidas")) or [id_unidade]
+    rede = len(lojas) > 1
     situacoes = _lista(f.get("situacao_vale"))
     cem = lambda v: None if v is None else Decimal(str(v)).quantize(Decimal("0.01"))  # noqa: E731
     # 🔑 (177) O vale ANTIGO conta no dia em que foi VENDIDO, não no dia em que foi cadastrado.
     sql = f"""SELECT v.id, v.criado_em, v.vendido_em, m.nome AS modelo, v.origem, v.situacao, v.valor, v.valor_pago,
                      v.forma_pagamento, v.cupom, v.presenteia, v.recebe, v.comprador, v.confirmado_em,
-                     v.validade, v.codigo, v.cartao, {SALDO_SQL} AS saldo
+                     v.validade, v.codigo, v.cartao, {SALDO_SQL} AS saldo,
+                     (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = v.id_unidade) AS loja
                 FROM vales v JOIN vale_modelos m ON m.id = v.id_modelo
-               WHERE v.id_unidade = %s
+               WHERE v.id_unidade = ANY(%s)
                  AND (coalesce(v.vendido_em, v.criado_em::date) BETWEEN %s AND %s
                       OR (v.origem = 'ANTIGO' AND v.criado_em::date BETWEEN %s AND %s))"""
     # 🔑 (08/12/2026, pedido do dono: "o relatório não está listando os cadastrados à mão, antes do sistema") O antigo
     # entra TAMBÉM no período em que foi CADASTRADO — senão, vendido meses antes, não aparecia em relatório nenhum do
     # dia a dia. Nesse caso ele é listado, mas fica fora do "vendido/recebido" do período (o dinheiro entrou antes).
-    params: list = [id_unidade, inicio, fim, inicio, fim]
+    params: list = [lojas, inicio, fim, inicio, fim]
     if situacoes:
         sql += " AND v.situacao = ANY(%s)"
         params.append(situacoes)
@@ -2588,6 +2592,7 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
         emitidos.append({
             "emitido": (r["vendido_em"].strftime("%d/%m/%Y") if r["vendido_em"]
                         else r["criado_em"].strftime("%d/%m/%Y %H:%M")), "modelo": r["modelo"],
+            "loja": r["loja"],
             "origem": {"SITE": "site", "ANTIGO": "antes do sistema"}.get(r["origem"], "balcão"),
             # 🔑 (09/12/2026, pedido do dono) O cartão que o cliente quer (199); vazio = não informado.
             "cartao": {"FISICO": "físico", "ONLINE": "online"}.get(r["cartao"] or ""),
@@ -2603,26 +2608,27 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
             "_antigo": so_cadastro,
         })
     cur.execute("""SELECT b.criado_em, b.tipo, b.valor, b.cupom, b.motivo, v.codigo, m.nome AS modelo,
-                          coalesce(uv.apelido, uv.nome) AS loja_venda, us.nome AS quem
+                          coalesce(uv.apelido, uv.nome) AS loja_venda, us.nome AS quem,
+                          (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = b.id_unidade) AS loja_uso
                      FROM vale_baixas b
                      JOIN vales v ON v.id = b.id_vale
                      JOIN vale_modelos m ON m.id = v.id_modelo
                      JOIN unidades uv ON uv.id = v.id_unidade
                      JOIN usuarios us ON us.id = b.criado_por
-                    WHERE b.id_unidade = %s AND b.criado_em::date BETWEEN %s AND %s
+                    WHERE b.id_unidade = ANY(%s) AND b.criado_em::date BETWEEN %s AND %s
                       AND b.cupom IS DISTINCT FROM %s
-                    ORDER BY b.criado_em""", (id_unidade, inicio, fim, emissao.CUPOM_ANTES))
+                    ORDER BY b.criado_em""", (lojas, inicio, fim, emissao.CUPOM_ANTES))
     # ⚠️ (177) A baixa "antes do sistema" é o que o vale antigo já tinha gastado: fecha o saldo, mas não é
     # uso do período (aconteceu antes de o vale existir aqui).
     usados = [{"quando": r["criado_em"].strftime("%d/%m/%Y %H:%M"), "codigo": f"…{r['codigo'][-4:]}",
                "modelo": r["modelo"], "tipo": "baixa" if r["tipo"] == "BAIXA" else "estorno",
                "valor": cem(r["valor"] if r["tipo"] == "BAIXA" else -r["valor"]), "cupom": r["cupom"],
-               "loja_venda": r["loja_venda"], "quem": r["quem"], "motivo": r["motivo"]}
+               "loja_venda": r["loja_venda"], "loja_uso": r["loja_uso"], "quem": r["quem"], "motivo": r["motivo"]}
               for r in cur.fetchall()]
     # O saldo com os clientes: todos os vales pagos DESTA loja, separando os vencidos.
     cur.execute(f"""SELECT coalesce(sum({SALDO_SQL}) FILTER (WHERE v.validade >= %s), 0) AS aberto,
                            coalesce(sum({SALDO_SQL}) FILTER (WHERE v.validade < %s), 0) AS vencido
-                      FROM vales v WHERE v.id_unidade = %s AND v.situacao = 'ATIVO'""", (hoje, hoje, id_unidade))
+                      FROM vales v WHERE v.id_unidade = ANY(%s) AND v.situacao = 'ATIVO'""", (hoje, hoje, lojas))
     s = cur.fetchone()
     pagos = [e for e in emitidos if e["_pago"]]
     antigos = [e for e in emitidos if e["_antigo"]]
@@ -2630,8 +2636,11 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
     for e in emitidos:
         for k in ("_pago", "_valor", "_recebido", "_antigo"):
             e.pop(k)
+    cur.execute("SELECT string_agg(coalesce(apelido, nome), ', ' ORDER BY matriz DESC, id) AS n FROM unidades "
+                "WHERE id = ANY(%s)", (lojas,))
     resumo = [
         ("Período", _intervalo(inicio, fim)),
+        ("Lojas" if rede else "Loja", cur.fetchone()["n"] or ""),
         ("Vales emitidos", len(emitidos) - len(antigos)),
         ("Cadastrados à mão no período (vendidos antes do sistema, fora do recebido)",
          f"{len(antigos)} — {cem(sum((e['valor'] for e in antigos), Decimal('0')))}" if antigos else 0),
@@ -2639,23 +2648,25 @@ def _vales(cur, id_unidade: int, f: dict) -> Saida:
         ("Valor dos vales pagos", cem(sum((e["valor"] for e in pagos), Decimal("0")))),
         ("Recebido (pago pelos clientes)", cem(sum((e["valor_pago"] or 0 for e in pagos), Decimal("0")))),
         ("Esperando pagamento", sum(1 for e in emitidos if e["situacao"] == _SITUACAO_VALE["AGUARDANDO"])),
-        ("Usado nesta loja no período (baixas − estornos)", cem(usado)),
+        ("Usado " + ("nestas lojas" if rede else "nesta loja") + " no período (baixas − estornos)", cem(usado)),
         ("Saldo com os clientes, a vencer (hoje)", cem(s["aberto"])),
         ("Saldo vencido (hoje)", cem(s["vencido"])),
     ]
     return Saida(
         emitidos,
-        [("emitido", "Emitido em"), ("codigo", "Código"), ("modelo", "Vale"), ("origem", "Origem"),
+        [*([("loja", "Loja")] if rede else []),
+         ("emitido", "Emitido em"), ("codigo", "Código"), ("modelo", "Vale"), ("origem", "Origem"),
          ("cartao", "Cartão"), ("situacao", "Situação"), ("valor", "Valor"), ("valor_pago", "Pago"), ("forma", "Forma"),
          ("cupom", "Cupom da venda"), ("presenteia", "De"), ("recebe", "Para"), ("confirmado", "Pago em"),
          ("validade", "Usar até"), ("usado", "Usado"), ("saldo", "Saldo")],
         f"Vales emitidos e usados — {_intervalo(inicio, fim)}",
         resumo, inicio, fim,
         anexos=[(usados,
-                 [("quando", "Quando"), ("codigo", "Código"), ("modelo", "Vale"), ("tipo", "O quê"),
+                 [*([("loja_uso", "Usado na loja")] if rede else []),
+                  ("quando", "Quando"), ("codigo", "Código"), ("modelo", "Vale"), ("tipo", "O quê"),
                   ("valor", "Valor"), ("cupom", "Cupom"), ("loja_venda", "Vendido na loja"), ("quem", "Quem"),
                   ("motivo", "Motivo do estorno")],
-                 "Usados no período (baixas e estornos nesta loja)",
+                 "Usados no período (baixas e estornos " + ("nestas lojas)" if rede else "nesta loja)"),
                  [("Baixas", sum(1 for u in usados if u["tipo"] == "baixa")),
                   ("Estornos", sum(1 for u in usados if u["tipo"] == "estorno")),
                   ("Total usado", cem(usado))])],
@@ -3021,9 +3032,12 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
     detalhe = f.get("detalhe_pedidos") or "pedido"
     if detalhe not in DETALHES_PEDIDOS:
         detalhe = "pedido"
-    params = {"u": id_unidade, "inicio": inicio, "fim": fim, "sit": situacoes,
+    # 🔑 (09/12/2026) A loja (ou a rede) escolhida na tela; sem escolha, a loja atual.
+    lojas = _lista(f.get("_lojas_escolhidas")) or [id_unidade]
+    rede = len(lojas) > 1
+    params = {"u": lojas, "inicio": inicio, "fim": fim, "sit": situacoes,
               "fuso": FUSO_DA_CASA}
-    onde = """p.id_unidade = %(u)s
+    onde = """p.id_unidade = ANY(%(u)s)
               AND (p.para_quando AT TIME ZONE %(fuso)s)::date BETWEEN %(inicio)s AND %(fim)s
               AND (%(sit)s::text[] IS NULL OR p.situacao = ANY(%(sit)s))"""
     cur.execute(
@@ -3031,7 +3045,8 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
                    (p.para_quando AT TIME ZONE %(fuso)s) AS quando,
                    coalesce(m.nome, p.mesa_nome) AS mesa, p.subtotal, p.taxa_entrega,
                    p.total, p.cupom_pdv, p.lancado_pdv_em, p.motivo,
-                   (SELECT count(*) FROM pedido_itens i WHERE i.id_pedido = p.id) AS itens
+                   (SELECT count(*) FROM pedido_itens i WHERE i.id_pedido = p.id) AS itens,
+                   (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = p.id_unidade) AS loja
               FROM pedidos p
               LEFT JOIN mesas m ON m.id = p.id_mesa
              WHERE {onde}
@@ -3083,7 +3098,9 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
                        [("chave", "Dia"), ("pedidos", "Pedidos"), ("total", "Total")],
                        "Por dia", None))
 
-    resumo = [("Pedidos válidos", len(validos)), ("Total dos pedidos", total),
+    cur.execute("SELECT string_agg(coalesce(apelido, nome), ', ' ORDER BY matriz DESC, id) AS n FROM unidades "
+                "WHERE id = ANY(%s)", (lojas,))
+    resumo = [("Lojas" if rede else "Loja", cur.fetchone()["n"] or ""), ("Pedidos válidos", len(validos)), ("Total dos pedidos", total),
               ("Ticket médio",
                (total / len(validos)).quantize(Decimal("0.01")) if validos else None),
               ("Taxas de entrega",
@@ -3120,7 +3137,8 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
 
     return Saida(
         pedidos,
-        [("numero", "Nº"), ("data", "Data"), ("hora", "Hora"), ("nome", "Cliente"),
+        [*([("loja", "Loja")] if rede else []),
+         ("numero", "Nº"), ("data", "Data"), ("hora", "Hora"), ("nome", "Cliente"),
          ("telefone", "Telefone"), ("origem_txt", "Origem"), ("modo_txt", "Modo"),
          ("itens", "Itens"), ("taxa_entrega", "Taxa"), ("total", "Total"),
          ("situacao_txt", "Situação"), ("no_pdv", "No PDV"), ("cupom_pdv", "Cupom")],

@@ -16,7 +16,8 @@
  */
 export type Escopo = "loja" | "empresa" | "rede" | "escolha" | "pessoal";
 
-type Regra = { escopo: Escopo; nota?: string };
+/** `padraoRede`: tela de escolha que, sem `?lojas=`, mostra a REDE (e não a loja do seletor). */
+type Regra = { escopo: Escopo; nota?: string; padraoRede?: boolean };
 
 const REGRAS: Record<string, Regra> = {
   // Cadastros da casa: um só para todas as lojas.
@@ -36,6 +37,13 @@ const REGRAS: Record<string, Regra> = {
   "/fidelidade/configuracao": { escopo: "rede", nota: "o programa de fidelidade é um só para a rede" },
   // A tela escolhe a loja (ou a rede) por conta própria.
   "/reservas/app/metricas": { escopo: "escolha" },
+  "/reservas/painel": { escopo: "escolha" },
+  "/vales/emissao": { escopo: "escolha", nota: "emitir fica na loja do seletor; a lista mostra outra loja ou a rede — escolha logo abaixo" },
+  "/fidelidade/painel": { escopo: "escolha", padraoRede: true,
+                          nota: "os números e gráficos podem ser de uma loja só; a lista de participantes é da rede" },
+  "/pedidos": { escopo: "escolha", nota: "a lista mostra outra loja ou a rede — escolha logo abaixo" },
+  "/pedidos/painel": { escopo: "loja" },
+  "/vales/uso": { escopo: "loja", nota: "o vale vale em todas as lojas; a baixa fica registrada nesta loja" },
   "/cmv": { escopo: "escolha", nota: "o CMV da empresa inteira se escolhe na própria tela (loja ou empresa)" },
   "/notificacoes": { escopo: "escolha", nota: "a loja é escolhida no topo da própria tela" },
   // Pessoais.

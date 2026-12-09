@@ -11,9 +11,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Campo, CampoMoeda, Carregando, Etiqueta, Modal, Vazio } from "@/components/ui";
+import { corDaLoja } from "@/lib/escopo";
+import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { moedaParaNumero, numeroParaMoeda, reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import * as emissao from "@/lib/vales-emissao";
@@ -501,7 +504,7 @@ type Janela = { qual: "novo" | "cartoes" | "antigo" }
   | { qual: "confirmar" | "cancelar" | "codigo" | "whatsapp" | "cobrar"; vale: emissao.Vale };
 
 export default function PaginaEmissao() {
-  const { pode } = useSessao();
+  const { pode, eu, unidade } = useSessao();
   const podeEmitir = pode("vales.emitir");
   const podeConfirmar = pode("vales.confirmar");
   // Chave à parte, configurável em Permissões (pedido do dono, 02/12/2026).
@@ -512,11 +515,14 @@ export default function PaginaEmissao() {
   // 🔑 (09/12/2026, pedido do dono) Físico, online ou não informado (vale de antes da pergunta, 199).
   const [cartao, setCartao] = useState("");
   const [busca, setBusca] = useState("");
+  // 🔑 (09/12/2026, pedido do dono) Ver os vales de outra loja ou da rede sem trocar o seletor. Emitir e cadastrar
+  // continuam na loja do seletor; confirmar, cobrar, cancelar e imprimir um vale agem na loja DO VALE (a API confere).
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState("");
   const [janela, setJanela] = useState<Janela | null>(null);
   const [imprimindo, setImprimindo] = useState(0);
-  const pag = usePaginacao("vales-emissao", { filtros: [situacao, origem, cartao, busca] });
+  const pag = usePaginacao("vales-emissao", { filtros: [situacao, origem, cartao, busca, lojas] });
   // O alerta "vale do site com comprovante" chega com ?situacao=AGUARDANDO.
   useEffect(() => {
     const s = new URLSearchParams(window.location.search).get("situacao");
@@ -529,7 +535,7 @@ export default function PaginaEmissao() {
     // ⚠️ Só a resposta do ÚLTIMO pedido vale: a de um filtro antigo, atrasada, não volta por cima.
     const este = ++pedido.current;
     try {
-      const r = await emissao.listar(pag.parametros, { situacao, busca, origem, cartao });
+      const r = await emissao.listar(pag.parametros, { situacao, busca, origem, cartao, lojas });
       if (este !== pedido.current) return;
       setLista(r.itens);
       pag.setTotal(r.total);
@@ -538,7 +544,7 @@ export default function PaginaEmissao() {
       if (este === pedido.current) setErro(frase(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, situacao, origem, cartao, busca, pag.offset, pag.porPagina]);
+  }, [pag.pronto, situacao, origem, cartao, busca, lojas, pag.offset, pag.porPagina]);
 
   useEffect(() => {
     const t = setTimeout(() => void carregar(), busca ? 300 : 0);
@@ -573,7 +579,7 @@ export default function PaginaEmissao() {
           <div className="flex flex-wrap gap-2">
             {/* 173: o relatório dos vales emitidos e usados (aparece só com `vales.relatorio`). */}
             <BotaoExportar relatorio="vales" rotulo="Relatório"
-                           iniciais={situacao ? { situacao_vale: [situacao] } : {}} />
+                           iniciais={{ ...(situacao ? { situacao_vale: [situacao] } : {}), lojas }} />
             {/* 177: os vales vendidos antes do sistema (Administrador e Gerente). */}
             {pode("vales.antigos") && (
               <button type="button" className="btn btn-secundario" id="cadastrar-antigo"
@@ -594,6 +600,7 @@ export default function PaginaEmissao() {
           </div>
         )}
       />
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
       <div className="grid gap-3 sm:grid-cols-[240px_160px_180px_minmax(0,360px)]">
         <Campo rotulo="Situação">
           <select className="campo" id="filtro-situacao" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
@@ -637,6 +644,14 @@ export default function PaginaEmissao() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="text-[20px] font-bold tracking-tight">{reais(v.valor)}</span>
                 <span className="flex flex-wrap gap-1.5">
+                {/* 🔑 (09/12/2026) A loja do vale, quando a lista mostra outra loja ou a rede. */}
+                {lojas && (
+                  <span className="etiqueta-loja" data-vale-loja={v.id_unidade}
+                        style={{ borderColor: corDaLoja(v.id_unidade, eu?.unidades ?? []).forte,
+                                 color: corDaLoja(v.id_unidade, eu?.unidades ?? []).forte }}>
+                    {v.loja}{v.id_unidade !== unidade ? "" : " (atual)"}
+                  </span>
+                )}
                 {v.origem === "SITE" && <Etiqueta cor="neutro">pelo site</Etiqueta>}
                 {v.origem === "ANTIGO" && <Etiqueta cor="neutro">antes do sistema</Etiqueta>}
                 <Etiqueta cor={v.situacao === "CANCELADO" ? "neutro" : v.situacao === "ATIVO" && !v.vencido ? "erva" : "alerta"}>

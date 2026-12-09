@@ -12,7 +12,7 @@ from database import get_cursor
 from models.vales import CartoesImprimir, ValeAntigo, ValeCancelar, ValeConfirmar, ValeEmitir, ValeEnviado
 from paginacao import pagina
 from routers.reservas import _unidade
-from seguranca import Contexto, requer_permissao
+from seguranca import Contexto, lojas_da_consulta, requer_permissao
 from services import vales, vales_emissao as servico
 
 router = APIRouter(prefix="/vales/emissoes", tags=["Vales"])
@@ -25,6 +25,18 @@ _VER_CODIGO = requer_permissao("vales.ver_codigo")
 _ANTIGOS = requer_permissao("vales.antigos")
 
 
+def _loja_do_vale(cur, ctx: Contexto, id_vale: int) -> int:
+    """🔑 (09/12/2026) A ação num vale acontece na loja DO VALE, conferida com o que a pessoa enxerga — não na do
+    seletor. Com a lista mostrando outra loja ou a rede, confirmar/cobrar/cancelar o vale da Raiz estando na
+    Matriz grava na Raiz (e a auditoria leva a loja certa). Antes, dava "não encontrado nesta loja"."""
+    _unidade(cur, ctx)  # ⚠️ a loja do seletor continua tendo de ter o Portal ligado (o 409 de sempre)
+    cur.execute("SELECT id_unidade FROM vales WHERE id = %s", (id_vale,))
+    dono = cur.fetchone()
+    if not dono or not ctx.ve_unidade(dono["id_unidade"]):
+        raise HTTPException(status_code=404, detail="Vale não encontrado.")
+    return dono["id_unidade"]
+
+
 @router.get("")
 def listar(resposta: Response,
            situacao: str | None = Query(None, pattern="^(AGUARDANDO|ATIVO|CANCELADO)$"),
@@ -33,9 +45,12 @@ def listar(resposta: Response,
            # 🔑 (09/12/2026, pedido do dono) Quem quer o cartão físico ou online; NENHUM = não informado (199).
            cartao: str | None = Query(None, pattern="^(FISICO|ONLINE|NENHUM)$"),
            limite: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+           # 🔑 (09/12/2026, pedido do dono) Outra loja ou a rede, sem trocar o seletor.
+           lojas: str | None = Query(None, max_length=200),
            ctx: Contexto = Depends(_VER)) -> list[dict]:
     with get_cursor() as cur:
-        sql, params = servico.consulta(_unidade(cur, ctx), situacao, busca, origem, cartao)
+        _unidade(cur, ctx)  # ⚠️ a loja do seletor continua tendo de ter o Portal ligado
+        sql, params = servico.consulta(lojas_da_consulta(cur, ctx, lojas), situacao, busca, origem, cartao)
         linhas = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
     return [servico.saida(dict(x)) for x in linhas]
 
@@ -87,7 +102,7 @@ def cadastrar_antigo(body: ValeAntigo, ctx: Contexto = Depends(_ANTIGOS)) -> dic
 @router.post("/{id_vale}/confirmar")
 def confirmar(id_vale: int, body: ValeConfirmar, ctx: Contexto = Depends(_CONFIRMAR)) -> dict:
     with get_cursor() as cur:
-        id_unidade = _unidade(cur, ctx)
+        id_unidade = _loja_do_vale(cur, ctx, id_vale)
         v, agora = servico.confirmar(cur, id_unidade, id_vale, body.valor_pago, body.forma_pagamento,
                                      ctx.id_usuario, body.cupom)
         if agora:
@@ -104,7 +119,7 @@ def confirmar(id_vale: int, body: ValeConfirmar, ctx: Contexto = Depends(_CONFIR
 def enviado_pelo_whatsapp(id_vale: int, body: ValeEnviado, ctx: Contexto = Depends(_EMITIR)) -> dict:
     """Registra o vale compartilhado pelo WhatsApp do celular da loja. O PDF sai por `vale.pdf`."""
     with get_cursor() as cur:
-        id_unidade = _unidade(cur, ctx)
+        id_unidade = _loja_do_vale(cur, ctx, id_vale)
         v = servico.registrar_envio(cur, id_unidade, id_vale, body.telefone, ctx.id_usuario)
         auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "enviar_whatsapp",
                             depois={"telefone": v["telefone"]}, id_unidade=id_unidade)
@@ -115,14 +130,14 @@ def enviado_pelo_whatsapp(id_vale: int, body: ValeEnviado, ctx: Contexto = Depen
 def cobranca(id_vale: int, ctx: Contexto = Depends(_EMITIR)) -> dict:
     """O texto do lembrete de pagamento (vale AGUARDANDO), para a loja mandar do celular dela."""
     with get_cursor() as cur:
-        return servico.cobranca(cur, _unidade(cur, ctx), id_vale)
+        return servico.cobranca(cur, _loja_do_vale(cur, ctx, id_vale), id_vale)
 
 
 @router.post("/{id_vale}/cobranca")
 def cobrado(id_vale: int, ctx: Contexto = Depends(_EMITIR)) -> dict:
     """Registra na auditoria que a loja abriu a conversa de cobrança (o sistema não vê o envio)."""
     with get_cursor() as cur:
-        id_unidade = _unidade(cur, ctx)
+        id_unidade = _loja_do_vale(cur, ctx, id_vale)
         c = servico.cobranca(cur, id_unidade, id_vale)
         auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "cobrar_pagamento",
                             depois={"telefone": c["telefone"]}, id_unidade=id_unidade)
@@ -136,7 +151,7 @@ def ver_codigo(id_vale: int, resposta: Response, ctx: Contexto = Depends(_VER_CO
     ⚠️ Cada consulta fica na auditoria (sem o código), como a impressão.
     """
     with get_cursor() as cur:
-        id_unidade = _unidade(cur, ctx)
+        id_unidade = _loja_do_vale(cur, ctx, id_vale)
         codigo = servico.codigo_completo(cur, id_unidade, id_vale)
         auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "ver_codigo", id_unidade=id_unidade)
     resposta.headers["Cache-Control"] = "no-store"
@@ -194,7 +209,7 @@ def comprovante(id_vale: int, ctx: Contexto = Depends(_VER)) -> Response:
 @router.post("/{id_vale}/cancelar")
 def cancelar(id_vale: int, body: ValeCancelar, ctx: Contexto = Depends(_EMITIR)) -> dict:
     with get_cursor() as cur:
-        id_unidade = _unidade(cur, ctx)
+        id_unidade = _loja_do_vale(cur, ctx, id_vale)
         v = servico.cancelar(cur, id_unidade, id_vale, body.motivo, ctx.id_usuario)
         auditoria.registrar(cur, ctx.id_usuario, "vale", id_vale, "cancelar",
                             depois={"motivo": body.motivo}, id_unidade=id_unidade)

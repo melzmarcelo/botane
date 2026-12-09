@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import ExplicaTela from "@/components/explica-tela";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
@@ -49,6 +50,9 @@ export default function PainelDaFidelidade() {
   const [busca, setBusca] = useEstadoNaUrl<string>("busca", "");
   const [filtro, setFiltro] = useEstadoNaUrl<string>("filtro", "");
   const [aberto, setAberto] = useEstadoNaUrl<string>("cliente", "");
+  // 🔑 (09/12/2026, pedido do dono) Os números e gráficos de uma loja só; "" = a REDE (o programa é da rede e o painel
+  // sempre mostrou tudo). A lista de participantes continua da rede: o cartão de selos vale em todas as lojas.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const [lista, setLista] = useState<Participante[] | null>(null);
   const [resumo, setResumo] = useState<ResumoFidelidade | null>(null);
   const [erro, setErro] = useState("");
@@ -59,7 +63,7 @@ export default function PainelDaFidelidade() {
     try {
       const [r, s] = await Promise.all([
         listarParticipantes(pag.parametros, { busca, filtro }),
-        resumoFidelidade(),
+        resumoFidelidade(lojas),
       ]);
       setLista(r.itens);
       pag.setTotal(r.total);
@@ -69,7 +73,7 @@ export default function PainelDaFidelidade() {
       setErro(e instanceof Error ? e.message : "Falha ao carregar a fidelidade");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, busca, filtro, pag.offset, pag.porPagina]);
+  }, [pag.pronto, busca, filtro, lojas, pag.offset, pag.porPagina]);
 
   useEffect(() => {
     const t = setTimeout(() => void carregar(), busca ? 300 : 0);
@@ -107,6 +111,7 @@ export default function PainelDaFidelidade() {
       </header>
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} vazio="rede" rotulo="Números e gráficos de" />
 
       {resumo && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -152,7 +157,7 @@ export default function PainelDaFidelidade() {
       )}
 
       {/* 🔑 04/11/2026: os check-ins no tempo e quem mais vem (o painel do LeadsFood). */}
-      <GraficosDaFidelidade aoAbrir={(id) => setAberto(String(id))} />
+      <GraficosDaFidelidade lojas={lojas} aoAbrir={(id) => setAberto(String(id))} />
       {pode("fidelidade.configurar") && <SelosParaQualquerCliente aoAbrir={(id) => setAberto(String(id))} />}
       <Cartao>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">

@@ -105,6 +105,32 @@ try {
   await p.click('[data-escolha-loja="1"]');
   await p.waitForFunction(() => !location.search.includes("lojas="), { timeout: 10000 }).catch(() => {});
   checar("voltar à loja atual tira a escolha do endereço", !p.url().includes("lojas="), p.url());
+
+  console.log("\n3. as telas de prioridade alta: Reservas ▸ Painel, Vales ▸ Emissão, Pedidos e Fidelidade ▸ Painel");
+  for (const [caminho, rota] of [["/reservas/painel", "/reservas/painel"], ["/vales/emissao", "/vales/emissoes"],
+                                 ["/pedidos?situacao=todos", "/pedidos?"]]) {
+    f = await faixa(caminho);
+    checar(`${caminho}: abre na loja do seletor, com a escolha`, f?.escopo === "escolha" && f.loja === "1", f);
+    await p.waitForSelector('[data-escolha-loja="todas"]', { timeout: 20000 }).catch(() => {});
+    pedido = p.waitForRequest((r) => r.url().includes(rota) && r.url().includes("lojas=todas"), { timeout: 20000 });
+    await p.click('[data-escolha-loja="todas"]').catch(() => {});
+    checar(`${caminho}: a rede vai à API com lojas=todas`, !!(await pedido.catch(() => null)));
+  }
+  // ⚠️ A base pode não ter pedido em loja ativa: aí a lista vem vazia, sem tabela (a coluna "Loja" da resposta
+  // está conferida em smoke_lojas_da_consulta).
+  await p.waitForFunction(() => [...document.querySelectorAll("th")].some((t) => t.textContent === "Loja")
+    || /Nenhum pedido aqui/.test(document.body.textContent), { timeout: 10000 }).catch(() => {});
+  checar("Pedidos na rede: a lista ganha a coluna Loja (ou vem vazia)",
+    await p.evaluate(() => [...document.querySelectorAll("th")].some((t) => t.textContent === "Loja")
+      || (/Nenhum pedido aqui/.test(document.body.textContent) && !document.querySelector("table.tabela"))));
+  f = await faixa("/fidelidade/painel");
+  checar("Fidelidade ▸ Painel: abre na REDE, como sempre", f?.escopo === "rede"
+    && (await p.$eval("#escolha-lojas", (e) => e.dataset.escolhaLojas).catch(() => null)) === "todas", f);
+  pedido = p.waitForRequest((r) => r.url().includes("/fidelidade/painel/resumo") && r.url().includes("lojas=1"), { timeout: 20000 });
+  await p.click('[data-escolha-loja="1"]').catch(() => {});
+  checar("escolher a loja atual vai à API com o id dela (o vazio aqui é a rede)", !!(await pedido.catch(() => null)));
+  f = await faixa("/vales/uso");
+  checar("Vales ▸ Uso: da loja, dizendo que o vale vale em todas", f?.escopo === "loja" && /todas as lojas/.test(f.texto), f);
   checar("nenhum erro de JavaScript", erros.length === 0, erros);
 } finally {
   await navegador.close();

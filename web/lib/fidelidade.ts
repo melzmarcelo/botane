@@ -201,6 +201,8 @@ export type FichaFidelidade = {
 
 /** 04/11/2026: os check-ins no tempo e quem mais vem (`services/fidelidade.graficos`). */
 export type GraficosFidelidade = {
+  /** 🔑 (09/12/2026) Na rede: cada loja lado a lado (check-ins no período dos meses e nos últimos dias). */
+  por_loja: { id_unidade: number; loja: string; checkins: number; clientes: number; checkins_dias: number }[];
   por_mes: { mes: string; parcial: boolean; checkins: number; clientes: number }[];
   por_dia: { dia: string; n: number }[];
   top_30_dias: ClienteDoTop[];
@@ -208,11 +210,13 @@ export type GraficosFidelidade = {
 };
 export type ClienteDoTop = { id: number; nome: string; visitas: number; ultima: string };
 
-export const graficosFidelidade = () =>
-  api.get<GraficosFidelidade>("/fidelidade/painel/graficos");
+/** 🔑 (09/12/2026) `lojas`: "" = a REDE (o padrão deste painel); ou o id de uma loja. */
+const comLojas = (lojas: string) => (lojas ? `?lojas=${encodeURIComponent(lojas)}` : "");
+export const graficosFidelidade = (lojas = "") =>
+  api.get<GraficosFidelidade>(`/fidelidade/painel/graficos${comLojas(lojas)}`);
 
-export const resumoFidelidade = () =>
-  api.get<ResumoFidelidade>("/fidelidade/painel/resumo");
+export const resumoFidelidade = (lojas = "") =>
+  api.get<ResumoFidelidade>(`/fidelidade/painel/resumo${comLojas(lojas)}`);
 
 export const listarParticipantes = (
   parametros: Record<string, string>,

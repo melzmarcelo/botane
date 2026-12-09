@@ -824,38 +824,48 @@ def linha_do_premio(x: dict, hoje: date) -> dict:
 # validade, ajustar o vencimento, dar selos, visualizar tudo que diz respeito ao plano de
 # fidelidade em uma só tela."* O programa é da REDE: o painel também.
 
-def resumo(cur) -> dict:
-    """Os números do programa, para o topo do painel."""
+def _das_lojas(lojas: list[int] | None, coluna: str = "id_unidade") -> str:
+    """🔑 (09/12/2026) O recorte por loja do painel: nada = a REDE (o de sempre — o programa é da rede)."""
+    return f" AND {coluna} = ANY(%(lojas)s)" if lojas else ""
+
+
+def resumo(cur, lojas: list[int] | None = None) -> dict:
+    """Os números do programa, para o topo do painel.
+
+    🔑 (09/12/2026, pedido do dono) `lojas` recorta: visitas e selos pela loja do check-in, prêmios pela loja onde
+    foram ganhos, entregues pela loja onde foram usados. Sem `lojas`, a rede inteira (o de sempre)."""
+    ck, pr, uso = _das_lojas(lojas), _das_lojas(lojas), _das_lojas(lojas, "id_unidade_uso")
     cur.execute(
-        """SELECT
-             (SELECT count(DISTINCT id_cliente) FROM fidelidade_checkins) AS participantes,
+        f"""SELECT
+             (SELECT count(DISTINCT id_cliente) FROM fidelidade_checkins WHERE true{ck}) AS participantes,
              (SELECT coalesce(sum(selos), 0) FROM fidelidade_checkins
-               WHERE id_premio IS NULL) AS selos_abertos,
+               WHERE id_premio IS NULL{ck}) AS selos_abertos,
              (SELECT count(*) FROM fidelidade_premios
-               WHERE usado_em IS NULL AND vence_em >= %(hoje)s) AS premios_disponiveis,
+               WHERE usado_em IS NULL AND vence_em >= %(hoje)s{pr}) AS premios_disponiveis,
              (SELECT count(*) FROM fidelidade_premios
-               WHERE usado_em IS NULL AND vence_em BETWEEN %(hoje)s AND %(semana)s)
+               WHERE usado_em IS NULL AND vence_em BETWEEN %(hoje)s AND %(semana)s{pr})
                  AS vencendo_7_dias,
              (SELECT count(*) FROM fidelidade_premios
-               WHERE usado_em IS NULL AND vence_em < %(hoje)s) AS premios_vencidos,
+               WHERE usado_em IS NULL AND vence_em < %(hoje)s{pr}) AS premios_vencidos,
              (SELECT count(*) FROM fidelidade_premios
-               WHERE (usado_em AT TIME ZONE 'America/Sao_Paulo')::date >= %(mes)s)
+               WHERE (usado_em AT TIME ZONE 'America/Sao_Paulo')::date >= %(mes)s{uso})
                  AS entregues_no_mes,
              (SELECT count(*) FROM fidelidade_checkins
-               WHERE data = %(hoje)s AND parte = 0) AS visitas_hoje""",
+               WHERE data = %(hoje)s AND parte = 0{ck}) AS visitas_hoje""",
         {"hoje": _hoje(), "semana": _hoje() + timedelta(days=7),
-         "mes": _hoje().replace(day=1)},
+         "mes": _hoje().replace(day=1), "lojas": lojas},
     )
     r = {k: int(v or 0) for k, v in dict(cur.fetchone()).items()}
     # 🔑 147: o que falta lançar e quanto o programa custou no mês (o que saiu do estoque
     # com os documentos de prêmio do mês, pela data do documento).
-    cur.execute(f"SELECT count(*) AS n FROM fidelidade_premios p WHERE {SEM_DOCUMENTO}")
+    cur.execute(f"SELECT count(*) AS n FROM fidelidade_premios p WHERE {SEM_DOCUMENTO}"
+                + _das_lojas(lojas, "p.id_unidade_uso"), {"lojas": lojas})
     r["entregues_sem_documento"] = int(cur.fetchone()["n"])
     cur.execute(
         f"""SELECT count(*) AS n, coalesce(sum(({_CUSTO_DO_DOCUMENTO})), 0) AS custo
               FROM vendas v
-             WHERE v.id_premio IS NOT NULL AND NOT v.cancelada AND v.data >= %s""",
-        (_hoje().replace(day=1),),
+             WHERE v.id_premio IS NOT NULL AND NOT v.cancelada AND v.data >= %(mes)s""" + _das_lojas(lojas, "v.id_unidade"),
+        {"mes": _hoje().replace(day=1), "lojas": lojas},
     )
     m = cur.fetchone()
     r["documentos_no_mes"] = int(m["n"])
@@ -863,7 +873,7 @@ def resumo(cur) -> dict:
     return r
 
 
-def graficos(cur, meses: int = 6, dias: int = 14, top: int = 10) -> dict:
+def graficos(cur, meses: int = 6, dias: int = 14, top: int = 10, lojas: list[int] | None = None) -> dict:
     """Os check-ins no tempo e quem mais vem — o que faltava do painel do LeadsFood.
 
     🔑 **Pedido do dono (04/11/2026):** check-ins por mês (com clientes únicos), por dia e os
@@ -878,22 +888,23 @@ def graficos(cur, meses: int = 6, dias: int = 14, top: int = 10) -> dict:
     m0 = hoje.year * 12 + hoje.month - 1 - (meses - 1)
     de_mes = date(m0 // 12, m0 % 12 + 1, 1)
     de_dia = hoje - timedelta(days=dias - 1)
-    cur.execute("""SELECT to_char(data, 'YYYY-MM') AS mes, count(*) AS checkins,
+    # 🔑 (09/12/2026) `lojas`: os check-ins feitos nessas lojas; sem `lojas`, a rede (o de sempre).
+    cur.execute(f"""SELECT to_char(data, 'YYYY-MM') AS mes, count(*) AS checkins,
                           count(DISTINCT id_cliente) AS clientes
-                     FROM fidelidade_checkins WHERE parte = 0 AND data >= %s
-                    GROUP BY 1""", (de_mes,))
+                     FROM fidelidade_checkins WHERE parte = 0 AND data >= %(de)s{_das_lojas(lojas)}
+                    GROUP BY 1""", {"de": de_mes, "lojas": lojas})
     por_mes = {x["mes"]: x for x in cur.fetchall()}
-    cur.execute("""SELECT data, count(*) AS n FROM fidelidade_checkins
-                    WHERE parte = 0 AND data >= %s GROUP BY 1""", (de_dia,))
+    cur.execute(f"""SELECT data, count(*) AS n FROM fidelidade_checkins
+                    WHERE parte = 0 AND data >= %(de)s{_das_lojas(lojas)} GROUP BY 1""", {"de": de_dia, "lojas": lojas})
     por_dia = {x["data"]: int(x["n"]) for x in cur.fetchall()}
 
     def ranking(desde: date | None) -> list[dict]:
         cur.execute(
             f"""SELECT c.id, c.nome, count(*) AS visitas, max(f.data) AS ultima
                   FROM fidelidade_checkins f JOIN reserva_clientes c ON c.id = f.id_cliente
-                 WHERE f.parte = 0 {"AND f.data >= %(desde)s" if desde else ""}
+                 WHERE f.parte = 0 {"AND f.data >= %(desde)s" if desde else ""}{_das_lojas(lojas, "f.id_unidade")}
                  GROUP BY c.id, c.nome ORDER BY 3 DESC, 4 DESC, 2 LIMIT %(top)s""",
-            {"desde": desde, "top": top})
+            {"desde": desde, "top": top, "lojas": lojas})
         return [{"id": x["id"], "nome": x["nome"], "visitas": int(x["visitas"]),
                  "ultima": x["ultima"].isoformat()} for x in cur.fetchall()]
 
@@ -905,7 +916,21 @@ def graficos(cur, meses: int = 6, dias: int = 14, top: int = 10) -> dict:
         meses_lista.append({"mes": chave, "parcial": i == meses - 1,
                             "checkins": int(x.get("checkins", 0)),
                             "clientes": int(x.get("clientes", 0))})
+    por_loja = []
+    if lojas is None or len(lojas) > 1:
+        # 🔑 (09/12/2026) Na rede, cada loja lado a lado: visitas e clientes no período dos meses.
+        cur.execute(f"""SELECT u.id AS id_unidade, coalesce(u.apelido, u.nome) AS loja,
+                               count(f.id_cliente) AS checkins, count(DISTINCT f.id_cliente) AS clientes,
+                               count(f.id_cliente) FILTER (WHERE f.data >= %(dia)s) AS checkins_dias
+                          FROM unidades u
+                          LEFT JOIN fidelidade_checkins f ON f.id_unidade = u.id AND f.parte = 0 AND f.data >= %(de)s
+                         WHERE u.ativo{_das_lojas(lojas, "u.id")}
+                         GROUP BY u.id, u.apelido, u.nome, u.matriz ORDER BY u.matriz DESC, u.id""",
+                    {"de": de_mes, "dia": de_dia, "lojas": lojas})
+        por_loja = [{**dict(x), "checkins": int(x["checkins"]), "clientes": int(x["clientes"]),
+                     "checkins_dias": int(x["checkins_dias"])} for x in cur.fetchall()]
     return {
+        "por_loja": por_loja,
         "por_mes": meses_lista,
         "por_dia": [{"dia": (de_dia + timedelta(days=i)).isoformat(),
                      "n": por_dia.get(de_dia + timedelta(days=i), 0)} for i in range(dias)],

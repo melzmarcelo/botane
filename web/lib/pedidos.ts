@@ -34,6 +34,9 @@ export type ConfigPedidos = {
 
 export type PedidoResumo = {
   id: number;
+  /** 🔑 (09/12/2026) A loja do pedido — aparece quando a lista mostra outra loja ou a rede. */
+  id_unidade: number;
+  loja: string;
   numero: number;
   nome: string;
   /** Nulo no pedido da MESA (Cardápio Vivo, 115): ele não pede telefone. */
@@ -115,9 +118,11 @@ export const salvarConfig = (idCatalogo: number, c: ConfigPedidos) =>
   api.put<ConfigPedidos & { message: string }>(`/pedidos/config/${idCatalogo}`, c);
 
 export const listar = (parametros: Record<string, string>, filtros: {
-  situacao: string; dia: string; busca: string;
+  situacao: string; dia: string; busca: string; lojas?: string;
 }) => {
   const q = new URLSearchParams(parametros);
+  // 🔑 (09/12/2026) "" = a loja do seletor; "todas" = a rede; ou o id de outra loja.
+  if (filtros.lojas) q.set("lojas", filtros.lojas);
   q.set("situacao", filtros.situacao || "abertos");
   if (filtros.dia) q.set("dia", filtros.dia);
   if (filtros.busca) q.set("busca", filtros.busca);

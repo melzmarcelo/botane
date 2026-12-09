@@ -14,7 +14,7 @@ import auditoria
 from database import get_cursor
 from models.pedidos import Confirmacao, ConfigPedidos, LancadoNoPdv, Motivo, PagamentoFeito
 from routers.reservas import _unidade
-from seguranca import Contexto, requer_permissao
+from seguranca import Contexto, lojas_da_consulta, requer_permissao
 from services import pedidos as servico
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
@@ -59,34 +59,49 @@ def painel(ctx: Contexto = Depends(_VER)) -> dict:
         return servico.painel(cur, _unidade(cur, ctx))
 
 
+def _loja_do_pedido(cur, ctx: Contexto, id_pedido: int) -> int:
+    """🔑 (09/12/2026) Abrir, imprimir e agir num pedido acontece na loja DO PEDIDO, conferida com o que a pessoa
+    enxerga — não na do seletor. Com a lista mostrando outra loja ou a rede, confirmar o pedido da Raiz estando na
+    Matriz grava na Raiz (mensagem ao cliente, PDV e auditoria da loja certa)."""
+    _unidade(cur, ctx)  # ⚠️ a loja do seletor continua tendo de ter o Portal ligado (o 409 de sempre)
+    cur.execute("SELECT id_unidade FROM pedidos WHERE id = %s", (id_pedido,))
+    dono = cur.fetchone()
+    if not dono or not ctx.ve_unidade(dono["id_unidade"]):
+        raise HTTPException(status_code=404, detail="Pedido não encontrado.")
+    return dono["id_unidade"]
+
+
 @router.get("")
 def listar(situacao: str = "abertos", dia: date | None = None, busca: str | None = None,
            limite: int = Query(default=50, ge=1, le=200),
            offset: int = Query(default=0, ge=0),
            resposta: Response = None,
+           # 🔑 (09/12/2026, pedido do dono) Outra loja ou a rede, sem trocar o seletor.
+           lojas: str | None = Query(None, max_length=200),
            ctx: Contexto = Depends(_VER)) -> list[dict]:
     with get_cursor() as cur:
-        return servico.listar(cur, _unidade(cur, ctx), situacao, dia, busca,
+        _unidade(cur, ctx)  # ⚠️ a loja do seletor continua tendo de ter o Portal ligado
+        return servico.listar(cur, lojas_da_consulta(cur, ctx, lojas), situacao, dia, busca,
                               limite, offset, resposta)
 
 
 @router.get("/{id_pedido}")
 def obter(id_pedido: int, ctx: Contexto = Depends(_VER)) -> dict:
     with get_cursor() as cur:
-        return servico.obter(cur, _unidade(cur, ctx), id_pedido)
+        return servico.obter(cur, _loja_do_pedido(cur, ctx, id_pedido), id_pedido)
 
 
 @router.get("/{id_pedido}/catalogo")
 def catalogo_para_troca(id_pedido: int, ctx: Contexto = Depends(_OPERAR)) -> list[dict]:
     """Os itens do mesmo catálogo que podem entrar no pedido, com o preço vigente."""
     with get_cursor() as cur:
-        return servico.catalogo_para_troca(cur, _unidade(cur, ctx), id_pedido)
+        return servico.catalogo_para_troca(cur, _loja_do_pedido(cur, ctx, id_pedido), id_pedido)
 
 
 @router.get("/{id_pedido}/pdf")
 def imprimir(id_pedido: int, ctx: Contexto = Depends(_VER)) -> Response:
     with get_cursor() as cur:
-        conteudo = servico.pdf(cur, _unidade(cur, ctx), id_pedido)
+        conteudo = servico.pdf(cur, _loja_do_pedido(cur, ctx, id_pedido), id_pedido)
     return Response(conteudo, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="pedido-{id_pedido}.pdf"'})
 
@@ -116,7 +131,7 @@ def comprovante(id_pedido: int, ctx: Contexto = Depends(_VER)) -> Response:
 
 def _acao(ctx: Contexto, id_pedido: int, nome: str, fazer, depois: dict | None = None) -> dict:
     with get_cursor() as cur:
-        id_unidade = _unidade(cur, ctx)
+        id_unidade = _loja_do_pedido(cur, ctx, id_pedido)
         p = fazer(cur, id_unidade)
         auditoria.registrar(cur, ctx.id_usuario, "pedido", id_pedido, nome,
                             depois={"numero": p["numero"], **(depois or {})},

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import ExplicaTela from "@/components/explica-tela";
 import { Aviso, Carregando, Vazio } from "@/components/ui";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
@@ -20,6 +22,7 @@ import {
  * desempenho" e "Grupos grandes"), depois do Plano de ação. As contas estão em
  * `services/reservas_painel.py`: reserva válida, pessoas que vieram e no-show.
  * Período e medida na URL: voltar a esta tela traz o mesmo recorte.
+ * 🔑 (09/12/2026, pedido do dono) "Ver": a loja do seletor, outra loja ou a rede, sem trocar o seletor.
  */
 
 const PERIODOS = [
@@ -32,17 +35,18 @@ const PERIODOS = [
 export default function PainelDasReservas() {
   const [meses, setMeses] = useEstadoNaUrl<string>("meses", "12", { atraso: 0 });
   const [medida, setMedida] = useEstadoNaUrl<string>("medida", "reservas", { atraso: 0 });
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const m: Metrica = medida === "pessoas" ? "pessoas" : "reservas";
   const [p, setP] = useState<PainelReservas | null>(null);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
     let vivo = true;
-    verPainelReservas(Number(meses) || 12)
+    verPainelReservas(Number(meses) || 12, 6, lojas)
       .then((r) => { if (vivo) { setP(r); setErro(""); } })
       .catch((e) => vivo && setErro(e instanceof Error ? e.message : "Falha ao carregar o painel"));
     return () => { vivo = false; };
-  }, [meses]);
+  }, [meses, lojas]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -51,7 +55,7 @@ export default function PainelDasReservas() {
           <p className="rotulo">Portal de Clientes · Reservas</p>
           <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[30px]">Painel</h1>
           <ExplicaTela>
-            Como a agenda andou nesta loja: dias e horários mais procurados, a evolução mês a
+            Como a agenda andou — nesta loja, noutra ou na rede inteira: dias e horários mais procurados, a evolução mês a
             mês, por que as pessoas reservam e o peso dos grupos grandes. Conta só reservas que
             já passaram e que ocuparam a agenda (canceladas à parte). Pessoas que vieram não
             inclui quem faltou. O ano contra ano e a sazonalidade olham toda a história, só
@@ -63,6 +67,7 @@ export default function PainelDasReservas() {
 
       {/* Os filtros numa linha, acima de tudo: valem para todos os quadros. */}
       <div className="flex flex-wrap items-end gap-3">
+        <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
         <label className="block">
           <span className="rotulo-campo">Período</span>
           <select className="campo mt-1.5 min-w-[150px]" value={meses} onChange={(e) => setMeses(e.target.value)}>
@@ -87,6 +92,9 @@ export default function PainelDasReservas() {
       ) : (
         <>
           <Numeros p={p} />
+          <ComparacaoPorLoja linhas={p.por_loja} descricao="Reservas válidas que já passaram, no mesmo período."
+                             colunas={[{ chave: "reservas", rotulo: "Reservas" }, { chave: "pessoas", rotulo: "Pessoas que vieram" },
+                                       { chave: "faltas", rotulo: "Faltas" }, { chave: "grupos", rotulo: "Grupos grandes" }]} />
           {!p.resumo.reservas ? (
             <Vazio>
               Nenhuma reserva no período. O histórico de antes do Botané está no sistema

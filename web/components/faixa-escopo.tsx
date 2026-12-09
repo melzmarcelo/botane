@@ -17,7 +17,7 @@ export default function FaixaEscopo() {
   const { eu, unidade } = useSessao();
   const lojas = eu?.unidades ?? [];
   if (lojas.length < 2) return null;
-  const { escopo, nota } = escopoDaTela(caminho);
+  const { escopo, nota, padraoRede } = escopoDaTela(caminho);
   if (escopo === "pessoal") return null;
 
   const nome = (id: number) => {
@@ -30,7 +30,7 @@ export default function FaixaEscopo() {
     s?.showPicker?.();
   };
 
-  const escolhida = escopo === "escolha" ? busca.get("lojas") ?? "" : "";
+  const escolhida = escopo === "escolha" ? busca.get("lojas") || (padraoRede ? "todas" : "") : "";
   const daRede = escopo === "rede" || escolhida === "todas";
   const idVisto = escolhida && escolhida !== "todas" ? Number(escolhida) : unidade;
 
@@ -46,8 +46,8 @@ export default function FaixaEscopo() {
     return (
       <p className="faixa-escopo" data-escopo="rede" style={{ borderColor: "var(--color-tinta)" }}>
         <span aria-hidden>◎</span> <b>Rede — todas as lojas</b>
-        {nota && escopo === "rede" && <span className="text-suave"> · {nota}</span>}
-        {escopo === "escolha" && <span className="text-suave"> · escolhido nesta tela; o seletor continua em {nome(unidade)}</span>}
+        {nota && (escopo === "rede" || padraoRede) && <span className="text-suave"> · {nota}</span>}
+        {escopo === "escolha" && !padraoRede && <span className="text-suave"> · escolhido nesta tela; o seletor continua em {nome(unidade)}</span>}
       </p>
     );
   }
@@ -63,7 +63,7 @@ export default function FaixaEscopo() {
         <span className="text-suave"> · {nota ?? "esta tela também mostra outra loja ou a rede: escolha logo abaixo"}</span>
       ) : (
         <>
-          <span className="text-suave"> · os dados desta tela são só desta loja</span>{" "}
+          <span className="text-suave"> · {nota ?? "os dados desta tela são só desta loja"}</span>{" "}
           <button type="button" className="link-acao" onClick={trocar} id="faixa-trocar-loja">trocar</button>
         </>
       )}
