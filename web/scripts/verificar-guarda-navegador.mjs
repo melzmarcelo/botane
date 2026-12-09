@@ -32,12 +32,15 @@ try {
   await p.close();
 
   console.log("\n2. sem conseguir rodar o JavaScript do sistema (navegador antigo), ela explica");
-  const q = await navegador.newPage();
+  // ⚠️ Perfil LIMPO: no ar, a parte 1 instala o service worker, e os arquivos viriam do cache dele sem passar pelo
+  // bloqueio — o sistema rodaria e a guarda (corretamente) ficaria quieta. Um tablet novo não tem nada guardado.
+  const limpo = await navegador.createBrowserContext();
+  const q = await limpo.newPage();
   await q.setUserAgent("Mozilla/5.0 (Linux; Android 7.0; SM-T580) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/64.0.3282.137 Safari/537.36");
   await q.setRequestInterception(true);
   q.on("request", (r) => (r.url().includes("/_next/static/") && r.resourceType() === "script" ? r.abort() : r.continue()));
   await q.goto(WEB + "/login", { waitUntil: "load", timeout: 120000 });
-  await q.waitForFunction((g) => document.body.innerText.includes(g), { timeout: 20000 }, GUARDA).catch(() => {});
+  await q.waitForFunction((g) => document.body.innerText.includes(g), { timeout: 45000 }, GUARDA).catch(() => {});
   const tela = await q.evaluate(() => document.body.innerText);
   checar("aparece o aviso de navegador antigo", tela.includes(GUARDA), tela.slice(0, 200));
   checar("dizendo o que fazer (atualizar Chrome / WebView)", /Android System WebView/.test(tela) && /Chrome 111/.test(tela));
