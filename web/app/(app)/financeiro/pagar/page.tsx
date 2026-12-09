@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import CabecalhoTela from "@/components/cabecalho-tela";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Confirmacao, Vazio } from "@/components/ui";
 import {
@@ -19,6 +20,7 @@ import {
   resumoContas,
   SituacaoConta,
 } from "@/lib/contas-pagar";
+import { corDaLoja } from "@/lib/escopo";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { reais } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
@@ -62,7 +64,7 @@ function Numero({ rotulo, valor, sub, tom }: { rotulo: string; valor: string; su
 }
 
 export default function PaginaContasPagar() {
-  const { pode, unidade } = useSessao();
+  const { pode, unidade, eu } = useSessao();
   const aviso = useAviso();
   const podeLancar = pode("financeiro.pagar_lancar");
   const podeBaixar = pode("financeiro.pagar_baixar");
@@ -72,6 +74,10 @@ export default function PaginaContasPagar() {
   const [ate, setAte] = useEstadoNaUrl<string>("ate", "", { atraso: 0 });
   const [categoria, setCategoria] = useEstadoNaUrl<string>("categoria", "", { atraso: 0 });
   const [porPessoa, setPorPessoa] = useEstadoNaUrl<boolean>("pessoa", false);
+  // 🔑 (09/12/2026, pedido do dono) Ver as contas de outra loja ou da rede, sem trocar o seletor. ⚠️ SÓ PARA VER:
+  // pagar, agendar, corrigir, cancelar e anexar ficam na loja do seletor — a conta de outra loja aparece sem ações
+  // (e a API recusa do mesmo jeito). Dinheiro não se mexe pela loja errada.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const abaAtual = (ABAS.some((a) => a.valor === aba) ? aba : "A_PAGAR") as Aba;
   const [lista, setLista] = useState<Conta[] | null>(null);
   const [totais, setTotais] = useState<{ contas: number; valor: number; atrasadas: number } | null>(null);
@@ -91,7 +97,7 @@ export default function PaginaContasPagar() {
     categoriasFinanceiro().then(setCategorias).catch(() => setCategorias([]));
   }, []);
   useEffect(() => { carregarCategorias(); }, [carregarCategorias]);
-  useEffect(() => { setLista(null); setMarcadas(new Set()); }, [abaAtual, unidade]);
+  useEffect(() => { setLista(null); setMarcadas(new Set()); }, [abaAtual, unidade, lojas]);
 
   const carregar = useCallback(async () => {
     const pedido = ++ultimo.current;
@@ -102,7 +108,8 @@ export default function PaginaContasPagar() {
       if (ate) q.set("ate", ate);
       if (categoria) q.set("id_categoria", categoria);
       if (busca.trim()) q.set("busca", busca.trim());
-      const [l, r] = await Promise.all([listarContas(q), resumoContas()]);
+      if (lojas) q.set("lojas", lojas);
+      const [l, r] = await Promise.all([listarContas(q), resumoContas(lojas)]);
       if (pedido !== ultimo.current) return;
       setLista(l.itens);
       setTotais(l.totais);
@@ -113,7 +120,7 @@ export default function PaginaContasPagar() {
       setLista([]);
       setErro(e instanceof Error ? e.message : "Falha ao carregar as contas");
     }
-  }, [abaAtual, de, ate, categoria, busca, unidade]);
+  }, [abaAtual, de, ate, categoria, busca, lojas, unidade]);
   useEffect(() => { void carregar(); }, [carregar]);
 
   const grupos = useMemo(() => {
@@ -149,14 +156,21 @@ export default function PaginaContasPagar() {
   }
 
   function Linha({ c }: { c: Conta }) {
+    const daqui = c.id_unidade === unidade;
     return (
-      <li data-conta={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-        {abaAtual !== "CANCELADO" && (podeBaixar || podeLancar) && (
+      <li data-conta={c.id} data-conta-loja={c.id_unidade} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+        {daqui && abaAtual !== "CANCELADO" && (podeBaixar || podeLancar) && (
           <input type="checkbox" className="h-5 w-5" aria-label={`selecionar conta ${c.id}`}
                  checked={marcadas.has(c.id)} onChange={() => alternar(c.id)} />
         )}
         <div className="min-w-[12rem] flex-1">
           <p className="font-semibold">
+            {lojas && (
+              <span className="etiqueta-loja mr-2" style={{ borderColor: corDaLoja(c.id_unidade, eu?.unidades ?? []).forte,
+                                                            color: corDaLoja(c.id_unidade, eu?.unidades ?? []).forte }}>
+                {c.loja}
+              </span>
+            )}
             {!porPessoa && <>{c.pessoa} <span className="font-normal text-suave">· </span></>}
             <span className={porPessoa ? "" : "font-normal"}>{c.descricao}</span>
             {c.funcao && <span className="font-normal text-suave"> · {c.funcao}</span>}
@@ -188,6 +202,9 @@ export default function PaginaContasPagar() {
             <span className="block text-right text-[11.5px] font-normal text-suave">de {reais(Number(c.valor))}</span>
           )}
         </span>
+        {!daqui ? (
+          <span className="text-[12px] text-suave" data-so-ver>para agir, troque o seletor para {c.loja}</span>
+        ) : (
         <span className="flex flex-wrap gap-1">
           {aberta && podeBaixar && (
             <button type="button" className="btn btn-secundario btn-pequeno" data-acao="pagar"
@@ -210,6 +227,7 @@ export default function PaginaContasPagar() {
                     onClick={() => setJanela({ tipo: "anexar", contas: [c] })}>Anexar</button>
           )}
         </span>
+        )}
       </li>
     );
   }
@@ -227,8 +245,9 @@ export default function PaginaContasPagar() {
                          <button type="button" className="btn btn-secundario" id="pagar-equipe" onClick={() => setJanela({ tipo: "equipe" })}>Lançar equipe do dia</button>
                        </>}
                        <button type="button" className="btn btn-secundario" id="pagar-fixas" onClick={() => setJanela({ tipo: "fixas" })}>Contas fixas</button>
-                       <BotaoExportar relatorio="contas-pagar" iniciais={{ situacao_pagar: [abaAtual] }} />
+                       <BotaoExportar relatorio="contas-pagar" iniciais={{ situacao_pagar: [abaAtual], lojas }} />
                      </div>} />
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
 
       {resumo && (
         <Cartao>
@@ -320,7 +339,7 @@ export default function PaginaContasPagar() {
                     <h3 className="font-bold">{g.pessoa}</h3>
                     {g.pix && <span className="mono text-[12.5px] text-suave">Pix {g.pix}</span>}
                     <span className="mono ml-auto font-semibold">{reais(g.total)}</span>
-                    {aberta && podeBaixar && (
+                    {aberta && podeBaixar && g.contas.every((c) => c.id_unidade === unidade) && (
                       <button type="button" className="btn btn-secundario btn-pequeno" data-acao="pagar-todas"
                               onClick={() => setJanela({ tipo: "pagar", contas: g.contas })}>Pagar todas ({g.contas.length})</button>
                     )}

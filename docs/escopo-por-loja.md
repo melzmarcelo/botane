@@ -66,8 +66,8 @@ convite a gravar no lugar errado.
 | ✅ 1.3.72 | **Vales ▸ Uso** (saldos e baixas) | ficou da loja: o uso é por código e o vale vale em todas; a faixa avisa que a baixa fica registrada nesta loja |
 | ✅ 1.3.72 | **Pedidos ▸ Lista** (histórico) | coluna Loja na rede; abrir e agir num pedido usa a loja DO PEDIDO (`_loja_do_pedido`); relatório com a mesma escolha; o Painel (operação ao vivo) fica por loja |
 | ✅ 1.3.72 | **Fidelidade ▸ Painel** | abre na REDE, como sempre (`padraoRede`); números e gráficos de uma loja só por escolha; quadro "Por loja"; a lista de participantes segue da rede |
-| Média | **Vendas ▸ Painel** | Rede ▸ Vendas já compara; aqui seria o painel completo de outra loja |
-| Média | **Financeiro ▸ Painel, Fluxo e Contas a pagar** | se as contas das duas lojas são pagas pela mesma empresa, a visão da rede é a que importa |
-| Média | **Etiquetas ▸ Painel de validades**, **Patrimônio** (lista e valor) | consulta; útil para quem cuida das duas lojas |
+| ✅ 1.3.74 | **Vendas ▸ Painel** | o painel completo de outra loja; na rede, soma com quadro "Por loja" e SEM formas de pagamento e conferência com o PDV (são de cada loja) |
+| ✅ 1.3.74 | **Financeiro ▸ Painel, Fluxo e Contas a pagar** | painel e fluxo com "Por loja"; o fluxo da rede é o fluxo DE CADA loja (taxas, previsão e fixas dela) somado dia a dia (`fluxo_caixa.fluxo_das_lojas`); Contas a pagar de outra loja é SÓ PARA VER — pagar, lançar e estornar seguem na loja do seletor (`_travar`), a tela esconde as ações |
+| ✅ 1.3.74 | **Etiquetas ▸ Painel de validades**, **Patrimônio** (lista e valor) | etiquetas: coluna Loja e as ações agem na loja DA etiqueta (como pelo QR); patrimônio: lista só para ver (o bem de outra loja aparece sem link — a ficha segue na loja do seletor; a regra em `escopo.ts` é `exato` para não descer às subpáginas); valor com "Por loja" |
 | Baixa | **CMV** | já tem loja/empresa; migrar para o mesmo componente, com "outra loja" |
 | Baixa | **Reservas ▸ Agenda** | ver a agenda da outra loja só para consulta |

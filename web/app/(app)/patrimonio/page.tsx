@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import MenuMais from "@/components/menu-mais";
 import AbasDoPatrimonio from "./abas";
@@ -12,6 +13,7 @@ import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { Setor } from "@/lib/cadastros";
+import { corDaLoja } from "@/lib/escopo";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import {
   COR_PREVENTIVA, CRITICIDADES, PREVENTIVA, SITUACOES, aCadastrar, dataBr, imprimirPlaquetas, listar,
@@ -50,9 +52,12 @@ const SITUACAO_OPCOES: [string, string][] = [
 ];
 
 export default function PaginaPatrimonio() {
-  const { pode } = useSessao();
+  const { pode, unidade, eu } = useSessao();
   const aviso = useAviso();
   const podeCadastrar = pode("patrimonio.cadastrar");
+  // 🔑 (09/12/2026, pedido do dono) Ver os bens de outra loja ou da rede, sem trocar o seletor. ⚠️ SÓ PARA VER: a
+  // ficha do bem, a manutenção e as plaquetas seguem na loja do seletor — o bem de outra loja aparece sem link.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const [busca, setBusca] = useEstadoNaUrl<string>("busca", "");
   const [setor, setSetor] = useEstadoNaUrl<string>("setor", "");
   const [situacao, setSituacao] = useEstadoNaUrl<string>("situacao", "");
@@ -65,7 +70,7 @@ export default function PaginaPatrimonio() {
   const [erro, setErro] = useState("");
   const [marcados, setMarcados] = useState<number[]>([]);
   const [imprimindo, setImprimindo] = useState(false);
-  const pag = usePaginacao("patrimonio", { filtros: [busca, setor, situacao, preventiva, criticidade] });
+  const pag = usePaginacao("patrimonio", { filtros: [busca, setor, situacao, preventiva, criticidade, lojas] });
   const g = useGrade("patrimonio", COLUNAS);
 
   const filtros = useMemo(() => ({
@@ -74,7 +79,8 @@ export default function PaginaPatrimonio() {
     preventiva: preventiva ? [preventiva] : [],
     criticidade: criticidade ? [criticidade] : [],
     setores: setor ? [Number(setor)] : [],
-  }), [busca, setor, situacao, preventiva, criticidade]);
+    lojas,
+  }), [busca, setor, situacao, preventiva, criticidade, lojas]);
 
   const carregar = useCallback(async () => {
     if (!pag.pronto) return;
@@ -91,10 +97,10 @@ export default function PaginaPatrimonio() {
 
   useEffect(() => { void carregar(); }, [carregar]);
   useEffect(() => {
-    resumo().then(setQuadro).catch(() => {});
     aCadastrar().then(setPendentes).catch(() => {});
     api.get<Setor[]>("/setores").then(setSetores).catch(() => {});
   }, []);
+  useEffect(() => { resumo(lojas).then(setQuadro).catch(() => {}); }, [lojas]);
 
   const alternar = (id: number) =>
     setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
@@ -117,6 +123,7 @@ export default function PaginaPatrimonio() {
     preventiva_bem: filtros.preventiva.length ? filtros.preventiva : undefined,
     criticidade_bem: filtros.criticidade.length ? filtros.criticidade : undefined,
     setores: filtros.setores.length ? filtros.setores : undefined,
+    lojas,
   };
 
   return (
@@ -132,6 +139,7 @@ export default function PaginaPatrimonio() {
       </header>
 
       <AbasDoPatrimonio />
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
 
       <div className="flex flex-wrap gap-2">
         {podeCadastrar && (
@@ -321,18 +329,26 @@ export default function PaginaPatrimonio() {
               </thead>
               <tbody>
                 {lista.map((b) => (
-                  <tr key={b.id}>
+                  <tr key={b.id} data-bem-loja={b.id_unidade}>
                     {podeCadastrar && (
                       <td>
-                        <input type="checkbox" aria-label={`Marcar ${b.codigo}`}
-                               checked={marcados.includes(b.id)} onChange={() => alternar(b.id)} />
+                        {b.id_unidade === unidade && <input type="checkbox" aria-label={`Marcar ${b.codigo}`}
+                               checked={marcados.includes(b.id)} onChange={() => alternar(b.id)} />}
                       </td>
                     )}
                     {g.visiveis.map((c) => {
                       const celulas: Record<string, React.ReactNode> = {
                       codigo: (
                     <td className="mono">
-                      <Link href={`/patrimonio/${b.id}`} className="link-registro font-semibold">{b.codigo}</Link>
+                      {b.id_unidade === unidade
+                        ? <Link href={`/patrimonio/${b.id}`} className="link-registro font-semibold">{b.codigo}</Link>
+                        : <b title={`Bem de ${b.loja}: para abrir a ficha, troque o seletor`}>{b.codigo}</b>}
+                      {lojas && (
+                        <span className="etiqueta-loja ml-1" style={{ borderColor: corDaLoja(b.id_unidade, eu?.unidades ?? []).forte,
+                                                                   color: corDaLoja(b.id_unidade, eu?.unidades ?? []).forte }}>
+                          {b.loja}
+                        </span>
+                      )}
                       {b.apelido && <span className="block text-[12px] text-suave">{b.apelido}</span>}
                     </td>
                       ),

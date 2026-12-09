@@ -131,6 +131,21 @@ try {
   checar("escolher a loja atual vai à API com o id dela (o vazio aqui é a rede)", !!(await pedido.catch(() => null)));
   f = await faixa("/vales/uso");
   checar("Vales ▸ Uso: da loja, dizendo que o vale vale em todas", f?.escopo === "loja" && /todas as lojas/.test(f.texto), f);
+  console.log("\n4. as telas de prioridade média (1.3.74)");
+  for (const [caminho, rota] of [["/vendas/painel", "/vendas/painel"], ["/financeiro/painel", "/contas-pagar/painel"],
+                                 ["/financeiro/fluxo", "/contas-pagar/fluxo"], ["/financeiro/pagar", "/contas-pagar?"],
+                                 ["/etiquetas/painel", "/etiquetas/painel"], ["/patrimonio", "/patrimonio?"],
+                                 ["/patrimonio/valor", "/patrimonio/valor"]]) {
+    f = await faixa(caminho);
+    checar(`${caminho}: abre na loja do seletor, com a escolha`, f?.escopo === "escolha" && f.loja === "1", f);
+    await p.waitForSelector('[data-escolha-loja="todas"]', { timeout: 20000 }).catch(() => {});
+    pedido = p.waitForRequest((r) => r.url().includes(rota) && r.url().includes("lojas=todas"), { timeout: 20000 });
+    await p.click('[data-escolha-loja="todas"]').catch(() => {});
+    checar(`${caminho}: a rede vai à API com lojas=todas`, !!(await pedido.catch(() => null)));
+  }
+  // A ficha do bem NÃO é tela de escolha (a regra do Patrimônio é exata).
+  f = await faixa("/patrimonio/conferencias");
+  checar("Patrimônio ▸ Conferência segue da loja (a regra da lista não desce às subpáginas)", f?.escopo === "loja", f);
   checar("nenhum erro de JavaScript", erros.length === 0, erros);
 } finally {
   await navegador.close();

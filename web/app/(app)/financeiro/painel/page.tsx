@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
 import { dataBr, FORMAS, NumerosPainel, Painel, painelFinanceiro } from "@/lib/contas-pagar";
@@ -70,6 +72,8 @@ export default function PaginaPainelFinanceiro() {
   const [esteDe, esteAte] = mes(0);
   const [de, setDe] = useEstadoNaUrl<string>("de", esteDe, { atraso: 0 });
   const [ate, setAte] = useEstadoNaUrl<string>("ate", esteAte, { atraso: 0 });
+  // 🔑 (09/12/2026, pedido do dono) Outra loja ou a rede, sem trocar o seletor — só para ver.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const [dados, setDados] = useState<Painel | null>(null);
   const [erro, setErro] = useState("");
   const ultimo = useRef(0);
@@ -78,14 +82,14 @@ export default function PaginaPainelFinanceiro() {
     const pedido = ++ultimo.current;
     setErro("");
     try {
-      const d = await painelFinanceiro(de, ate);
+      const d = await painelFinanceiro(de, ate, lojas);
       if (pedido === ultimo.current) setDados(d);
     } catch (e) {
       if (pedido !== ultimo.current) return;
       setDados(null);
       setErro(e instanceof Error ? e.message : "Falha ao carregar o painel");
     }
-  }, [de, ate, unidade]);
+  }, [de, ate, lojas, unidade]);
   useEffect(() => { void carregar(); }, [carregar]);
 
   const escolherMes = (desloca: number) => { const [a, b] = mes(desloca); setDe(a); setAte(b); };
@@ -93,7 +97,8 @@ export default function PaginaPainelFinanceiro() {
   const maiorCat = Math.max(0, ...(dados?.por_categoria ?? []).map((c) => c.total));
   const maiorPessoa = Math.max(0, ...(dados?.por_pessoa ?? []).map((c) => c.total));
   const maiorDia = Math.max(0, ...(dados?.agenda ?? []).map((a) => a.valor));
-  const pagar = (q: Record<string, string>) => `/financeiro/pagar?${new URLSearchParams(q)}`;
+  // Os atalhos para a lista levam a mesma escolha de loja.
+  const pagar = (q: Record<string, string>) => `/financeiro/pagar?${new URLSearchParams({ ...q, ...(lojas ? { lojas } : {}) })}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -101,13 +106,19 @@ export default function PaginaPainelFinanceiro() {
                      explica={<>O que vence pela frente e como fica o mês: quanto já foi pago e quanto
                        ainda está em aberto, por categoria, pessoa e forma. As baixas automáticas dos
                        últimos dias ficam à vista para alguém conferir no banco.</>}
-                     acoes={<BotaoExportar relatorio="painel-financeiro" iniciais={{ inicio: de, fim: ate }} />} />
+                     acoes={<BotaoExportar relatorio="painel-financeiro" iniciais={{ inicio: de, fim: ate, lojas }} />} />
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       {!dados && !erro && <Carregando />}
 
       {dados && r && (
         <>
+          <ComparacaoPorLoja linhas={dados.por_loja} descricao="O período e o que está atrasado hoje, em cada loja."
+                             colunas={[{ chave: "pago", rotulo: "Pago no período", formato: (v) => reais(Number(v)) },
+                                       { chave: "em_aberto", rotulo: "Em aberto no período", formato: (v) => reais(Number(v)) },
+                                       { chave: "total", rotulo: "Total", formato: (v) => reais(Number(v)) },
+                                       { chave: "atrasado", rotulo: "Atrasado hoje", formato: (v) => reais(Number(v)) }]} />
           <Cartao>
             <h2 className="mb-3 font-bold">Pela frente</h2>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4" id="painel-frente">

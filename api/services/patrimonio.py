@@ -50,6 +50,7 @@ JANELA_DIAS = 30
 
 _SELECT = f"""
     SELECT b.*, s.nome AS setor, l.nome AS local, p.nome AS produto, p.codigo AS produto_codigo,
+           (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = b.id_unidade) AS loja,
            pv.proxima AS proxima_preventiva,
            CASE WHEN b.situacao IN {FORA_DE_USO} THEN 'FORA'
                 WHEN b.preventiva_meses IS NULL THEN 'SEM_PLANO'
@@ -96,7 +97,7 @@ def _filtro(f: dict) -> tuple[str, dict]:
     preventivas = [s for s in (f.get("preventiva") or []) if s in PREVENTIVA] or None
     criticidades = [c for c in (f.get("criticidade") or []) if c in CRITICIDADES] or None
     sql = """
-     WHERE b.id_unidade = %(unidade)s
+     WHERE b.id_unidade = ANY(%(unidade)s)
        AND (%(situacoes)s::varchar[] IS NULL AND b.situacao <> 'BAIXADO'
             OR b.situacao = ANY(%(situacoes)s))
        AND (%(setores)s::int[] IS NULL OR b.id_setor = ANY(%(setores)s))
@@ -118,7 +119,7 @@ def _filtro(f: dict) -> tuple[str, dict]:
     return sql, params
 
 
-def listar(cur, id_unidade: int, f: dict, *, limite: int | None = None, offset: int = 0,
+def listar(cur, id_unidade: int | list[int], f: dict, *, limite: int | None = None, offset: int = 0,
            resposta=None) -> list[dict]:
     """⚠️ Sem filtro de situação, os BAIXADOS ficam de fora: saíram da casa, e a lista é
     do que existe. Pedir `situacao=BAIXADO` os traz."""
@@ -129,7 +130,8 @@ def listar(cur, id_unidade: int, f: dict, *, limite: int | None = None, offset: 
                WHERE (%(preventivas)s::varchar[] IS NULL
                       OR x.status_preventiva = ANY(%(preventivas)s))
                ORDER BY lower(coalesce(x.setor, 'zzz')), x.codigo"""
-    params |= {"unidade": id_unidade}
+    # 🔑 (09/12/2026) Uma loja ou várias (`seguranca.lojas_da_consulta`).
+    params |= {"unidade": id_unidade if isinstance(id_unidade, list) else [id_unidade]}
     if limite is None:
         cur.execute(sql, params)
         linhas = [dict(r) for r in cur.fetchall()]
@@ -138,7 +140,7 @@ def listar(cur, id_unidade: int, f: dict, *, limite: int | None = None, offset: 
     return [_rotulos(l) for l in linhas]
 
 
-def resumo(cur, id_unidade: int) -> dict:
+def resumo(cur, id_unidade: int | list[int]) -> dict:
     """A aba "Resumo" da planilha da casa: por setor, quantos, quantos críticos, parados,
     com preventiva vencida, vencendo em 30 dias e sem plano. Os baixados não contam."""
     cur.execute(
@@ -152,9 +154,10 @@ def resumo(cur, id_unidade: int) -> dict:
                        AS sem_plano,
                    count(*) FILTER (WHERE x.situacao = 'A_CONFIRMAR') AS a_confirmar,
                    coalesce(sum(x.valor_compra), 0) AS valor_compra
-              FROM ({_SELECT} WHERE b.id_unidade = %s AND b.situacao <> 'BAIXADO') x
+              FROM ({_SELECT} WHERE b.id_unidade = ANY(%s) AND b.situacao <> 'BAIXADO') x
              GROUP BY x.setor, x.id_setor
-             ORDER BY lower(coalesce(x.setor, 'zzz'))""", (id_unidade,))
+             ORDER BY lower(coalesce(x.setor, 'zzz'))""",
+        (id_unidade if isinstance(id_unidade, list) else [id_unidade],))
     setores = [dict(r) for r in cur.fetchall()]
     chaves = ("bens", "criticidade_alta", "parados", "vencidas", "vencendo", "sem_plano",
               "a_confirmar")

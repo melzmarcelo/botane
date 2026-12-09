@@ -28,6 +28,7 @@ ok = 0
 falhas: list[str] = []
 SESSOES: list[str] = []
 CLIENTES: list[int] = []
+LIMPAR: list[tuple[str, int]] = []
 
 
 def checar(nome, cond, detalhe=""):
@@ -68,6 +69,16 @@ def _desativar_filiais_de_teste():
     if SESSOES:
         with get_cursor() as cur:
             cur.execute("DELETE FROM app_eventos WHERE sessao = ANY(%s::uuid[])", (SESSOES,))
+    if LIMPAR:
+        for tabela, ident in reversed(LIMPAR):
+            try:
+                with get_cursor() as cur:
+                    if tabela == "vendas":
+                        cur.execute("DELETE FROM venda_itens WHERE id_venda = %s", (ident,))
+                    cur.execute(f"DELETE FROM {tabela} WHERE id = %s", (ident,))
+            except Exception:
+                pass  # o que tiver dependência fica na filial de teste, desativada
+        LIMPAR.clear()
     if CLIENTES:
         with get_cursor() as cur:
             cur.execute("DELETE FROM fidelidade_checkins WHERE id_cliente = ANY(%s)", (CLIENTES,))
@@ -241,6 +252,99 @@ try:
     st, g = chamar("GET", f"/fidelidade/painel/graficos?lojas={FILIAL}", token=token)
     checar("os gráficos de uma loja só, sem comparação",
            st == 200 and g["por_loja"] == [] and sum(x["n"] for x in g["por_dia"]) == 1, (st, (g or {}).get("por_loja")))
+
+    # As telas de prioridade média (1.3.74). Datas de janeiro de 2020 onde dá: a janela só tem o desta suíte.
+    print("\n9. Vendas ▸ Painel")
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO vendas (id_unidade, data, valor_total) VALUES (%s, '2020-01-15', 80) RETURNING id""",
+                    (FILIAL,))
+        id_venda = cur.fetchone()["id"]
+        LIMPAR.append(("vendas", id_venda))
+        cur.execute("INSERT INTO venda_itens (id_venda, quantidade, valor_total) VALUES (%s, 2, 80)", (id_venda,))
+    J20 = "inicio=2020-01-01&fim=2020-01-31"
+    _, vm = chamar("GET", f"/vendas/painel?{J20}", token=token)
+    st, vf = chamar("GET", f"/vendas/painel?{J20}&lojas={FILIAL}", token=token)
+    checar("outra loja: o cupom da filial (R$ 80), com as formas e a conferência dela",
+           st == 200 and vf["totais"]["cupons"] == 1 and vf["totais"]["receita"] == 80 and vf["por_loja"] == []
+           and vf["por_pagamento"] is not None, (st, (vf or {}).get("totais")))
+    st, vr = chamar("GET", f"/vendas/painel?{J20}&lojas=todas", token=token)
+    pl = {x["id_unidade"]: x for x in (vr or {}).get("por_loja", [])}
+    checar("a rede soma, compara as lojas e deixa de fora formas e conferência (são de cada loja)",
+           st == 200 and vr["totais"]["cupons"] == vm["totais"]["cupons"] + 1 and pl.get(FILIAL, {}).get("receita") == 80
+           and vr["por_pagamento"] is None and vr["conferencia_pdv"] is None, (st, (vr or {}).get("totais"), pl))
+    st, d = chamar("GET", f"/exportar/vendas/dados?{J20}&lojas=todas", token=token)
+    resumo = dict((d or {}).get("resumo", []))
+    checar("o relatório de vendas na rede diz as lojas", st == 200 and "Lojas" in resumo, (st, resumo))
+
+    print("\n10. Financeiro: painel, fluxo e contas a pagar")
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO contas_pagar (id_unidade, descricao, competencia, vencimento, valor, status, pago_em,
+                                                 valor_pago, pessoa_nome, forma)
+                       VALUES (%s, 'Teste lojas da consulta', '2020-01-10', '2020-01-10', 100, 'PAGO', '2020-01-15',
+                               100, 'Fornecedor teste', 'PIX') RETURNING id""", (FILIAL,))
+        id_conta = cur.fetchone()["id"]
+        LIMPAR.append(("contas_pagar", id_conta))
+    st, cf = chamar("GET", f"/contas-pagar?status=PAGO&de=2020-01-01&ate=2020-01-31&lojas={FILIAL}", token=token)
+    checar("contas a pagar de outra loja: a conta da filial, com a loja",
+           st == 200 and [c["id"] for c in cf["itens"]] == [id_conta] and cf["itens"][0]["loja"] == f"LC{marca}", (st, cf))
+    st, r = chamar("POST", "/contas-pagar/estornar", {"ids": [id_conta]}, token=token)
+    checar("mexer na conta de outra loja pela matriz: recusado (só para ver)", st == 404, (st, r))
+    _, pm = chamar("GET", "/contas-pagar/painel?de=2020-01-01&ate=2020-01-31", token=token)
+    st, pr = chamar("GET", "/contas-pagar/painel?de=2020-01-01&ate=2020-01-31&lojas=todas", token=token)
+    pl = {x["id_unidade"]: x for x in (pr or {}).get("por_loja", [])}
+    checar("painel do financeiro na rede = matriz + filial, com o quadro por loja",
+           st == 200 and round(pr["periodo"]["pago"] - pm["periodo"]["pago"], 2) == 100
+           and pl.get(FILIAL, {}).get("pago") == 100, (st, (pr or {}).get("periodo"), pl))
+    _, fm = chamar("GET", "/contas-pagar/fluxo?de=2020-01-01&ate=2020-01-31&previsao=false", token=token)
+    st, fr = chamar("GET", "/contas-pagar/fluxo?de=2020-01-01&ate=2020-01-31&previsao=false&lojas=todas&saldo_inicial=10",
+                    token=token)
+    pl = {x["id_unidade"]: x for x in (fr or {}).get("por_loja", [])}
+    checar("fluxo na rede: a venda e a conta da filial somadas ao fluxo da matriz",
+           st == 200 and round(fr["totais"]["saidas"] - fm["totais"]["saidas"], 2) == 100
+           and round(fr["totais"]["entradas"] - fm["totais"]["entradas"], 2) == 80
+           and pl.get(FILIAL, {}).get("saldo") == -20, (st, (fr or {}).get("totais"), pl))
+    checar("e o acumulado parte do saldo inicial informado",
+           round(fr["totais"]["saldo_final"] - fr["totais"]["saldo"], 2) == 10, (fr or {}).get("totais"))
+    st, d = chamar("GET", "/exportar/fluxo-caixa/dados?inicio=2020-01-01&fim=2020-01-31&lojas=todas", token=token)
+    checar("o relatório do fluxo na rede diz as lojas", st == 200 and "Lojas" in dict(d.get("resumo", [])), st)
+
+    print("\n11. Etiquetas ▸ Painel de validades")
+    with get_cursor() as cur:
+        cur.execute("SELECT id FROM produtos ORDER BY id LIMIT 1")
+        id_produto = cur.fetchone()["id"]
+        cur.execute("""INSERT INTO etiquetas (codigo, id_unidade, id_produto, evento, conservacao, vence_em, responsavel)
+                       VALUES (%s, %s, %s, 'ABERTURA', 'REFRIGERADO', now() - interval '1 hour', 'Teste')
+                       RETURNING id""", ("T" + uuid.uuid4().hex[:7].upper(), FILIAL, id_produto))
+        id_etq = cur.fetchone()["id"]
+        LIMPAR.append(("etiquetas", id_etq))
+    _, em = chamar("GET", f"/etiquetas/painel?lojas={MATRIZ}", token=token)
+    st, er = chamar("GET", "/etiquetas/painel?lojas=todas", token=token)
+    checar("painel de validades na rede: a vencida da filial somada, com o quadro por loja",
+           st == 200 and er["vencidas"] == em["vencidas"] + 1
+           and {x["id_unidade"]: x for x in er["por_loja"]}.get(FILIAL, {}).get("vencidas") == 1, (st, er))
+    st, el = chamar("GET", f"/etiquetas?situacao=vencidas&lojas={FILIAL}", token=token)
+    checar("a lista de outra loja traz a etiqueta com a loja", st == 200 and [e["id"] for e in el] == [id_etq]
+           and el[0]["loja"] == f"LC{marca}", (st, el))
+    st, r = chamar("POST", f"/etiquetas/{id_etq}/usar", {}, token=token)
+    checar("usar a etiqueta da filial pela matriz age na loja DELA (como pelo QR)", st == 200, (st, r))
+
+    print("\n12. Patrimônio: lista e valor")
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO bens (codigo, id_unidade, descricao, valor_compra, data_compra, situacao)
+                       VALUES (%s, %s, 'Teste lojas da consulta', 1000, '2020-01-01', 'EM_USO') RETURNING id""",
+                    ("LC" + uuid.uuid4().hex[:6].upper(), FILIAL))
+        id_bem = cur.fetchone()["id"]
+        LIMPAR.append(("bens", id_bem))
+    st, bl = chamar("GET", f"/patrimonio?lojas={FILIAL}", token=token)
+    checar("a lista de outra loja: o bem da filial, com a loja", st == 200 and [b["id"] for b in bl] == [id_bem]
+           and bl[0]["loja"] == f"LC{marca}", (st, bl))
+    st, _ = chamar("GET", f"/patrimonio/{id_bem}", token=token)
+    checar("a ficha do bem de outra loja segue na loja do seletor (só para ver)", st == 404, st)
+    _, vm2 = chamar("GET", f"/patrimonio/valor?lojas={MATRIZ}", token=token)
+    st, vr2 = chamar("GET", "/patrimonio/valor?lojas=todas", token=token)
+    checar("o valor na rede soma o bem da filial e compara as lojas",
+           st == 200 and vr2["total"]["bens"] == vm2["total"]["bens"] + 1
+           and {x["id_unidade"]: x for x in vr2["por_loja"]}.get(FILIAL, {}).get("valor_compra") == 1000, (st, vr2.get("total")))
 finally:
     _desativar_filiais_de_teste()
 

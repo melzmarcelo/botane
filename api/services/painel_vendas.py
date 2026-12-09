@@ -71,13 +71,16 @@ _ITENS = f"""
   FROM vendas v
   JOIN venda_itens vi ON vi.id_venda = v.id
   {_JUNTA_PRODUTO}
- WHERE v.id_unidade = %(u)s AND v.data BETWEEN %(i)s AND %(f)s
+ WHERE v.id_unidade = ANY(%(u)s) AND v.data BETWEEN %(i)s AND %(f)s
    AND NOT v.cancelada AND NOT v.consumo_interno
 """
 
 
-def _totais(cur, id_unidade: int, inicio: date, fim: date, filtro: str, par: dict,
+def _totais(cur, id_unidade: int | list[int], inicio: date, fim: date, filtro: str, par: dict,
             com_recorte: bool) -> dict:
+    # ⚠️ `services/rede.py` chama com o id de UMA loja (int); o painel, com a lista.
+    if not isinstance(id_unidade, list):
+        id_unidade = [id_unidade]
     cur.execute(
         f"""SELECT count(DISTINCT v.id) AS cupons,
                    count(DISTINCT v.data) AS dias,
@@ -91,7 +94,7 @@ def _totais(cur, id_unidade: int, inicio: date, fim: date, filtro: str, par: dic
     if not com_recorte:
         cur.execute(
             """SELECT coalesce(sum(desconto), 0) AS d FROM vendas
-                WHERE id_unidade = %s AND data BETWEEN %s AND %s
+                WHERE id_unidade = ANY(%s) AND data BETWEEN %s AND %s
                   AND NOT cancelada AND NOT consumo_interno""",
             (id_unidade, inicio, fim),
         )
@@ -124,7 +127,7 @@ def _anterior(inicio: date, fim: date) -> tuple[date, date, str]:
         f"os {n} dias anteriores"
 
 
-def painel(cur, id_unidade: int, inicio: date, fim: date, agrupar: str = "dia",
+def painel(cur, id_unidade: int | list[int], inicio: date, fim: date, agrupar: str = "dia",
            categorias: list[int] | None = None, setores: list[int] | None = None,
            produtos: list[int] | None = None, ordem: str = "receita",
            limite: int = 20) -> dict:
@@ -135,6 +138,12 @@ def painel(cur, id_unidade: int, inicio: date, fim: date, agrupar: str = "dia",
     """
     agrupar = agrupar if agrupar in AGRUPAMENTOS else "dia"
     ordem = ordem if ordem in ORDENS else "receita"
+    # 🔑 (09/12/2026, pedido do dono) Uma loja (a do seletor ou outra) ou a REDE (`seguranca.lojas_da_consulta`).
+    # ⚠️ Na rede, a conferência com o PDV e as formas de pagamento ficam de fora: dependem do código PDV e das taxas
+    # de CADA loja, e somá-las daria um "não fecha" que não existe. Com uma loja só, tudo como sempre.
+    lojas = id_unidade if isinstance(id_unidade, list) else [id_unidade]
+    uma_loja = lojas[0] if len(lojas) == 1 else None
+    id_unidade = lojas
     filtro, par, com_recorte = _recorte(categorias, setores, produtos)
     base = {**par, "u": id_unidade, "i": inicio, "f": fim}
 
@@ -160,7 +169,7 @@ def painel(cur, id_unidade: int, inicio: date, fim: date, agrupar: str = "dia",
         cur.execute(
             """SELECT count(DISTINCT v.id) AS n, coalesce(sum(vi.valor_total), 0) AS valor
                  FROM vendas v LEFT JOIN venda_itens vi ON vi.id_venda = v.id
-                WHERE v.id_unidade = %s AND v.cancelada AND v.data BETWEEN %s AND %s""",
+                WHERE v.id_unidade = ANY(%s) AND v.cancelada AND v.data BETWEEN %s AND %s""",
             (id_unidade, inicio, fim),
         )
         c = cur.fetchone()
@@ -178,7 +187,7 @@ def painel(cur, id_unidade: int, inicio: date, fim: date, agrupar: str = "dia",
             return {}
         cur.execute(
             f"""SELECT {expr} AS chave, sum(v.desconto) AS d FROM vendas v
-                 WHERE v.id_unidade = %(u)s AND v.data BETWEEN %(i)s AND %(f)s
+                 WHERE v.id_unidade = ANY(%(u)s) AND v.data BETWEEN %(i)s AND %(f)s
                    AND NOT v.cancelada AND NOT v.consumo_interno
                  GROUP BY 1""",
             base,
@@ -323,15 +332,34 @@ def painel(cur, id_unidade: int, inicio: date, fim: date, agrupar: str = "dia",
     # "quanto da bebida foi no crédito" não tem resposta honesta.
     # 🔑 191 (05/12/2026): a conferência com o PDV no período — taxas de entrega e acréscimos,
     # o que foi lançado só no Botané e o "Total como o PDV". Só sem recorte, como o pagamento.
-    conferencia = None if com_recorte else conferencia_pdv.resumo(cur, id_unidade, inicio, fim)
+    conferencia = None if com_recorte or uma_loja is None else conferencia_pdv.resumo(cur, uma_loja, inicio, fim)
     # ⚠️ As formas de pagamento somam a taxa que o cliente pagou: a diferença com a receita
     # tem de descontá-la, senão o quadro acusaria como "não fecha" a taxa de entrega.
     taxas = (Decimal(str(conferencia["taxa_entrega"]["valor"]))
              + Decimal(str(conferencia["acrescimo"]["valor"]))) if conferencia else Decimal(0)
-    por_pagamento = None if com_recorte else venda_pagamentos.por_forma(
-        cur, id_unidade, inicio, fim, Decimal(str(totais["receita"])) + taxas)
+    por_pagamento = None if com_recorte or uma_loja is None else venda_pagamentos.por_forma(
+        cur, uma_loja, inicio, fim, Decimal(str(totais["receita"])) + taxas)
 
+    por_loja = []
+    if uma_loja is None:
+        cur.execute(f"""SELECT u.id AS id_unidade, coalesce(u.apelido, u.nome) AS loja,
+                               count(DISTINCT v.id) AS cupons, coalesce(sum(vi.valor_total), 0) AS bruta
+                          FROM unidades u
+                          LEFT JOIN vendas v ON v.id_unidade = u.id AND v.data BETWEEN %(i)s AND %(f)s
+                                            AND NOT v.cancelada AND NOT v.consumo_interno
+                          LEFT JOIN venda_itens vi ON vi.id_venda = v.id
+                          {_JUNTA_PRODUTO} {filtro}
+                         WHERE u.id = ANY(%(u)s)
+                         GROUP BY u.id, u.apelido, u.nome, u.matriz ORDER BY u.matriz DESC, u.id""", base)
+        linhas = [dict(r) for r in cur.fetchall()]
+        descontos = desconto_por("v.id_unidade")
+        for r in linhas:
+            receita = liquido(r["bruta"], r["id_unidade"], descontos)
+            por_loja.append({"id_unidade": r["id_unidade"], "loja": r["loja"], "cupons": r["cupons"],
+                             "receita": receita, "ticket_medio": receita / r["cupons"] if r["cupons"] else None,
+                             "participacao_pct": _pct(Decimal(str(receita)), Decimal(str(totais["receita"])))})
     return {
+        "lojas": lojas, "por_loja": por_loja,
         "inicio": inicio, "fim": fim, "agrupar": agrupar, "ordem": ordem,
         "recorte": com_recorte, "bruta": com_recorte,
         "por_pagamento": por_pagamento, "conferencia_pdv": conferencia,

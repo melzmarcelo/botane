@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
 import { dataBr, DiaFluxo, Fluxo, fluxoDeCaixa } from "@/lib/contas-pagar";
@@ -86,6 +88,9 @@ export default function PaginaFluxoDeCaixa() {
   const [ate, setAte] = useEstadoNaUrl<string>("ate", padraoAte, { atraso: 0 });
   const [previsao, setPrevisao] = useEstadoNaUrl<boolean>("previsao", true, { atraso: 0 });
   const [saldoTexto, setSaldoTexto] = useEstadoNaUrl<string>("saldo", "");
+  // 🔑 (09/12/2026, pedido do dono) Outra loja ou a rede: na rede, o fluxo de CADA loja (com as taxas e a previsão
+  // dela), somado dia a dia.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const [todos, setTodos] = useState(false);
   const [dados, setDados] = useState<Fluxo | null>(null);
   const [erro, setErro] = useState("");
@@ -96,14 +101,14 @@ export default function PaginaFluxoDeCaixa() {
     const pedido = ++ultimo.current;
     setErro("");
     try {
-      const d = await fluxoDeCaixa(de, ate, previsao, saldoInicial);
+      const d = await fluxoDeCaixa(de, ate, previsao, saldoInicial, lojas);
       if (pedido === ultimo.current) setDados(d);
     } catch (e) {
       if (pedido !== ultimo.current) return;
       setDados(null);
       setErro(e instanceof Error ? e.message : "Falha ao carregar o fluxo de caixa");
     }
-  }, [de, ate, previsao, saldoInicial, unidade]);
+  }, [de, ate, previsao, saldoInicial, lojas, unidade]);
   useEffect(() => { void carregar(); }, [carregar]);
 
   const escolher = (a: string, b: string) => { setDe(a); setAte(b); };
@@ -121,7 +126,8 @@ export default function PaginaFluxoDeCaixa() {
                      explica={<>O que entra (vendas por forma de pagamento e contas a receber) e o que sai
                        (contas pagas, a pagar, contas fixas e taxas de cartão), dia a dia, com o saldo
                        acumulado. Do dia de hoje em diante é previsão.</>}
-                     acoes={<BotaoExportar relatorio="fluxo-caixa" iniciais={{ inicio: de, fim: ate }} />} />
+                     acoes={<BotaoExportar relatorio="fluxo-caixa" iniciais={{ inicio: de, fim: ate, lojas }} />} />
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
 
       <Cartao>
         <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
@@ -157,6 +163,11 @@ export default function PaginaFluxoDeCaixa() {
 
       {dados && t && (
         <>
+          <ComparacaoPorLoja linhas={dados.por_loja} descricao="O fluxo de cada loja no período (o saldo inicial informado entra só na soma)."
+                             colunas={[{ chave: "entradas", rotulo: "Entradas", formato: (v) => reais(Number(v)) },
+                                       { chave: "saidas", rotulo: "Saídas", formato: (v) => reais(Number(v)) },
+                                       { chave: "saldo", rotulo: "Saldo do período", formato: (v) => reais(Number(v)) },
+                                       { chave: "atrasado", rotulo: "Atrasado", formato: (v) => reais(Number(v)) }]} />
           <Cartao>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4" id="fluxo-totais">
               <Numero rotulo="Entradas" valor={reais(t.entradas)}

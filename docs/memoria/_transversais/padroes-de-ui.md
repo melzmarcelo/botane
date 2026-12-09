@@ -863,7 +863,15 @@ precisam é só de um teto de altura.
   — aí "" = rede e a loja atual vira o id explícito. Na API, sem `lojas` = rede para quem enxerga todas; quem só vê
   algumas recebe só as dele (`_lojas_do_painel`).
 - Teste da API com dado real na matriz: comparar "rede = matriz + o que a suíte gravou na filial", nunca absolutos.
-- Cobertura: `api/tests/smoke_lojas_da_consulta.py` (27) e `web/scripts/verificar-escopo-lojas.mjs` (29), ambas com
+- Ação em item de outra loja: OU age na loja DO ITEM (vales, pedidos, etiquetas), OU a tela é SÓ PARA VER e a API
+  segue travada na loja do seletor (contas a pagar, patrimônio) — aí o front esconde checkbox/ações/link e diz
+  "troque o seletor". Nunca as duas metades: botão visível que dá 404.
+- Regra de `escopo.ts` com `exato: true` quando a lista é de escolha mas as subpáginas não (`/patrimonio` × a ficha).
+- Soma na rede que depende de configuração por loja (fluxo de caixa: taxas, previsão, contas fixas): calcular CADA loja
+  com a regra dela e somar, nunca uma consulta só com `ANY`.
+- Relatório: `_lojas_do_relatorio(cur, id_unidade, f)` devolve as lojas e a linha "Loja(s)" do resumo; a coluna Loja
+  só entra na rede (a planilha de uma loja do Patrimônio volta pela importação, não pode mudar).
+- Cobertura: `api/tests/smoke_lojas_da_consulta.py` (42) e `web/scripts/verificar-escopo-lojas.mjs` (44), ambas com
   filial de teste desativada no fim.
 
 ## Armadilhas já pagas

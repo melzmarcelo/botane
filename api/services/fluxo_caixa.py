@@ -252,3 +252,62 @@ def fluxo(cur, id_unidade: int, inicio: date, fim: date, previsao: bool = True,
         "taxas_configuradas": bool(taxas),
         "semanas_da_previsao": SEMANAS_DA_PREVISAO,
     }
+
+
+def fluxo_das_lojas(cur, lojas: list[int], inicio: date, fim: date, previsao: bool = True,
+                    saldo_inicial: Decimal = _ZERO, hoje: date | None = None) -> dict:
+    """🔑 (09/12/2026, pedido do dono) O fluxo de OUTRA loja ou da REDE.
+
+    Uma loja: o `fluxo` de sempre. Várias: o `fluxo` de CADA loja (com a taxa de cartão, a previsão e as fixas
+    dela) somado dia a dia — e não uma consulta só com `ANY`, que misturaria a taxa de uma loja na venda da outra.
+    O acumulado é refeito sobre a soma, a partir do `saldo_inicial` informado; `por_loja` compara as lojas.
+    """
+    if len(lojas) == 1:
+        return {**fluxo(cur, lojas[0], inicio, fim, previsao, saldo_inicial, hoje), "lojas": lojas, "por_loja": []}
+    partes = [(u, fluxo(cur, u, inicio, fim, previsao, _ZERO, hoje)) for u in lojas]
+    base = partes[0][1]
+    somaveis = ("vendas", "vendas_previstas", "receber", "pago", "n_pago", "a_pagar", "n_a_pagar", "atrasado",
+                "fixas", "taxas", "entradas", "saidas", "saldo")
+    dias, acumulado = [], Decimal(saldo_inicial)
+    for i, dia in enumerate(base["dias"]):
+        junto = {"data": dia["data"], "passado": dia["passado"], "hoje": dia["hoje"], "formas": {},
+                 "fixas_previstas": []}
+        for k in somaveis:
+            total = sum((Decimal(str(f["dias"][i][k])) for _, f in partes), _ZERO)
+            junto[k] = int(total) if k.startswith("n_") else float(_cem(total))
+        for _, f in partes:
+            for g, v in f["dias"][i]["formas"].items():
+                junto["formas"][g] = float(_cem(Decimal(str(junto["formas"].get(g, 0))) + Decimal(str(v))))
+            junto["fixas_previstas"] += f["dias"][i]["fixas_previstas"]
+        acumulado += Decimal(str(junto["saldo"]))
+        junto["acumulado"] = float(_cem(acumulado))
+        dias.append(junto)
+
+    def somar(chave: str, campo: str):
+        return sum((Decimal(str(f[chave][campo])) for _, f in partes), _ZERO)
+
+    totais = {k: float(_cem(somar("totais", k))) for k in base["totais"] if k != "saldo_final"}
+    totais["saldo_final"] = float(_cem(acumulado))
+    por_forma: dict[str, Decimal] = {}
+    for _, f in partes:
+        for x in f["por_forma"]:
+            por_forma[x["forma"]] = por_forma.get(x["forma"], _ZERO) + Decimal(str(x["valor"]))
+    cur.execute("SELECT id, coalesce(apelido, nome) AS loja FROM unidades WHERE id = ANY(%s)", (lojas,))
+    nomes = {r["id"]: r["loja"] for r in cur.fetchall()}
+    return {
+        **base, "dias": dias, "saldo_inicial": float(_cem(saldo_inicial)), "totais": totais,
+        "por_forma": [{"forma": g, "rotulo": ROTULOS[g], "valor": float(_cem(v))} for g, v in por_forma.items() if v],
+        "atrasado": {"valor": float(_cem(somar("atrasado", "valor"))),
+                     "contas": int(somar("atrasado", "contas"))},
+        "sem_forma": {"cupons": int(somar("sem_forma", "cupons")), "valor": float(_cem(somar("sem_forma", "valor")))},
+        "a_receber_sem_data": {"em_cobranca": float(_cem(somar("a_receber_sem_data", "em_cobranca"))),
+                               "lotes": int(somar("a_receber_sem_data", "lotes")),
+                               "sem_lote": float(_cem(somar("a_receber_sem_data", "sem_lote"))),
+                               "pessoas": int(somar("a_receber_sem_data", "pessoas"))},
+        "taxas_configuradas": any(f["taxas_configuradas"] for _, f in partes),
+        "lojas": lojas,
+        "por_loja": [{"id_unidade": u, "loja": nomes.get(u, str(u)), "entradas": f["totais"]["entradas"],
+                      "saidas": f["totais"]["saidas"], "saldo": f["totais"]["saldo"],
+                      "a_pagar": f["totais"]["a_pagar"], "atrasado": f["atrasado"]["valor"]}
+                     for u, f in partes],
+    }

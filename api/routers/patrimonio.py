@@ -13,7 +13,7 @@ import auditoria
 from database import get_cursor
 from models.patrimonio import (Bem, BemParcial, ConferenciaAbrir, ConferenciaFechar,
                                 Leitura, Manutencao)
-from seguranca import Contexto, requer_permissao, unidade_atual
+from seguranca import Contexto, lojas_da_consulta, requer_permissao, unidade_atual
 from services import patrimonio as servico
 from services import patrimonio_planilha as planilha
 from services import patrimonio_conferencia as conferencia
@@ -46,29 +46,34 @@ def listar(busca: str | None = Query(default=None, max_length=80),
            limite: int = Query(default=50, ge=1, le=500),
            offset: int = Query(default=0, ge=0),
            resposta: Response = None,
+           lojas: str | None = Query(None, max_length=200),
            ctx: Contexto = Depends(_VER)) -> list[dict]:
-    """Os bens da loja. ⚠️ Sem `situacao`, os baixados ficam de fora."""
+    """Os bens da loja. ⚠️ Sem `situacao`, os baixados ficam de fora.
+
+    🔑 (09/12/2026) `lojas`: outra loja ou a rede, SÓ PARA VER — a ficha do bem e as ações (manutenção, mover,
+    baixar) continuam na loja do seletor; a tela mostra o bem de outra loja sem o link."""
     with get_cursor() as cur:
-        return servico.listar(cur, unidade_atual(cur, ctx),
+        return servico.listar(cur, lojas_da_consulta(cur, ctx, lojas),
                               _filtros(busca, situacao, preventiva, criticidade, setores,
                                        id_local, id_produto),
                               limite=limite, offset=offset, resposta=resposta)
 
 
 @router.get("/resumo")
-def resumo(ctx: Contexto = Depends(_VER)) -> dict:
+def resumo(lojas: str | None = Query(None, max_length=200), ctx: Contexto = Depends(_VER)) -> dict:
     """Por setor: quantos, críticos, parados, preventiva vencida, vencendo e sem plano."""
     with get_cursor() as cur:
-        return servico.resumo(cur, unidade_atual(cur, ctx))
+        return servico.resumo(cur, lojas_da_consulta(cur, ctx, lojas))
 
 
 @router.get("/valor")
 def valor(data: date | None = None, setores: list[int] | None = Query(default=None),
+          lojas: str | None = Query(None, max_length=200),
           ctx: Contexto = Depends(_VER)) -> dict:
     """141 — o valor do patrimônio numa data (hoje, sem data): compra, depreciação e valor
     atual, por setor e bem a bem."""
     with get_cursor() as cur:
-        return valor_servico.valor(cur, unidade_atual(cur, ctx), data, setores)
+        return valor_servico.valor(cur, lojas_da_consulta(cur, ctx, lojas), data, setores)
 
 
 @router.get("/a-cadastrar")

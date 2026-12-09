@@ -37,6 +37,8 @@ export type Etiqueta = {
   id: number;
   codigo: string;
   id_unidade: number;
+  /** 🔑 (09/12/2026) A loja da etiqueta (na lista do painel). */
+  loja?: string | null;
   id_produto: number;
   produto_codigo: string;
   produto: string;
@@ -150,6 +152,9 @@ export type PainelEtiquetas = {
   amanha: number;
   descartadas_30d: number;
   valor_descartado_30d: number;
+  /** 🔑 (09/12/2026) Na rede, cada loja lado a lado. */
+  lojas: number[];
+  por_loja: { id_unidade: number; loja: string; ativas: number; vencidas: number; hoje: number; descartadas_30d: number }[];
 };
 
 export type ProdutoComValidade = {
@@ -197,12 +202,15 @@ export async function imprimir(ids: number[], reimpressao = false): Promise<void
   lembrarModo(modo === "direta");
 }
 
-export const painel = () => api.get<PainelEtiquetas>("/etiquetas/painel");
+// 🔑 (09/12/2026) `lojas`: "" = a loja do seletor; "todas" = a rede; ou o id de outra loja.
+export const painel = (lojas = "") =>
+  api.get<PainelEtiquetas>(`/etiquetas/painel${lojas ? `?lojas=${encodeURIComponent(lojas)}` : ""}`);
 
 export const listar = (parametros: Record<string, string>, filtros: {
-  situacao: string; busca: string; evento: string;
+  situacao: string; busca: string; evento: string; lojas?: string;
 }) => {
   const q = new URLSearchParams(parametros);
+  if (filtros.lojas) q.set("lojas", filtros.lojas);
   q.set("situacao", filtros.situacao || "ativas");
   if (filtros.busca) q.set("busca", filtros.busca);
   if (filtros.evento) q.set("evento", filtros.evento);

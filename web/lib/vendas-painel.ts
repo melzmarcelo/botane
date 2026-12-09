@@ -24,6 +24,10 @@ export type Totais = {
 };
 
 export type PainelVendas = {
+  /** 🔑 (09/12/2026) As lojas da consulta e, na rede, cada loja lado a lado. */
+  lojas: number[];
+  por_loja: { id_unidade: number; loja: string; cupons: number; receita: number; ticket_medio: number | null;
+              participacao_pct: number | null }[];
   inicio: string;
   fim: string;
   agrupar: Agrupar;
@@ -87,6 +91,8 @@ export type FiltroPainel = {
   limite?: number;
   categoria?: number | null;
   setor?: number | null;
+  /** "" = a loja do seletor; "todas" = a rede; ou o id de outra loja. */
+  lojas?: string;
 };
 
 export function pedirPainel(f: FiltroPainel) {
@@ -98,6 +104,7 @@ export function pedirPainel(f: FiltroPainel) {
   if (f.limite) q.set("limite", String(f.limite));
   if (f.categoria) q.append("categorias", String(f.categoria));
   if (f.setor) q.append("setores", String(f.setor));
+  if (f.lojas) q.set("lojas", f.lojas);
   const s = q.toString();
   return api.get<PainelVendas>(`/vendas/painel${s ? `?${s}` : ""}`);
 }

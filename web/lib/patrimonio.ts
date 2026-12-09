@@ -36,6 +36,8 @@ export const periodicidade = (meses: number | null) =>
   !meses ? "Sem plano" : PERIODICIDADES[String(meses)] ?? `A cada ${meses} meses`;
 
 export type Bem = {
+  /** 🔑 (09/12/2026) A loja do bem — aparece quando a lista mostra outra loja ou a rede. */
+  loja?: string;
   id: number;
   codigo: string;
   apelido: string | null;
@@ -183,11 +185,16 @@ export type ValorPatrimonio = {
   setores: (SomaValor & { setor: string; id_setor: number | null })[];
   total: SomaValor;
   bens: BemValor[];
+  /** 🔑 (09/12/2026) Na rede, cada loja lado a lado. */
+  lojas: number[];
+  por_loja: (SomaValor & { id_unidade: number; loja: string })[];
 };
 
 /** 141 — o valor do patrimônio numa data (hoje, sem data). */
-export function valorDoPatrimonio(data: string, setores: number[]) {
+export function valorDoPatrimonio(data: string, setores: number[], lojas = "") {
   const q = new URLSearchParams();
+  // 🔑 (09/12/2026) "" = a loja do seletor; "todas" = a rede; ou o id de outra loja.
+  if (lojas) q.set("lojas", lojas);
   if (data) q.set("data", data);
   setores.forEach((s) => q.append("setores", String(s)));
   return api.get<ValorPatrimonio>(`/patrimonio/valor?${q}`);
@@ -214,10 +221,13 @@ export type Filtros = {
   criticidade: string[];
   setores: number[];
   id_produto?: number;
+  /** 🔑 (09/12/2026) "" = a loja do seletor; "todas" = a rede; ou o id de outra loja. Só para ver. */
+  lojas?: string;
 };
 
 export function listar(parametros: Record<string, string>, f: Filtros) {
   const q = new URLSearchParams(parametros);
+  if (f.lojas) q.set("lojas", f.lojas);
   if (f.busca) q.set("busca", f.busca);
   f.situacao.forEach((s) => q.append("situacao", s));
   f.preventiva.forEach((s) => q.append("preventiva", s));
@@ -227,7 +237,8 @@ export function listar(parametros: Record<string, string>, f: Filtros) {
   return api.listar<Bem>(`/patrimonio?${q}`);
 }
 
-export const resumo = () => api.get<Resumo>("/patrimonio/resumo");
+export const resumo = (lojas = "") =>
+  api.get<Resumo>(`/patrimonio/resumo${lojas ? `?lojas=${encodeURIComponent(lojas)}` : ""}`);
 
 /** O produto Patrimônio que entrou (tem saldo) e ainda não virou bem. */
 export type ACadastrar = {

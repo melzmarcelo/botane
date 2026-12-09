@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
+import { reais } from "@/lib/numeros";
 import {
   pedirCategorias, pedirPainel, pedirSetores,
   type Agrupar, type Opcao, type Ordem, type PainelVendas,
@@ -36,6 +39,9 @@ export default function PainelDeVendas() {
   const [limite, setLimite] = useEstadoNaUrl<string>("limite", "20");
   const [cat, setCat] = useEstadoNaUrl<string>("categoria", "");
   const [setor, setSetor] = useEstadoNaUrl<string>("setor", "");
+  // 🔑 (09/12/2026, pedido do dono) Outra loja ou a rede, sem trocar o seletor. Na rede, as formas de pagamento e a
+  // conferência com o PDV saem (são de cada loja) e entra o quadro "Por loja".
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
 
   const [p, setP] = useState<PainelVendas | null>(null);
   const [erro, setErro] = useState("");
@@ -55,7 +61,7 @@ export default function PainelDeVendas() {
     pedirPainel({
       inicio: de || undefined, fim: ate || undefined,
       agrupar: agrupar as Agrupar, ordem: ordem as Ordem, limite: Number(limite) || 20,
-      categoria: cat ? Number(cat) : null, setor: setor ? Number(setor) : null,
+      categoria: cat ? Number(cat) : null, setor: setor ? Number(setor) : null, lojas,
     })
       .then((r) => vivo && setP(r))
       .catch((e) => vivo && setErro(e instanceof Error ? e.message : "Falha ao carregar o painel"))
@@ -63,7 +69,7 @@ export default function PainelDeVendas() {
     return () => {
       vivo = false;
     };
-  }, [de, ate, agrupar, ordem, limite, cat, setor]);
+  }, [de, ate, agrupar, ordem, limite, cat, setor, lojas]);
 
   const m = (MODOS.some((x) => x.valor === modo) ? modo : "dia") as Modo;
   // O recorte EM VIGOR: o da URL, ou o que o servidor escolheu (o dia da última venda).
@@ -105,7 +111,7 @@ export default function PainelDeVendas() {
           <BotaoExportar
             relatorio="vendas"
             iniciais={{
-              inicio, fim, agrupar,
+              inicio, fim, agrupar, lojas,
               ...(cat ? { categorias: [Number(cat)] } : {}),
               ...(setor ? { setores: [Number(setor)] } : {}),
             }}
@@ -113,6 +119,7 @@ export default function PainelDeVendas() {
         )}
       />
 
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
       <Cartao>
         <div className="flex flex-wrap items-center gap-3" id="painel-vendas-filtros">
           <div className="flex overflow-hidden rounded-lg border border-linha" role="group" aria-label="recorte">
@@ -187,6 +194,11 @@ export default function PainelDeVendas() {
           ) : (
             <>
               <Resumo p={p} />
+              <ComparacaoPorLoja linhas={p.por_loja} descricao="Cupons e receita de cada loja no mesmo recorte. Formas de pagamento e a conferência com o PDV são de cada loja: escolha a loja para vê-las."
+                                 colunas={[{ chave: "cupons", rotulo: "Cupons" },
+                                           { chave: "receita", rotulo: "Receita", formato: (v) => reais(Number(v ?? 0)) },
+                                           { chave: "ticket_medio", rotulo: "Ticket médio", formato: (v) => (v == null ? "—" : reais(Number(v))) },
+                                           { chave: "participacao_pct", rotulo: "% da rede", formato: (v) => (v == null ? "—" : `${String(v).replace(".", ",")}%`) }]} />
               {p.serie.length > 1 && <Evolucao p={p} />}
               <div className={`grid gap-4 ${umDia ? "" : "lg:grid-cols-2"}`}>
                 {!umDia && <DiaDaSemana p={p} />}

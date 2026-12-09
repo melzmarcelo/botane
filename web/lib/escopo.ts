@@ -17,7 +17,8 @@
 export type Escopo = "loja" | "empresa" | "rede" | "escolha" | "pessoal";
 
 /** `padraoRede`: tela de escolha que, sem `?lojas=`, mostra a REDE (e não a loja do seletor). */
-type Regra = { escopo: Escopo; nota?: string; padraoRede?: boolean };
+/** `exato`: só o próprio caminho, sem as subpáginas (a lista do Patrimônio é de escolha; a ficha do bem, não). */
+type Regra = { escopo: Escopo; nota?: string; padraoRede?: boolean; exato?: boolean };
 
 const REGRAS: Record<string, Regra> = {
   // Cadastros da casa: um só para todas as lojas.
@@ -43,6 +44,14 @@ const REGRAS: Record<string, Regra> = {
                           nota: "os números e gráficos podem ser de uma loja só; a lista de participantes é da rede" },
   "/pedidos": { escopo: "escolha", nota: "a lista mostra outra loja ou a rede — escolha logo abaixo" },
   "/pedidos/painel": { escopo: "loja" },
+  // 🔑 1.3.74: as telas de prioridade média. Contas a pagar e a lista do Patrimônio são SÓ PARA VER na outra loja.
+  "/vendas/painel": { escopo: "escolha" },
+  "/financeiro/painel": { escopo: "escolha" },
+  "/financeiro/fluxo": { escopo: "escolha", nota: "na rede, o fluxo de cada loja (taxas e previsão dela) somado — escolha logo abaixo" },
+  "/financeiro/pagar": { escopo: "escolha", nota: "outra loja ou a rede só para ver; pagar e lançar ficam na loja do seletor" },
+  "/etiquetas/painel": { escopo: "escolha" },
+  "/patrimonio": { escopo: "escolha", exato: true, nota: "outra loja ou a rede só para ver; a ficha do bem abre na loja do seletor" },
+  "/patrimonio/valor": { escopo: "escolha" },
   "/vales/uso": { escopo: "loja", nota: "o vale vale em todas as lojas; a baixa fica registrada nesta loja" },
   "/cmv": { escopo: "escolha", nota: "o CMV da empresa inteira se escolhe na própria tela (loja ou empresa)" },
   "/notificacoes": { escopo: "escolha", nota: "a loja é escolhida no topo da própria tela" },
@@ -56,7 +65,8 @@ const REGRAS: Record<string, Regra> = {
 export function escopoDaTela(caminho: string): Regra {
   let melhor: string | null = null;
   for (const prefixo of Object.keys(REGRAS)) {
-    if ((caminho === prefixo || caminho.startsWith(prefixo + "/")) && (!melhor || prefixo.length > melhor.length)) {
+    const casa = caminho === prefixo || (!REGRAS[prefixo].exato && caminho.startsWith(prefixo + "/"));
+    if (casa && (!melhor || prefixo.length > melhor.length)) {
       melhor = prefixo;
     }
   }

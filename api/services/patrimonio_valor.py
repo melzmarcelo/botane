@@ -71,23 +71,26 @@ def calcular(bem: dict, ate: date) -> dict:
     return r
 
 
-def valor(cur, id_unidade: int, ate: date | None = None,
+def valor(cur, id_unidade: int | list[int], ate: date | None = None,
           setores: list[int] | None = None) -> dict:
     """O valor do patrimônio da loja numa data (hoje, sem data): por setor e bem a bem."""
     ate = ate or relogio.hoje_da_casa()
+    # 🔑 (09/12/2026, pedido do dono) Uma loja ou várias; na rede, `por_loja` compara.
+    lojas = id_unidade if isinstance(id_unidade, list) else [id_unidade]
     cur.execute(
         """SELECT b.id, b.codigo, b.apelido, b.descricao, b.situacao, b.id_setor,
                   s.nome AS setor, l.nome AS local, b.data_compra, b.valor_compra,
-                  b.vida_util_anos, b.data_baixa
+                  b.vida_util_anos, b.data_baixa, b.id_unidade,
+                  (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = b.id_unidade) AS loja
              FROM bens b
              LEFT JOIN setores s ON s.id = b.id_setor
              LEFT JOIN locais_estoque l ON l.id = b.id_local
-            WHERE b.id_unidade = %(u)s AND b.situacao <> 'A_CONFIRMAR'
+            WHERE b.id_unidade = ANY(%(u)s) AND b.situacao <> 'A_CONFIRMAR'
               AND (b.data_baixa IS NULL OR b.data_baixa > %(ate)s)
               AND (b.data_compra IS NULL OR b.data_compra <= %(ate)s)
               AND (%(setores)s::int[] IS NULL OR b.id_setor = ANY(%(setores)s))
             ORDER BY lower(coalesce(s.nome, 'zzz')), b.codigo""",
-        {"u": id_unidade, "ate": ate, "setores": setores or None})
+        {"u": lojas, "ate": ate, "setores": setores or None})
     from services.patrimonio import SITUACOES
     bens = []
     for r in cur.fetchall():
@@ -114,5 +117,12 @@ def valor(cur, id_unidade: int, ate: date | None = None,
     for b in bens:
         grupos.setdefault((b["setor"] or "Sem setor", b["id_setor"]), []).append(b)
     por_setor = [{"setor": k[0], "id_setor": k[1]} | somar(v) for k, v in grupos.items()]
-    return {"data": ate, "vida_util_padrao": VIDA_UTIL_PADRAO, "setores": por_setor,
+    por_loja = []
+    if len(lojas) > 1:
+        cur.execute("SELECT id, coalesce(apelido, nome) AS loja FROM unidades WHERE id = ANY(%s) "
+                    "ORDER BY matriz DESC, id", (lojas,))
+        por_loja = [{"id_unidade": u["id"], "loja": u["loja"]} | somar([b for b in bens if b["id_unidade"] == u["id"]])
+                    for u in cur.fetchall()]
+    return {"lojas": lojas, "por_loja": por_loja,
+            "data": ate, "vida_util_padrao": VIDA_UTIL_PADRAO, "setores": por_setor,
             "total": somar(bens), "bens": bens}

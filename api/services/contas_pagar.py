@@ -28,7 +28,8 @@ FORMAS = {"PIX": "Pix", "TRANSFERENCIA": "Transferência", "BOLETO": "Boleto",
           "DINHEIRO": "Dinheiro", "CARTAO": "Cartão", "OUTRO": "Outro"}
 
 _COLUNAS = """
-    c.id, c.id_unidade, c.id_pessoa, c.id_categoria, c.descricao, c.funcao, c.competencia,
+    c.id, c.id_unidade, (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = c.id_unidade) AS loja,
+    c.id_pessoa, c.id_categoria, c.descricao, c.funcao, c.competencia,
     c.vencimento, c.valor, c.observacao, c.status, c.agendado_para, c.forma, c.baixa_automatica,
     c.pago_em, c.valor_pago, c.baixado_automaticamente, (c.comprovante IS NOT NULL) AS tem_comprovante,
     c.lote, c.criado_em, c.id_conta_fixa, c.parcela, c.parcelas, c.pessoa_nome,
@@ -44,7 +45,12 @@ _JUNTAS = """
     LEFT JOIN usuarios up ON up.id = c.pago_por"""
 
 
-def consulta(id_unidade: int, status: list[str], de: date | None = None, ate: date | None = None,
+def _lista_de_lojas(id_unidade: int | list[int]) -> list[int]:
+    """🔑 (09/12/2026) Uma loja ou várias (`seguranca.lojas_da_consulta`): as consultas usam `= ANY(%(u)s)`."""
+    return id_unidade if isinstance(id_unidade, list) else [id_unidade]
+
+
+def consulta(id_unidade: int | list[int], status: list[str], de: date | None = None, ate: date | None = None,
              id_pessoa: int | None = None, id_categoria: int | None = None,
              busca: str | None = None, atrasadas: bool = False) -> tuple[str, dict]:
     """A consulta da tela e dos relatórios — uma só.
@@ -54,7 +60,7 @@ def consulta(id_unidade: int, status: list[str], de: date | None = None, ate: da
     """
     termo = (busca or "").strip() or None
     sql = f"""SELECT {_COLUNAS} {_JUNTAS}
-        WHERE c.id_unidade = %(u)s AND c.status = ANY(%(status)s)
+        WHERE c.id_unidade = ANY(%(u)s) AND c.status = ANY(%(status)s)
           AND (%(de)s::date IS NULL OR coalesce(c.pago_em, c.vencimento) >= %(de)s)
           AND (%(ate)s::date IS NULL OR coalesce(c.pago_em, c.vencimento) <= %(ate)s)
           AND (%(pessoa)s::int IS NULL OR c.id_pessoa = %(pessoa)s)
@@ -65,7 +71,7 @@ def consulta(id_unidade: int, status: list[str], de: date | None = None, ate: da
                OR coalesce(c.funcao, '') ILIKE '%%' || %(busca)s || '%%')
         ORDER BY CASE WHEN c.status = 'PAGO' THEN NULL ELSE c.vencimento END,
                  c.pago_em DESC NULLS LAST, lower(coalesce(f.nome_fantasia, f.nome, c.pessoa_nome)), c.id"""
-    return sql, {"u": id_unidade, "status": status, "de": de, "ate": ate, "pessoa": id_pessoa,
+    return sql, {"u": _lista_de_lojas(id_unidade), "status": status, "de": de, "ate": ate, "pessoa": id_pessoa,
                  "cat": id_categoria, "busca": termo, "atrasadas": atrasadas,
                  "hoje": relogio.hoje_da_casa()}
 
@@ -79,7 +85,7 @@ def totais(cur, sql: str, params: dict) -> dict:
     return {"contas": r["n"], "valor": float(r["valor"]), "atrasadas": r["atrasadas"]}
 
 
-def resumo(cur, id_unidade: int) -> dict:
+def resumo(cur, id_unidade: int | list[int]) -> dict:
     """Os números do topo: atrasado, vence hoje, na semana, agendado, pagos sozinhos hoje."""
     hoje = relogio.hoje_da_casa()
     cur.execute(
@@ -96,8 +102,8 @@ def resumo(cur, id_unidade: int) -> dict:
              count(*) FILTER (WHERE status = 'AGENDADO') AS n_agendado,
              count(*) FILTER (WHERE status = 'PAGO' AND baixado_automaticamente AND pago_em = %(h)s)
                  AS pagos_sozinhos_hoje
-           FROM contas_pagar WHERE id_unidade = %(u)s""",
-        {"u": id_unidade, "h": hoje})
+           FROM contas_pagar WHERE id_unidade = ANY(%(u)s)""",
+        {"u": _lista_de_lojas(id_unidade), "h": hoje})
     r = dict(cur.fetchone())
     return {k: (float(v) if not k.startswith(("n_", "pagos")) else v) for k, v in r.items()}
 
@@ -105,7 +111,7 @@ def resumo(cur, id_unidade: int) -> dict:
 DIAS_AGENDA = 14
 
 
-def painel(cur, id_unidade: int, inicio: date, fim: date) -> dict:
+def painel(cur, id_unidade: int | list[int], inicio: date, fim: date) -> dict:
     """O painel do Financeiro (etapa 2, 25/11/2026): o que vem pela frente e o mês.
 
     🔑 Duas perguntas, dois recortes:
@@ -116,13 +122,14 @@ def painel(cur, id_unidade: int, inicio: date, fim: date) -> dict:
     ⚠️ Cancelada não entra em nada.
     """
     hoje = relogio.hoje_da_casa()
-    p = {"u": id_unidade, "h": hoje, "de": inicio, "ate": fim, "dias": DIAS_AGENDA - 1}
+    lojas = _lista_de_lojas(id_unidade)
+    p = {"u": lojas, "h": hoje, "de": inicio, "ate": fim, "dias": DIAS_AGENDA - 1}
 
     cur.execute(
         """SELECT vencimento AS data, count(*) AS contas, sum(valor) AS valor,
                   coalesce(sum(valor) FILTER (WHERE status = 'AGENDADO'), 0) AS agendado
              FROM contas_pagar
-            WHERE id_unidade = %(u)s AND status IN ('A_PAGAR', 'AGENDADO')
+            WHERE id_unidade = ANY(%(u)s) AND status IN ('A_PAGAR', 'AGENDADO')
               AND vencimento BETWEEN %(h)s AND %(h)s + %(dias)s
             GROUP BY vencimento ORDER BY vencimento""", p)
     agenda = [{"data": r["data"], "contas": r["contas"], "valor": float(r["valor"]),
@@ -132,7 +139,7 @@ def painel(cur, id_unidade: int, inicio: date, fim: date) -> dict:
         f"""SELECT c.id, coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, c.descricao,
                    c.valor_pago AS valor, c.pago_em, c.forma
               {_JUNTAS}
-             WHERE c.id_unidade = %(u)s AND c.status = 'PAGO' AND c.baixado_automaticamente
+             WHERE c.id_unidade = ANY(%(u)s) AND c.status = 'PAGO' AND c.baixado_automaticamente
                AND c.pago_em BETWEEN %(h)s - 6 AND %(h)s
              ORDER BY c.pago_em DESC, lower(coalesce(f.nome_fantasia, f.nome, c.pessoa_nome)), c.id""", p)
     sozinhas = [dict(r) | {"valor": float(r["valor"])} for r in cur.fetchall()]
@@ -150,20 +157,20 @@ def painel(cur, id_unidade: int, inicio: date, fim: date) -> dict:
                 "em_aberto": float(r["em_aberto"]), "n_em_aberto": r["n_em_aberto"],
                 "total": float(r["pago"] + r["em_aberto"])}
 
-    cur.execute(f"SELECT {_somas} FROM contas_pagar c WHERE c.id_unidade = %(u)s AND {_no_periodo}", p)
+    cur.execute(f"SELECT {_somas} FROM contas_pagar c WHERE c.id_unidade = ANY(%(u)s) AND {_no_periodo}", p)
     periodo = _numeros(cur.fetchone())
 
     cur.execute(
         f"""SELECT coalesce(cat.nome, 'Sem categoria') AS categoria, {_somas}
               FROM contas_pagar c LEFT JOIN financeiro_categorias cat ON cat.id = c.id_categoria
-             WHERE c.id_unidade = %(u)s AND {_no_periodo}
+             WHERE c.id_unidade = ANY(%(u)s) AND {_no_periodo}
              GROUP BY cat.nome ORDER BY sum(coalesce(c.valor_pago, c.valor)) DESC""", p)
     por_categoria = [{"categoria": r["categoria"], **_numeros(r)} for r in cur.fetchall()]
 
     cur.execute(
         f"""SELECT c.id_pessoa, coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, {_somas}
               FROM contas_pagar c LEFT JOIN fornecedores f ON f.id = c.id_pessoa
-             WHERE c.id_unidade = %(u)s AND {_no_periodo}
+             WHERE c.id_unidade = ANY(%(u)s) AND {_no_periodo}
              GROUP BY c.id_pessoa, coalesce(f.nome_fantasia, f.nome, c.pessoa_nome)
              ORDER BY sum(coalesce(c.valor_pago, c.valor)) DESC""", p)
     por_pessoa = [{"id_pessoa": r["id_pessoa"], "pessoa": r["pessoa"], **_numeros(r)}
@@ -172,12 +179,30 @@ def painel(cur, id_unidade: int, inicio: date, fim: date) -> dict:
     cur.execute(
         """SELECT coalesce(c.forma, 'OUTRO') AS forma, count(*) AS contas, sum(c.valor_pago) AS valor
              FROM contas_pagar c
-            WHERE c.id_unidade = %(u)s AND c.status = 'PAGO' AND c.pago_em BETWEEN %(de)s AND %(ate)s
+            WHERE c.id_unidade = ANY(%(u)s) AND c.status = 'PAGO' AND c.pago_em BETWEEN %(de)s AND %(ate)s
             GROUP BY 1 ORDER BY sum(c.valor_pago) DESC""", p)
     por_forma = [{"forma": r["forma"], "rotulo": FORMAS.get(r["forma"], r["forma"]),
                   "contas": r["contas"], "valor": float(r["valor"])} for r in cur.fetchall()]
 
-    return {"hoje": hoje, "de": inicio, "ate": fim, "resumo": resumo(cur, id_unidade),
+    por_loja = []
+    if len(lojas) > 1:
+        # 🔑 (09/12/2026) Na rede, cada loja lado a lado: o período e o que está atrasado hoje.
+        cur.execute(
+            f"""SELECT u.id AS id_unidade, coalesce(u.apelido, u.nome) AS loja,
+                       coalesce(sum(c.valor_pago) FILTER (WHERE c.status = 'PAGO' AND {_no_periodo}), 0) AS pago,
+                       count(*) FILTER (WHERE c.status = 'PAGO' AND {_no_periodo}) AS n_pago,
+                       coalesce(sum(c.valor) FILTER (WHERE c.status <> 'PAGO' AND {_no_periodo}), 0) AS em_aberto,
+                       count(*) FILTER (WHERE c.status <> 'PAGO' AND {_no_periodo}) AS n_em_aberto,
+                       coalesce(sum(c.valor) FILTER (WHERE c.status IN ('A_PAGAR', 'AGENDADO')
+                                                     AND c.vencimento < %(h)s), 0) AS atrasado
+                  FROM unidades u
+                  LEFT JOIN contas_pagar c ON c.id_unidade = u.id AND c.status <> 'CANCELADO'
+                 WHERE u.id = ANY(%(u)s)
+                 GROUP BY u.id, u.apelido, u.nome, u.matriz ORDER BY u.matriz DESC, u.id""", p)
+        por_loja = [{"id_unidade": r["id_unidade"], "loja": r["loja"], **_numeros(r),
+                     "atrasado": float(r["atrasado"])} for r in cur.fetchall()]
+    return {"lojas": lojas, "por_loja": por_loja,
+            "hoje": hoje, "de": inicio, "ate": fim, "resumo": resumo(cur, lojas),
             "agenda": agenda, "baixadas_sozinhas": sozinhas, "periodo": periodo,
             "por_categoria": por_categoria, "por_pessoa": por_pessoa, "por_forma": por_forma}
 

@@ -537,27 +537,33 @@ def usos(cur, id_etiqueta: int) -> list[dict]:
     return [dict(r) for r in cur.fetchall()]
 
 
-def consulta(cur, id_unidade: int, situacao: str, busca: str | None, id_local: int | None,
+def consulta(cur, id_unidade: int | list[int], situacao: str, busca: str | None, id_local: int | None,
              evento: str | None, limite: int, offset: int, resposta) -> list[dict]:
     from paginacao import pagina
     if situacao not in _SITUACOES:
         raise HTTPException(status_code=400, detail="Situação inválida")
     termo = f"%{busca.strip()}%" if busca and busca.strip() else None
     ordem = "e.baixada_em DESC" if situacao == "baixadas" else "e.vence_em, e.id"
-    return pagina(
+    # 🔑 (09/12/2026) Uma loja ou várias (`seguranca.lojas_da_consulta`). As ações já vão pela loja DA etiqueta.
+    lojas = id_unidade if isinstance(id_unidade, list) else [id_unidade]
+    linhas = pagina(
         cur,
         _SELECT + f"""
-         WHERE e.id_unidade = %s AND {_SITUACOES[situacao]}
+         WHERE e.id_unidade = ANY(%s) AND {_SITUACOES[situacao]}
            AND (%s::text IS NULL OR p.nome ILIKE %s OR e.codigo ILIKE %s OR e.lote ILIKE %s)
            AND (%s::int IS NULL OR e.id_local = %s)
            AND (%s::text IS NULL OR e.evento = %s)
          ORDER BY {ordem}""",
-        (id_unidade, termo, termo, termo, termo, id_local, id_local, evento, evento),
+        (lojas, termo, termo, termo, termo, id_local, id_local, evento, evento),
         limite=limite, offset=offset, resposta=resposta)
+    cur.execute("SELECT id, coalesce(apelido, nome) AS loja FROM unidades WHERE id = ANY(%s)", (lojas,))
+    nomes = {r["id"]: r["loja"] for r in cur.fetchall()}
+    return [{**dict(l), "loja": nomes.get(l["id_unidade"])} for l in linhas]
 
 
-def painel(cur, id_unidade: int) -> dict:
-    """Os números da checagem da manhã."""
+def painel(cur, id_unidade: int | list[int]) -> dict:
+    """Os números da checagem da manhã. 🔑 (09/12/2026) Uma loja ou várias; na rede, `por_loja` compara."""
+    lojas = id_unidade if isinstance(id_unidade, list) else [id_unidade]
     cur.execute(
         """SELECT count(*) FILTER (WHERE status = 'ATIVA') AS ativas,
                   count(*) FILTER (WHERE status = 'ATIVA' AND vence_em < now()) AS vencidas,
@@ -567,14 +573,28 @@ def painel(cur, id_unidade: int) -> dict:
                                      AND vence_em::date = current_date + 1) AS amanha,
                   count(*) FILTER (WHERE status = 'DESCARTADA'
                                      AND baixada_em >= current_date - 30) AS descartadas_30d
-             FROM etiquetas WHERE id_unidade = %s""", (id_unidade,))
+             FROM etiquetas WHERE id_unidade = ANY(%s)""", (lojas,))
     r = dict(cur.fetchone())
     cur.execute(
         """SELECT coalesce(sum(m.custo_total), 0) AS valor
              FROM etiquetas e JOIN estoque_movimentos m ON m.id = e.id_movimento
-            WHERE e.id_unidade = %s AND e.status = 'DESCARTADA'
-              AND e.baixada_em >= current_date - 30""", (id_unidade,))
+            WHERE e.id_unidade = ANY(%s) AND e.status = 'DESCARTADA'
+              AND e.baixada_em >= current_date - 30""", (lojas,))
     r["valor_descartado_30d"] = float(cur.fetchone()["valor"])
+    r["lojas"], r["por_loja"] = lojas, []
+    if len(lojas) > 1:
+        cur.execute(
+            """SELECT u.id AS id_unidade, coalesce(u.apelido, u.nome) AS loja,
+                      count(e.id) FILTER (WHERE e.status = 'ATIVA') AS ativas,
+                      count(e.id) FILTER (WHERE e.status = 'ATIVA' AND e.vence_em < now()) AS vencidas,
+                      count(e.id) FILTER (WHERE e.status = 'ATIVA' AND e.vence_em >= now()
+                                            AND e.vence_em::date = current_date) AS hoje,
+                      count(e.id) FILTER (WHERE e.status = 'DESCARTADA'
+                                            AND e.baixada_em >= current_date - 30) AS descartadas_30d
+                 FROM unidades u LEFT JOIN etiquetas e ON e.id_unidade = u.id
+                WHERE u.id = ANY(%s)
+                GROUP BY u.id, u.apelido, u.nome, u.matriz ORDER BY u.matriz DESC, u.id""", (lojas,))
+        r["por_loja"] = [dict(x) for x in cur.fetchall()]
     return r
 
 

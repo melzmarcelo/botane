@@ -18,6 +18,9 @@ export const FORMAS: Record<Forma, string> = {
 
 export type Conta = {
   id: number;
+  /** 🔑 (09/12/2026) A loja da conta — aparece quando a lista mostra outra loja ou a rede. */
+  id_unidade: number;
+  loja: string;
   /** 179: nulo quando a conta é só pelo nome (`pessoa_nome`). `pessoa` é sempre o que se mostra. */
   id_pessoa: number | null;
   pessoa_nome: string | null;
@@ -61,6 +64,9 @@ export type Categoria = { id: number; nome: string; ativo: boolean };
 /** Pago (pela data do pagamento) × em aberto (pelo vencimento) num recorte do painel. */
 export type NumerosPainel = { pago: number; n_pago: number; em_aberto: number; n_em_aberto: number; total: number };
 export type Painel = {
+  /** 🔑 (09/12/2026) Na rede, cada loja lado a lado. */
+  lojas: number[];
+  por_loja: (NumerosPainel & { id_unidade: number; loja: string; atrasado: number })[];
   hoje: string; de: string; ate: string; resumo: Resumo;
   agenda: { data: string; contas: number; valor: number; agendado: number }[];
   baixadas_sozinhas: { id: number; pessoa: string; descricao: string; valor: number; pago_em: string; forma: Forma | null }[];
@@ -97,9 +103,12 @@ type Msg = { message: string };
 export const listarContas = (q: URLSearchParams) =>
   api.get<{ itens: Conta[]; totais: { contas: number; valor: number; atrasadas: number } }>(
     `/contas-pagar?${q}`);
-export const resumoContas = () => api.get<Resumo>("/contas-pagar/resumo");
-export const painelFinanceiro = (de: string, ate: string) => {
+// 🔑 (09/12/2026) `lojas`: "" = a loja do seletor; "todas" = a rede; ou o id de outra loja. Só para VER.
+export const resumoContas = (lojas = "") =>
+  api.get<Resumo>(`/contas-pagar/resumo${lojas ? `?lojas=${encodeURIComponent(lojas)}` : ""}`);
+export const painelFinanceiro = (de: string, ate: string, lojas = "") => {
   const q = new URLSearchParams();
+  if (lojas) q.set("lojas", lojas);
   if (de) q.set("de", de);
   if (ate) q.set("ate", ate);
   return api.get<Painel>(`/contas-pagar/painel?${q}`);
@@ -122,9 +131,14 @@ export type Fluxo = {
   sem_forma: { cupons: number; valor: number };
   a_receber_sem_data: { em_cobranca: number; lotes: number; sem_lote: number; pessoas: number };
   taxas_configuradas: boolean; semanas_da_previsao: number;
+  /** 🔑 (09/12/2026) Na rede: o fluxo de cada loja, somado; aqui cada loja lado a lado. */
+  lojas: number[];
+  por_loja: { id_unidade: number; loja: string; entradas: number; saidas: number; saldo: number; a_pagar: number;
+              atrasado: number }[];
 };
-export const fluxoDeCaixa = (de: string, ate: string, previsao: boolean, saldoInicial: number) => {
+export const fluxoDeCaixa = (de: string, ate: string, previsao: boolean, saldoInicial: number, lojas = "") => {
   const q = new URLSearchParams({ previsao: String(previsao) });
+  if (lojas) q.set("lojas", lojas);
   if (de) q.set("de", de);
   if (ate) q.set("ate", ate);
   if (saldoInicial) q.set("saldo_inicial", String(saldoInicial));

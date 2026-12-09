@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import CabecalhoTela from "@/components/cabecalho-tela";
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Cartao } from "@/components/ui";
@@ -40,18 +42,21 @@ export default function PainelDeValidades() {
   const [situacao, setSituacao] = useEstadoNaUrl<string>("situacao", "ativas");
   const [busca, setBusca] = useEstadoNaUrl<string>("busca", "");
   const [evento, setEvento] = useEstadoNaUrl<string>("evento", "");
+  // 🔑 (09/12/2026, pedido do dono) Outra loja ou a rede, sem trocar o seletor. Usei tudo, usei parte, descartar e
+  // reimprimir já agem na loja DA etiqueta (como pelo QR).
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
   const [codigo, setCodigo] = useState("");
   const [lista, setLista] = useState<Etiqueta[] | null>(null);
   const [numeros, setNumeros] = useState<PainelEtiquetas | null>(null);
   const [erro, setErro] = useState("");
   const [descartando, setDescartando] = useState<Etiqueta | null>(null);
   const [usandoParte, setUsandoParte] = useState<Etiqueta | null>(null);
-  const pag = usePaginacao("etiquetas-painel", { filtros: [situacao, busca, evento] });
+  const pag = usePaginacao("etiquetas-painel", { filtros: [situacao, busca, evento, lojas] });
 
   const carregar = useCallback(async () => {
     if (!pag.pronto) return;
     try {
-      const [r, n] = await Promise.all([listar(pag.parametros, { situacao, busca, evento }), painel()]);
+      const [r, n] = await Promise.all([listar(pag.parametros, { situacao, busca, evento, lojas }), painel(lojas)]);
       setLista(r.itens);
       pag.setTotal(r.total);
       setNumeros(n);
@@ -60,7 +65,7 @@ export default function PainelDeValidades() {
       setErro(e instanceof Error ? e.message : "Falha ao carregar as etiquetas");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, situacao, busca, evento, pag.offset, pag.porPagina]);
+  }, [pag.pronto, situacao, busca, evento, lojas, pag.offset, pag.porPagina]);
 
   useEffect(() => {
     const t = setTimeout(() => void carregar(), busca ? 300 : 0);
@@ -97,6 +102,7 @@ export default function PainelDeValidades() {
                 busca da tela vêm junto. */}
             <BotaoExportar relatorio="etiquetas" rotulo="Lista de etiquetas" formatoPadrao="pdf"
                            iniciais={{
+                             lojas,
                              ...(evento ? { eventos_etiqueta: [evento] } : {}),
                              ...(busca.trim() ? { busca_etiqueta: busca.trim() } : {}),
                            }} />
@@ -104,8 +110,14 @@ export default function PainelDeValidades() {
           </div>
         }
       />
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
+      {numeros && (
+        <ComparacaoPorLoja linhas={numeros.por_loja}
+                           colunas={[{ chave: "vencidas", rotulo: "Vencidas" }, { chave: "hoje", rotulo: "Vencem hoje" },
+                                     { chave: "ativas", rotulo: "Ativas" }, { chave: "descartadas_30d", rotulo: "Descartadas em 30 dias" }]} />
+      )}
       {numeros && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {cartoes.map((x) => (
@@ -166,6 +178,7 @@ export default function PainelDeValidades() {
       <Cartao>
         <TabelaDeEtiquetas
           lista={lista}
+          mostrarLoja={!!lojas}
           podeDescartar={pode("etiquetas.descartar")}
           aoUsar={(e) => void usarTudo(e)}
           aoUsarParte={setUsandoParte}

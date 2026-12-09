@@ -27,7 +27,7 @@ from models.contas_pagar import (
     PagarRequest,
 )
 from paginacao import pagina
-from seguranca import Contexto, requer_permissao, unidade_atual
+from seguranca import Contexto, lojas_da_consulta, requer_permissao, unidade_atual
 from services import contas_fixas, fluxo_caixa
 from services import contas_pagar as servico
 
@@ -52,25 +52,31 @@ def listar(resposta: Response, status: list[Situacao] = Query(["A_PAGAR"]),
            id_pessoa: int | None = None, id_categoria: int | None = None,
            atrasadas: bool = False, busca: str | None = Query(None, max_length=80),
            limite: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
+           lojas: str | None = Query(None, max_length=200),
            ctx: Contexto = Depends(_ver)) -> dict:
-    """A lista e os totais do MESMO recorte (a soma é do recorte inteiro, não da página)."""
+    """A lista e os totais do MESMO recorte (a soma é do recorte inteiro, não da página).
+
+    🔑 (09/12/2026) `lojas`: outra loja ou a rede, SÓ PARA VER. ⚠️ Pagar, agendar, editar e cancelar continuam na
+    loja do seletor (`_travar` confere a loja): conta de outra loja responde "não encontrada" — de propósito,
+    dinheiro não se mexe pela loja errada. A tela esconde as ações das contas de outra loja."""
     with get_cursor() as cur:
         servico.baixar_e_registrar(cur)
-        sql, p = servico.consulta(unidade_atual(cur, ctx), list(status), de, ate, id_pessoa,
+        sql, p = servico.consulta(lojas_da_consulta(cur, ctx, lojas), list(status), de, ate, id_pessoa,
                                   id_categoria, busca, atrasadas)
         itens = pagina(cur, sql, p, limite=limite, offset=offset, resposta=resposta)
         return {"itens": itens, "totais": servico.totais(cur, sql, p)}
 
 
 @router.get("/resumo")
-def resumo(ctx: Contexto = Depends(_ver)) -> dict:
+def resumo(lojas: str | None = Query(None, max_length=200), ctx: Contexto = Depends(_ver)) -> dict:
     with get_cursor() as cur:
         servico.baixar_e_registrar(cur)
-        return servico.resumo(cur, unidade_atual(cur, ctx))
+        return servico.resumo(cur, lojas_da_consulta(cur, ctx, lojas))
 
 
 @router.get("/painel")
 def painel(de: date | None = None, ate: date | None = None,
+           lojas: str | None = Query(None, max_length=200),
            ctx: Contexto = Depends(_ver)) -> dict:
     """O painel do Financeiro (etapa 2): o que vem pela frente e o período (o mês, se vazio)."""
     hoje = relogio.hoje_da_casa()
@@ -82,12 +88,14 @@ def painel(de: date | None = None, ate: date | None = None,
         raise HTTPException(status_code=422, detail="Escolha um período de até um ano.")
     with get_cursor() as cur:
         servico.baixar_e_registrar(cur)
-        return servico.painel(cur, unidade_atual(cur, ctx), inicio, fim)
+        # 🔑 (09/12/2026) Outra loja ou a rede, sem trocar o seletor.
+        return servico.painel(cur, lojas_da_consulta(cur, ctx, lojas), inicio, fim)
 
 
 @router.get("/fluxo")
 def fluxo(de: date | None = None, ate: date | None = None, previsao: bool = True,
           saldo_inicial: Decimal = Query(Decimal(0), ge=-99999999, le=99999999),
+          lojas: str | None = Query(None, max_length=200),
           ctx: Contexto = Depends(_ver)) -> dict:
     """O fluxo de caixa (etapa 4): entradas × saídas dia a dia. Sem período = do dia 1º do mês
     até 30 dias à frente."""
@@ -102,8 +110,9 @@ def fluxo(de: date | None = None, ate: date | None = None, previsao: bool = True
         # A geração das contas fixas e a baixa automática primeiro: senão o mês que já devia
         # ter nascido apareceria como "fixa prevista" e a agendada de ontem, como em aberto.
         servico.baixar_e_registrar(cur)
-        return fluxo_caixa.fluxo(cur, unidade_atual(cur, ctx), inicio, fim, previsao,
-                                 saldo_inicial)
+        # 🔑 (09/12/2026) Outra loja ou a rede, sem trocar o seletor: o fluxo de cada loja, somado.
+        return fluxo_caixa.fluxo_das_lojas(cur, lojas_da_consulta(cur, ctx, lojas), inicio, fim, previsao,
+                                           saldo_inicial)
 
 
 @router.get("/categorias")

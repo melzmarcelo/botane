@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import ComparacaoPorLoja from "@/components/comparacao-por-loja";
+import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import ExplicaTela from "@/components/explica-tela";
 import { Aviso, Campo, Carregando, Cartao, Vazio } from "@/components/ui";
@@ -11,6 +13,7 @@ import AbasDoPatrimonio from "../abas";
 import { api } from "@/lib/api";
 import type { Setor } from "@/lib/cadastros";
 import { hoje } from "@/lib/datas";
+import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { reais } from "@/lib/numeros";
 import { dataBr, valorDoPatrimonio, type ValorPatrimonio } from "@/lib/patrimonio";
 
@@ -28,6 +31,8 @@ export default function PaginaValor() {
   const [setores, setSetores] = useState<Setor[]>([]);
   const [v, setV] = useState<ValorPatrimonio | null>(null);
   const [erro, setErro] = useState("");
+  // 🔑 (09/12/2026, pedido do dono) Outra loja ou a rede, sem trocar o seletor.
+  const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
 
   useEffect(() => {
     api.get<Setor[]>("/setores").then(setSetores).catch(() => {});
@@ -36,10 +41,10 @@ export default function PaginaValor() {
   useEffect(() => {
     if (!data) return;
     setV(null);
-    valorDoPatrimonio(data, setor ? [Number(setor)] : [])
+    valorDoPatrimonio(data, setor ? [Number(setor)] : [], lojas)
       .then((r) => { setV(r); setErro(""); })
       .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar"));
-  }, [data, setor]);
+  }, [data, setor, lojas]);
 
   const t = v?.total;
   return (
@@ -56,6 +61,7 @@ export default function PaginaValor() {
       </header>
 
       <AbasDoPatrimonio />
+      <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
 
       <div className="flex flex-wrap items-end gap-3">
         <Campo rotulo="Na data de">
@@ -69,7 +75,7 @@ export default function PaginaValor() {
           </select>
         </Campo>
         <BotaoExportar relatorio="patrimonio-valor"
-                       iniciais={{ data, setores: setor ? [Number(setor)] : undefined }} />
+                       iniciais={{ data, setores: setor ? [Number(setor)] : undefined, lojas }} />
       </div>
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -84,6 +90,11 @@ export default function PaginaValor() {
                    sub={t.sem_data ? `${t.sem_data} sem data de compra — ${t.sem_data === 1 ? "conta" : "contam"} pelo valor de compra` : undefined} />
           </div>
 
+          <ComparacaoPorLoja linhas={v.por_loja}
+                             colunas={[{ chave: "bens", rotulo: "Bens" },
+                                       { chave: "valor_compra", rotulo: "Compra", formato: (x) => reais(Number(x)) },
+                                       { chave: "depreciacao", rotulo: "Depreciação", formato: (x) => reais(Number(x)) },
+                                       { chave: "valor_atual", rotulo: "Valor atual", formato: (x) => reais(Number(x)) }]} />
           <Cartao titulo="Por setor">
             {!v.setores.length ? <Vazio>Nenhum bem com valor nesta data.</Vazio> : (
               <div className="grid-rolante">

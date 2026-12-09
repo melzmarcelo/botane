@@ -19,7 +19,7 @@ from database import get_cursor
 from paginacao import pagina
 from models.cmv import (AcrescentarItensRequest, ImportarVendasRequest, PreviaCupomRequest,
                         QuantidadeItemRequest, VendaAlterar, VendaResponse)
-from seguranca import Contexto, requer_permissao, unidade_atual
+from seguranca import Contexto, lojas_da_consulta, requer_permissao, unidade_atual
 from services import cmv as motor
 from services import consumo_pessoa as consumo
 from services import estoque as motor_estoque
@@ -1796,8 +1796,11 @@ def painel(inicio: date | None = None, fim: date | None = None,
            categorias: list[int] | None = Query(None),
            setores: list[int] | None = Query(None),
            produtos: list[int] | None = Query(None),
+           lojas: str | None = Query(None, max_length=200),
            ctx: Contexto = Depends(_ver)) -> dict:
     """O estudo de vendas de um recorte (pedido do dono, 21/10/2026).
+
+    🔑 (09/12/2026) `lojas`: outra loja ou a rede, sem trocar o seletor (`seguranca.lojas_da_consulta`).
 
     🔑 **Sem datas, abre no dia da ÚLTIMA venda**, como a faixa da tela inicial
     — de onde se chega aqui clicando. Um painel aberto num "hoje" ainda sem
@@ -1805,9 +1808,9 @@ def painel(inicio: date | None = None, fim: date | None = None,
     ⚠️ Até dois anos por recorte: além disso a pergunta já é de outro relatório.
     """
     with get_cursor() as cur:
-        id_unidade = unidade_atual(cur, ctx)
+        id_unidade = lojas_da_consulta(cur, ctx, lojas)
         if inicio is None and fim is None:
-            cur.execute("SELECT max(data) AS d FROM vendas WHERE id_unidade = %s "
+            cur.execute("SELECT max(data) AS d FROM vendas WHERE id_unidade = ANY(%s) "
                         "AND NOT cancelada AND NOT consumo_interno", (id_unidade,))
             ultimo = (cur.fetchone() or {}).get("d") or relogio.hoje_da_casa()
             inicio = fim = ultimo

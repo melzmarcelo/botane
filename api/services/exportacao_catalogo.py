@@ -1446,8 +1446,12 @@ def _vendas(cur, id_unidade: int, f: dict) -> Saida:
     evolução, o dia da semana, a hora, a categoria e o setor vão atrás.
     """
     inicio, fim = _periodo(f)
+    # 🔑 (09/12/2026) A loja (ou a rede) escolhida na tela; sem escolha, a loja atual.
+    lojas = _lista(f.get("_lojas_escolhidas")) or [id_unidade]
+    if len(lojas) == 1:
+        id_unidade = lojas[0]
     p = painel_vendas.painel(
-        cur, id_unidade, inicio, fim, (f.get("agrupar") or "dia"),
+        cur, lojas, inicio, fim, (f.get("agrupar") or "dia"),
         _lista(f.get("categorias")), _lista(f.get("setores")), _lista(f.get("produtos")),
         "receita", 5000)
     t, c = p["totais"], p["comparacao"]
@@ -1473,7 +1477,10 @@ def _vendas(cur, id_unidade: int, f: dict) -> Saida:
     grupo = [("nome", "Nome"), ("cupons", "Cupons"), ("quantidade", "Quantidade"),
              ("receita", "Receita"), ("participacao_pct", "Participação %")]
 
-    resumo = [("Cupons", t["cupons"]), ("Dias com venda", t["dias"]),
+    cur.execute("SELECT string_agg(coalesce(apelido, nome), ', ' ORDER BY matriz DESC, id) AS n FROM unidades "
+                "WHERE id = ANY(%s)", (lojas,))
+    resumo = [("Lojas" if len(lojas) > 1 else "Loja", cur.fetchone()["n"] or ""),
+              ("Cupons", t["cupons"]), ("Dias com venda", t["dias"]),
               ("Itens", t["itens"]),
               ("Receita bruta dos itens" if p["bruta"] else "Receita líquida", r2(t["receita"])),
               ("Ticket médio", r2(t["ticket_medio"])),
@@ -1545,8 +1552,17 @@ def _vendas(cur, id_unidade: int, f: dict) -> Saida:
         quadros["pagamento"] = pagamento[0]
         if len(pagamento) > 1:
             quadros["pagamento_dia"] = pagamento[1]
+    if p.get("por_loja"):
+        # 🔑 (09/12/2026) Na rede, cada loja lado a lado — logo depois da frente, sempre que sai.
+        quadros["lojas"] = ([{**l, "receita": r2(l["receita"]), "ticket_medio": r2(l["ticket_medio"])}
+                             for l in p["por_loja"]],
+                            [("loja", "Loja"), ("cupons", "Cupons"), ("receita", "Receita"),
+                             ("ticket_medio", "Ticket médio"), ("participacao_pct", "Participação %")],
+                            "Por loja", None)
     escolhidas = _lista(f.get("secoes_vendas"))
-    chaves = [k for k in quadros if not escolhidas or k in escolhidas] or ["produtos"]
+    chaves = [k for k in quadros if k != "lojas" and (not escolhidas or k in escolhidas)] or ["produtos"]
+    if "lojas" in quadros:
+        chaves.insert(1, "lojas")
     if escolhidas and "resumo" not in escolhidas:
         # Sem os totais: fica só o custo das taxas, que é número das formas de pagamento.
         resumo = [x for x in resumo if x[0] == "Custo estimado das taxas" and "pagamento" in chaves]
@@ -2310,12 +2326,21 @@ def _vendas_pagamentos(cur, id_unidade: int, f: dict) -> Saida:
     )
 
 
+def _lojas_do_relatorio(cur, id_unidade: int, f: dict) -> tuple[list[int], tuple[str, str]]:
+    """🔑 (09/12/2026) As lojas escolhidas na tela (`?lojas=`), ou a atual — e a linha do resumo que diz quais."""
+    lojas = _lista(f.get("_lojas_escolhidas")) or [id_unidade]
+    cur.execute("SELECT string_agg(coalesce(apelido, nome), ', ' ORDER BY matriz DESC, id) AS n FROM unidades "
+                "WHERE id = ANY(%s)", (lojas,))
+    return lojas, ("Lojas" if len(lojas) > 1 else "Loja", cur.fetchone()["n"] or "")
+
+
 def _contas_pagar(cur, id_unidade: int, f: dict) -> Saida:
     """Contas a pagar (163): a mesma consulta da tela, com as situações escolhidas."""
     from services import contas_pagar as cp
     inicio, fim = _periodo(f)
     status = _lista(f.get("situacao_pagar")) or ["A_PAGAR", "AGENDADO", "PAGO"]
-    sql, p = cp.consulta(id_unidade, status, inicio, fim, None, None, None)
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    sql, p = cp.consulta(lojas, status, inicio, fim, None, None, None)
     cur.execute(sql, p)
     cem = lambda v: None if v is None else Decimal(v).quantize(Decimal("0.01"))
     linhas = [dict(r) | {"situacao": cp.SITUACOES[r["status"]] + (" (atrasada)" if r["atrasada"] else "")
@@ -2334,14 +2359,15 @@ def _contas_pagar(cur, id_unidade: int, f: dict) -> Saida:
         por_categoria[chave] = por_categoria.get(chave, Decimal(0)) + (l["valor_pago"] or l["valor"])
     return Saida(
         linhas,
-        [("vencimento", "Vencimento"), ("pessoa", "Pessoa"), ("categoria", "Categoria"),
+        [*([("loja", "Loja")] if len(lojas) > 1 else []),
+         ("vencimento", "Vencimento"), ("pessoa", "Pessoa"), ("categoria", "Categoria"),
          ("descricao", "Descrição"), ("origem", "Parcela / fixa"), ("funcao", "Função"),
          ("competencia", "Competência"),
          ("valor", "Valor"), ("situacao", "Situação"), ("agendado_para", "Agendado para"),
          ("pago_em", "Pago em"), ("valor_pago", "Valor pago"), ("forma_rotulo", "Forma"),
          ("chave_pix", "Chave Pix"), ("comprovante", "Comprovante")],
         "Contas a pagar",
-        [("Período", _intervalo(inicio, fim)), ("Contas", len(linhas)), ("Total", total)],
+        [linha_loja, ("Período", _intervalo(inicio, fim)), ("Contas", len(linhas)), ("Total", total)],
         inicio, fim,
         anexos=[([{"categoria": k, "valor": v} for k, v in sorted(por_categoria.items())],
                  [("categoria", "Categoria"), ("valor", "Valor")], "Por categoria", None)],
@@ -2413,7 +2439,8 @@ def _painel_financeiro(cur, id_unidade: int, f: dict) -> Saida:
     """O painel do Financeiro (etapa 2) impresso: o mesmo `contas_pagar.painel` da tela."""
     from services import contas_pagar as cp
     inicio, fim = _periodo(f)
-    d = cp.painel(cur, id_unidade, inicio, fim)
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    d = cp.painel(cur, lojas, inicio, fim)
     cem = lambda v: Decimal(str(v)).quantize(Decimal("0.01"))
     r, per = d["resumo"], d["periodo"]
     numeros = lambda x: {"pago": cem(x["pago"]), "em_aberto": cem(x["em_aberto"]),
@@ -2423,12 +2450,15 @@ def _painel_financeiro(cur, id_unidade: int, f: dict) -> Saida:
         [{"categoria": c["categoria"], **numeros(c)} for c in d["por_categoria"]],
         [("categoria", "Categoria"), *colunas],
         "Painel do financeiro",
-        [("Período", _intervalo(inicio, fim)),
+        [linha_loja, ("Período", _intervalo(inicio, fim)),
          ("Pago no período", cem(per["pago"])), ("Em aberto no período", cem(per["em_aberto"])),
          ("Atrasado hoje", cem(r["atrasado"])), ("Vence hoje", cem(r["hoje"])),
          ("Próximos 7 dias", cem(r["semana"])), ("Agendado", cem(r["agendado"]))],
         inicio, fim,
         anexos=[
+            *([([{"loja": x["loja"], **numeros(x), "atrasado": cem(x["atrasado"])} for x in d["por_loja"]],
+                [("loja", "Loja"), *colunas, ("atrasado", "Atrasado hoje")], "Por loja", None)]
+              if d["por_loja"] else []),
             ([{"pessoa": p["pessoa"], **numeros(p)} for p in d["por_pessoa"]],
              [("pessoa", "Pessoa"), *colunas], "Por pessoa", None),
             ([{"forma": x["rotulo"], "contas": x["contas"], "valor": cem(x["valor"])}
@@ -2459,7 +2489,8 @@ def _fluxo_caixa(cur, id_unidade: int, f: dict) -> Saida:
     inicio = f.get("inicio") or hoje.replace(day=1)
     fim = f.get("fim") or hoje + timedelta(days=30)
     cp.baixar_e_registrar(cur)
-    d = fc.fluxo(cur, id_unidade, inicio, fim)
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    d = fc.fluxo_das_lojas(cur, lojas, inicio, fim)
     cem = lambda v: Decimal(str(v)).quantize(Decimal("0.01"))
     t = d["totais"]
     linhas = [{"data": x["data"],
@@ -2475,7 +2506,7 @@ def _fluxo_caixa(cur, id_unidade: int, f: dict) -> Saida:
          ("pago", "Pago"), ("a_pagar", "A pagar"), ("taxas", "Taxas de cartão"),
          ("saldo", "Saldo do dia"), ("acumulado", "Acumulado")],
         "Fluxo de caixa",
-        [("Período", _intervalo(inicio, fim)),
+        [linha_loja, ("Período", _intervalo(inicio, fim)),
          ("Entradas", cem(t["entradas"])), ("Saídas", cem(t["saidas"])),
          ("Saldo do período", cem(t["saldo"])),
          ("Vendas previstas (média das últimas semanas)", cem(t["vendas_previstas"])),
@@ -2485,7 +2516,11 @@ def _fluxo_caixa(cur, id_unidade: int, f: dict) -> Saida:
           cem(d["a_receber_sem_data"]["em_cobranca"] + d["a_receber_sem_data"]["sem_lote"]))],
         inicio, fim,
         anexos=[([{"forma": x["rotulo"], "valor": cem(x["valor"])} for x in d["por_forma"]],
-                 [("forma", "Forma"), ("valor", "Vendas")], "Vendas por forma de pagamento", None)],
+                 [("forma", "Forma"), ("valor", "Vendas")], "Vendas por forma de pagamento", None),
+                *([([{"loja": x["loja"], "entradas": cem(x["entradas"]), "saidas": cem(x["saidas"]),
+                      "saldo": cem(x["saldo"])} for x in d["por_loja"]],
+                    [("loja", "Loja"), ("entradas", "Entradas"), ("saidas", "Saídas"), ("saldo", "Saldo")],
+                    "Por loja", None)] if d["por_loja"] else [])],
     )
 
 
@@ -3448,16 +3483,18 @@ def _etiquetas(cur, id_unidade: int, f: dict) -> Saida:
     eventos = _lista(f.get("eventos_etiqueta"))
     locais = [int(x) for x in _lista(f.get("locais")) or []] or None
     busca = (f.get("busca_etiqueta") or "").strip()
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
     cur.execute(
         """SELECT e.codigo, p.codigo AS cod_produto, p.nome AS produto, e.evento,
                   e.conservacao, e.feito_em, e.vence_em, e.status, e.quantidade,
                   coalesce(e.quantidade_inicial, e.quantidade) AS inicial, e.um,
                   l.nome AS local, e.lote, e.responsavel, e.baixada_em, e.motivo,
-                  e.impressoes, (e.status = 'ATIVA' AND e.vence_em < now()) AS vencida
+                  e.impressoes, (e.status = 'ATIVA' AND e.vence_em < now()) AS vencida,
+                  (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = e.id_unidade) AS loja
              FROM etiquetas e
              JOIN produtos p ON p.id = e.id_produto
              LEFT JOIN locais_estoque l ON l.id = e.id_local
-            WHERE e.id_unidade = %(u)s
+            WHERE e.id_unidade = ANY(%(u)s)
               AND e.feito_em::date BETWEEN %(inicio)s AND %(fim)s
               AND (%(eventos)s::text[] IS NULL OR e.evento = ANY(%(eventos)s))
               AND (%(locais)s::int[] IS NULL OR e.id_local = ANY(%(locais)s))
@@ -3466,7 +3503,7 @@ def _etiquetas(cur, id_unidade: int, f: dict) -> Saida:
                    OR e.codigo ILIKE '%%' || %(busca)s || '%%'
                    OR e.lote ILIKE '%%' || %(busca)s || '%%')
             ORDER BY e.feito_em, e.id""",
-        {"u": id_unidade, "inicio": inicio, "fim": fim, "eventos": eventos,
+        {"u": lojas, "inicio": inicio, "fim": fim, "eventos": eventos,
          "locais": locais, "busca": busca})
     linhas = []
     for r in cur.fetchall():
@@ -3497,14 +3534,15 @@ def _etiquetas(cur, id_unidade: int, f: dict) -> Saida:
                                                   "ativas": 0})
         g["etiquetas"] += 1
         g["ativas"] += 1 if l["status"] == "ATIVA" else 0
-    resumo = [("Emitidas no período", len(linhas)),
+    resumo = [linha_loja, ("Emitidas no período", len(linhas)),
               ("Ativas no prazo", sum(1 for l in linhas if l["_chave"] == "vigente")),
               ("Ativas VENCIDAS", sum(1 for l in linhas if l["_chave"] == "vencida")),
               ("Usadas", sum(1 for l in linhas if l["_chave"] == "USADA")),
               ("Descartadas", sum(1 for l in linhas if l["_chave"] == "DESCARTADA"))]
     return Saida(
         linhas,
-        [("confere", "OK"), ("codigo", "Etiqueta"), ("produto", "Produto"),
+        [("confere", "OK"), *([("loja", "Loja")] if len(lojas) > 1 else []),
+         ("codigo", "Etiqueta"), ("produto", "Produto"),
          ("evento_txt", "Evento"), ("feito", "Feita em"),
          ("vence", "Vence em"), ("situacao", "Situação"), ("inicial", "Inicial"),
          ("quantidade", "Resta"), ("um", "Un."), ("local", "Local"), ("lote", "Lote"),
@@ -3715,7 +3753,10 @@ def _bens(cur, id_unidade: int, f: dict) -> Saida:
     O anexo "Por setor" é a aba Resumo da planilha da casa.
     """
     p = _patrimonio()
-    linhas = p.listar(cur, id_unidade, {
+    # 🔑 (09/12/2026) A loja (ou a rede) escolhida na tela. ⚠️ A coluna Loja só entra na rede: a planilha de uma
+    # loja continua a mesma que volta pela importação.
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    linhas = p.listar(cur, lojas, {
         "busca": f.get("busca_bem"), "situacao": _lista(f.get("situacao_bem")),
         "preventiva": _lista(f.get("preventiva_bem")),
         "criticidade": _lista(f.get("criticidade_bem")), "setores": _lista(f.get("setores"))})
@@ -3758,6 +3799,8 @@ def _bens(cur, id_unidade: int, f: dict) -> Saida:
                 ("responsavel", "Responsável"),
                 ("proxima_preventiva", "Próxima preventiva"),
                 ("preventiva_txt", "Preventiva")])
+    if len(lojas) > 1:
+        colunas = [("loja", "Loja"), *colunas]
     por_setor: dict[str, dict] = {}
     for l in linhas:
         s = por_setor.setdefault(l["setor"] or "Sem setor", {
@@ -3772,7 +3815,7 @@ def _bens(cur, id_unidade: int, f: dict) -> Saida:
     quadro = sorted(por_setor.values(), key=lambda s: s["setor"].lower())
     total = sum((Decimal(str(l["valor_compra"])) for l in linhas if l["valor_compra"] is not None),
                 Decimal(0))
-    resumo = [("Bens", len(linhas)),
+    resumo = [linha_loja, ("Bens", len(linhas)),
               ("Criticidade alta", sum(s["alta"] for s in quadro)),
               ("Em manutenção ou parados", sum(s["parados"] for s in quadro)),
               ("Preventiva vencida", sum(s["vencidas"] for s in quadro)),
@@ -3908,14 +3951,15 @@ def _valor_patrimonio(cur, id_unidade: int, f: dict) -> Saida:
     ⚠️ A conta é a de `services/patrimonio_valor.py`, a mesma da tela e da ficha.
     """
     from services import patrimonio_valor
-    v = patrimonio_valor.valor(cur, id_unidade, f.get("data"), _lista(f.get("setores")))
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    v = patrimonio_valor.valor(cur, lojas, f.get("data"), _lista(f.get("setores")))
     ate, t = v["data"], v["total"]
     for b in v["bens"]:
         b["vida_txt"] = f"{b['vida_util']} (padrão)" if b["vida_padrao"] else b["vida_util"]
         b["obs"] = ("sem valor de compra" if b["sem_valor"]
                     else "sem data de compra — não deprecia" if b["sem_data"]
                     else "totalmente depreciado" if b["depreciado_total"] else None)
-    resumo = [("Bens", t["bens"]), ("Valor de compra (R$)", Decimal(str(t["valor_compra"]))),
+    resumo = [linha_loja, ("Bens", t["bens"]), ("Valor de compra (R$)", Decimal(str(t["valor_compra"]))),
               ("Depreciação acumulada (R$)", Decimal(str(t["depreciacao"]))),
               ("Valor atual (R$)", Decimal(str(t["valor_atual"]))),
               ("Vida útil padrão (anos)", v["vida_util_padrao"])]
@@ -3925,18 +3969,24 @@ def _valor_patrimonio(cur, id_unidade: int, f: dict) -> Saida:
         resumo.append(("Sem data de compra (não depreciam)", t["sem_data"]))
     return Saida(
         v["bens"],
-        [("codigo", "Código"), ("descricao", "Equipamento"), ("setor", "Setor"),
+        [*([("loja", "Loja")] if len(lojas) > 1 else []),
+         ("codigo", "Código"), ("descricao", "Equipamento"), ("setor", "Setor"),
          ("situacao_txt", "Situação"), ("data_compra", "Compra"),
          ("valor_compra", "Valor de compra (R$)"), ("vida_txt", "Vida útil (anos)"),
          ("meses", "Meses"), ("quota_mensal", "Cota mensal (R$)"),
          ("depreciacao", "Depreciação (R$)"), ("valor_atual", "Valor atual (R$)"),
          ("obs", "Observação")],
         f"Patrimônio — valor em {ate.strftime('%d/%m/%Y')}", resumo, ate, ate,
-        anexos=[(v["setores"], [("setor", "Setor"), ("bens", "Bens"),
-                                ("valor_compra", "Valor de compra (R$)"),
-                                ("depreciacao", "Depreciação (R$)"),
-                                ("valor_atual", "Valor atual (R$)")],
-                 "Por setor", None)] if v["setores"] else [])
+        anexos=([(v["setores"], [("setor", "Setor"), ("bens", "Bens"),
+                                 ("valor_compra", "Valor de compra (R$)"),
+                                 ("depreciacao", "Depreciação (R$)"),
+                                 ("valor_atual", "Valor atual (R$)")],
+                  "Por setor", None)] if v["setores"] else [])
+               + ([(v["por_loja"], [("loja", "Loja"), ("bens", "Bens"),
+                                    ("valor_compra", "Valor de compra (R$)"),
+                                    ("depreciacao", "Depreciação (R$)"),
+                                    ("valor_atual", "Valor atual (R$)")],
+                    "Por loja", None)] if v["por_loja"] else []))
 
 
 RELATORIOS: dict[str, Relatorio] = {

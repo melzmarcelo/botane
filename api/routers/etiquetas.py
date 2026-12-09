@@ -11,7 +11,7 @@ import auditoria
 from database import get_cursor
 from models.etiquetas import (BaixaDeEtiqueta, DescarteDeEtiqueta, EmitirEtiquetas,
                               EtiquetaConfig, UsoParcialDeEtiqueta, ValidadesDoProduto)
-from seguranca import Contexto, requer_permissao, unidade_atual
+from seguranca import Contexto, lojas_da_consulta, requer_permissao, unidade_atual
 from services import etiquetas as servico
 
 router = APIRouter(prefix="/etiquetas", tags=["Etiquetas"])
@@ -156,9 +156,10 @@ def imprimir(ids: str = Query(min_length=1), reimpressao: bool = False,
 # ---------------------------------------------------------------- consulta
 
 @router.get("/painel")
-def painel(ctx: Contexto = Depends(_IMPRIMIR)) -> dict:
+def painel(lojas: str | None = Query(None, max_length=200), ctx: Contexto = Depends(_IMPRIMIR)) -> dict:
+    """🔑 (09/12/2026) `lojas`: outra loja ou a rede, sem trocar o seletor."""
     with get_cursor() as cur:
-        return servico.painel(cur, unidade_atual(cur, ctx))
+        return servico.painel(cur, lojas_da_consulta(cur, ctx, lojas))
 
 
 @router.get("")
@@ -167,9 +168,10 @@ def listar(situacao: str = "ativas", busca: str | None = None, id_local: int | N
            limite: int = Query(default=50, ge=1, le=200),
            offset: int = Query(default=0, ge=0),
            resposta: Response = None,
+           lojas: str | None = Query(None, max_length=200),
            ctx: Contexto = Depends(_IMPRIMIR)) -> list[dict]:
     with get_cursor() as cur:
-        return servico.consulta(cur, unidade_atual(cur, ctx), situacao, busca, id_local,
+        return servico.consulta(cur, lojas_da_consulta(cur, ctx, lojas), situacao, busca, id_local,
                                 evento or None, limite, offset, resposta)
 
 

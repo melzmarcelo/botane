@@ -10,9 +10,11 @@ import {
 
 /** A grade do painel. Ações só nas ativas: a baixada já disse o que aconteceu. */
 export default function TabelaDeEtiquetas({
-  lista, podeDescartar, aoUsar, aoUsarParte, aoDescartar, aoReimprimir,
+  lista, podeDescartar, aoUsar, aoUsarParte, aoDescartar, aoReimprimir, mostrarLoja = false,
 }: {
   lista: Etiqueta[] | null;
+  /** 🔑 (09/12/2026) Com a lista de outra loja ou da rede: a loja de cada etiqueta. As ações já vão pela loja DELA. */
+  mostrarLoja?: boolean;
   podeDescartar: boolean;
   aoUsar: (e: Etiqueta) => void;
   aoUsarParte: (e: Etiqueta) => void;
@@ -26,6 +28,7 @@ export default function TabelaDeEtiquetas({
       <table className="tabela">
         <thead>
           <tr>
+            {mostrarLoja && <th>Loja</th>}
             <th className="w-[90px]">Código</th>
             <th>Produto</th>
             <th className="w-[130px]">Vence</th>
@@ -37,7 +40,8 @@ export default function TabelaDeEtiquetas({
         </thead>
         <tbody>
           {lista.map((e) => (
-            <tr key={e.id}>
+            <tr key={e.id} data-etiqueta-loja={e.id_unidade}>
+              {mostrarLoja && <td className="text-[13px]">{e.loja}</td>}
               <td className="mono">
                 <Link className="link-acao" href={`/etiquetas/e/${e.codigo}`}>{e.codigo}</Link>
               </td>
