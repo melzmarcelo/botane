@@ -335,3 +335,13 @@ Caso real: o vale 8 (08/12 20:26) chegou sem a escolha do cartão, e a comprador
 - ⚠️ `/portal/index.html` direto responde 304 para sempre (Last-Modified fixo em 1980 no contêiner); `/` responde 200.
   Não é usado em link nenhum; não corrigido.
 - Cobertura: `smoke_vales_emissao` (183), `smoke_site_copia` (1), `verificar-vales-site.mjs` (35).
+
+## PDF do vale lento (1.3.73, 09/12/2026)
+🔑 Reclamação do dono: "a emissão do vale está muito lenta para gerar o PDF". Causa: `services/vales._fundo` passava ao
+ReportLab uma imagem PIL, que vira um fluxo Flate do BITMAP CRU. Arte de 1280 px = 1,2 s e 2,4 MB; arte de gráfica
+(3508 px) = 6,6 s e 13 MB, de CPU no servidor e de download no celular.
+- Agora a arte vai como **JPEG (qualidade 92), no máximo a 300 dpi na largura impressa** (`largura_mm`): 0,2 s / 0,3 MB
+  e 0,8 s / 0,45 MB. Vale, prova e cartões em branco passam todos por `_fundo`.
+- Cache em memória da arte pronta por (sha1 do conteúdo, largura_mm), teto 16: o 2º vale do mesmo modelo sai em ~0,1 s.
+  ⚠️ Um `ImageReader` NOVO por PDF (ele guarda posição de leitura); cacheia-se os bytes, não o leitor.
+- ⚠️ Não voltar para `ImageReader(imagem_PIL)` em PDF com foto/arte grande: é o que deixava lento.

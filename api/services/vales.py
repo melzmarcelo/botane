@@ -10,6 +10,7 @@ conforme seleção (Valor, Código, Validade, Nome e Quem irá receber)"*.
 vale pronto, com código, nunca vai para lá.
 """
 
+import hashlib
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 
@@ -210,13 +211,37 @@ def guardar_imagem(cur, id_unidade: int, id_modelo: int, conteudo: bytes, tipo: 
     return obter(cur, id_unidade, id_modelo)
 
 
-def _fundo(conteudo: bytes) -> ImageReader:
-    with Image.open(BytesIO(conteudo)) as crua:
-        img = ImageOps.exif_transpose(crua).convert("RGBA")
-    # A transparência vira branco, que é a cor do papel.
-    fundo = Image.new("RGB", img.size, "white")
-    fundo.paste(img, mask=img.getchannel("A"))
-    return ImageReader(fundo)
+# 🔑 (09/12/2026, "a emissão do vale está muito lenta para gerar o PDF") A arte ia para o PDF como PIXELS CRUS
+# (a imagem PIL vira um fluxo Flate do bitmap inteiro): 1280 px davam 1,2 s e 2,4 MB; uma arte de gráfica (3508 px),
+# 6,6 s e 13 MB — de CPU no servidor e de download no celular. Agora vai como JPEG, no máximo a 300 dpi no tamanho
+# impresso (mais que isso a impressora não usa): 0,2 s / 0,3 MB e 0,8 s / 0,45 MB. E a arte pronta fica em memória
+# por conteúdo, para o segundo vale do mesmo modelo nem refazer a conversão.
+_DPI_DA_ARTE = 300
+_QUALIDADE_DA_ARTE = 92
+_ARTES_PRONTAS: dict[tuple[str, float], bytes] = {}
+
+
+def _fundo(conteudo: bytes, largura_mm: float | None = None) -> ImageReader:
+    chave = (hashlib.sha1(conteudo).hexdigest(), float(largura_mm or 0))
+    pronta = _ARTES_PRONTAS.get(chave)
+    if pronta is None:
+        with Image.open(BytesIO(conteudo)) as crua:
+            img = ImageOps.exif_transpose(crua).convert("RGBA")
+        # A transparência vira branco, que é a cor do papel.
+        fundo = Image.new("RGB", img.size, "white")
+        fundo.paste(img, mask=img.getchannel("A"))
+        if largura_mm:
+            limite = round(float(largura_mm) / 25.4 * _DPI_DA_ARTE)
+            if fundo.width > limite:
+                fundo = fundo.resize((limite, max(1, round(fundo.height * limite / fundo.width))), Image.LANCZOS)
+        saida = BytesIO()
+        fundo.save(saida, "JPEG", quality=_QUALIDADE_DA_ARTE, optimize=True)
+        pronta = saida.getvalue()
+        if len(_ARTES_PRONTAS) >= 16:  # poucos modelos; o teto só evita crescer sem fim
+            _ARTES_PRONTAS.pop(next(iter(_ARTES_PRONTAS)))
+        _ARTES_PRONTAS[chave] = pronta
+    # ⚠️ Um leitor novo a cada PDF: o ImageReader guarda posição de leitura e não é para dividir entre pedidos.
+    return ImageReader(BytesIO(pronta))
 
 
 def _medidas(m: dict) -> tuple[float, float]:
@@ -298,7 +323,7 @@ def cartoes_pdf(m: dict, conteudo: bytes, valores: dict[str, str], quantidade: i
     copia para o cartão. Um cartão em branco não vale nada sem um vale emitido no sistema.
     """
     largura, altura = _medidas(m)
-    fundo = _fundo(conteudo)
+    fundo = _fundo(conteudo, m["largura_mm"])
     saida = BytesIO()
     if folha == "A4":
         cols, lins, deitada = por_folha_a4(m)
@@ -346,7 +371,7 @@ def pdf(m: dict, conteudo: bytes, valores: dict[str, str], prova: bool) -> bytes
     saida = BytesIO()
     c = canvas.Canvas(saida, pagesize=(largura, altura))
     c.setTitle(f"{'Prova — ' if prova else ''}{m['nome']}")
-    _cartao(c, m, _fundo(conteudo), valores, 0, 0)
+    _cartao(c, m, _fundo(conteudo, m["largura_mm"]), valores, 0, 0)
     if prova:
         carimbo = "PROVA — SEM VALOR"
         c.saveState()
