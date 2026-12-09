@@ -68,7 +68,10 @@ def ligado_em_alguma_loja(cur) -> bool:
     mudar conforme a loja escolhida, e um papel montado numa loja pareceria
     quebrado na outra.
     """
-    cur.execute("SELECT 1 FROM parametros WHERE reservas_ligado LIMIT 1")
+    # ⚠️ (09/12/2026) Só loja ATIVA: uma loja desativada com o módulo ligado (as filiais das suítes, ou uma loja
+    # que fechou) mantinha as chaves de Reserva no catálogo com todas as lojas reais desligadas.
+    cur.execute("""SELECT 1 FROM parametros p JOIN unidades u ON u.id = p.id_unidade
+                    WHERE p.reservas_ligado AND u.ativo LIMIT 1""")
     return cur.fetchone() is not None
 
 

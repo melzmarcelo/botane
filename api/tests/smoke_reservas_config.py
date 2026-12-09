@@ -105,8 +105,9 @@ checar("a lista responde", st == 200 and len(chaves) > 20, st)
 # A primeira versão supunha que só a loja 1 existia e falhou no dia em que a
 # segunda loja ligou Reservas.
 with get_cursor() as cur:
-    cur.execute("SELECT 1 FROM parametros WHERE reservas_ligado AND id_unidade <> %s LIMIT 1",
-                (UNIDADE,))
+    # ⚠️ (09/12/2026) Só loja ATIVA conta — a filial desativada de outra suíte não segura as chaves.
+    cur.execute("""SELECT 1 FROM parametros p JOIN unidades u ON u.id = p.id_unidade
+                    WHERE p.reservas_ligado AND u.ativo AND p.id_unidade <> %s LIMIT 1""", (UNIDADE,))
     outra_ligada = cur.fetchone() is not None
 if outra_ligada:
     checar("com OUTRA loja usando Reservas, as chaves continuam no catalogo",

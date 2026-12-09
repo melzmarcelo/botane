@@ -1799,3 +1799,10 @@ verificar vulnerabilidades e caminhos sem volta, bem aderente ao mercado."*
 `dar_selos` já aceitava qualquer `reserva_clientes`; faltava achar o cliente: `GET /fidelidade/clientes?busca=`
 (fidelidade.configurar, 20 resultados, nome ou telefone) e o cartão "Dar selos a qualquer cliente" no painel da
 fidelidade, que abre a mesma ficha. O primeiro selo faz dele participante.
+
+## Catálogo de permissões: só loja ATIVA liga as chaves (09/12/2026, 1.3.74)
+`reservas.ligado_em_alguma_loja` contava qualquer linha de `parametros` com `reservas_ligado`, inclusive de loja
+DESATIVADA. As filiais do `smoke_lojas_da_consulta` ligam o Portal e só são desativadas no fim: com a loja 1
+desligada, as chaves de Reserva seguiam no catálogo e o `verificar.mjs` ("desligar tira as chaves da vitrine")
+falhava. Agora junta `unidades` e exige `u.ativo` — e uma loja que fechou também deixa de segurar as chaves.
+O oráculo do `smoke_reservas_config` segue a mesma regra.
