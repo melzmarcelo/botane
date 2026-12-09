@@ -146,7 +146,7 @@ def excluir(cur, id_grupo: int) -> None:
     cur.execute("DELETE FROM cmv_grupos WHERE id = %s", (id_grupo,))
 
 
-def valores(cur, id_unidade: int, inicio: date, fim: date) -> list[dict]:
+def valores(cur, id_unidade: int | list[int], inicio: date, fim: date) -> list[dict]:
     """Quanto do CMV do período está em cada grupo configurado.
 
     ⚠️ Passa pela MESMA conta do relatório por setor (`cmv_por_grupo`), e não
@@ -156,6 +156,9 @@ def valores(cur, id_unidade: int, inicio: date, fim: date) -> list[dict]:
 
     "Sem grupo" fica de fora: no painel a linha explica o que FOI separado; o
     resto já é o próprio CMV.
+
+    🔑 (09/12/2026) Uma loja ou várias: na rede, os grupos somam as lojas da conta (`cmv_por_grupo` já soma) —
+    antes o painel da rede mostrava os grupos só da primeira loja ao lado do CMV somado.
     """
     grupos = [g for g in listar(cur) if g["ativo"] and g["tipos"]]
     if not grupos:

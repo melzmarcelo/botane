@@ -443,4 +443,9 @@ O seletor "Escopo" (esta loja / empresa inteira) virou a escolha de lojas das ou
   totais dela) — o quadro "Por loja" da aba A conta e o anexo do relatório na rede.
 - ABC, margem, memória, movimentação e preços são de UMA loja (`_uma_loja`): aceitam a outra loja e recusam a rede
   com 422; a tela troca a aba por um aviso. A conferência de pendências só roda na loja do seletor (`!lojas`).
-- ⚠️ Pendente de antes, não mexido: com várias lojas, `grupos` e `fechado` da apuração ainda olham só a primeira.
+- ✅ (1.3.77) Na rede, os `grupos` somam as lojas (`cmv_grupos.valores` aceita a lista; `cmv_por_grupo` já somava) e
+  o período só está `fechado` com TODAS fechadas; `lojas_fechadas` diz quais e o "Por loja" ganha a coluna Período.
+  Antes os dois olhavam só a primeira loja, ao lado de um CMV somado.
+- ⚠️ **Fechar e reabrir são da loja do SELETOR** (a API fecha sempre nela). Com outra loja ou a rede na tela, o botão
+  "Fechar" fecharia a loja errada: some, e no lugar fica a situação (aberto / fechado em X de Y). O quadro
+  "Fechamentos" passa a se chamar "da loja do seletor" e diz isso.

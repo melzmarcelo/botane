@@ -139,13 +139,16 @@ def apuracao(
         # ⚠️ Vem junto da apuração, não numa segunda chamada: o painel do dono
         # que faz duas requisições pisca duas vezes, e a linha do grupo aparece
         # depois do total — dando a impressão de que foi somada por fora.
-        grupos = cmv_grupos.valores(cur, id_unidade, inicio, fim)
+        # 🔑 (09/12/2026) Na rede, os grupos somam as lojas da conta e o período só está FECHADO quando está fechado
+        # em TODAS — antes os dois olhavam só a primeira loja, ao lado de um CMV somado.
+        grupos = cmv_grupos.valores(cur, lojas, inicio, fim)
         cur.execute(
-            """SELECT 1 FROM cmv_fechamentos
-                WHERE id_unidade = %s AND status = 'FECHADO' AND fim >= %s AND inicio <= %s""",
-            (id_unidade, inicio, fim),
+            """SELECT DISTINCT id_unidade FROM cmv_fechamentos
+                WHERE id_unidade = ANY(%s) AND status = 'FECHADO' AND fim >= %s AND inicio <= %s""",
+            (lojas, inicio, fim),
         )
-        fechado = cur.fetchone() is not None
+        lojas_fechadas = sorted(r["id_unidade"] for r in cur.fetchall())
+        fechado = len(lojas_fechadas) == len(lojas)
 
     # ⚠️ A conversão para `float` vale para dinheiro. `tipos_fora_do_cmv` é uma
     # LISTA de siglas e passou por aqui como qualquer outro valor —
@@ -159,13 +162,14 @@ def apuracao(
         float(r["variancia"] / r["cmv_teorico"] * 100) if r["cmv_teorico"] else None
     )
     resposta["fechado"] = fechado
+    resposta["lojas_fechadas"] = lojas_fechadas
     resposta["ciclo"] = c["ciclo"]
     resposta["rotulo"] = periodos.rotulo(inicio, fim, c["ciclo"])
     resposta["termos"] = periodos.termos(c["ciclo"])
     resposta["grupos"] = grupos
     resposta["tipos_fora_do_cmv"] = list(r.get("tipos_fora_do_cmv") or [])
     resposta["lojas"] = lojas
-    resposta["por_loja"] = r.get("por_loja") or []
+    resposta["por_loja"] = [x | {"fechado": x["id_unidade"] in lojas_fechadas} for x in r.get("por_loja") or []]
     return resposta
 
 

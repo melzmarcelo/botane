@@ -349,6 +349,20 @@ try:
     # As telas de prioridade baixa (1.3.76).
     print("\n13. CMV: outra loja e a rede")
     J20C = "inicio=2020-01-01&fim=2020-01-31"
+    # Uma compra de UTENSÍLIO na filial em jan/2020 (entrada manual conta como compra): o grupo "Utensílios" da rede
+    # tem de somá-la — com o grupo só da primeira loja (a matriz), não somaria.
+    with get_cursor() as cur:
+        cur.execute("SELECT id FROM produtos WHERE tipo = 'UTENSILIO' AND ativo ORDER BY id LIMIT 1")
+        _ut = cur.fetchone()
+    _st, _locs = chamar("POST", "/locais", {"nome": f"Seco LC{marca}", "tipo": "SECO", "id_unidade": FILIAL},
+                          token=token, unidade=FILIAL)
+    st_ent = None
+    if _ut and _st in (200, 201):
+        st_ent, _r = chamar("POST", "/estoque/entradas",
+                            {"id_produto": _ut["id"], "quantidade": 2, "custo_unitario": 25, "id_local": _locs["id"],
+                             "data_movimento": "2020-01-10T12:00:00-03:00", "documento": f"LC{marca}"},
+                            token=token, unidade=FILIAL)
+    checar("uma compra de utensílio na filial (jan/2020)", st_ent == 201, (_st, st_ent, _r if st_ent else None))
     _, cm = chamar("GET", f"/cmv/apuracao?{J20C}", token=token)
     st, cr = chamar("GET", f"/cmv/apuracao?{J20C}&lojas=todas", token=token)
     pl = {x["id_unidade"]: x for x in (cr or {}).get("por_loja", [])}
@@ -367,6 +381,28 @@ try:
     checar("e aceitam a outra loja", st == 200, st)
     st, _ = chamar("GET", f"/cmv/movimentacao?{J20C}&lojas={FILIAL}", token=token)
     checar("a movimentação da outra loja responde", st == 200, st)
+    # Grupos e período fechado na rede (09/12/2026): somam as lojas / só fechado com TODAS.
+    g_m = {g["nome"]: g["compras"] for g in cm["grupos"]}
+    g_r = {g["nome"]: g["compras"] for g in cr["grupos"]}
+    g_f = {g["nome"]: g["compras"] for g in cf2["grupos"]}
+    ut = next((g["nome"] for g in cr["grupos"] if "UTENSILIO" in g["tipos"]), None)
+    checar("os grupos da rede somam os das lojas (a compra da filial entra)",
+           ut is not None and g_f.get(ut) == 50 and round(g_r[ut] - g_m.get(ut, 0), 2) == 50
+           and all(round(g_r[n] - g_m.get(n, 0) - g_f.get(n, 0), 2) == 0 for n in g_r), (g_r, g_m, g_f))
+    with get_cursor() as cur:
+        cur.execute("""INSERT INTO cmv_fechamentos (id_unidade, competencia, inicio, fim, status)
+                       VALUES (%s, '2020-01-01', '2020-01-01', '2020-01-31', 'FECHADO') RETURNING id""", (FILIAL,))
+        LIMPAR.append(("cmv_fechamentos", cur.fetchone()["id"]))
+        cur.execute("""SELECT 1 FROM cmv_fechamentos WHERE id_unidade = %s AND status = 'FECHADO'
+                         AND fim >= '2020-01-01' AND inicio <= '2020-01-31'""", (MATRIZ,))
+        matriz_fechada = cur.fetchone() is not None
+    _, cf3 = chamar("GET", f"/cmv/apuracao?{J20C}&lojas={FILIAL}", token=token)
+    checar("a filial com o período fechado: fechado", cf3["fechado"] is True and cf3["lojas_fechadas"] == [FILIAL], cf3.get("lojas_fechadas"))
+    _, cr3 = chamar("GET", f"/cmv/apuracao?{J20C}&lojas=todas", token=token)
+    pl3 = {x["id_unidade"]: x for x in cr3["por_loja"]}
+    checar("na rede, só fechado se TODAS fecharam; o quadro diz qual",
+           cr3["fechado"] is matriz_fechada and FILIAL in cr3["lojas_fechadas"] and pl3[FILIAL]["fechado"] is True,
+           (cr3["fechado"], cr3["lojas_fechadas"], matriz_fechada))
     st, d = chamar("GET", f"/exportar/cmv/dados?{J20C}&lojas=todas&aba=conta", token=token)
     checar("o relatório do CMV na rede diz as lojas", st == 200 and "Lojas" in dict(d.get("resumo", [])), (st, d.get("resumo") if d else None))
 

@@ -26,7 +26,9 @@ import LinkProduto from "@/components/link-produto";
 type Apuracao = {
   /** 🔑 (09/12/2026) Na rede, cada loja lado a lado. */
   lojas?: number[];
-  por_loja?: { id_unidade: number; loja: string; receita: number; cmv_real: number; cmv_teorico: number; food_cost_pct: number | null }[];
+  por_loja?: { id_unidade: number; loja: string; receita: number; cmv_real: number; cmv_teorico: number; food_cost_pct: number | null; fechado: boolean }[];
+  /** Na rede, as lojas que já fecharam o período — `fechado` só com todas. */
+  lojas_fechadas?: number[];
   inicio: string;
   fim: string;
   estoque_inicial: number;
@@ -588,7 +590,8 @@ export default function PaginaCmv() {
             <ComparacaoPorLoja linhas={a.por_loja}
                                colunas={[{ chave: "receita", rotulo: "Receita", formato: (x) => reais(Number(x)) },
                                          { chave: "cmv_real", rotulo: "CMV real", formato: (x) => reais(Number(x)) },
-                                         { chave: "food_cost_pct", rotulo: "Food cost", formato: (x) => (x == null ? "—" : pct(Number(x))) }]} />
+                                         { chave: "food_cost_pct", rotulo: "Food cost", formato: (x) => (x == null ? "—" : pct(Number(x))) },
+                                         { chave: "fechado", rotulo: "Período", formato: (x) => (x ? "fechado" : "aberto") }]} />
           )}
           {aba === "conta" && (
             <Cartao
@@ -611,7 +614,17 @@ export default function PaginaCmv() {
             descricao="A conta aberta, para conferir de onde cada real veio."
             acao={
               a.fechado ? (
-                <Etiqueta cor="erva">período fechado</Etiqueta>
+                <Etiqueta cor="erva">{rede ? "fechado em todas as lojas" : "período fechado"}</Etiqueta>
+              ) : rede ? (
+                // 🔑 (09/12/2026) Na rede, fechado só com TODAS; parcial diz quantas. Fechar é por loja, no seletor.
+                <Etiqueta cor="alerta">
+                  {(a.lojas_fechadas?.length ?? 0) > 0
+                    ? `fechado em ${a.lojas_fechadas?.length} de ${a.lojas?.length ?? 0} lojas`
+                    : "período aberto"}
+                </Etiqueta>
+              ) : lojas ? (
+                // ⚠️ Outra loja: o "Fechar" fecharia a loja do SELETOR (a API fecha sempre nela), não a que está na tela.
+                <Etiqueta cor="neutro">período aberto</Etiqueta>
               ) : pode("cmv.fechamento") ? (
                 <button
                   className="btn btn-secundario"
@@ -810,8 +823,12 @@ export default function PaginaCmv() {
           )}
 
           <Cartao
-            titulo="Fechamentos"
-            descricao="Fechar congela o período: depois disso, lançar com data de trás exige permissão. Os reabertos aparecem apagados — o número deles ainda pode mudar."
+            titulo={lojas ? "Fechamentos da loja do seletor" : "Fechamentos"}
+            descricao={(lojas
+              // ⚠️ (09/12/2026) Fechar e reabrir são da loja do SELETOR; com outra loja ou a rede na tela, dizer isso.
+              ? "Estes são os fechamentos da loja escolhida no seletor do topo, não da que está acima. "
+              : "")
+              + "Fechar congela o período: depois disso, lançar com data de trás exige permissão. Os reabertos aparecem apagados — o número deles ainda pode mudar."}
           >
             {!fechamentos.length ? (
               <Vazio>Nenhum período fechado ainda.</Vazio>

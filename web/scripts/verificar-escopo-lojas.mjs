@@ -152,6 +152,13 @@ try {
   pedido = p.waitForRequest((r) => r.url().includes("/cmv/apuracao") && r.url().includes("lojas=todas"), { timeout: 20000 });
   await p.click('[data-escolha-loja="todas"]').catch(() => {});
   checar("CMV: a rede vai à API com lojas=todas", !!(await pedido.catch(() => null)));
+  // ⚠️ (09/12/2026) Fechar é da loja do SELETOR: na rede (ou outra loja) o botão sumiria ou fecharia a loja errada.
+  await p.waitForFunction(() => /fechado em|período aberto|fechado em todas/.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
+  checar("na rede, sem o botão de fechar — só a situação das lojas", await p.evaluate(() =>
+    ![...document.querySelectorAll("button")].some((b) => /^Fechar/.test(b.textContent.trim()))
+    && /fechado em|período aberto/.test(document.body.innerText)));
+  checar("e o quadro de fechamentos diz que é da loja do seletor",
+    await p.evaluate(() => document.body.innerText.includes("Fechamentos da loja do seletor")));
   f = await faixa("/reservas/agenda?visao=dia");
   checar("Agenda: abre na loja do seletor, com a escolha", f?.escopo === "escolha" && f.loja === "1", f);
   await p.waitForSelector(`[data-escolha-loja="${FILIAL}"]`, { timeout: 20000 }).catch(() => {});
