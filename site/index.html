@@ -5901,6 +5901,33 @@ async function restaurarTela() {
   if (tela === "fidelidade" && casa && casa.fidelidade) return abrirFidelidade();
   if (tela && tela !== "inicio") ir("inicio");
 }
+
+/**
+ * 🔴 Página velha se atualiza sozinha (09/12/2026, pedido do dono). Caso real: o vale 8 (08/12, 20:26) foi pedido
+ * numa aba aberta desde antes de 07/12 — sem a escolha do cartão (199) e sem o histórico de acessos (195), porque o
+ * código dela era o daquele dia. Aqui a página guarda a versão do sistema que estava no ar quando abriu e, quando o
+ * cliente VOLTA para a aba (ou o navegador a devolve da memória), confere de novo: mudou, recarrega.
+ * ⚠️ Só ao voltar, nunca no meio do uso: recarregar enquanto alguém digita perderia o que digitou.
+ * ⚠️ No máximo uma conferência por minuto, e erro de rede não faz nada (métrica de versão nunca atrapalha).
+ */
+(() => {
+  if (PREVIA) return;
+  let versao = null, conferido = 0;
+  async function conferirVersao() {
+    if (Date.now() - conferido < 60000) return;
+    conferido = Date.now();
+    try {
+      const r = await fetch(`${API}/saude`, { cache: "no-store" });
+      const v = r.ok ? (await r.json()).versao : null;
+      if (!v) return;
+      if (versao === null) versao = v;
+      else if (v !== versao) location.reload();
+    } catch { /* sem rede: fica como está */ }
+  }
+  conferirVersao();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") conferirVersao(); });
+  addEventListener("pageshow", (e) => { if (e.persisted) { conferido = 0; conferirVersao(); } });
+})();
 </script>
 </body>
 </html>

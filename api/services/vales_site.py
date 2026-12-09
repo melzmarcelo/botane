@@ -155,6 +155,11 @@ def comprar(cur, id_unidade: int, cliente: dict, d: dict) -> tuple[dict, bool]:
     achado = repetido()
     if achado:
         return achado, False
+    # 🔴 (09/12/2026, pedido do dono) O site atual não deixa pedir sem escolher o cartão (199). Pedido sem ele vem de
+    # uma PÁGINA VELHA aberta no celular (caso real: o vale 8, 08/12 20:26, de uma aba de antes de 07/12): recusar e
+    # mandar atualizar, em vez de gravar o vale sem saber se a casa imprime ou manda pelo WhatsApp.
+    if not d.get("cartao"):
+        raise HTTPException(status_code=409, detail="Há uma versão nova do site. Atualize a página para continuar.")
     if not no_site(cur, id_unidade):
         raise HTTPException(status_code=404, detail="A venda de vales pelo site não está disponível.")
     m = vales.obter(cur, id_unidade, d["id_modelo"], travar=True)

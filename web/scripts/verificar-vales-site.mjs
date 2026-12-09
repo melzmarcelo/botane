@@ -175,6 +175,12 @@ try {
   checar("sem escolher o valor, avisa", /Escolha o valor/.test(await s.$eval("#aviso-vale", (d) => d.textContent)));
   await s.click('#vale-valores button[data-valor="150"]');
   await s.type("#vale-recebe", "Rui");
+  // 🔑 199 (08/12/2026): sem escolher o cartão, o site não deixa pedir.
+  zerarTentativas();
+  await s.click("#vale-pedir");
+  await esperar(300);
+  checar("sem escolher o cartão, avisa", /cartão online ou físico/.test(await s.$eval("#aviso-vale", (d) => d.textContent)));
+  await s.click('#vale-cartao button[data-valor="FISICO"]');
   zerarTentativas();
   await s.click("#vale-pedir");
   await s.waitForSelector('[data-tela="vale-pix"][data-ativa]', { timeout: 10000 });

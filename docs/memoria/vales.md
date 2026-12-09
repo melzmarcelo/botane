@@ -319,3 +319,19 @@ ter na capa a forma de envio"*.
   `verificar-vales-desconto-antigos` esperavam o Emitir ligar sem a escolha do cartão. Corrigidas aqui.
 - Cobertura: `smoke_vales_emissao` (182, seção 14), `verificar-vales-emissao.mjs` (51),
   `verificar-vales-desconto-antigos.mjs` (10), `smoke_vales_desconto_antigos` (31).
+
+## 🔴 O cartão NUNCA chegou ao site no ar — e a página velha (09/12/2026, 1.3.68, sem migração)
+Caso real: o vale 8 (08/12 20:26) chegou sem a escolha do cartão, e a compradora sem nenhum acesso no histórico.
+- **Causa do cartão:** a 1.3.65 mudou só `site/index.html`. O que vai ao ar é a CÓPIA `web/public/portal/index.html`, que
+  ficou na versão de 07/12 — o app dos clientes nunca teve a escolha. O `verificar-vales-site` abre `/portal` (a cópia),
+  mas não conferia o cartão, e a API aceitava sem. Corrigido: cópia atualizada e a suíte **`smoke_site_copia.py`**
+  (sem API nem banco) trava a bateria quando as duas divergem.
+- **A API recusa** pedido de vale pelo site sem `cartao`: 409 "Há uma versão nova do site. Atualize a página para
+  continuar." (página velha aberta no celular não grava vale sem a escolha).
+- **Página velha se recarrega:** o site guarda a versão do `/saude` ao abrir e confere de novo quando o cliente VOLTA
+  para a aba (ou o navegador a devolve da memória), no máximo uma vez por minuto; mudou, recarrega. Nunca no meio do uso.
+- ⚠️ **O histórico vazio da compradora NÃO tem causa provada.** A cópia no ar (07/12) já ligava o navegador ao cadastro
+  a cada 8 s. Hipóteses: aba aberta desde antes de 07/12 (1.3.57), navegador interno do Instagram ou bloqueador.
+- ⚠️ `/portal/index.html` direto responde 304 para sempre (Last-Modified fixo em 1980 no contêiner); `/` responde 200.
+  Não é usado em link nenhum; não corrigido.
+- Cobertura: `smoke_vales_emissao` (183), `smoke_site_copia` (1), `verificar-vales-site.mjs` (35).

@@ -515,7 +515,7 @@ checar("a vitrine mostra o modelo, o valor e a arte (sem dado interno)",
 checar("e a casa mostra o botão", publico("GET", "/casa")[1].get("vales_no_site") is True)
 
 compra = lambda **k: publico("POST", "/vales", {"telefone": FONE, "id_modelo": modelo, "valor": 500,  # noqa: E731
-                                                 "presenteia": "Lia", "recebe": "Rui",
+                                                 "presenteia": "Lia", "recebe": "Rui", "cartao": "ONLINE",
                                                  "chave": PREFIXO + uuid.uuid4().hex[:8], **k})
 st, r, _h = compra()
 checar("sem cadastro no site, 403 dizendo o que fazer", st == 403 and "cadastro" in str(r), (st, r))
@@ -524,6 +524,10 @@ st, r, _h = publico("POST", "/cliente", {"telefone": FONE, "nome": "Clara Site",
 checar("a cliente se cadastra no site", st == 200, (st, r))
 st, r, _h = compra(valor=100)
 checar("valor fora da lista: 409", st == 409, (st, r))
+# 🔴 (09/12/2026) Pedido sem o cartão vem de página velha: recusado, mandando atualizar.
+st, r, _h = compra(cartao=None)
+checar("sem a escolha do cartão (página velha): 409 mandando atualizar",
+       st == 409 and "Atualize a página" in str(r), (st, r))
 chave_site = PREFIXO + uuid.uuid4().hex[:8]
 st, c1, _h = compra(chave=chave_site)
 checar("a compra nasce esperando o Pix, com o token e a referência",
