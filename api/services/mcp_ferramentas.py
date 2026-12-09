@@ -16,6 +16,7 @@ entre chaves no caminho.
 """
 
 import json
+import uuid
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -68,6 +69,10 @@ class Ferramenta:
     # 🔑 Rota cujo corpo é uma LISTA (adicionais do produto, ordem dos itens): o nome do
     # parâmetro (array, `no_corpo`) cujo valor vai INTEIRO como corpo, sem embrulho.
     corpo_lista: str | None = None
+    # 🔑 (09/12/2026) Rota com chave de idempotência obrigatória (`chave: UUID`, a da solicitação entre lojas): o
+    # nome do campo. Sem ela nos argumentos, o conector gera uma — e quem repete a MESMA tentativa reenvia a chave
+    # devolvida, e o servidor não duplica.
+    chave_unica: str | None = None
 
     @property
     def grava(self) -> bool:
@@ -2454,6 +2459,97 @@ FERRAMENTAS: list[Ferramenta] = [
         {"id_transferencia": Param("integer", "Id da remessa.", obrigatorio=True)},
         metodo="POST"),
 
+    # 🔑 **Remessa com vários itens e as solicitações entre lojas** (pedido do dono, 09/12/2026: "acrescenta a remessa
+    # com vários itens e as solicitações no mcp"). As rotas da tela, com as travas dela: `estoque.transferencias`
+    # para enviar e atender, `estoque.solicitar` para pedir, as duas lojas visíveis, período fechado.
+    Ferramenta(
+        "enviar_remessa", "Enviar uma remessa para outra loja (vários itens)",
+        "Manda VÁRIOS produtos de uma vez de um local desta loja para um local de OUTRA loja: vira UMA remessa em "
+        "trânsito, que o destino confirma em `receber_transferencia`. Os locais saem de `locais` (o de destino com "
+        "`id_loja` da outra loja). O estoque só sai da origem quando o destino recebe; até lá aparece como em "
+        "trânsito e não serve para outra remessa. Desfazer é `cancelar_transferencia` enquanto não foi recebida. Confira os saldos em `saldos_estoque` e mostre a lista à "
+        "pessoa antes de enviar. Para um produto só, `transferir_estoque` também serve.",
+        "/transferencias",
+        {"id_local_origem": Param("integer", "De onde sai (local desta loja, de `locais`).",
+                                  obrigatorio=True, no_corpo=True),
+         "id_local_destino": Param("integer", "Para onde vai (local da OUTRA loja, de `locais` com o `id_loja` dela).",
+                                   obrigatorio=True, no_corpo=True),
+         "itens": Param("array", "Os produtos e as quantidades.", obrigatorio=True, no_corpo=True,
+                        itens={"type": "object",
+                    "properties": {
+                        "id_produto": {"type": "integer", "description": "Id do produto."},
+                        "quantidade": {"type": "number",
+                                       "description": "Quanto, na unidade de estoque do produto."},
+                        "observacao": {"type": "string"}},
+                    "required": ["id_produto", "quantidade"]}),
+         "observacao": Param("string", "Recado para quem recebe.", no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "opcoes_de_solicitacao", "De quem pedir e para onde",
+        "Para montar uma solicitação: as lojas de quem esta loja pode pedir (a matriz primeiro) e os locais desta "
+        "loja onde a mercadoria pode chegar.",
+        "/solicitacoes/opcoes"),
+    Ferramenta(
+        "solicitacoes", "Solicitações entre lojas",
+        "Os pedidos de produtos entre lojas que envolvem esta loja — os que ela fez e os que recebeu para atender —, "
+        "do mais recente.",
+        "/solicitacoes",
+        {"status": Param("string", "Situação.", enum=["ABERTA", "ATENDIDA", "CANCELADA"]),
+         "limite": _lim(30, 200), "offset": _OFFSET}),
+    Ferramenta(
+        "solicitacao", "Uma solicitação",
+        "Uma solicitação com os itens pedidos, quem pediu, de quem, e a remessa que a atendeu.",
+        "/solicitacoes/{id_sol}",
+        {"id_sol": Param("integer", "Id da solicitação (de `solicitacoes`).", obrigatorio=True)}),
+    Ferramenta(
+        "solicitar_produtos", "Pedir produtos a outra loja",
+        "A loja (`id_loja`, a que PEDE) pede produtos a outra — sem `id_unidade_fornecedora`, à matriz. Não mexe no "
+        "estoque: quem fornece atende em `atender_solicitacao`, e aí nasce a remessa. Destino e fornecedoras em "
+        "`opcoes_de_solicitacao`. Mostre a lista à pessoa antes de pedir. 🔑 `chave`: deixe vazia (o sistema gera "
+        "e devolve); só ao REPETIR a mesma tentativa que falhou mande a mesma chave, e o pedido não duplica.",
+        "/solicitacoes",
+        {"id_local_destino": Param("integer", "Onde a mercadoria vai chegar (local desta loja).",
+                                   obrigatorio=True, no_corpo=True),
+         "id_unidade_fornecedora": Param("integer", "De quem pedir; sem ela, a matriz.", no_corpo=True),
+         "itens": Param("array", "Os produtos e as quantidades.", obrigatorio=True, no_corpo=True,
+                        itens={"type": "object",
+                    "properties": {
+                        "id_produto": {"type": "integer", "description": "Id do produto."},
+                        "quantidade": {"type": "number",
+                                       "description": "Quanto, na unidade de estoque do produto."},
+                        "observacao": {"type": "string"}},
+                    "required": ["id_produto", "quantidade"]}),
+         "observacao": Param("string", "Recado para quem atende.", no_corpo=True),
+         "chave": Param("string", "Só ao repetir uma tentativa: a chave dela.", no_corpo=True)},
+        metodo="POST", chave_unica="chave"),
+    Ferramenta(
+        "atender_solicitacao", "Atender uma solicitação (gera a remessa)",
+        "A loja que FORNECE (`id_loja`) atende o pedido: os itens mandados viram UMA remessa em trânsito para quem "
+        "pediu; o que foi pedido e não vai (ou vai a menos) vira uma nova solicitação com as pendências. Cada item "
+        "diz de qual local desta loja sai (`locais`, `saldos_estoque`). O estoque sai quando quem pediu recebe "
+        "(`receber_transferencia`); desfazer é `cancelar_transferencia` enquanto não foi recebida. Mostre à pessoa o que vai e o que fica pendente antes. "
+        "`chave`: como em `solicitar_produtos`.",
+        "/solicitacoes/{id_sol}/atender",
+        {"id_sol": Param("integer", "Id da solicitação (de `solicitacoes`).", obrigatorio=True),
+         "itens": Param("array", "O que vai na remessa.", obrigatorio=True, no_corpo=True,
+                        itens={"type": "object",
+                               "properties": {
+                                   "id_produto": {"type": "integer"},
+                                   "id_local_origem": {"type": "integer",
+                                                       "description": "De onde sai, nesta loja (de `locais`)."},
+                                   "quantidade": {"type": "number"}},
+                               "required": ["id_produto", "id_local_origem", "quantidade"]}),
+         "observacao": Param("string", "Recado para quem pediu.", no_corpo=True),
+         "chave": Param("string", "Só ao repetir uma tentativa: a chave dela.", no_corpo=True)},
+        metodo="POST", chave_unica="chave"),
+    Ferramenta(
+        "cancelar_solicitacao", "Cancelar uma solicitação",
+        "Quem pediu desiste, ou quem fornece recusa — só enquanto ABERTA (`id_loja` = uma das duas lojas). Não mexe "
+        "no estoque.",
+        "/solicitacoes/{id_sol}/cancelar",
+        {"id_sol": Param("integer", "Id da solicitação.", obrigatorio=True)},
+        metodo="POST"),
+
     # 🔑 **Produzir pelo conector** (pedido do dono, 08/10/2026). É a mesma rota da
     # tela: exige ficha homologada e a permissão `producao.registrar`.
     Ferramenta(
@@ -2913,6 +3009,8 @@ async def chamar(app, credencial: str, nome: str, args: dict[str, Any] | None,
     corpo = {k: resto.pop(k) for k in list(resto)
              if f.params.get(k) and f.params[k].no_corpo}
     corpo = {k: v for k, v in corpo.items() if v is not None}
+    if f.chave_unica and not corpo.get(f.chave_unica):
+        corpo[f.chave_unica] = str(uuid.uuid4())
     if f.corpo_lista:
         corpo = corpo.get(f.corpo_lista) or []
 

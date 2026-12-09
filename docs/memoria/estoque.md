@@ -1034,3 +1034,15 @@ excluir"*.
 
 ### Resposta velha não sobrescreve a nova nos saldos (08/12/2026, 1.3.64)
 A busca dos saldos dispara uma carga por mudança e não havia trava: a resposta de uma carga velha podia chegar por último. Visto na bateria — limpar o campo na visão de empresa deixava o aviso "E mais R$ … em N produtos inativos" com o número da busca anterior (zero, então o aviso sumia). Agora um contador (`cargaSaldos`) faz só a carga mais recente escrever lista, aviso e erro.
+
+## Remessa com vários itens e solicitações pelo conector (09/12/2026, 1.3.79)
+🔑 Pedido do dono: "acrescenta a remessa com vários itens e as solicitações no mcp". Ferramentas novas em
+`api/services/mcp_ferramentas.py`, logo depois de `cancelar_transferencia`: `enviar_remessa` (POST /transferencias),
+`opcoes_de_solicitacao`, `solicitacoes`, `solicitacao`, `solicitar_produtos`, `atender_solicitacao` e
+`cancelar_solicitacao`. As mesmas rotas e travas da tela.
+- 🔑 `Ferramenta.chave_unica`: a rota exige `chave: UUID` (idempotência). Sem ela nos argumentos, o conector gera
+  uma; a resposta a devolve, e quem REPETE a tentativa manda a mesma chave, sem duplicar.
+- ⚠️ A remessa NÃO tira do estoque ao enviar: o saldo só muda quando o destino recebe (até lá é "em trânsito",
+  `em_transito_por_local`). A primeira versão das descrições dizia o contrário; o teste pegou.
+- Cobertura: `api/tests/smoke_mcp_remessas.py` (chama `mcp_ferramentas.chamar` dentro do processo, com o token
+  do admin).
