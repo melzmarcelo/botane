@@ -50,7 +50,14 @@ export function ProvedorSessao({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const resposta = await api.get<Eu>("/auth/me");
+      // ⚠️ (09/12/2026) Com prazo: um pedido pendurado (rede ruim no tablet, servidor trocando de contêiner) deixava
+      // a tela para sempre no "carregando…". Estourou, cai no "sem conexão" com o botão de tentar de novo.
+      // Só AQUI, não em todo pedido: importação e reprocessamento demoram de verdade.
+      const resposta = await Promise.race([
+        api.get<Eu>("/auth/me"),
+        new Promise<never>((_, recusar) =>
+          setTimeout(() => recusar(new Error("O servidor demorou para responder. Confira a internet e tente de novo.")), 25000)),
+      ]);
       // ⚠️ **Antes do `setEu`, e essa ordem importa.** É o `setCarregando(false)`
       // logo abaixo que libera o layout de `(app)` a pintar as telas; definir a
       // preferência depois faria a primeira pintura sair com o padrão e a loja

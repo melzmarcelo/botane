@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { RegistroPWA } from "@/components/pwa";
 import MarcaNaAba from "@/components/marca-na-aba";
+import { ScriptDaGuarda } from "@/components/guarda-navegador";
+import SinalDeVida from "@/components/sinal-de-vida";
 
 export const metadata: Metadata = {
   // ⚠️ O nome daqui é só o ponto de partida: quem escreve o título e o ícone da
@@ -34,6 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-BR">
       <head>
+        {/* 🔑 Primeiro de tudo: avisa quando o navegador é antigo demais para o sistema (guarda-navegador.tsx). */}
+        <ScriptDaGuarda />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -45,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <RegistroPWA />
         <MarcaNaAba />
+        <SinalDeVida />
       </body>
     </html>
   );

@@ -257,3 +257,19 @@ Relatório inteiro em [`docs/analise-v1.2.0.md`](../../analise-v1.2.0.md).
   500/503 na renovação deslogavam. Tela `#sem-conexao` tenta sozinha a cada 5 s.
   `verificar-sessao-sem-conexao.mjs`. ⚠️ Foi a varredura de telas que achou: trocar `isMobile` no
   puppeteer recarrega a página no meio da navegação, o `/auth/me` era cortado e a sessão sumia.
+
+## Navegador antigo: a guarda no <head> (09/12/2026, 1.3.78)
+🔑 Pedido do dono: o tablet de um cliente ficava para sempre em "carregando…". Next 16 + React 19 pedem navegador
+recente (Chrome/Edge 111+, Safari 16.4+, Firefox 111+); num aparelho mais velho o JS do sistema nem roda e a página
+fica no texto que veio pronto do servidor, sem aviso nenhum.
+- `components/guarda-navegador.tsx`: script **ES5** inline no `<head>` do layout raiz. Se o sistema não der sinal de
+  vida (`components/sinal-de-vida.tsx`, um `useEffect` no layout raiz) 8 s depois do `load` (teto de 45 s), troca a
+  tela por: o que fazer (atualizar Chrome e Android System WebView, ou o iPadOS), o **userAgent** do aparelho e o
+  erro de JS, se houve — para o suporte saber a versão sem ir até lá — e os botões "Tentar de novo" e "Limpar e
+  recarregar" (desregistra service worker e limpa caches: um SW velho dá o mesmo sintoma).
+- ⚠️ O script tem de continuar ES5 (sem crase, seta, let/const): conferido com o acorn do Next em `ecmaVersion: 5`.
+- `lib/sessao.tsx`: o `/auth/me` da entrada ganhou prazo de 25 s (cai no "sem conexão" com tentar de novo). Só
+  ali: importação e reprocessamento demoram de verdade, um prazo global os quebraria.
+- Cobertura: `web/scripts/verificar-guarda-navegador.mjs` (bloqueia os chunks do Next com userAgent de Chrome 64).
+- Se o tablet do cliente for antigo DEMAIS para atualizar, a saída seria baixar o alvo de compilação (browserslist)
+  e testar no aparelho — não feito: depende de saber a versão, que a própria guarda agora mostra.
