@@ -823,3 +823,11 @@ por categoria"*.
   categoria, fica de fora.
 - Botão "Lista simples" na tela, ao lado do "Imprimir lista", com a aba atual como situação.
 - Cobertura: `smoke_ordens_compra` seção 9.
+
+## Notas de entrada: só Sincronizar e Relatório à vista (10/12/2026, 1.3.89, sem migração)
+
+Pedido do dono: *"ajustar a tela da NF mantendo somente o botão do sincronizar no omie e relatorio de compras. os
+demais botões colocar dentro do botão Mais"*. "Sincronizar com o Omie" virou o botão principal (verde) e o "Relatório
+de compras" saiu do Mais; Importar XML, Digitar nota, Lançar as conciliadas, itens em cadastro arquivado, Reconciliar
+e Vincular fornecedores foram para o Mais. ⚠️ Isso desfaz a decisão antiga "o lote fica sempre à vista para quem
+lança" — por pedido do dono. O `<input type=file>` do XML continua fora do menu (o botão do menu só o aciona).

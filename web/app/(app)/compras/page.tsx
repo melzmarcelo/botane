@@ -386,8 +386,27 @@ export default function PaginaCompras() {
               className="hidden"
               onChange={(e) => void importarXml(e.target.files)}
             />
+            {/* 🔑 Um botão só (20/10/2026): buscar as novas + reler as abertas. Cada
+                metade com a chave dela — a busca é da integração, a releitura de quem
+                confere nota, e quem tem só uma das duas faz a sua parte. */}
+            {(pode("integracao.omie") || pode("compras.notas")) && (
+              <button
+                id="notas-sincronizar"
+                className="btn btn-primario"
+                onClick={() => setConfirmandoSincronizar(true)}
+                aria-busy={ocupado} disabled={ocupado}
+                title="Traz as notas novas do Omie e relê as que ainda não foram lançadas"
+              >
+                {andamento || "Sincronizar com o Omie"}
+              </button>
+            )}
+            {/* 🔑 Compras do período, por nota, fornecedor ou produto (23/10/2026). */}
+            <BotaoExportar relatorio="compras" rotulo="Relatório de compras" />
+            {/* 🔑 10/12/2026, pedido do dono: "mantendo somente o botão do sincronizar no omie e relatorio de compras.
+                os demais botões colocar dentro do botão Mais". O lote deixou de estar sempre à vista. */}
+            <MenuMais>
             <button
-              className="btn btn-primario"
+              className="btn btn-secundario"
               onClick={() => entradaXml.current?.click()}
               aria-busy={ocupado} disabled={ocupado}
             >
@@ -409,20 +428,6 @@ export default function PaginaCompras() {
                 Lançar as conciliadas
               </button>
             )}
-            {/* 🔑 Um botão só (20/10/2026): buscar as novas + reler as abertas. Cada
-                metade com a chave dela — a busca é da integração, a releitura de quem
-                confere nota, e quem tem só uma das duas faz a sua parte. */}
-            {(pode("integracao.omie") || pode("compras.notas")) && (
-              <button
-                id="notas-sincronizar"
-                className="btn btn-secundario"
-                onClick={() => setConfirmandoSincronizar(true)}
-                aria-busy={ocupado} disabled={ocupado}
-                title="Traz as notas novas do Omie e relê as que ainda não foram lançadas"
-              >
-                {andamento || "Sincronizar com o Omie"}
-              </button>
-            )}
             {(arquivados?.itens.length ?? 0) > 0 && (
               <button
                 className="btn btn-secundario"
@@ -442,11 +447,6 @@ export default function PaginaCompras() {
                 Reconciliar {plural(aPendentes, "pendente", "pendentes")}
               </button>
             )}
-            {/* O de vez em quando vai para o "Mais" (auditoria de 29/10/2026): eram sete
-                botões em duas linhas, e o relatório pesava igual a importar a nota. */}
-            <MenuMais>
-              {/* 🔑 Compras do período, por nota, fornecedor ou produto (23/10/2026). */}
-              <BotaoExportar relatorio="compras" rotulo="Relatório de compras" />
               {pode("compras.conciliar") && (
                 <button
                   className="btn btn-secundario"
