@@ -213,6 +213,7 @@ class _Filtros:
         # 1.3.24; `smoke_exportacao_filtros.py` agora confere um contra o outro.
         situacao_ordem: list[str] | None = Query(default=None),
         busca_ordem: str | None = Query(default=None, max_length=80),
+        pedido_ordem: str | None = Query(default=None, max_length=12),   # 10/12/2026: "Pedido por"
         situacao_pagar: list[str] | None = Query(default=None),
         categorias_financeiro: list[int] | None = Query(default=None),
         situacao_recebimento: list[str] | None = Query(default=None),
@@ -226,6 +227,7 @@ class _Filtros:
     ):
         self.como_dict = {
             "situacao_ordem": situacao_ordem, "busca_ordem": busca_ordem,
+            "pedido_ordem": pedido_ordem,
             "situacao_pagar": situacao_pagar, "categorias_financeiro": categorias_financeiro,
             "situacao_recebimento": situacao_recebimento, "secoes_vendas": secoes_vendas,
             "pdv_produto": pdv_produto, "lojas": lojas,

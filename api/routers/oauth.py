@@ -80,7 +80,7 @@ p{margin:0 0 12px}.suave{color:#5d6c61;font-size:13.5px}
 .quem code{font:12.5px "IBM Plex Mono",ui-monospace,monospace;word-break:break-all}
 ul{margin:6px 0 0;padding-left:18px}
 label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
-input[type=email],input[type=password]{width:100%;box-sizing:border-box;padding:10px 12px;
+input[type=email],input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:10px 12px;
  border:1px solid #c7cfbe;border-radius:10px;font:inherit;background:#fff}
 input:focus{outline:2px solid #2c6a4a;outline-offset:1px}
 .acoes{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
@@ -178,8 +178,8 @@ quer consultar o sistema em seu nome.<br>
 <p class="suave" style="margin-top:10px">Alterar, só se você marcar a caixa abaixo. Dá para
 desconectar a qualquer momento no sistema, em Perfil ▸ Claude.</p>
 <form method="post" action="autorizar">{aviso}{escondidos}
-<label for="email">E-mail</label>
-<input id="email" name="email" type="email" autocomplete="username" required
+<label for="email">Usuário</label>
+<input id="email" name="email" type="text" autocapitalize="none" autocomplete="username" required
  value="{html.escape(email)}" {'' if email else 'autofocus'}>
 <label for="senha">Senha</label>
 <input id="senha" name="senha" type="password" autocomplete="current-password" required
@@ -237,6 +237,7 @@ def autorizar(response_type: str | None = Form(None), client_id: str | None = Fo
 
     quer_escrever = escrita == "1"
     try:
+        # 203: o campo continua `email` no formulário, mas o que se digita é o NOME DE USUÁRIO.
         u = conferir_credenciais(email, senha)
     except HTTPException as e:
         return _formulario(c, campos, str(e.detail), email, quer_escrever)

@@ -402,7 +402,10 @@ if tk:
     checar("pedido por + item juntos", [x["id"] for x in lf] == [meu2["id"]], lf)
     s, lf = api("GET", "/ordens-compra?status=AGUARDANDO&limite=200&pedido_por=1", tk=tk)
     checar("a cozinha escolhendo outra pessoa não vê nada dela", s == 200 and lf == [], lf[:3])
-    s, rel = api("GET", f"/exportar/ordens-compra/dados?situacao_ordem=AGUARDANDO&pedido_ordem={u['id']}")
+    # ⚠️ A_COMPRAR junto: é lá que está o pedido do administrador. Só com AGUARDANDO (1.3.85) o teste passava
+    # mesmo com a rota de exportação IGNORANDO o filtro (smoke_exportacao_filtros pegou).
+    s, rel = api("GET", "/exportar/ordens-compra/dados?situacao_ordem=AGUARDANDO&situacao_ordem=A_COMPRAR"
+                        f"&pedido_ordem={u['id']}")
     texto = json.dumps(rel, ensure_ascii=False).upper()
     checar("o relatório também filtra por quem pediu",
            s == 200 and f"SO MEU {marca}" in texto and "INSUMO ORDEM" not in texto, texto[:300])

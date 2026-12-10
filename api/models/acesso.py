@@ -2,7 +2,9 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+import re
+
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from config import SENHA_MINIMA
 
@@ -10,13 +12,38 @@ from config import SENHA_MINIMA
 # ---------------------------------------------------------------- login
 
 
+# 🔑 Nome de usuário (migração 203, 10/12/2026): letras, números e . _ - @ — o @ porque quem já existia
+# nasceu com o próprio e-mail como usuário. Sem espaço e sem acento: é o que se digita no celular.
+_LOGIN = re.compile(r"^[a-z0-9._@-]{3,160}$")
+
+
+def validar_login(valor: str) -> str:
+    v = (valor or "").strip().lower()
+    if not _LOGIN.match(v):
+        raise ValueError("Usuário: de 3 a 160 caracteres, só letras sem acento, números e . _ - @ (sem espaço).")
+    return v
+
+
 class LoginRequest(BaseModel):
-    email: EmailStr
+    # 🔑 203: entra-se pelo NOME DE USUÁRIO. `email` continua aceito como o mesmo campo — página antiga
+    # em cache, o service worker e as suítes mandam `email`; o que vale é o usuário digitado.
+    usuario: str | None = Field(default=None, max_length=160)
+    email: str | None = Field(default=None, max_length=160)
     senha: str = Field(min_length=1)
     # ⚠️ O padrão é **não** manter conectado: a escolha segura é a que vale para
     # quem não escolheu nada, e um cliente antigo que não mande o campo recebe
     # a sessão curta em vez da de 30 dias.
     manter_conectado: bool = False
+
+    @model_validator(mode="after")
+    def _quem(self):
+        if not (self.usuario or self.email or "").strip():
+            raise ValueError("Informe o usuário.")
+        return self
+
+    @property
+    def login(self) -> str:
+        return (self.usuario or self.email or "").strip().lower()
 
 
 class RefreshRequest(BaseModel):
@@ -27,6 +54,7 @@ class UsuarioResumo(BaseModel):
     id: int
     nome: str
     email: str
+    login: str | None = None
     trocar_senha: bool = False
 
 
@@ -41,6 +69,7 @@ class MeResponse(BaseModel):
     id: int
     nome: str
     email: str
+    login: str | None = None
     telefone: str | None = None
     foto_url: str | None = None
     trocar_senha: bool
@@ -135,6 +164,13 @@ class PapelVinculo(BaseModel):
 class UsuarioCreate(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
+    # 203: vazio = o próprio e-mail.
+    login: str | None = None
+
+    @field_validator("login")
+    @classmethod
+    def _login(cls, v: str | None) -> str | None:
+        return validar_login(v) if v is not None and v.strip() else None
     senha: str = Field(min_length=SENHA_MINIMA)
     telefone: str | None = None
     ativo: bool = True
@@ -156,6 +192,13 @@ class UsuarioCreate(BaseModel):
 class UsuarioUpdate(BaseModel):
     nome: str | None = Field(default=None, min_length=2, max_length=120)
     email: EmailStr | None = None
+    # 203: só quem administra usuários troca (a rota inteira exige `admin.usuarios`; `PUT /auth/me` não tem o campo).
+    login: str | None = None
+
+    @field_validator("login")
+    @classmethod
+    def _login(cls, v: str | None) -> str | None:
+        return validar_login(v) if v is not None and v.strip() else None
     telefone: str | None = None
     ativo: bool | None = None
     senha: str | None = Field(default=None, min_length=SENHA_MINIMA)
@@ -175,6 +218,7 @@ class UsuarioResponse(BaseModel):
     id: int
     nome: str
     email: str
+    login: str | None = None
     telefone: str | None = None
     ativo: bool
     ultimo_acesso: datetime | None = None

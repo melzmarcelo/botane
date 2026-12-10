@@ -42,6 +42,8 @@ export type Vinculo = {
 
 type Form = {
   nome: string;
+  /** 203: o nome de usuário — com ele a pessoa entra. Vazio no cadastro novo = o e-mail. */
+  login: string;
   email: string;
   telefone: string;
   senha: string;
@@ -71,7 +73,7 @@ type Form = {
 };
 
 export const VAZIO: Form = {
-  nome: "", email: "", telefone: "", senha: "", papeis: [], unidades: null,
+  nome: "", login: "", email: "", telefone: "", senha: "", papeis: [], unidades: null,
   setores: null, id_pessoa: null, pessoa_rotulo: null, pessoa_nova: null,
 };
 
@@ -195,6 +197,7 @@ export default function FormularioUsuario({
         const corpo: Record<string, unknown> = {
           nome: form.nome,
           email: form.email,
+          ...(form.login.trim() ? { login: form.login.trim() } : {}),
           telefone: form.telefone || null,
           papeis: vinculos,
           // ⚠️ Nulo vira lista VAZIA na API: lá, vazio é "todos" e nulo é "não
@@ -215,6 +218,7 @@ export default function FormularioUsuario({
         await api.post("/usuarios", {
           nome: form.nome,
           email: form.email,
+          ...(form.login.trim() ? { login: form.login.trim() } : {}),
           telefone: form.telefone || null,
           senha: form.senha,
           papeis: vinculos,
@@ -249,7 +253,25 @@ export default function FormularioUsuario({
               onChange={(e) => setForm({ ...form, nome: e.target.value })}
             />
           </Campo>
-          <Campo rotulo="E-mail" dica="é com ele que a pessoa entra">
+          {/* 🔑 203 (10/12/2026, pedido do dono): entra-se pelo usuário, e só quem administra
+              usuários (esta tela) o troca — no Perfil a pessoa não mexe nele. */}
+          <Campo rotulo="Usuário" dica={id ? "é com ele que a pessoa entra" : "é com ele que a pessoa entra; em branco, vale o e-mail"}>
+            <input
+              className="campo"
+              id="usuario-login"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="off"
+              required={!!id}
+              maxLength={160}
+              pattern="[A-Za-z0-9._@\-]{3,160}"
+              title="De 3 a 160 caracteres: letras sem acento, números e . _ - @ (sem espaço)"
+              value={form.login}
+              onChange={(e) => setForm({ ...form, login: e.target.value.replace(/\s/g, "").toLowerCase() })}
+            />
+          </Campo>
+          <Campo rotulo="E-mail" dica="para a recuperação de senha e os avisos">
             <input
               className="campo"
               type="email"

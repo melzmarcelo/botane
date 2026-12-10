@@ -39,8 +39,12 @@ def verificar_senha(senha: str, hash_salvo: str | None) -> bool:
         return False
 
 
-def conferir_credenciais(email: str, senha: str) -> dict:
-    """O usuário dono de e-mail e senha, ou `HTTPException` — com a trava de tentativas.
+def conferir_credenciais(login: str, senha: str) -> dict:
+    """O usuário dono de usuário e senha, ou `HTTPException` — com a trava de tentativas.
+
+    🔑 203 (10/12/2026, pedido do dono): entra-se pelo NOME DE USUÁRIO (`usuarios.login`), não pelo
+    e-mail. Quem já existia nasceu com o e-mail como usuário; trocado pelo administrador, o e-mail
+    deixa de entrar.
 
     Usado pelo login da tela e pela autorização do conector do Claude: as duas
     portas pedem senha, e uma porta sem a trava seria o caminho para adivinhá-la.
@@ -52,19 +56,19 @@ def conferir_credenciais(email: str, senha: str) -> dict:
     (achado em 19/09/2026: duas senhas erradas, contador em zero). Qualquer um
     podia tentar senhas sem limite.
     """
-    email = email.strip().lower()
+    login = (login or "").strip().lower()
     erro: HTTPException | None = None
     with get_cursor() as cur:
         cur.execute(
-            """SELECT id, nome, email, senha_hash, ativo, tentativas_login,
+            """SELECT id, nome, email, login, senha_hash, ativo, tentativas_login,
                       bloqueado_ate, trocar_senha
-                 FROM usuarios WHERE lower(email) = %s""",
-            (email,),
+                 FROM usuarios WHERE lower(login) = %s""",
+            (login,),
         )
         u = cur.fetchone()
 
-        # Mensagem única para e-mail errado e senha errada: não confirma quem existe.
-        generico = HTTPException(status_code=401, detail="E-mail ou senha inválidos")
+        # Mensagem única para usuário errado e senha errada: não confirma quem existe.
+        generico = HTTPException(status_code=401, detail="Usuário ou senha inválidos")
         if not u:
             raise generico
         if not u["ativo"]:

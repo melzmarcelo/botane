@@ -213,6 +213,13 @@ def _gravar_papeis(cur, id_usuario: int, papeis, ctx: Contexto) -> None:
         )
 
 
+def _login_livre(cur, login: str, id_usuario: int | None = None) -> None:
+    cur.execute("SELECT nome FROM usuarios WHERE lower(login) = %s AND id <> %s", (login, id_usuario or 0))
+    outro = cur.fetchone()
+    if outro:
+        raise HTTPException(status_code=409, detail=f"O usuário “{login}” já é de {outro['nome']}.")
+
+
 @router.get("", response_model=list[UsuarioResponse])
 def listar(incluir_inativos: bool = False,
            limite: int = Query(default=100, ge=1, le=500),
@@ -220,7 +227,7 @@ def listar(incluir_inativos: bool = False,
            resposta: Response = None) -> list[dict]:
     with get_cursor() as cur:
         cur.execute(
-            """SELECT id, nome, email, telefone, ativo, ultimo_acesso, id_pessoa,
+            """SELECT id, nome, email, login, telefone, ativo, ultimo_acesso, id_pessoa,
                       (SELECT f.nome FROM fornecedores f WHERE f.id = usuarios.id_pessoa)
                           AS pessoa,
                       (bloqueado_ate IS NOT NULL AND bloqueado_ate > now()) AS bloqueado,
@@ -243,7 +250,7 @@ def listar(incluir_inativos: bool = False,
 def obter(id_usuario: int) -> dict:
     with get_cursor() as cur:
         cur.execute(
-            """SELECT id, nome, email, telefone, ativo, ultimo_acesso, id_pessoa,
+            """SELECT id, nome, email, login, telefone, ativo, ultimo_acesso, id_pessoa,
                       (SELECT f.nome FROM fornecedores f WHERE f.id = usuarios.id_pessoa)
                           AS pessoa,
                       (bloqueado_ate IS NOT NULL AND bloqueado_ate > now()) AS bloqueado,
@@ -264,15 +271,17 @@ def obter(id_usuario: int) -> dict:
 def criar(body: UsuarioCreate, request: Request,
           ctx: Contexto = Depends(requer_permissao("admin.usuarios"))) -> dict:
     email = body.email.strip().lower()
+    login = body.login or email   # 203: sem usuário escolhido, entra com o e-mail
     with get_cursor() as cur:
         cur.execute("SELECT 1 FROM usuarios WHERE lower(email) = %s", (email,))
         if cur.fetchone():
             raise HTTPException(status_code=409, detail="Já existe usuário com este e-mail")
+        _login_livre(cur, login)
         cur.execute(
-            """INSERT INTO usuarios (nome, email, senha_hash, telefone, ativo,
+            """INSERT INTO usuarios (nome, email, login, senha_hash, telefone, ativo,
                                      trocar_senha, criado_por)
-               VALUES (%s, %s, %s, %s, %s, true, %s) RETURNING id""",
-            (body.nome.strip(), email, hash_senha(body.senha), body.telefone,
+               VALUES (%s, %s, %s, %s, %s, %s, true, %s) RETURNING id""",
+            (body.nome.strip(), email, login, hash_senha(body.senha), body.telefone,
              body.ativo, ctx.id_usuario),
         )
         novo = cur.fetchone()["id"]
@@ -283,7 +292,7 @@ def criar(body: UsuarioCreate, request: Request,
         _gravar_setores(cur, novo, body.setores, ctx)
         auditoria.registrar(
             cur, ctx.id_usuario, "usuario", novo, "criar",
-            depois={"nome": body.nome, "email": email, "ativo": body.ativo},
+            depois={"nome": body.nome, "email": email, "login": login, "ativo": body.ativo},
             ip=request.client.host if request.client else None,
         )
     return {"id": novo, "message": "Usuário criado"}
@@ -294,7 +303,7 @@ def atualizar(id_usuario: int, body: UsuarioUpdate, request: Request,
               ctx: Contexto = Depends(requer_permissao("admin.usuarios"))) -> dict:
     with get_cursor() as cur:
         cur.execute(
-            "SELECT id, nome, email, telefone, ativo FROM usuarios WHERE id = %s",
+            "SELECT id, nome, email, login, telefone, ativo FROM usuarios WHERE id = %s",
             (id_usuario,),
         )
         antes = cur.fetchone()
@@ -317,6 +326,11 @@ def atualizar(id_usuario: int, body: UsuarioUpdate, request: Request,
                 raise HTTPException(status_code=409, detail="E-mail já usado por outro usuário")
             campos.append("email = %s")
             valores.append(email)
+        # 🔑 203: o nome de usuário — só aqui, e esta rota inteira exige `admin.usuarios`.
+        if body.login and body.login != antes["login"]:
+            _login_livre(cur, body.login, id_usuario)
+            campos.append("login = %s")
+            valores.append(body.login)
         if body.senha:
             campos.append("senha_hash = %s")
             valores.append(hash_senha(body.senha))

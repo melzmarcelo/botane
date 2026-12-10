@@ -14,6 +14,7 @@ type Usuario = {
   id: number;
   nome: string;
   email: string;
+  login: string;
   telefone: string | null;
   ativo: boolean;
   bloqueado: boolean;
@@ -67,7 +68,7 @@ export default function PaginaUsuario() {
         <h1 className="mt-1 break-words text-[24px] font-bold tracking-tight sm:text-[30px]">
           {u.nome}
         </h1>
-        <p className="mt-1 text-suave">{u.email}</p>
+        <p className="mt-1 text-suave">usuário <strong className="text-tinta">{u.login}</strong>{u.login !== u.email && <> · {u.email}</>}</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           {!u.ativo && <Etiqueta cor="alerta">inativo</Etiqueta>}
           {u.bloqueado && <Etiqueta cor="alerta">bloqueado</Etiqueta>}
@@ -81,6 +82,7 @@ export default function PaginaUsuario() {
       <FormularioUsuario
         inicial={{
           nome: u.nome,
+          login: u.login ?? u.email,
           email: u.email,
           telefone: u.telefone ?? "",
           senha: "",

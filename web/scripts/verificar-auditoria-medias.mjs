@@ -40,7 +40,7 @@ try {
   await p.goto(`${WEB}/login`, { waitUntil: "networkidle2" });
   // ⚠️ Digitar antes da hidratação perde o texto e a sonda mede a tela de login.
   await esperar(2500);
-  await p.type('input[type="email"]', "admin@botane.com.br");
+  await p.type("#login-usuario", "admin@botane.com.br");
   await p.type('input[type="password"]', "botane123");
   await Promise.all([p.waitForNavigation({ waitUntil: "networkidle2" }).catch(() => {}),
                      p.click('button[type="submit"]')]);

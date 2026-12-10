@@ -94,7 +94,7 @@ async function enviarArquivo(caminho, token, imagem = null) {
 
 async function entrar(pagina, quem) {
   await pagina.goto(`${WEB}/login`, { waitUntil: "networkidle2" });
-  await pagina.type('input[type="email"]', quem.email);
+  await pagina.type("#login-usuario", quem.login ?? quem.email);
   await pagina.type('input[type="password"]', quem.senha);
   await Promise.all([
     pagina.waitForNavigation({ waitUntil: "networkidle2" }).catch(() => {}),
@@ -456,7 +456,7 @@ try {
   await p2.goto(`${WEB}/login`, { waitUntil: "networkidle2" });
   await p2.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await p2.goto(`${WEB}/login`, { waitUntil: "networkidle2" });
-  await p2.type('input[type="email"]', ADMIN.email);
+  await p2.type("#login-usuario", ADMIN.email);
   await p2.type('input[type="password"]', ADMIN.senha);
   const caixa = await p2.$('input[type="checkbox"]');
   checar("a tela de login oferece 'manter conectado'", caixa !== null);

@@ -25,6 +25,7 @@ type Usuario = {
   id: number;
   nome: string;
   email: string;
+  login: string;
   telefone: string | null;
   ativo: boolean;
   ultimo_acesso: string | null;
@@ -173,7 +174,7 @@ export default function PaginaUsuarios() {
                     <td>
                       <Link href={`/usuarios/${u.id}`} className="text-left">
                         <span className="link-registro">{u.nome}</span>
-                        <span className="block text-[13px] text-suave">{u.email}</span>
+                        <span className="block text-[13px] text-suave">{u.login ?? u.email}{u.login && u.login !== u.email ? ` · ${u.email}` : ""}</span>
                       </Link>
                       {u.bloqueado && (
                         <button

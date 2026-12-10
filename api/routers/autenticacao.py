@@ -41,7 +41,7 @@ def _ip(request: Request) -> str | None:
 
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, request: Request):
-    u = conferir_credenciais(body.email, body.senha)
+    u = conferir_credenciais(body.login, body.senha)
     with get_cursor() as cur:
         # ⚠️ A escolha de quem entrou vai para o BANCO, não só para o navegador.
         # O front guarda o token em sessionStorage quando não é persistente, e
@@ -67,6 +67,7 @@ def login(body: LoginRequest, request: Request):
             "id": u["id"],
             "nome": u["nome"],
             "email": u["email"],
+            "login": u["login"],
             "trocar_senha": u["trocar_senha"],
         },
     }
@@ -80,7 +81,7 @@ def refresh(body: RefreshRequest):
     with get_cursor() as cur:
         cur.execute(
             """SELECT s.id, s.expira_em, s.revogada_em, s.persistente, s.substituida_em,
-                      u.id AS id_usuario, u.nome, u.email, u.ativo, u.trocar_senha
+                      u.id AS id_usuario, u.nome, u.email, u.login, u.ativo, u.trocar_senha
                  FROM sessoes s JOIN usuarios u ON u.id = s.id_usuario
                 WHERE s.refresh_hash = %s""",
             (h,),
@@ -136,6 +137,7 @@ def refresh(body: RefreshRequest):
             "id": s["id_usuario"],
             "nome": s["nome"],
             "email": s["email"],
+            "login": s["login"],
             "trocar_senha": s["trocar_senha"],
         },
     }
@@ -156,7 +158,7 @@ def logout(body: RefreshRequest, ctx: Contexto = Depends(contexto_atual)):
 def me(ctx: Contexto = Depends(contexto_atual)):
     with get_cursor() as cur:
         cur.execute(
-            "SELECT nome, email, telefone, foto_url, trocar_senha FROM usuarios WHERE id = %s",
+            "SELECT nome, email, login, telefone, foto_url, trocar_senha FROM usuarios WHERE id = %s",
             (ctx.id_usuario,),
         )
         u = cur.fetchone()
@@ -242,6 +244,7 @@ def me(ctx: Contexto = Depends(contexto_atual)):
         "id": ctx.id_usuario,
         "nome": u["nome"],
         "email": u["email"],
+        "login": u["login"],
         "telefone": u["telefone"],
         "foto_url": u["foto_url"],
         "trocar_senha": u["trocar_senha"],

@@ -1233,3 +1233,26 @@ avisos" e — o pior — **o SAIR não marcava o opt-out**.
   primeiro no desempate (fixo e celular com os mesmos 8 finais no mesmo DDD).
 - ⚠️ Qualquer comparação NOVA de número que CHEGA da Meta com o cadastro usa essa chave, nunca o número inteiro.
 - Cobertura: seção 6 de `smoke_assistente_equipe.py`.
+
+## Entrar com NOME DE USUÁRIO, não com o e-mail (migração 203, 10/12/2026, 1.3.86)
+
+Pedido do dono: *"cliente solicitou que o acesso ao sistema não seja por e-mail, e sim por um nome de usuario ... e
+os que ja tem na base coloca como usuario o e-mail e permite alterar. Mas somente o adm pode alterar"*.
+
+- 🔑 `usuarios.login` (NOT NULL, único em `lower`). A migração preenche com `lower(email)` — ninguém perde o acesso no
+  deploy. Gatilho `usuarios_login_padrao`: INSERT sem login (o admin que o start cria, scripts, suítes que inserem
+  direto) recebe o e-mail; e grava sempre minúsculo/sem espaço nas pontas.
+- 🔑 `seguranca.conferir_credenciais(login, senha)` procura por `lower(login)` — **só** por ele: trocado o usuário, o
+  e-mail deixa de entrar (é o pedido). Mensagem única "Usuário ou senha inválidos". Vale para o login da tela e para
+  o OAuth do conector (formulário com rótulo "Usuário"; o campo HTML continua `name="email"`).
+- `LoginRequest` aceita `usuario` (novo) **e** `email` (página antiga em cache, service worker, as suítes) — os dois
+  são o MESMO campo: o que vier é tratado como usuário. Não voltar o `email` a `EmailStr`: usuário não é e-mail.
+- 🔑 **Só o administrador troca**: o campo só existe em `POST/PUT /usuarios` (router inteiro sob `admin.usuarios`);
+  `PUT /auth/me` não o tem (e ignora se vier). Formato `validar_login` (models/acesso.py): `[a-z0-9._@-]{3,160}` —
+  o `@` porque os existentes são e-mails. Repetido → 409 dizendo de quem.
+- O e-mail continua obrigatório e é o da recuperação de senha (`senhas.pedir` segue por e-mail) e dos avisos.
+- Tela: campo `#login-usuario` no login; "Usuário" no formulário de Usuários (`#usuario-login`; em branco no novo =
+  o e-mail); a lista e a ficha mostram o usuário (e o e-mail, quando difere).
+- ⚠️ Roteiros de navegador digitavam em `input[type="email"]` no login — trocados para `#login-usuario`
+  (verificar.mjs, base-vazia, celular, verificar-auditoria-medias). A tela de "esqueci a senha" continua por e-mail.
+- Cobertura: `tests/smoke_usuario_login.py` (22).

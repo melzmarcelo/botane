@@ -7,7 +7,7 @@ import { Aviso } from "@/components/ui";
 import MarcaDeEntrada from "@/components/marca-de-entrada";
 
 export default function Login() {
-  const [email, setEmail] = useState("");
+  const [usuario, setUsuario] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -19,7 +19,7 @@ export default function Login() {
     setErro("");
     setEnviando(true);
     try {
-      const s = await api.login(email.trim(), senha, manter);
+      const s = await api.login(usuario.trim(), senha, manter);
       router.replace(s.usuario.trocar_senha ? "/trocar-senha" : "/");
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível entrar");
@@ -70,15 +70,21 @@ export default function Login() {
 
         <form onSubmit={entrar} className="mt-6 flex flex-col gap-4">
           <label className="block">
-            <span className="rotulo-campo">E-mail</span>
+            {/* 🔑 203 (10/12/2026, pedido do dono): entra-se pelo NOME DE USUÁRIO. Quem já existia
+                usa o próprio e-mail até o administrador trocar. */}
+            <span className="rotulo-campo">Usuário</span>
             <input
               className="campo mt-1.5"
-              type="email"
+              id="login-usuario"
+              type="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               autoComplete="username"
               required
               autoFocus
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={usuario}
+              onChange={(e) => setUsuario(e.target.value)}
             />
           </label>
           <label className="block">

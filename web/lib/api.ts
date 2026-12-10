@@ -39,6 +39,7 @@ export type Usuario = {
   id: number;
   nome: string;
   email: string;
+  login?: string;
   trocar_senha?: boolean;
 };
 
@@ -535,9 +536,9 @@ export const api = {
    * de encerrá-la ao fechar. O servidor também precisa saber: é ele que decide
    * a validade do refresh, e o front esquecer não é segurança nenhuma.
    */
-  async login(email: string, senha: string, manterConectado = false): Promise<Sessao> {
+  async login(usuario: string, senha: string, manterConectado = false): Promise<Sessao> {
     const r = await bruto("POST", "/auth/login", {
-      email,
+      usuario,   // 203: o nome de usuário (a API ainda aceita `email` de página antiga)
       senha,
       manter_conectado: manterConectado,
     });
