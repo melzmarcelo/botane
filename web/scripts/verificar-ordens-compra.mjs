@@ -293,6 +293,16 @@ try {
   await esperarLinha(p, `Pano aprovar ${MARCA}`);
   checar("a aba mostra quantos aguardam",
     /Aguardando aprovação \(\d+\)/.test(await p.$eval("#ordem-aba-aguardando", (e) => e.innerText).catch(() => "")));
+  // 🔑 10/12/2026, pedido do dono: "Selecionar todos" para aprovar em lote.
+  checar("a cozinha não vê o Selecionar todos", !(await c.$("#ordem-selecionar-todos")));
+  const naTela = await p.$$eval("li[data-ordem-item]", (xs) => xs.length);
+  await clicar(p, "#ordem-selecionar-todos");
+  await p.waitForSelector("#ordem-aprovar-selecionados", { timeout: 5000 }).catch(() => {});
+  const rotuloLote = await p.$eval("#ordem-aprovar-selecionados", (b) => b.innerText.trim()).catch(() => "");
+  checar("Selecionar todos marca a página inteira e oferece Aprovar em lote",
+    rotuloLote === `Aprovar ${naTela}`, [rotuloLote, naTela]);
+  await clicar(p, "#ordem-selecionar-todos");
+  checar("e desmarca tudo de novo", !(await p.$("#ordem-aprovar-selecionados")));
   await clicar(p, `li[data-ordem-item="${aguarda.id}"] [data-acao="aprovar"]`);
   await p.waitForFunction((id) => !document.querySelector(`li[data-ordem-item="${id}"]`), { timeout: 15000 }, aguarda.id).catch(() => {});
   checar("aprovado, sai de Aguardando", !(await p.$(`li[data-ordem-item="${aguarda.id}"]`)));

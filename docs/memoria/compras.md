@@ -844,3 +844,7 @@ pedido (necessário solicitar novamente), pedido incorreto"*.
   como Outro.
 - Auditoria grava o texto e o código. Tela: rádios `[data-motivo-recusa]` + "Complemento"/"Qual motivo".
 - Cobertura: `smoke_ordens_compra` 5b, `verificar-ordens-compra` (motivos na janela).
+- **Selecionar todos** (10/12/2026, 1.3.90, pedido do dono: *"incluir um checkbox pra aprovar em lote"*): caixinha
+  `#ordem-selecionar-todos` na barra da lista, onde há caixinhas (Aguardando para quem aprova, A comprar para quem
+  compra). Marca a PÁGINA (a lista é paginada), fica no meio-termo com parte marcada. Os botões "Aprovar N"/"Recusar
+  N"/"Marcar N como comprado" já existiam. Coberto em `verificar-ordens-compra`.

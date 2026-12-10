@@ -414,6 +414,17 @@ export default function PaginaOrdemDeCompra() {
                      value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} />
             </span>
           )}
+          {/* 🔑 10/12/2026, pedido do dono: "incluir um checkbox pra aprovar em lote". Marca/desmarca a página
+              inteira (a lista é paginada: o lote é o que está na tela); com parte marcada, fica no meio-termo. */}
+          {comCaixinha && !!lista?.length && (
+            <label className="flex items-center gap-1.5" htmlFor="ordem-selecionar-todos">
+              <input type="checkbox" id="ordem-selecionar-todos" className="h-4 w-4"
+                     checked={selecionados.length === lista.length}
+                     ref={(el) => { if (el) el.indeterminate = selecionados.length > 0 && selecionados.length < lista.length; }}
+                     onChange={(e) => setMarcados(e.target.checked ? new Set(lista.map((i) => i.id)) : new Set())} />
+              Selecionar todos{lista.length > 1 ? ` (${lista.length})` : ""}
+            </label>
+          )}
           <label className="flex items-center gap-1.5 sm:ml-auto" htmlFor="ordem-agrupar">
             <input type="checkbox" id="ordem-agrupar" className="h-4 w-4" checked={agrupar}
                    onChange={(e) => setAgrupar(e.target.checked)} />
