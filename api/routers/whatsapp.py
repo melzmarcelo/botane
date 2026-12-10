@@ -174,11 +174,17 @@ def recebidas(id_unidade: int, resposta: Response,
         _loja(cur, ctx, id_unidade)
         linhas = pagina(
             cur,
-            """SELECT r.id, r.telefone, r.tipo, r.texto, r.recebida_em,
-                      (SELECT c.nome FROM reserva_clientes c WHERE r.telefone LIKE '%%' || c.telefone
-                        ORDER BY length(c.telefone) DESC LIMIT 1) AS nome,
+            # ⚠️ (10/12/2026) Pela chave DDD + 8 finais (`servico.chave_do_fone`): o WhatsApp entrega o número
+            # sem o nono dígito, e o `LIKE` no número inteiro deixava o cliente cadastrado sem nome.
+            f"""SELECT r.id, r.telefone, r.tipo, r.texto, r.recebida_em,
+                      (SELECT c.nome FROM reserva_clientes c
+                        WHERE {servico.CHAVE_FONE_SQL.format(c="c.telefone")}
+                              = {servico.CHAVE_FONE_SQL.format(c="f.nacional")}
+                        ORDER BY (c.telefone = f.nacional) DESC, length(c.telefone) DESC LIMIT 1) AS nome,
                       w.rotulo AS whatsapp_rotulo, w.numero AS whatsapp_numero
                  FROM whatsapp_recebidas r
+                 CROSS JOIN LATERAL (SELECT CASE WHEN length(r.telefone) IN (12, 13) AND left(r.telefone, 2) = '55'
+                                                 THEN substr(r.telefone, 3) ELSE r.telefone END AS nacional) f
                  LEFT JOIN unidade_whatsapps w ON w.id = r.id_whatsapp
                 WHERE r.id_unidade = %s
                 ORDER BY r.recebida_em DESC, r.id DESC""",

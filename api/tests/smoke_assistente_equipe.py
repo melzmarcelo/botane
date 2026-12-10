@@ -446,6 +446,28 @@ checar("as mensagens do cliente ficam guardadas (texto e o tipo do áudio)",
 st, lista = chamar("GET", f"/unidades/{UNIDADE}/whatsapp/recebidas?limite=50", token=token)
 checar("e aparecem em WhatsApp ▸ Envios (rota recebidas)",
        st == 200 and any(x["texto"] == "alô?" and x["telefone"] == FONE_CLIENTE for x in lista), (st, lista))
+# 🔑 (10/12/2026, pedido do dono) O WhatsApp entrega o celular SEM o nono dígito (55 47 8xxx-xxxx) e o cadastro tem
+# 47 9 8xxx-xxxx: o nome não aparecia nos Recebidos e o SAIR não marcava ninguém. A comparação é DDD + 8 finais.
+_final = f"8{marca[-6:]}7"
+FONE_SEM_9 = f"5547{_final}"
+with get_cursor() as cur:
+    cur.execute("INSERT INTO reserva_clientes (telefone, nome) VALUES (%s, %s) RETURNING id",
+                (f"479{_final}", f"Cliente do nono dígito {marca}"))
+    ID_CLI_9 = cur.fetchone()["id"]
+try:
+    mensagem(FONE_SEM_9, type="text", text={"body": "chegou sem o 9"})
+    st, lista = chamar("GET", f"/unidades/{UNIDADE}/whatsapp/recebidas?limite=50", token=token)
+    linha = next((x for x in lista if x["telefone"] == FONE_SEM_9), {}) if st == 200 else {}
+    checar("número sem o nono dígito: o nome do cadastro (com o 9) aparece nos Recebidos",
+           linha.get("nome") == f"Cliente do nono dígito {marca}", (st, linha))
+    mensagem(FONE_SEM_9, type="text", text={"body": "SAIR"})
+    with get_cursor() as cur:
+        cur.execute("SELECT whatsapp_optout_em FROM reserva_clientes WHERE id = %s", (ID_CLI_9,))
+        checar("e o SAIR desse número marca o cliente", cur.fetchone()["whatsapp_optout_em"] is not None)
+finally:
+    with get_cursor() as cur:
+        cur.execute("DELETE FROM whatsapp_recebidas WHERE telefone = %s", (FONE_SEM_9,))
+        cur.execute("DELETE FROM reserva_clientes WHERE id = %s", (ID_CLI_9,))
 
 print("\n7. o bom dia conta as reservas do dia")
 checar("o resumo junta agenda e reservas",

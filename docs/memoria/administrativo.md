@@ -1223,3 +1223,13 @@ e-mail. E criar um Recebidos, com os whatsapp recebidos."*
 A Meta reclassificou `botane_loja_vale_comprovante` como **Marketing** ("vale(s) vendido(s)…" soou a venda). Por decisão
 do dono (08/12), o alerta `vales.comprovante` passou a sair pelo `botane_loja_vale_conferir` (Utilidade, aprovado), com o
 texto de conferência de pagamento — idêntico ao aprovado. ⚠️ Excluir o antigo na Meta só DEPOIS desta versão estar no ar.
+
+## Número sem o nono dígito (10/12/2026, 1.3.80)
+🔴 Pedido do dono: "na aba recebidos, mesmo com o cadastro do cliente, não aparece o nome — é pelo 9". O WhatsApp
+entrega muitos celulares no formato ANTIGO (`55 47 8495-xxxx`, 12 dígitos); o cadastro guarda `47 98495-xxxx`.
+O `LIKE '%' || telefone` não casava: sem nome nos Recebidos, sem nome no alerta "Cliente escreveu no número de
+avisos" e — o pior — **o SAIR não marcava o opt-out**.
+- `whatsapp.chave_do_fone()` / `CHAVE_FONE_SQL`: DDD + 8 finais, igual nos dois formatos; o número idêntico vem
+  primeiro no desempate (fixo e celular com os mesmos 8 finais no mesmo DDD).
+- ⚠️ Qualquer comparação NOVA de número que CHEGA da Meta com o cadastro usa essa chave, nunca o número inteiro.
+- Cobertura: seção 6 de `smoke_assistente_equipe.py`.

@@ -344,6 +344,25 @@ def telefone_internacional(telefone: str | None) -> str | None:
     return None
 
 
+def chave_do_fone(telefone: str | None) -> str | None:
+    """🔑 (10/12/2026, pedido do dono: "na aba recebidos, mesmo com o cadastro do cliente, não aparece o nome — é pelo
+    9") O WhatsApp entrega muitos celulares no formato ANTIGO, sem o nono dígito: `554784951234`, enquanto o cadastro
+    guarda `47984951234`. Comparar o número inteiro não acha o cliente. A chave é DDD + os 8 últimos dígitos, igual
+    nos dois formatos. Par em SQL: `CHAVE_FONE_SQL`."""
+    d = re.sub(r"\D", "", telefone or "")
+    if len(d) in (12, 13) and d.startswith("55"):
+        d = d[2:]
+    if len(d) not in (10, 11):
+        return None
+    return d[:2] + d[-8:]
+
+
+# A mesma chave em SQL, para a coluna `telefone` do cadastro (10 ou 11 dígitos, sem o 55 desde a 1.3.58).
+# ⚠️ Com a chave igual, o número IDÊNTICO vem primeiro (`ORDER BY telefone = … DESC`): um fixo de 8 dígitos e um
+# celular com os mesmos 8 finais no mesmo DDD dariam a mesma chave.
+CHAVE_FONE_SQL = "(substr({c}, 1, 2) || right({c}, 8))"
+
+
 def _montar(evento: str, variaveis: list[str]) -> str:
     texto = EVENTOS[evento]["texto"] if evento in EVENTOS else "{{1}}"
     for n, v in enumerate(variaveis, start=1):
@@ -849,8 +868,10 @@ def _guardar_recebida(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> None
                        VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id_meta) DO NOTHING RETURNING id""",
                     (id_unidade, id_whatsapp, fone, tipo, texto, id_meta))
         if cur.fetchone():
-            cur.execute("""SELECT nome FROM reserva_clientes WHERE %s LIKE '%%' || telefone
-                            ORDER BY length(telefone) DESC LIMIT 1""", (fone,))
+            cur.execute(f"""SELECT nome FROM reserva_clientes
+                             WHERE {CHAVE_FONE_SQL.format(c="telefone")} = %s
+                             ORDER BY ('55' || telefone = %s) DESC, length(telefone) DESC LIMIT 1""",
+                        (chave_do_fone(fone), fone))
             c = cur.fetchone()
             from services import notificacoes_loja
             notificacoes_loja.avisar(cur, id_unidade, "mensagem_recebida",
@@ -878,9 +899,11 @@ def _resposta(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> int:
         texto = ((msg.get("text") or {}).get("body") or "").strip().upper()
         if texto in PALAVRAS_DE_SAIDA:
             fone = re.sub(r"\D", "", msg.get("from") or "")
-            cur.execute("""UPDATE reserva_clientes SET whatsapp_optout_em = now()
-                            WHERE %s LIKE '%%' || telefone AND whatsapp_optout_em IS NULL""",
-                        (fone,))
+            # ⚠️ Pela chave (DDD + 8 finais): o número chega sem o nono dígito e o SAIR não marcava ninguém.
+            cur.execute(f"""UPDATE reserva_clientes SET whatsapp_optout_em = now()
+                             WHERE {CHAVE_FONE_SQL.format(c="telefone")} = %s
+                               AND whatsapp_optout_em IS NULL""",
+                        (chave_do_fone(fone),))
             return 1
         return _ninguem_le(cur, id_unidade, msg, id_whatsapp)
     elif msg.get("type") in ("audio", "image", "video", "document", "sticker", "location"):
