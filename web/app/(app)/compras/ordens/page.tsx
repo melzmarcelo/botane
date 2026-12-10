@@ -284,6 +284,9 @@ export default function PaginaOrdemDeCompra() {
                            iniciais={{ situacao_ordem: [abaAtual],
                                        ...(busca.trim() ? { busca_ordem: busca.trim() } : {}),
                                        ...(veTodos && pedidoPor ? { pedido_ordem: pedidoPor } : {}) }} />
+            {/* 10/12/2026, pedido do dono: só produto, quantidade e observação, com filtro por categoria. */}
+            <BotaoExportar relatorio="ordens-compra-simples" rotulo="Lista simples"
+                           iniciais={{ situacao_ordem: [abaAtual] }} />
           </div>
         }
       >

@@ -43,7 +43,7 @@ _COLUNAS = """
     -- Sem setor, a tela mostra o nome.
     (SELECT string_agg(s.nome, ', ' ORDER BY s.nome) FROM usuario_setores us
        JOIN setores s ON s.id = us.id_setor WHERE us.id_usuario = i.criado_por) AS setor_pedido,
-    coalesce(p.nome, i.descricao_livre) AS item, p.codigo,
+    coalesce(p.nome, i.descricao_livre) AS item, p.codigo, p.id_categoria,
     (i.id_produto IS NULL) AS fora_do_cadastro,
     uc.nome AS pedido_por, uq.nome AS comprado_por_nome,
     coalesce(f.nome_fantasia, f.nome) AS fornecedor,

@@ -463,6 +463,18 @@ s, rel = api("GET", "/exportar/ordens-compra/dados")
 checar("o relatório responde", s == 200, (s, rel))
 texto = json.dumps(rel, ensure_ascii=False)
 checar("e traz o item aberto", f"INSUMO ORDEM {marca} A" in texto.upper(), texto[:200])
+# 🔑 10/12/2026, pedido do dono: a lista simples — produto, quantidade e observação, com filtro por categoria.
+s, rs = api("GET", "/exportar/ordens-compra-simples/dados")
+colunas = [c.get("rotulo") for c in (rs or {}).get("colunas", [])]
+checar("a lista simples tem só Produto, Quantidade e Observação",
+       s == 200 and colunas == ["Produto", "Quantidade", "Observação"], (s, colunas))
+checar("e traz o item aberto, com a unidade junto da quantidade",
+       any(f"INSUMO ORDEM {marca} A" in str(x[0]).upper() and str(x[1]).endswith("UN")
+           for x in (rs or {}).get("linhas", [])), str(rs)[:300])
+s, cat = chamar("POST", "/categorias", {"nome": f"CAT ORDEM {marca}"}, token=token)
+s, rs = api("GET", f"/exportar/ordens-compra-simples/dados?categorias={cat.get('id')}")
+checar("filtrando por uma categoria sem pedidos, vem vazia", s == 200 and not (rs or {}).get("linhas"), str(rs)[:200])
+chamar("DELETE", f"/categorias/{cat.get('id')}", token=token)
 
 print("10. só o que se compra (etapa 2)")
 s, prod = chamar("POST", "/produtos", {

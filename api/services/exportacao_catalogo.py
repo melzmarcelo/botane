@@ -3986,6 +3986,34 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
         "Ordem de compra", resumo, inicio, fim)
 
 
+def _ordens_compra_simples(cur, id_unidade: int, f: dict) -> Saida:
+    """A lista enxuta da ordem de compra (10/12/2026, pedido do dono): "apenas com Nome do produto,
+    quantidade e observação e filtro por categoria" — o papel que vai para o mercado.
+
+    ⚠️ A MESMA consulta da tela (e do relatório completo), só com três colunas. A quantidade vai junto da
+    unidade ("10 KG"): sem ela, "10" de batata não diz nada. Com categoria escolhida, o item escrito à mão
+    (fora do cadastro) fica de fora — ele não tem categoria.
+    """
+    from services import ordens_compra
+    status = _lista(f.get("situacao_ordem")) or [ordens_compra.A_COMPRAR]
+    sql, params = ordens_compra.consulta_da_lista(
+        id_unidade, status, None, None, None, f.get("_ordem_so_de"))
+    cur.execute(sql, params)
+    cats = {int(c) for c in _lista(f.get("categorias")) or []}
+
+    def num(v) -> str:
+        t = f"{Decimal(str(v or 0)).normalize():f}"
+        return t.replace(".", ",")
+
+    linhas = [{"item": r["item"],
+               "quantidade": f"{num(r['quantidade'])} {r['um'] or ''}".strip(),
+               "observacao": r["observacao"] or ""}
+              for r in cur.fetchall() if not cats or r["id_categoria"] in cats]
+    linhas.sort(key=lambda x: (x["item"] or "").lower())
+    return Saida(linhas, [("item", "Produto"), ("quantidade", "Quantidade"), ("observacao", "Observação")],
+                 "Ordem de compra — lista simples", [("Itens", len(linhas))], None, None)
+
+
 def _valor_patrimonio(cur, id_unidade: int, f: dict) -> Saida:
     """141 — o valor do patrimônio numa data: compra, depreciação acumulada e valor atual,
     bem a bem e por setor. 🔑 Pedido do dono (28/10/2026, etapa 4): "valor patrimonial por
@@ -4309,6 +4337,13 @@ RELATORIOS: dict[str, Relatorio] = {
         "e de qual fornecedor.",
         "compras.ordem_solicitar", "ordem-de-compra",
         ("situacao_ordem", "periodo_ordem", "busca_ordem", "pedido_ordem"), _ordens_compra),
+    # 🔑 10/12/2026, pedido do dono: só produto, quantidade e observação, com filtro por categoria.
+    "ordens-compra-simples": Relatorio(
+        "Ordem de compra — lista simples",
+        "Só o produto, a quantidade e a observação, em ordem alfabética, para levar ao mercado. "
+        "Filtra por categoria.",
+        "compras.ordem_solicitar", "ordem-de-compra-simples",
+        ("situacao_ordem", "categorias"), _ordens_compra_simples),
 }
 
 
@@ -4324,7 +4359,7 @@ GRUPOS = {
     "consumo-pessoa": "Vendas", "recebimentos": "Vendas", "precos-pdv": "Vendas", "conferencia-pdv": "Vendas",
     "cmv": "Custos e CMV", "abc": "Custos e CMV", "memoria-cmv": "Custos e CMV",
     "memoria-produto": "Custos e CMV", "precos": "Custos e CMV", "margem": "Custos e CMV",
-    "compras": "Compras", "ordens-compra": "Compras",
+    "compras": "Compras", "ordens-compra": "Compras", "ordens-compra-simples": "Compras",
     "producao": "Produção", "agenda-producao": "Produção", "fichas": "Produção", "etiquetas": "Produção",
     "reservas-dia": "Portal de Clientes", "pedidos": "Portal de Clientes", "vales": "Portal de Clientes", "fidelidade": "Portal de Clientes",
     "app-metricas": "Portal de Clientes",

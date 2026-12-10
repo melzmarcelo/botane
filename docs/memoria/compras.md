@@ -811,3 +811,15 @@ Pedido do dono: *"incluir um filtro na tela de ordem de compra para filtrar por 
   e `/solicitantes` devolve só ele mesmo; a tela nem mostra a lista suspensa para quem não vê todos.
 - Relatório: filtro `pedido_ordem` (escolha) e o Imprimir lista leva a busca e o Pedido por da tela.
 - URL: `?pedido_por=`. Cobertura: `smoke_ordens_compra` 5c e `verificar-ordens-compra` seção 12.
+
+## Relatório "Ordem de compra — lista simples" (10/12/2026, 1.3.87, sem migração)
+
+Pedido do dono: *"gerar um relatório da Ordem de compra apenas com Nome do produto, quantidade e observação e filtro
+por categoria"*.
+- `ordens-compra-simples` em `exportacao_catalogo.py` (`_ordens_compra_simples`): a MESMA `consulta_da_lista`, três
+  colunas (Produto, Quantidade com a unidade — "10 KG" —, Observação), ordem alfabética. Filtros `situacao_ordem` e
+  `categorias` (o de sempre). Respeita o `_ordem_so_de` (quem só vê os seus imprime os seus).
+- `consulta_da_lista` passou a trazer `p.id_categoria`. ⚠️ Item fora do cadastro não tem categoria: com filtro de
+  categoria, fica de fora.
+- Botão "Lista simples" na tela, ao lado do "Imprimir lista", com a aba atual como situação.
+- Cobertura: `smoke_ordens_compra` seção 9.
