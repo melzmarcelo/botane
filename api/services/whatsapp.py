@@ -90,18 +90,22 @@ EVENTOS: dict[str, dict] = {
         "quando": "Ao completar o cartão fidelidade",
         "modelo": "fidelidade_premio",
         "texto": "Parabéns, {{1}}! Você completou seu cartão fidelidade no {{2}} e ganhou: "
-                 "{{3}}. Vale a partir da sua próxima visita, até {{4}}. Código: {{5}}.",
+                 "{{3}}. Vale a partir da sua próxima visita, até {{4}}. Código: {{5}}. Esperamos você!",
         "variaveis": ["nome", "casa", "premio", "vence", "codigo"],
-        "categoria": "Utilidade",
+        "categoria": "Marketing",
     },
     "PREMIO_VENCENDO": {
         "nome": "Prêmio da fidelidade vencendo",
         "quando": "Dias antes de o prêmio vencer",
         "modelo": "fidelidade_vencendo",
-        "texto": "Olá, {{1}}! Seu prêmio {{2}} no {{3}} vence em {{4}}. Código: {{5}}. "
+        # ⚠️ (10/12/2026) Submetidos à Meta como MARKETING (pedido do dono), com o texto IGUAL ao daqui. O da
+        # "vencendo" foi alongado: a Meta recusou "variáveis demais para a extensão" no texto curto; e o do prêmio
+        # ganhou "Esperamos você!" porque terminar em "{{5}}." conta como terminar em variável.
+        "texto": "Olá, {{1}}! Passando para lembrar que o seu prêmio do cartão fidelidade, {{2}}, no {{3}}, "
+                 "vence em {{4}}. Para usar, é só apresentar o código {{5}} na sua próxima visita. "
                  "Esperamos você!",
         "variaveis": ["nome", "premio", "casa", "vence", "codigo"],
-        "categoria": "Utilidade",
+        "categoria": "Marketing",
         "antecedencia": 3, "unidade": "dias antes",
         "hora": "09:00",
     },
