@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { useEffect, useMemo, useState } from "react";
 
 import BuscaCadastro from "@/components/busca-cadastro";
@@ -53,6 +54,8 @@ export type FiltroDoServidor = {
   rotulo: string;
   ajuda: string;
   opcoes?: Opcao[];
+  /** Período: o servidor diz se "Todos" vale neste relatório (não no fluxo de caixa). */
+  todos?: boolean;
 };
 
 export type RelatorioDoServidor = {
@@ -177,6 +180,16 @@ export function CamposDoRelatorio({
                 <span className="rotulo">{f.rotulo}</span>
                 <p className="mt-0.5 text-[12.5px] text-suave">{f.ajuda}</p>
               </div>
+              {/* 🔑 10/12/2026, pedido do dono. ⚠️ "Todos" aqui NÃO é vazio: vazio, na maioria do catálogo, é o mês
+                  corrente. É o início de tudo (`INICIO_DE_TUDO` no servidor) e o fim fica com o servidor (hoje). */}
+              <AtalhosDeData
+                prefixo={`relatorio-${f.nome}`}
+                de={String(valores.inicio ?? "")}
+                ate={String(valores.fim ?? "")}
+                todos={["2000-01-01", ""]}
+                semTodos={f.todos === false}
+                aoMudar={(de, ate) => setValores((v) => ({ ...v, inicio: de, fim: ate }))}
+              />
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="date"

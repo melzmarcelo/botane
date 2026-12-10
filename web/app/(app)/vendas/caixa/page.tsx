@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -121,6 +122,9 @@ export default function PaginaCaixa() {
 
       <Cartao>
         <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+          {/* Vazio aqui são os últimos 14 dias: "Todos" é desde o início. */}
+          <AtalhosDeData prefixo="caixa-data" de={inicio} ate={fim} todos={["2000-01-01", ""]}
+                         aoMudar={(d, a) => { setInicio(d); setFim(a); }} />
           <span className="text-suave">de</span>
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="de"
                  value={de} max={ate} onChange={(e) => setInicio(e.target.value)} />

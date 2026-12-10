@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -77,6 +78,9 @@ export default function MetricasDoAppPagina() {
 
       <div className="flex flex-wrap items-end gap-3" id="metricas-filtros">
         <EscolhaDeLojas valor={lojas} aoMudar={setLojas} />
+        {/* ⚠️ Sem "Todos": as métricas comparam com o mesmo número de dias logo antes. */}
+        <AtalhosDeData prefixo="metricas-data" idDe="metricas-de" semTodos className="w-full" de={de} ate={ate}
+                       aoMudar={(d, a) => { setDe(d); setAte(a); }} />
         <label className="block">
           <span className="rotulo-campo">De</span>
           <input type="date" className="campo mt-1.5" id="metricas-de" value={de} max={ate}

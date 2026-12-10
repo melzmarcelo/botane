@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -162,6 +163,10 @@ export default function PaginaContasAReceber() {
               <input id="receber-busca" className="campo" type="search" value={busca}
                 placeholder="Nome da pessoa" onChange={(e) => setBusca(e.target.value)} />
             </Campo>
+            <div className="sm:col-span-full">
+              <AtalhosDeData prefixo="receber-data" idDe="receber-de" de={de} ate={ate}
+                             aoMudar={(d, a) => { setDe(d); setAte(a); }} />
+            </div>
             <Campo rotulo="Documentos de" dica="todas as datas, se em branco">
               <input id="receber-de" className="campo" type="date" value={de}
                 onChange={(e) => setDe(e.target.value)} />

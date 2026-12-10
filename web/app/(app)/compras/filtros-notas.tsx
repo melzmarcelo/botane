@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 
 /**
@@ -84,6 +85,8 @@ export default function BarraDeFiltros({ f }: { f: FiltrosNotas }) {
       {/* ⚠️ `flex-wrap` (auditoria de 29/10/2026): os dois campos de data lado a lado passavam
           da largura do celular (427 px numa tela de 390). */}
       <span className="flex flex-wrap items-center gap-1.5">
+        <AtalhosDeData prefixo="notas-data" idDe="notas-de" de={f.de} ate={f.ate}
+                       aoMudar={(d, a) => { f.setDe(d); f.setAte(a); }} />
         <span className="text-suave">de</span>
         <input type="date" className="campo py-1" style={LARGURA} id="notas-de" aria-label="entrada de"
                value={f.de} max={f.ate || undefined} onChange={(e) => f.setDe(e.target.value)} />

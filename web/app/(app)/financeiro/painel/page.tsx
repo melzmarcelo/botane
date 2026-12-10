@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -179,8 +180,9 @@ export default function PaginaPainelFinanceiro() {
           <Cartao>
             <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
               <h2 className="mr-2 font-bold">Período</h2>
-              <button type="button" className={`btn btn-pequeno ${de === esteDe && ate === esteAte ? "btn-primario" : "btn-secundario"}`}
-                      id="painel-este-mes" onClick={() => escolherMes(0)}>Este mês</button>
+              {/* 10/12/2026: os atalhos de data no lugar do "Este mês" (é o "No mês"). Sem "Todos": o painel
+                  compara com o período anterior. */}
+              <AtalhosDeData prefixo="painel-data" semTodos de={de} ate={ate} aoMudar={(d, a) => { setDe(d); setAte(a); }} />
               <button type="button" className={`btn btn-pequeno ${de === mes(-1)[0] && ate === mes(-1)[1] ? "btn-primario" : "btn-secundario"}`}
                       id="painel-mes-passado" onClick={() => escolherMes(-1)}>Mês passado</button>
               <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="de" value={de}

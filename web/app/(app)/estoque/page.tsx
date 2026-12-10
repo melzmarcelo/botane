@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -735,6 +736,8 @@ export default function PaginaEstoque() {
                 />
               </div>
             </div>
+            <AtalhosDeData prefixo="mov-data" className="w-full" de={movInicio} ate={movFim}
+                           aoMudar={(d, a) => { setMovInicio(d); setMovFim(a); }} />
             <label className="sm:w-[168px]">
               <span className="rotulo-campo">De</span>
               <input

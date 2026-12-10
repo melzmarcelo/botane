@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData, { hojeIso } from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -210,6 +211,9 @@ function RelatorioPersonalizado({ rel, aviso }: { rel: RelatorioBI; aviso: Aviso
       <Cartao titulo={rel.nome}
               descricao={`Personalizado, criado no Estúdio BI${rel.criado_por ? ` por ${rel.criado_por}` : ""}.`}>
         <div className="flex flex-col gap-5">
+          {/* 10/12/2026: atalhos de data. Vazio aqui é "o período salvo", então Todos = desde 2000 até hoje. */}
+          <AtalhosDeData prefixo="bi-relatorio" de={de} ate={ate} todos={["2000-01-01", hojeIso()]}
+                         aoMudar={(d, a) => { setDe(d); setAte(a); }} />
           <div className="flex flex-wrap items-end gap-3">
             <label><span className="rotulo-campo">De</span>
               <input type="date" className="campo mt-1.5 w-auto" value={de} onChange={(e) => setDe(e.target.value)} /></label>

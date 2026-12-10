@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -392,6 +393,7 @@ export default function PaginaOrdemDeCompra() {
           </p>
           {comData && (
             <span className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+              <AtalhosDeData prefixo="ordem-data" de={de} ate={ate} aoMudar={(d, a) => { setDe(d); setAte(a); }} />
               <span className="text-suave">de</span>
               <input type="date" className="campo py-1" style={{ width: "auto" }}
                      aria-label={abaAtual === "RECUSADO" ? "recusado de" : "comprado de"}

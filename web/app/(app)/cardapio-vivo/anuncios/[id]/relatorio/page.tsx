@@ -9,6 +9,7 @@
  * 🔑 Pessoas = visitas anônimas ao cardápio que viram o anúncio; ninguém é identificado.
  */
 
+import AtalhosDeData, { hojeIso } from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -68,6 +69,9 @@ export default function RelatorioDoAnuncio() {
         </p>
       </header>
 
+      {/* Vazio aqui é o período padrão do servidor: "Todos" é desde o início. */}
+      <AtalhosDeData prefixo="anuncio-data" className="nao-imprimir" de={de} ate={ate} todos={["2000-01-01", hojeIso()]}
+                     aoMudar={(d, a) => { setDe(d); setAte(a); void carregar(d, a); }} />
       <div className="nao-imprimir flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-[13px]"><span className="text-suave">De</span>
           <input type="date" className="campo mono" value={de} onChange={(e) => setDe(e.target.value)} /></label>

@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
 
@@ -170,6 +171,8 @@ export default function PaginaTransferencias() {
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       <Cartao>
+        <AtalhosDeData prefixo="transf-data" idDe="transf-de" className="mb-2" de={de} ate={ate}
+                       aoMudar={(d, a) => { setDe(d); setAte(a); }} />
         <div className="mb-4 grid max-w-md grid-cols-2 gap-3">
           <Campo rotulo="De">
             <input type="date" className="campo" id="transf-de" value={de} onChange={(e) => setDe(e.target.value)} />

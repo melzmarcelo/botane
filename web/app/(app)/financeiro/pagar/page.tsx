@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -289,6 +290,7 @@ export default function PaginaContasPagar() {
             <option value="">todas as categorias</option>
             {categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
+          <AtalhosDeData prefixo="pagar-data" de={de} ate={ate} aoMudar={(d, a) => { setDe(d); setAte(a); }} />
           <span className="text-suave">{abaAtual === "PAGO" ? "pagas de" : "vencendo de"}</span>
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="de" value={de}
                  onChange={(e) => setDe(e.target.value)} />

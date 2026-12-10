@@ -392,7 +392,18 @@ def _periodo(f: dict) -> tuple[date, date]:
     return (f.get("inicio") or hoje.replace(day=1)), (f.get("fim") or hoje)
 
 
+# 🔑 "Todos" nos atalhos de data dos relatórios (10/12/2026, pedido do dono: "hoje, na semana, no mês, todos ou
+# escolher datas"). Período vazio, na maioria do catálogo, é o MÊS CORRENTE (`_periodo`) — não dá para "Todos" ser
+# vazio. A janela manda este início, e o título diz "todas as datas" em vez de "01/01/2000 a …".
+INICIO_DE_TUDO = date(2000, 1, 1)
+
+# Relatórios em que "Todos" não faz sentido: uma linha por DIA (o fluxo de caixa desde 2000 seriam 9 mil linhas).
+SEM_TODOS = {"fluxo-caixa", "painel-financeiro"}
+
+
 def _intervalo(inicio: date, fim: date) -> str:
+    if inicio <= INICIO_DE_TUDO:
+        return f"todas as datas, até {fim.strftime('%d/%m/%Y')}"
     return f"{inicio.strftime('%d/%m/%Y')} a {fim.strftime('%d/%m/%Y')}"
 
 
@@ -4395,6 +4406,8 @@ def catalogo(cur, id_unidade: int, pode: Callable[[str], bool]) -> list[dict]:
                     "ajuda": d["ajuda"]}
             if "opcoes" in d:
                 item["opcoes"] = d["opcoes"](cur, id_unidade)
+            if d["tipo"] == "periodo":
+                item["todos"] = chave not in SEM_TODOS
             filtros.append(item)
         saida.append({"chave": chave, "rotulo": r.rotulo, "descricao": r.descricao,
                       "grupo": GRUPOS.get(chave, "Outros"), "filtros": filtros})

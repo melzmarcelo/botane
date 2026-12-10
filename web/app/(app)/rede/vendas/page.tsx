@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { useEffect, useState } from "react";
 
 import ExplicaTela from "@/components/explica-tela";
@@ -45,6 +46,9 @@ export default function VendasDaRede() {
           Como está cada loja e a rede inteira no período, comparando com o mesmo número de dias logo antes.
         </ExplicaTela>
       </header>
+      {/* ⚠️ Sem "Todos": a tela compara com o mesmo número de dias logo antes. */}
+      <AtalhosDeData prefixo="rede-data" idDe="rede-de" semTodos de={de} ate={ate}
+                     aoMudar={(d, a) => { setDe(d); setAte(a); }} />
       <div className="grid max-w-md grid-cols-2 gap-3">
         <Campo rotulo="De"><input type="date" className="campo" id="rede-de" value={de} onChange={(e) => setDe(e.target.value)} /></Campo>
         <Campo rotulo="Até"><input type="date" className="campo" id="rede-ate" value={ate} onChange={(e) => setAte(e.target.value)} /></Campo>

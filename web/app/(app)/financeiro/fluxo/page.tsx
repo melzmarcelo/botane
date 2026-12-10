@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -137,6 +138,8 @@ export default function PaginaFluxoDeCaixa() {
                   onClick={() => escolher(somarDias(0), somarDias(30))}>Próximos 30 dias</button>
           <button type="button" className={`btn btn-pequeno ${ativo(inicioDoMes(-1), fimDoMes(-1))}`} id="fluxo-mes-passado"
                   onClick={() => escolher(inicioDoMes(-1), fimDoMes(-1))}>Mês passado</button>
+          {/* ⚠️ Sem "Todos": o fluxo é dia a dia, e desde sempre seriam milhares de linhas. */}
+          <AtalhosDeData prefixo="fluxo-data" idDe="fluxo-de" semTodos de={de} ate={ate} aoMudar={escolher} />
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="de" id="fluxo-de" value={de}
                  onChange={(e) => setDe(e.target.value)} />
           <span className="text-suave">até</span>

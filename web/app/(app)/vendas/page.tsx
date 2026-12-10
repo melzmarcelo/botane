@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -303,6 +304,7 @@ export default function PaginaVendas() {
           </select>
           {/* ⚠️ `flex-wrap` (auditoria de 29/10/2026): as duas datas lado a lado passavam da
               largura do celular (398 px numa tela de 390). */}
+          <AtalhosDeData prefixo="vendas-data" de={de} ate={ate} aoMudar={(d, a) => { setDe(d); setAte(a); }} />
           <span className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <input
               className="campo min-w-[150px] max-w-[170px]"

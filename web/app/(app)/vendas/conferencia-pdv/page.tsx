@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
 
@@ -246,6 +247,9 @@ export default function PaginaConferenciaPdv() {
 
       <Cartao>
         <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+          {/* Vazio aqui é o mês corrente: "Todos" é desde o início. */}
+          <AtalhosDeData prefixo="conferencia-data" de={inicio} ate={fim} todos={["2000-01-01", ""]}
+                         aoMudar={(d, a) => { setInicio(d); setFim(a); }} />
           <span className="text-suave">de</span>
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="de"
                  value={de} max={ate} onChange={(e) => setInicio(e.target.value)} />

@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -247,6 +248,8 @@ export default function ClientesDoPortal() {
               [["", "Qualquer"], ["com", "Tem visita no cartão"]])}
             {seletor("filtro-termo", "Termo", termo, setTermo,
               [["", "Qualquer"], ["aceito", "Aceito"], ["sem", "Sem registro"]])}
+            <AtalhosDeData prefixo="cadastro-data" idDe="filtro-cadastro-de" de={cadastroDe} ate={cadastroAte}
+                           aoMudar={(d, a) => { setCadastroDe(d); setCadastroAte(a); }} />
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="rotulo-campo">Cadastro de</span>

@@ -9,6 +9,7 @@
  * ⚠️ Os números por prato usam só as sessões ENGAJADAS; a tela diz o que cada um quer dizer.
  */
 
+import AtalhosDeData, { hojeIso } from "@/components/atalhos-de-data";
 import { useCallback, useEffect, useState } from "react";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import { Aviso, Carregando } from "@/components/ui";
@@ -73,6 +74,8 @@ export default function PaginaAtencao() {
       <div className="flex flex-wrap items-end gap-3 text-[14px]" role="group" aria-label="Filtros">
         <EscolhaCardapio opcoes={dados?.cardapios ?? []} valor={dados?.cardapio?.id_catalogo ?? idCatalogo}
                          aoMudar={setIdCatalogo} />
+        <AtalhosDeData prefixo="atencao-data" className="w-full" de={de} ate={ate} todos={["2000-01-01", hojeIso()]}
+                       aoMudar={(d, a) => { setDe(d); setAte(a); }} />
         <label className="flex flex-col gap-1"><span className="text-[12.5px] text-suave">De</span>
           <input type="date" className="campo mono !w-auto" value={de} onChange={(e) => setDe(e.target.value)} /></label>
         <label className="flex flex-col gap-1"><span className="text-[12.5px] text-suave">Até</span>

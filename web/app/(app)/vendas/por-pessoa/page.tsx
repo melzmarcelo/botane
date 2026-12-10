@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -276,6 +277,10 @@ export default function PaginaConsumoPorPessoa() {
               ))}
             </select>
           </Campo>
+          <div className="sm:col-span-full">
+            <AtalhosDeData prefixo="consumo-data" idDe="consumo-de" de={de} ate={ate}
+                           aoMudar={(d, a) => { setDe(d); setAte(a); }} />
+          </div>
           <Campo rotulo="Documentos de" dica="todas as datas, se em branco">
             <input id="consumo-de" className="campo" type="date" value={de}
               onChange={(e) => setDe(e.target.value)} />

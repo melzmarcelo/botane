@@ -9,6 +9,7 @@
  * câmara e o que sai (perda, "sobra de vitrine").
  */
 
+import AtalhosDeData, { hojeIso } from "@/components/atalhos-de-data";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -312,6 +313,8 @@ function Indicadores() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
+        <AtalhosDeData prefixo="ind-data" idDe="ind-de" className="w-full" de={de} ate={ate}
+                       todos={["2000-01-01", hojeIso()]} aoMudar={(d, a) => { setDe(d); setAte(a); }} />
         <Campo rotulo="De"><input className="campo" type="date" id="ind-de" value={de} max={ate} onChange={(e) => e.target.value && setDe(e.target.value)} /></Campo>
         <Campo rotulo="Até"><input className="campo" type="date" id="ind-ate" value={ate} min={de} onChange={(e) => e.target.value && setAte(e.target.value)} /></Campo>
         <BotaoExportar relatorio="gondolas" rotulo="Imprimir" iniciais={{ inicio: de, fim: ate }} />

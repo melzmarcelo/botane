@@ -1,5 +1,6 @@
 "use client";
 
+import AtalhosDeData from "@/components/atalhos-de-data";
 import { useEffect, useState } from "react";
 
 import { Modal } from "@/components/ui";
@@ -200,6 +201,8 @@ export function PassoCampos({ cat, d, mudar }: { cat: CatalogoBI; d: DefinicaoBI
 export function PassoPeriodo({ d, mudar }: { d: DefinicaoBI; mudar: Mudar }) {
   return (
     <Passo n={4} titulo="Período">
+      <AtalhosDeData prefixo="bi-data" idDe="bi-de" className="mb-3" de={d.de ?? ""} ate={d.ate ?? ""}
+                     aoMudar={(de, ate) => mudar((x) => ({ ...x, de: de || null, ate: ate || null }))} />
       <div className="flex flex-wrap items-end gap-3">
         <label><span className="rotulo-campo">De</span>
           <input id="bi-de" type="date" className="campo mt-1.5 w-auto" value={d.de ?? ""}

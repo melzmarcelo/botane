@@ -1038,3 +1038,25 @@ precisam é só de um teto de altura.
   que passou, medido de novo com `ResizeObserver`. ⚠️ Tentou-se antes fonte por largura do cartão
   (`cqi`): cabia, mas deixava "77" minúsculo em seis colunas. Cobertura: parte 1 de
   `verificar-inicio-personalizado.mjs` (1024 a 1920px).
+
+## Atalhos de data: Hoje · Na semana · No mês · Todos · Escolher datas (10/12/2026, 1.3.88, sem migração)
+
+Pedido do dono: *"em todos os relatorios que tem filtro por data colocar as opões hoje, na semana, no mês, todos ou
+escolher datas"*, e (confirmado) **também nas telas** com filtro de data/período.
+- 🔑 Um componente só: `components/atalhos-de-data.tsx` (`AtalhosDeData`, `janelas`, `atalhoAtual`, `hojeIso`). Fica
+  AO LADO das duas datas, não no lugar: só preenche o "de"/"até" que a tela já tinha (URL, recarga, roteiros que
+  digitam na data continuam valendo). "Escolher datas" acende quando o par não casa com atalho e abre o calendário
+  do "de" (`idDe`, senão o primeiro `input[type=date]` do pai). Ids `<prefixo>-hoje|semana|mes|todos|escolher`.
+- 🔑 Semana SEG–DOM (a do `date_trunc('week')`), mês 1–último, inteiros para frente (contas a vencer no mês).
+- ⚠️ **"Todos" não é sempre o par vazio.** Nas listas vazio = sem limite (padrão). Onde vazio é OUTRA coisa, a tela
+  passa `todos`: relatórios do catálogo (vazio = mês corrente em `_periodo`) usam `["2000-01-01", ""]` — o servidor
+  tem `INICIO_DE_TUDO` e o `_intervalo` escreve "todas as datas, até …"; caixa (vazio = 14 dias) e conferência PDV
+  (vazio = mês) idem; relatório do anúncio, atenção do Cardápio Vivo, indicadores da gôndola e relatório personalizado
+  do BI usam `["2000-01-01", hoje]`.
+- ⚠️ **Sem "Todos"** (`semTodos`) onde tudo não faz sentido: fluxo de caixa (dia a dia), painel do financeiro, vendas
+  da rede e métricas do app (comparam com o mesmo número de dias antes). No catálogo é `SEM_TODOS` e o filtro
+  `periodo` leva `todos: false`.
+- Fora, de propósito: formulários com datas (vigência do vale, vencimento, publicação do catálogo, anúncio), ações
+  (apagar medição do Cardápio Vivo, importar notas do Omie, revisar cancelados do PDV) e os painéis que já têm o
+  seletor próprio Dia/Semana/Mês/Período com setas (vendas/painel, vendas/motivos, estoque/painel).
+- O painel do financeiro perdeu o botão "Este mês" (virou o "No mês"); "Mês passado" ficou.
