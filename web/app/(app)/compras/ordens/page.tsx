@@ -27,6 +27,7 @@ import { useSessao } from "@/lib/sessao";
 
 import FormPedido from "./form-pedido";
 import { JanelaComprar, JanelaCorrigir } from "./janelas";
+import PedidoPorLista from "./por-lista";
 import { SeloSituacao, SeloUrgencia } from "./selos";
 import JanelaSugestoes from "./sugestoes";
 
@@ -117,6 +118,10 @@ export default function PaginaOrdemDeCompra() {
   // 🔑 Na URL para o painel de estoque e os alertas abrirem direto nas sugestões (etapa 2).
   const [sugestoes, setSugestoes] = useEstadoNaUrl<boolean>("sugestoes", false);
   const [agrupar, setAgrupar] = useEstadoNaUrl<boolean>("agrupar", false, { atraso: 0 });
+  // 🔑 Pedir POR LISTA é o padrão (pedido do dono, 10/12/2026: "pode implementar assim. e deixa
+  // padrão por lista"); um item por vez continua a um clique, e fica na URL (`?modo=item`).
+  const [modo, setModo] = useEstadoNaUrl<string>("modo", "lista", { atraso: 0 });
+  const porLista = modo !== "item";
   const abaAtual: AbaOrdem = (ABAS_ORDEM as string[]).includes(aba) ? (aba as AbaOrdem) : "A_COMPRAR";
   const comData = abaAtual === "COMPRADO" || abaAtual === "RECUSADO";
   const [lista, setLista] = useState<OrdemItem[] | null>(null);
@@ -284,7 +289,7 @@ export default function PaginaOrdemDeCompra() {
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
-      {podePedir && (
+      {podePedir && !porLista && (
         // ⚠️ No celular, duas colunas e só o título: com o texto, os passos tomavam meia tela
         // antes do formulário.
         <ol className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4" id="ordem-passos">
@@ -303,13 +308,34 @@ export default function PaginaOrdemDeCompra() {
       )}
 
       {aberta && podePedir && (
-        <section className="cartao p-5">
-          <FormPedido podeAprovar={podeAprovar}
-                      aoPedir={(status) => {
-                        // O pedido que foi para aprovação aparece onde ele está.
-                        if (status && status !== abaAtual) setAba(status);
-                        else void carregar();
-                      }} />
+        <section className="cartao flex flex-col gap-4 p-5">
+          <div role="group" aria-label="Jeito de pedir" id="ordem-modo"
+               className="flex w-fit gap-1 rounded-lg border border-linha bg-superficie p-1">
+            <button type="button" id="ordem-modo-lista" aria-pressed={porLista}
+                    className={`btn ${porLista ? "btn-primario" : "border-transparent bg-transparent"}`}
+                    onClick={() => setModo("lista")}>
+              Por lista
+            </button>
+            <button type="button" id="ordem-modo-item" aria-pressed={!porLista}
+                    className={`btn ${!porLista ? "btn-primario" : "border-transparent bg-transparent"}`}
+                    onClick={() => setModo("item")}>
+              Um item por vez
+            </button>
+          </div>
+          {porLista ? (
+            <PedidoPorLista podeAprovar={podeAprovar}
+                            aoPedir={(status) => {
+                              if (status && status !== abaAtual) setAba(status);
+                              else void carregar();
+                            }} />
+          ) : (
+            <FormPedido podeAprovar={podeAprovar}
+                        aoPedir={(status) => {
+                          // O pedido que foi para aprovação aparece onde ele está.
+                          if (status && status !== abaAtual) setAba(status);
+                          else void carregar();
+                        }} />
+          )}
         </section>
       )}
 

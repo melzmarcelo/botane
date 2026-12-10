@@ -5,6 +5,41 @@
 
 ## O que já existe
 
+- 🔑 **Ordem de compra POR LISTA, o padrão da tela** (1.3.83, migração 202, 10/12/2026, pedido
+  do cliente via dono, protótipo aprovado: *"uma lista, um memo, onde ele digita ou copia do
+  whatsapp assim, batatinha 10kg lavada… podemos ate ter o uso da ia… e ter um botão de
+  conferencia"* e *"pode implementar assim. e deixa padrão por lista"*).
+  - Tela `compras/ordens/por-lista.tsx`; o seletor "Por lista | Um item por vez" fica na URL
+    (`?modo=item` volta ao formulário de antes, que os roteiros antigos usam).
+  - 🔑 **Quem lê é a API**, `POST /ordens-compra/interpretar` (`services/ordens_compra_lista.py`),
+    e NÃO grava nada. Ordem: código do produto escrito na linha → apelido da pessoa → raízes das
+    palavras ("batatinha"/"batata" → "batat", plural e grau saem) → IA só no que sobrou.
+  - Situações: `CADASTRO` (um só candidato, ou nome exato), `CONFIRA` (vários: escolhe começando
+    pela palavra escrita, menos sobra no nome, mais usado em ordens e notas; oferece até 4
+    alternativas), `LIVRE` (vai como item escrito). Sem quantidade a tela trava o Gerar.
+  - 🔑 **Gerar é o `POST /lote` de sempre** (soma no aberto, aprovação de sempre), com `origem:
+    "lista"` (auditoria) e `apelidos`. ⚠️ O apelido só nasce da linha que a pessoa CONFIRMOU,
+    trocou pela alternativa ou corrigiu na busca, e grava na mesma transação do lote; termo igual
+    ao nome do produto não vira apelido. Tabela `ordem_compra_apelidos` (por usuário, entra em
+    `_REAPONTAVEIS` da fusão e no `limpar_dados`). `GET/DELETE /ordens-compra/apelidos`: a pessoa
+    vê e manda esquecer embaixo da lista.
+  - 🔑 **IA = a chave da Tradução** (`traducao._config`, modelo dela). Vai só a linha pendente,
+    com até 10 CANDIDATOS do cadastro (das raízes, ou parecidos por `difflib`); id fora dos
+    candidatos é ignorado e o que ela escolhe volta `CONFIRA` com "sugerido pela IA". Sem chave =
+    `desligada`, erro = `falhou`: a tela avisa e fica o que as regras acharam. Até 40 linhas à IA.
+  - ⚠️ A unidade escrita só vale se o produto é pedido nela; senão fica a de pedir e a linha avisa
+    ("Você escreveu dz; este produto se pede em UN"). Item escrito: só as unidades de verdade
+    (as do mapa + as que algum produto comprado usa), não as 600 siglas do Omie.
+  - ⚠️ Na observação só sai o "de" de ligação: "para o pão" e "pra sábado" SÃO observação.
+  - ⚠️ Número no meio de palavra não é quantidade (código "OCO123"); a primeira quantidade da
+    linha manda — nome de produto com número ("leite 1l") pode confundir: a conferência mostra.
+  - O rascunho da lista fica no `localStorage` (`botane.ordem-por-lista`). Ctrl+Enter confere.
+  - ⚠️ Conferência numa coluna só (etiqueta em cima, campos embaixo): ao lado da lista ela tem
+    ~570px num notebook, e com a etiqueta numa coluna à parte a observação sumia.
+  - Cobertura: `smoke_ordem_lista.py` (IA trocada por resposta fixa) e
+    `verificar-ordens-compra.mjs` seção 11 (⚠️ trocar para celular RECARREGA a página).
+
+
 - 🔑 **Ordem de compra: lista suspensa, fornecedor principal e agrupar** (1.3.29, 26/11/2026, sem
   migração, pedido do dono: *"ao ir digitando o produto, já ir apresentando os produtos em uma
   lista suspensa… sem abrir a tela de pesquisa. Ao marcar como comprado, sugerir o fornecedor

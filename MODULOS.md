@@ -69,7 +69,7 @@ Notas de entrada (XML, digitação, conciliação e lançamento no razão), a or
 - **Rotas:** `notas.py`, `ordens_compra.py`, `recebimentos.py`
 - **Serviços:** `nfe_xml.py`, `ean_das_notas.py`, `notas_lote.py` (lançar as conciliadas de uma vez, com prévia), `ordens_compra.py`, `recebimentos.py` (suíte `smoke_recebimentos.py`)
 - **Nota RECEBIDA** (migração 168): `POST`/`DELETE /notas/{id}/receber`, com o nome de quem recebeu; suíte `smoke_nota_recebida.py`
-- **Telas:** `compras/`, `compras/[id]/`, `compras/nova/`, `compras/ordens/` (com a janela de sugestões do mínimo, `?sugestoes=1`; roteiro `verificar-ordens-compra.mjs`), `compras/recebimentos/` (roteiro `verificar-recebimentos.mjs`)
+- **Telas:** `compras/`, `compras/[id]/`, `compras/nova/`, `compras/ordens/` (pedir por lista é o padrão — `por-lista.tsx`, `?modo=item` para um por vez; janela de sugestões do mínimo, `?sugestoes=1`; roteiro `verificar-ordens-compra.mjs`; a leitura da lista em `services/ordens_compra_lista.py`, suíte `smoke_ordem_lista.py`), `compras/recebimentos/` (roteiro `verificar-recebimentos.mjs`)
 - **Permissões:** `compras.notas`, `compras.conciliar`, `compras.lancar`, `compras.ordem_solicitar`, `compras.ordem_ver_todos`, `compras.ordem_aprovar`, `compras.ordem_comprar`, `compras.receber`
 
 ⚠️ **A nota só vira estoque no LANÇAMENTO**, não na importação: o XML entra como

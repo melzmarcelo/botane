@@ -16,6 +16,7 @@ from database import get_cursor
 from models.ordens_compra import (
     OrdemAprovarRequest,
     OrdemComprarRequest,
+    OrdemInterpretar,
     OrdemItemCreate,
     OrdemItemUpdate,
     OrdemLoteRequest,
@@ -26,6 +27,7 @@ from models.ordens_compra import (
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao, unidade_atual
 from services import ordens_compra as servico
+from services import ordens_compra_lista as lista
 
 router = APIRouter(prefix="/ordens-compra", tags=["ordem de compra"])
 
@@ -83,9 +85,33 @@ def adicionar_lote(body: OrdemLoteRequest, ctx: Contexto = Depends(_solicitar)) 
                 cur, ctx.id_usuario, "ordem_compra", item["id"],
                 "somar" if item["somado"] else "pedir",
                 depois={"item": item["item"], "quantidade": str(pedido.quantidade),
-                        "um": pedido.um, "origem": "sugestao", "status": item["status"]},
+                        "um": pedido.um, "origem": body.origem, "status": item["status"]},
                 id_unidade=id_unidade)
+        # 🔑 Na mesma transação do pedido: se o lote não grava, a pessoa não "ensinou" nada.
+        r["aprendidos"] = sum(lista.aprender(cur, ctx.id_usuario, a.termo, a.id_produto)
+                              for a in body.apelidos)
     return r
+
+
+@router.post("/interpretar")
+def interpretar(body: OrdemInterpretar, ctx: Contexto = Depends(_solicitar)) -> dict:
+    """A lista em texto → a conferência, linha a linha. Não grava nada (pedido do dono, 10/12/2026)."""
+    with get_cursor() as cur:
+        return lista.interpretar(cur, unidade_atual(cur, ctx), ctx.id_usuario, body.texto,
+                                 body.usar_ia)
+
+
+@router.get("/apelidos")
+def apelidos(ctx: Contexto = Depends(_solicitar)) -> list[dict]:
+    """O que o sistema aprendeu do jeito de escrever de QUEM chama (202)."""
+    with get_cursor() as cur:
+        return lista.listar_apelidos(cur, ctx.id_usuario)
+
+
+@router.delete("/apelidos/{id_apelido}")
+def esquecer_apelido(id_apelido: int, ctx: Contexto = Depends(_solicitar)) -> dict:
+    with get_cursor() as cur:
+        return lista.remover_apelido(cur, ctx.id_usuario, id_apelido)
 
 
 @router.post("", status_code=201)

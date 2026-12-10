@@ -76,6 +76,8 @@ _REAPONTAVEIS = (
     ("kit_itens", "id_kit", "{a}.id_componente"),
     # 🔑 A ordem de compra (158): o pedido aberto acompanha o produto que fica.
     ("ordem_compra_itens", "id_produto", None),
+    # (202) O apelido da ordem por lista ("batatinha") passa a dizer o produto que fica.
+    ("ordem_compra_apelidos", "id_produto", None),
 )
 
 # ⚠️ Os campos que se completam quando estão em branco no que fica. `nome` e

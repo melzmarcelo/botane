@@ -100,7 +100,7 @@ try {
                    login.access_token, login.refresh_token);
 
   console.log("1. a tela");
-  await p.goto(`${WEB}/compras/ordens`, { waitUntil: "networkidle2", timeout: 180000 });
+  await p.goto(`${WEB}/compras/ordens?modo=item`, { waitUntil: "networkidle2", timeout: 180000 });
   await p.waitForSelector("#ordem-form", { timeout: 60000 }).catch(() => {});
   checar("a tela abre com o formulário", !!(await p.$("#ordem-form")));
   checar("o menu tem a entrada", await p.evaluate(() => !!document.querySelector('a[href="/compras/ordens"]')));
@@ -263,7 +263,7 @@ try {
   await c.goto(WEB + "/login", { timeout: 180000 });
   await c.evaluate((a, r) => { localStorage.setItem("botane.access", a); localStorage.setItem("botane.refresh", r); localStorage.setItem("botane.unidade", "1"); },
                    loginCozinha.access_token, loginCozinha.refresh_token);
-  await c.goto(`${WEB}/compras/ordens`, { waitUntil: "networkidle2", timeout: 180000 });
+  await c.goto(`${WEB}/compras/ordens?modo=item`, { waitUntil: "networkidle2", timeout: 180000 });
   await c.waitForSelector("#ordem-form", { timeout: 60000 }).catch(() => {});
   checar("para a cozinha, o botão diz que vai para aprovação",
     /Enviar para aprovação/.test(await c.$eval("#ordem-adicionar", (e) => e.innerText).catch(() => "")));
@@ -339,7 +339,7 @@ try {
   // agrupar por ele, a janela de comprar já sugerindo, e de quem se comprou em Comprados.
   console.log("10. fornecedor e lista suspensa");
   await p.setViewport({ width: 1366, height: 1000 });
-  await p.goto(`${WEB}/compras/ordens?aba=A_COMPRAR`, { waitUntil: "networkidle2", timeout: 180000 });
+  await p.goto(`${WEB}/compras/ordens?modo=item&aba=A_COMPRAR`, { waitUntil: "networkidle2", timeout: 180000 });
   await p.waitForSelector("#ordem-produto", { timeout: 60000 });
   // Vários resultados e clicar em outro campo: com a lista suspensa, a janela NÃO pula sozinha.
   await p.click("#ordem-produto");
@@ -401,6 +401,70 @@ try {
     /MOINHO ORDEM/i.test((await fornecedorDaLinha(`Farinha ordem ${MARCA}`)) ?? ""),
     await fornecedorDaLinha(`Farinha ordem ${MARCA}`));
   checar("e o cabeçalho diz Comprado de", await p.evaluate(() => /Comprado de/.test(document.body.innerText)));
+
+  // 🔑 10/12/2026, pedido do dono: pedir POR LISTA é o padrão — escreve (ou cola do WhatsApp),
+  // confere ao lado como vai entrar, ajusta e gera tudo de uma vez.
+  console.log("11. pedir por lista");
+  await p.setViewport({ width: 1366, height: 1000 });
+  await p.goto(`${WEB}/compras/ordens`, { waitUntil: "networkidle2", timeout: 180000 });
+  await p.evaluate(() => localStorage.removeItem("botane.ordem-por-lista"));
+  await p.reload({ waitUntil: "networkidle2", timeout: 60000 });
+  await p.waitForSelector("#ordem-lista-texto", { timeout: 60000 }).catch(() => {});
+  checar("a tela abre em Por lista", await p.evaluate(() =>
+    document.querySelector("#ordem-modo-lista")?.getAttribute("aria-pressed") === "true"
+    && !!document.querySelector("#ordem-lista-texto") && !document.querySelector("#ordem-form")));
+  await p.click("#ordem-lista-texto");
+  await p.type("#ordem-lista-texto",
+    `[10/12 08:14] Ana: 3 un ${codigo} para o pão\n2 un zzlista${MARCA} urgente\nOCO${MARCA}`);
+  await clicar(p, "#ordem-lista-conferir");
+  await p.waitForFunction(() => document.querySelectorAll("[data-ordem-lista-linha]").length === 3,
+    { timeout: 30000 }).catch(() => {});
+  const lidas = await p.evaluate(() => [...document.querySelectorAll("[data-ordem-lista-linha]")].map((li) => ({
+    situacao: li.dataset.ordemListaLinha, texto: li.innerText,
+    qtd: li.querySelector('input[aria-label="Quantidade"]')?.value,
+    obs: li.querySelector('input[aria-label="Observação"]')?.value,
+    quando: li.querySelector('select[aria-label="Para quando"]')?.value,
+  })));
+  checar("Conferir mostra as três linhas", lidas.length === 3, lidas);
+  checar("o código acha a farinha, com a quantidade e a observação",
+    lidas[0]?.situacao === "CADASTRO" && /No cadastro/.test(lidas[0]?.texto) && lidas[0]?.qtd === "3"
+      && lidas[0]?.obs === "para o pão" && !/\[10\/12/.test(lidas[0]?.texto), lidas[0]);
+  checar("o item desconhecido vai como fora do cadastro, urgente",
+    lidas[1]?.situacao === "LIVRE" && lidas[1]?.quando === "HOJE", lidas[1]);
+  checar("sem quantidade, a linha avisa e Gerar fica travado",
+    /Falta quantidade/.test(lidas[2]?.texto ?? "")
+      && await p.$eval("#ordem-lista-gerar", (b) => b.disabled).catch(() => false), lidas[2]);
+  await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await esperar(800);
+  const largL = await p.evaluate(() => ({ doc: document.documentElement.scrollWidth, tela: window.innerWidth }));
+  checar("com a conferência aberta, o celular não rola de lado", largL.doc <= largL.tela, largL);
+  // ⚠️ Trocar para celular RECARREGA a página (isMobile): a lista volta do rascunho do navegador,
+  // e conferir de novo refaz as linhas.
+  await p.setViewport({ width: 1366, height: 1000 });
+  await p.waitForSelector("#ordem-lista-texto", { timeout: 30000 }).catch(() => {});
+  checar("o rascunho da lista sobrevive a recarregar",
+    /zzlista/.test(await p.$eval("#ordem-lista-texto", (e) => e.value).catch(() => "")));
+  await clicar(p, "#ordem-lista-conferir");
+  await p.waitForFunction(() => document.querySelectorAll("[data-ordem-lista-linha]").length === 3,
+    { timeout: 30000 }).catch(() => {});
+  await p.evaluate(() => {
+    const campo = [...document.querySelectorAll("[data-ordem-lista-linha]")][2]
+      ?.querySelector('input[aria-label="Quantidade"]');
+    campo?.focus();
+  });
+  await p.keyboard.type("5");
+  await p.waitForFunction(() => !document.querySelector("#ordem-lista-gerar")?.disabled, { timeout: 10000 }).catch(() => {});
+  checar("completar a quantidade destrava o Gerar",
+    await p.$eval("#ordem-lista-gerar", (b) => !b.disabled).catch(() => false));
+  await clicar(p, "#ordem-lista-gerar");
+  await p.waitForSelector("#ordem-lista-vazia", { timeout: 20000 }).catch(() => {});
+  checar("gerar limpa a lista e a conferência", await p.evaluate(() =>
+    !!document.querySelector("#ordem-lista-vazia") && document.querySelector("#ordem-lista-texto")?.value === ""));
+  const { dados: gerados } = await api("GET", `/ordens-compra?status=A_COMPRAR&busca=${MARCA}&limite=50`, undefined, token);
+  const livreGerado = (gerados ?? []).find((i) => /zzlista/i.test(i.item));
+  checar("os itens da lista entram na ordem de compra",
+    !!livreGerado && livreGerado.urgencia === "HOJE" && Number(livreGerado.quantidade) === 2
+      && (gerados ?? []).some((i) => /Oleo ordem/i.test(i.item) && Number(i.quantidade) >= 5), gerados);
 } finally {
   await navegador.close();
   // ⚠️ O comprado também: rodada que falha no meio deixaria a linha em Comprados.

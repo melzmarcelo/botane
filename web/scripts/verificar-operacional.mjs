@@ -277,7 +277,7 @@ try {
   for (const [nome, chaves, rota, pronto] of [
     ["produzir", ["producao.registrar"], "/producao", 'input[aria-label="Buscar receita"]'],
     ["transferir", ["estoque.transferencias"], "/estoque/transferencias/nova", "#transf-destino"],
-    ["pedir", ["compras.ordem_solicitar"], "/compras/ordens", "#ordem-produto"],
+    ["pedir", ["compras.ordem_solicitar"], "/compras/ordens", "#ordem-lista-texto"],
   ]) {
     const { p, est, ctx } = await abrir(await pessoa(nome, chaves), rota, celular);
     await p.waitForSelector(pronto, { timeout: 15000 }).catch(() => {});

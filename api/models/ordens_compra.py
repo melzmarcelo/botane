@@ -32,10 +32,26 @@ class OrdemItemCreate(BaseModel):
         return self
 
 
+class OrdemApelido(BaseModel):
+    """Como a pessoa escreveu e o produto que ela confirmou ou corrigiu na conferência (202)."""
+    termo: str = Field(min_length=1, max_length=80)
+    id_produto: int
+
+
 class OrdemLoteRequest(BaseModel):
-    """As sugestões marcadas, de uma vez."""
+    """As sugestões marcadas, ou as linhas conferidas da lista, de uma vez."""
 
     itens: list[OrdemItemCreate] = Field(min_length=1, max_length=200)
+    # De onde veio o lote: só muda a auditoria.
+    origem: Literal["sugestao", "lista"] = "sugestao"
+    # Só a lista manda: o que a pessoa confirmou ou corrigiu vira apelido dela.
+    apelidos: list[OrdemApelido] = Field(default_factory=list, max_length=200)
+
+
+class OrdemInterpretar(BaseModel):
+    """O texto da lista, como a pessoa escreveu ou colou do WhatsApp."""
+    texto: str = Field(min_length=1, max_length=20000)
+    usar_ia: bool = True
 
 
 class OrdemItemUpdate(BaseModel):

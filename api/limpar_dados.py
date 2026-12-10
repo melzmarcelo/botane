@@ -81,7 +81,7 @@ OPERACAO = [
     # 🔑 (08/12/2026) As tabelas que nasceram depois da última revisão e apontam para o que sai — a guarda recusou a
     # limpeza: o financeiro (contas fixas e a pagar, recebimentos), os pagamentos das vendas, a gôndola, as ordens de
     # compra (os itens do inventário apontam para elas) e a taxa de entrega por cidade/bairro (aponta para o produto).
-    "contas_pagar", "contas_fixas", "recebimentos", "venda_pagamentos", "gondola_itens", "ordem_compra_itens",
+    "contas_pagar", "contas_fixas", "recebimentos", "venda_pagamentos", "gondola_itens", "ordem_compra_apelidos", "ordem_compra_itens",
     "entrega_bairros", "entrega_cidades",
     # (176) O que se lançou nas gôndolas (reposição e encerramento) é operação.
     "gondola_rodadas",

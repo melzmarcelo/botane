@@ -129,8 +129,57 @@ export const pedirItem = (corpo: NovoItem) => api.post<Resposta>("/ordens-compra
 
 export const sugestoesOrdem = () => api.get<Sugestao[]>("/ordens-compra/sugestoes");
 
-export const pedirLote = (itens: NovoItem[]) =>
-  api.post<RespostaLote>("/ordens-compra/lote", { itens });
+export const pedirLote = (
+  itens: NovoItem[],
+  extra: { origem?: "sugestao" | "lista"; apelidos?: { termo: string; id_produto: number }[] } = {},
+) => api.post<RespostaLote & { aprendidos?: number }>("/ordens-compra/lote", { itens, ...extra });
+
+/**
+ * 🔑 Pedido POR LISTA (202, pedido do dono de 10/12/2026): o texto livre ou colado do WhatsApp
+ * vira linhas para conferir. CADASTRO = achou sem dúvida; CONFIRA = escolheu o mais provável
+ * (ou foi a IA); LIVRE = vai como item escrito. Sem quantidade a tela não deixa gerar.
+ */
+export type SituacaoLida = "CADASTRO" | "CONFIRA" | "LIVRE";
+
+export type LinhaLida = {
+  n: number;
+  original: string;
+  /** Como a pessoa escreveu o produto, normalizado: vira apelido se ela confirmar ou corrigir. */
+  termo: string;
+  situacao: SituacaoLida;
+  id_produto: number | null;
+  produto: string | null;
+  codigo: string | null;
+  descricao_livre: string | null;
+  alternativas: { id: number; nome: string }[];
+  quantidade: string | null;
+  um: string;
+  unidades: string[];
+  aviso_unidade: string | null;
+  observacao: string;
+  urgencia: Urgencia;
+  aprendido: boolean;
+  origem: "regra" | "apelido" | "ia";
+};
+
+export type LeituraDaLista = {
+  linhas: LinhaLida[];
+  /** O que a IA fez nesta conferência — a tela diz quando ela não ajudou. */
+  ia: "usada" | "desligada" | "falhou" | "nao_precisou" | "nao_pedida";
+  unidades_gerais: string[];
+};
+
+export const interpretarLista = (texto: string) =>
+  api.post<LeituraDaLista>("/ordens-compra/interpretar", { texto });
+
+export type ApelidoDaLista = {
+  id: number; termo: string; id_produto: number; produto: string; usos: number;
+};
+
+export const meusApelidos = () => api.get<ApelidoDaLista[]>("/ordens-compra/apelidos");
+
+export const esquecerApelido = (id: number) =>
+  api.delete<{ message: string }>(`/ordens-compra/apelidos/${id}`);
 
 export const corrigirItem = (
   id: number,
