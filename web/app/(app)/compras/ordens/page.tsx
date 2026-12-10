@@ -16,7 +16,7 @@ import {
   aprovarPedidos,
   cancelarItem,
   FILTRO_COMPRADOS,
-  listarOrdens,
+  listarOrdens, solicitantesOrdens,
   OrdemItem,
   recusarPedidos,
   resumoOrdens,
@@ -113,6 +113,9 @@ export default function PaginaOrdemDeCompra() {
   const veTodos = podeComprar || podeAprovar || pode("compras.ordem_ver_todos");
   const [aba, setAba] = useEstadoNaUrl<string>("aba", "A_COMPRAR", { atraso: 0 });
   const [busca, setBusca] = useEstadoNaUrl<string>("busca", "");
+  // 🔑 Filtro por quem pediu (10/12/2026, pedido do dono). O item pedido é a busca acima.
+  const [pedidoPor, setPedidoPor] = useEstadoNaUrl<string>("pedido_por", "", { atraso: 0 });
+  const [solicitantes, setSolicitantes] = useState<{ id: number; nome: string; setor: string | null }[]>([]);
   const [de, setDe] = useEstadoNaUrl<string>("de", "", { atraso: 0 });
   const [ate, setAte] = useEstadoNaUrl<string>("ate", "", { atraso: 0 });
   // 🔑 Na URL para o painel de estoque e os alertas abrirem direto nas sugestões (etapa 2).
@@ -136,7 +139,11 @@ export default function PaginaOrdemDeCompra() {
   // 175: o item fora do cadastro que está sendo ligado a um produto.
   const [vinculando, setVinculando] = useState<OrdemItem | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const pag = usePaginacao("ordens-compra", { filtros: [abaAtual, busca, de, ate, unidade, agrupar] });
+  const pag = usePaginacao("ordens-compra", { filtros: [abaAtual, busca, pedidoPor, de, ate, unidade, agrupar] });
+  useEffect(() => {
+    if (!veTodos) return;
+    solicitantesOrdens().then(setSolicitantes).catch(() => setSolicitantes([]));
+  }, [veTodos, unidade]);
 
   // ⚠️ A lista de uma aba não pode aparecer sob os botões da outra: "Voltar à lista" num item
   // que ainda está em A comprar. Limpa ao trocar, e resposta atrasada não sobrescreve a nova.
@@ -152,6 +159,7 @@ export default function PaginaOrdemDeCompra() {
     try {
       const q: Record<string, string> = { ...pag.parametros };
       if (busca.trim()) q.busca = busca.trim();
+      if (veTodos && pedidoPor) q.pedido_por = pedidoPor;
       if (comData && de) q.de = de;
       if (comData && ate) q.ate = ate;
       if (agrupar) q.agrupar_fornecedor = "true";
@@ -170,7 +178,7 @@ export default function PaginaOrdemDeCompra() {
       setErro(e instanceof Error ? e.message : "Falha ao carregar a lista");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, abaAtual, comData, busca, de, ate, agrupar, unidade, pag.offset, pag.porPagina]);
+  }, [pag.pronto, abaAtual, comData, busca, pedidoPor, de, ate, agrupar, unidade, pag.offset, pag.porPagina]);
 
   useEffect(() => { void carregar(); }, [carregar]);
 
@@ -273,7 +281,9 @@ export default function PaginaOrdemDeCompra() {
               </button>
             )}
             <BotaoExportar relatorio="ordens-compra" rotulo="Imprimir lista"
-                           iniciais={{ situacao_ordem: [abaAtual] }} />
+                           iniciais={{ situacao_ordem: [abaAtual],
+                                       ...(busca.trim() ? { busca_ordem: busca.trim() } : {}),
+                                       ...(veTodos && pedidoPor ? { pedido_ordem: pedidoPor } : {}) }} />
           </div>
         }
       >
@@ -352,10 +362,23 @@ export default function PaginaOrdemDeCompra() {
           })}
           {/* ⚠️ A largura vai no invólucro: `.campo` tem `width: 100%` fora das camadas e
               ganha de qualquer utilitário posto no próprio campo. */}
-          <div className="w-full sm:ml-auto sm:w-64">
-            <input className="campo py-1.5" id="ordem-busca"
-                   placeholder="Buscar na lista…" aria-label="buscar na lista" value={busca}
-                   onChange={(e) => setBusca(e.target.value)} />
+          <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row">
+            {veTodos && (
+              <div className="w-full sm:w-52">
+                <select className="campo py-1.5" id="ordem-pedido-por" aria-label="pedido por"
+                        value={pedidoPor} onChange={(e) => setPedidoPor(e.target.value)}>
+                  <option value="">Pedido por: todos</option>
+                  {solicitantes.map((s) => (
+                    <option key={s.id} value={String(s.id)}>{s.nome}{s.setor ? ` (${s.setor})` : ""}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="w-full sm:w-64">
+              <input className="campo py-1.5" id="ordem-busca"
+                     placeholder="Item pedido ou código…" aria-label="item pedido" value={busca}
+                     onChange={(e) => setBusca(e.target.value)} />
+            </div>
           </div>
         </div>
 
@@ -406,7 +429,7 @@ export default function PaginaOrdemDeCompra() {
         ) : !lista.length ? (
           <div className="mt-4">
             <Vazio>
-              {busca || de || ate
+              {busca || pedidoPor || de || ate
                 ? "Nada encontrado com esse filtro."
                 : VAZIO_ABA[abaAtual]}
             </Vazio>

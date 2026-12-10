@@ -3933,6 +3933,18 @@ FILTROS["periodo_ordem"] = {"tipo": "periodo", "rotulo": "Pedido ou comprado ent
 FILTROS["busca_ordem"] = {"tipo": "texto", "rotulo": "Item ou código contém", "ajuda": "todos os itens"}
 
 
+def _opcoes_pedido_ordem(cur, id_unidade) -> list[dict]:
+    from services import ordens_compra
+    return [{"valor": "", "nome": "Todos"}] + [
+        {"valor": str(x["id"]), "nome": x["nome"] + (f" ({x['setor']})" if x["setor"] else "")}
+        for x in ordens_compra.solicitantes(cur, id_unidade)]
+
+
+# 10/12/2026, pedido do dono: o "Pedido por" da tela também no papel.
+FILTROS["pedido_ordem"] = {"tipo": "escolha", "rotulo": "Pedido por", "ajuda": "todos",
+                           "opcoes": _opcoes_pedido_ordem}
+
+
 def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
     """A lista para levar ao mercado, ou o que já se comprou. Sem valor: o preço vem da nota.
 
@@ -3943,7 +3955,8 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
     inicio, fim = f.get("inicio"), f.get("fim")
     # ⚠️ `_ordem_so_de` vem do router (166): quem não vê todos imprime só os próprios pedidos.
     sql, params = ordens_compra.consulta_da_lista(
-        id_unidade, status, inicio, fim, f.get("busca_ordem"), f.get("_ordem_so_de"))
+        id_unidade, status, inicio, fim, f.get("busca_ordem"), f.get("_ordem_so_de"),
+        pedido_por=int(f["pedido_ordem"]) if str(f.get("pedido_ordem") or "").isdigit() else None)
     cur.execute(sql, params)
     quando = lambda d: d.strftime("%d/%m/%Y %H:%M") if d else ""
     linhas = [dict(r) | {"situacao": ordens_compra.SITUACOES[r["status"]],
@@ -4295,7 +4308,7 @@ RELATORIOS: dict[str, Relatorio] = {
         "O que falta comprar, com quantidade e observação, e o que já foi comprado, por quem "
         "e de qual fornecedor.",
         "compras.ordem_solicitar", "ordem-de-compra",
-        ("situacao_ordem", "periodo_ordem", "busca_ordem"), _ordens_compra),
+        ("situacao_ordem", "periodo_ordem", "busca_ordem", "pedido_ordem"), _ordens_compra),
 }
 
 

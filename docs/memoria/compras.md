@@ -801,3 +801,13 @@ pelas pessoas competentes"*. O alerta de aguardar aprovação já existia (165),
   contagem soma e a observação vira "Inventário #A · Inventário #B") — 17 abertas empurravam o roteiro
   de navegador para fora da página. A limpeza passou a casar cada pedaço da observação.
 - Cobertura: `smoke_ordens_compra.py` (5b) e `verificar-sino-e-janela.mjs` seção 1.
+
+## Filtro "Pedido por" e pelo item pedido (10/12/2026, 1.3.85, sem migração)
+
+Pedido do dono: *"incluir um filtro na tela de ordem de compra para filtrar por quem pediu ou por item pedido"*.
+- O **item** já era a busca (`busca`, nome/descrição/código); ganhou o rótulo "Item pedido ou código…".
+- **Pedido por**: `GET /ordens-compra?pedido_por=<id>` e `GET /ordens-compra/solicitantes` (quem já pediu na
+  loja, com o setor). 🔑 Soma-se ao `so_de` (166): quem só vê os próprios e manda outro id recebe lista vazia,
+  e `/solicitantes` devolve só ele mesmo; a tela nem mostra a lista suspensa para quem não vê todos.
+- Relatório: filtro `pedido_ordem` (escolha) e o Imprimir lista leva a busca e o Pedido por da tela.
+- URL: `?pedido_por=`. Cobertura: `smoke_ordens_compra` 5c e `verificar-ordens-compra` seção 12.

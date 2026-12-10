@@ -465,6 +465,29 @@ try {
   checar("os itens da lista entram na ordem de compra",
     !!livreGerado && livreGerado.urgencia === "HOJE" && Number(livreGerado.quantidade) === 2
       && (gerados ?? []).some((i) => /Oleo ordem/i.test(i.item) && Number(i.quantidade) >= 5), gerados);
+
+  // 🔑 10/12/2026, pedido do dono: filtrar por quem pediu ou pelo item pedido.
+  console.log("12. filtro por quem pediu e por item");
+  await p.goto(`${WEB}/compras/ordens?aba=A_COMPRAR`, { waitUntil: "networkidle2" });
+  await p.waitForSelector("#ordem-pedido-por", { timeout: 30000 }).catch(() => {});
+  const opcoes = await p.$$eval("#ordem-pedido-por option", (os) => os.map((o) => [o.value, o.textContent]))
+    .catch(() => []);
+  checar("a lista suspensa Pedido por traz quem já pediu", opcoes.length >= 2 && opcoes[0][0] === "", opcoes);
+  const eu = opcoes.find(([v]) => v === "1");
+  if (eu) {
+    await p.select("#ordem-pedido-por", "1");
+    await p.type("#ordem-busca", "zzlista");
+    await p.waitForFunction(() => location.search.includes("pedido_por=1") && location.search.includes("zzlista"),
+      { timeout: 10000 }).catch(() => {});
+    await p.waitForFunction(() => {
+      const ls = [...document.querySelectorAll("#ordem-lista li")];
+      return ls.length >= 1 && ls.every((l) => /zzlista/i.test(l.innerText));
+    }, { timeout: 15000 }).catch(() => {});
+    const linhas = await p.$$eval("#ordem-lista li", (ls) => ls.map((l) => l.innerText)).catch(() => []);
+    checar("filtrado por quem pediu e pelo item, só a linha da lista aparece",
+      linhas.length >= 1 && linhas.every((t) => /zzlista/i.test(t)), linhas.slice(0, 3));
+    await p.select("#ordem-pedido-por", String(999999)).catch(() => {});
+  }
 } finally {
   await navegador.close();
   // ⚠️ O comprado também: rodada que falha no meio deixaria a linha em Comprados.

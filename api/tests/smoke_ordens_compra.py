@@ -386,6 +386,26 @@ if tk:
     s, rel = api("GET", "/exportar/ordens-compra/dados?situacao_ordem=A_COMPRAR")
     checar("e o do administrador traz os dos outros",
            "INSUMO ORDEM" in json.dumps(rel, ensure_ascii=False).upper())
+    # 🔑 Filtro "Pedido por" (10/12/2026, pedido do dono).
+    s, sol = api("GET", "/ordens-compra/solicitantes")
+    checar("os solicitantes da loja trazem a cozinha e o administrador",
+           s == 200 and {u["id"], 1} <= {x["id"] for x in sol}, sol)
+    s, sol_c = api("GET", "/ordens-compra/solicitantes", tk=tk)
+    checar("quem só vê os seus recebe só a si mesmo", [x["id"] for x in sol_c] == [u["id"]], sol_c)
+    s, lf = api("GET", f"/ordens-compra?status=AGUARDANDO&limite=200&pedido_por={u['id']}")
+    checar("o administrador filtra pelo que a cozinha pediu",
+           any(x["id"] == meu2["id"] for x in lf) and all(x["criado_por"] == u["id"] for x in lf), lf[:3])
+    s, lf = api("GET", "/ordens-compra?status=A_COMPRAR&limite=200&pedido_por=1")
+    checar("e pelo que ele mesmo pediu", any(x["id"] == a["id"] for x in lf)
+           and all(x["criado_por"] == 1 for x in lf), lf[:3])
+    s, lf = api("GET", f"/ordens-compra?status=AGUARDANDO&limite=200&pedido_por={u['id']}&busca=so meu {marca}")
+    checar("pedido por + item juntos", [x["id"] for x in lf] == [meu2["id"]], lf)
+    s, lf = api("GET", "/ordens-compra?status=AGUARDANDO&limite=200&pedido_por=1", tk=tk)
+    checar("a cozinha escolhendo outra pessoa não vê nada dela", s == 200 and lf == [], lf[:3])
+    s, rel = api("GET", f"/exportar/ordens-compra/dados?situacao_ordem=AGUARDANDO&pedido_ordem={u['id']}")
+    texto = json.dumps(rel, ensure_ascii=False).upper()
+    checar("o relatório também filtra por quem pediu",
+           s == 200 and f"SO MEU {marca}" in texto and "INSUMO ORDEM" not in texto, texto[:300])
     s, _ = api("POST", f"/ordens-compra/{meu2['id']}/cancelar", {}, tk=tk)
 
 print("6. lojas")

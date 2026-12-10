@@ -71,12 +71,15 @@ _JUNTAS = """
 def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None,
                       ate: date | None = None, busca: str | None = None,
                       criado_por: int | None = None,
-                      agrupar_fornecedor: bool = False) -> tuple[str, dict]:
+                      agrupar_fornecedor: bool = False,
+                      pedido_por: int | None = None) -> tuple[str, dict]:
     """A consulta da tela e do relatório — uma só, para os dois não divergirem.
 
     O período é pela data da compra (ou da recusa) e, no que está aberto, pela do pedido.
     Aberto (aguardando ou a comprar) vem do mais urgente ao menos, e dentro dele o mais antigo.
     `criado_por` (de `so_de`): só os pedidos dessa pessoa (166).
+    `pedido_por` (10/12/2026, pedido do dono): o FILTRO "Pedido por" de quem vê todos — soma-se ao
+    `criado_por` (quem só vê os seus e escolhe outro não vê nada, em vez de ver o do outro).
     `agrupar_fornecedor` (26/11/2026): o fornecedor principal vem antes de tudo — nas abas abertas
     — e, no que já foi comprado, o fornecedor da compra; quem não tem fornecedor fica no fim.
     Dentro do grupo, a ordem de sempre. ⚠️ É no BANCO, não na tela: a lista é paginada, e
@@ -86,6 +89,7 @@ def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None
     sql = f"""SELECT {_COLUNAS} {_JUNTAS}
         WHERE i.id_unidade = %(u)s AND i.status = ANY(%(status)s)
           AND (%(quem)s::int IS NULL OR i.criado_por = %(quem)s)
+          AND (%(pedido_por)s::int IS NULL OR i.criado_por = %(pedido_por)s)
           AND (%(de)s::date IS NULL OR
                coalesce(i.comprado_em, i.recusado_em, i.criado_em)::date >= %(de)s)
           AND (%(ate)s::date IS NULL OR
@@ -101,7 +105,20 @@ def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None
     grupo = ("lower(CASE WHEN i.status = 'COMPRADO' THEN coalesce(f.nome_fantasia, f.nome) "
              "ELSE fp.nome END) NULLS LAST," if agrupar_fornecedor else "")
     return sql.replace("__GRUPO__", grupo), {
-        "u": id_unidade, "status": status, "de": de, "ate": ate, "busca": termo, "quem": criado_por}
+        "u": id_unidade, "status": status, "de": de, "ate": ate, "busca": termo, "quem": criado_por,
+        "pedido_por": pedido_por}
+
+
+def solicitantes(cur, id_unidade: int) -> list[dict]:
+    """Quem já pediu nesta loja, para o filtro "Pedido por" (10/12/2026): nome e setor."""
+    cur.execute(
+        """SELECT u.id, u.nome,
+                  (SELECT string_agg(s.nome, ', ' ORDER BY s.nome) FROM usuario_setores us
+                     JOIN setores s ON s.id = us.id_setor WHERE us.id_usuario = u.id) AS setor
+             FROM usuarios u
+            WHERE u.id IN (SELECT DISTINCT criado_por FROM ordem_compra_itens WHERE id_unidade = %s)
+            ORDER BY lower(u.nome)""", (id_unidade,))
+    return [dict(r) for r in cur.fetchall()]
 
 
 def resumo(cur, id_unidade: int, criado_por: int | None = None) -> dict:

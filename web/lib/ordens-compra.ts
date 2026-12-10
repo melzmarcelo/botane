@@ -116,6 +116,10 @@ type RespostaLote = { ids: number[]; message: string };
 export const listarOrdens = (aba: AbaOrdem, q: Record<string, string>) =>
   api.listar<OrdemItem>(`/ordens-compra?${new URLSearchParams({ status: aba, ...q })}`);
 
+/** Quem já pediu nesta loja — o filtro "Pedido por" (10/12/2026). */
+export const solicitantesOrdens = () =>
+  api.get<{ id: number; nome: string; setor: string | null }[]>("/ordens-compra/solicitantes");
+
 export const resumoOrdens = () =>
   api.get<{ a_comprar: number; aguardando: number }>("/ordens-compra/resumo");
 

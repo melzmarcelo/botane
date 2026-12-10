@@ -45,12 +45,13 @@ def listar(resposta: Response,
            de: date | None = None, ate: date | None = None,
            busca: str | None = Query(None, max_length=80),
            agrupar_fornecedor: bool = False,
+           pedido_por: int | None = None,
            limite: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
            ctx: Contexto = Depends(_ver)) -> list[dict]:
     with get_cursor() as cur:
         sql, params = servico.consulta_da_lista(unidade_atual(cur, ctx), [status], de, ate, busca,
                                                 servico.so_de(ctx.pode, ctx.id_usuario),
-                                                agrupar_fornecedor)
+                                                agrupar_fornecedor, pedido_por)
         return pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
 
 
@@ -58,6 +59,15 @@ def listar(resposta: Response,
 def resumo(ctx: Contexto = Depends(_ver)) -> dict:
     with get_cursor() as cur:
         return servico.resumo(cur, unidade_atual(cur, ctx), servico.so_de(ctx.pode, ctx.id_usuario))
+
+
+@router.get("/solicitantes")
+def solicitantes(ctx: Contexto = Depends(_ver)) -> list[dict]:
+    """Para o filtro "Pedido por". Quem só vê os próprios pedidos recebe só a si mesmo."""
+    with get_cursor() as cur:
+        lista = servico.solicitantes(cur, unidade_atual(cur, ctx))
+        so = servico.so_de(ctx.pode, ctx.id_usuario)
+        return [x for x in lista if so is None or x["id"] == so]
 
 
 @router.get("/produto/{id_produto}")
