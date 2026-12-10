@@ -175,6 +175,20 @@ def cancelar(cur, *, id_sol: int, id_usuario: int) -> dict:
     return {"id": id_sol, "status": CANCELADA}
 
 
+def excluir(cur, *, id_sol: int) -> dict:
+    """APAGA a solicitação — só o programador (pedido do dono, 10/12/2026).
+
+    ⚠️ Não mexe em estoque: solicitação não lança nada. A remessa que a atendeu FICA (ela, sim,
+    tem movimento) e só perde o ponteiro; para tirá-la também, Excluir na remessa.
+    """
+    s = _cabecalho(cur, id_sol, travar=True)
+    cur.execute("UPDATE transferencias SET id_solicitacao = NULL WHERE id_solicitacao = %s", (id_sol,))
+    cur.execute("""UPDATE transferencia_solicitacoes SET id_solicitacao_origem = NULL
+                    WHERE id_solicitacao_origem = %s""", (id_sol,))
+    cur.execute("DELETE FROM transferencia_solicitacoes WHERE id = %s", (id_sol,))
+    return {"id": id_sol, "status_anterior": s["status"], "id_transferencia": s.get("id_transferencia")}
+
+
 def atender(cur, *, id_sol: int, corpo: dict, id_usuario: int) -> dict:
     """A matriz manda o que vai: UMA remessa, e o que ficou de fora vira a solicitação das pendências.
 

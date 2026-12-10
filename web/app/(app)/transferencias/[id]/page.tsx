@@ -6,9 +6,11 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
+import ExcluirDoProgramador from "@/components/excluir-do-programador";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import { api, definirUnidade } from "@/lib/api";
 import { useSessao } from "@/lib/sessao";
+import { excluirRemessa } from "@/lib/transferencias-estoque";
 import { qtd } from "@/lib/numeros";
 import { imprimirRemessa } from "@/lib/transferencias-estoque";
 
@@ -457,6 +459,16 @@ export default function PaginaRemessa() {
           </button>
         </Cartao>
       )}
+
+      <ExcluirDoProgramador id="remessa-excluir" titulo="Excluir a remessa" depois="/transferencias"
+                            aoExcluir={() => excluirRemessa(r.id)}>
+        <p>
+          {r.status === "RECEBIDA"
+            ? <>O que ela lançou é estornado: os produtos saem de {r.loja_destino} e voltam a {r.loja_origem}. </>
+            : <>Ela ainda não lançou nada no estoque. </>}
+          Depois, a remessa nº {r.id} é apagada; a solicitação que ela atendeu, se houver, volta a aberta.
+        </p>
+      </ExcluirDoProgramador>
 
       {confirmar === "receber" && (
         <Confirmacao

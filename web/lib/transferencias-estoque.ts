@@ -53,6 +53,13 @@ export const transferirEmLote = (corpo: {
 /** 04/12/2026: a folha da remessa no padrão do sistema — o PDF com o timbre da casa, numa aba nova. */
 export const imprimirRemessa = (idRemessa: number) => api.abrir(`/transferencias/${idRemessa}/remessa.pdf`);
 
+/** 10/12/2026: só o programador — apaga a transferência de teste da lista, estornando o que ela lançou. */
+export const excluirTransferencia = (idEnvio: number) =>
+  api.delete<{ id: number; message: string }>(`/tarefas/transferencias/${idEnvio}`);
+
+/** 10/12/2026: só o programador — apaga a remessa, estornando o que ela lançou. */
+export const excluirRemessa = (id: number) => api.delete<{ id: number; message: string }>(`/transferencias/${id}`);
+
 /** 03/12/2026: cancela pela lista — a remessa em trânsito, ou a interna (estorna as duas pontas). */
 export const cancelarTransferencia = (idEnvio: number) =>
   api.post<{ id: number; message: string }>(`/tarefas/transferencias/${idEnvio}/cancelar`, {});

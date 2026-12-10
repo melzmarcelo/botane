@@ -6,12 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import BuscaCadastro from "@/components/busca-cadastro";
+import ExcluirDoProgramador from "@/components/excluir-do-programador";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta } from "@/components/ui";
 import { fonteProdutos, type ItemBusca } from "@/lib/busca-cadastro";
 import { plural, qtd, textoParaNumero } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import {
-  atenderSolicitacao, cancelarSolicitacao, obterSolicitacao, type OndeTem, SITUACAO, type Solicitacao,
+  atenderSolicitacao, cancelarSolicitacao, excluirSolicitacao, obterSolicitacao, type OndeTem, SITUACAO, type Solicitacao,
 } from "@/lib/solicitacoes";
 import { ondeTemSaldo } from "@/lib/transferencias-estoque";
 import { novaChave } from "@/lib/vales-emissao";
@@ -304,6 +305,14 @@ export default function PaginaSolicitacao() {
           <p className="mt-2 text-[13px] text-suave">O estoque só anda quando a outra loja receber e conferir.</p>
         </Confirmacao>
       )}
+      <ExcluirDoProgramador id="sol-excluir" titulo="Excluir a solicitação" depois="/estoque/solicitacoes"
+                            aoExcluir={() => excluirSolicitacao(s.id)}>
+        <p>
+          A solicitação #{s.id} e os itens dela são apagados. Solicitação não lança estoque.
+          {s.id_transferencia ? <> A remessa nº {s.id_transferencia} que a atendeu fica: para tirá-la também, use o Excluir dela.</> : null}
+        </p>
+      </ExcluirDoProgramador>
+
       {confirmando === "cancelar" && (
         <Confirmacao titulo={souFornecedora && !souSolicitante ? "Recusar a solicitação" : "Cancelar a solicitação"}
                      rotuloConfirmar={souFornecedora && !souSolicitante ? "Recusar" : "Cancelar solicitação"} ocupado={ocupado}

@@ -13,7 +13,7 @@ from database import get_cursor
 from models.tarefas import TarefaPedir, TarefaPerda, TarefaProduzir, TarefaTransferir
 from paginacao import pagina
 from seguranca import Contexto, contexto_atual, requer_permissao, unidade_atual
-from services import ordens_compra, producao_agenda
+from services import licenca, ordens_compra, producao_agenda
 from services import tarefas as servico
 
 router = APIRouter(prefix="/tarefas", tags=["tarefas"])
@@ -135,6 +135,20 @@ def cancelar_transferencia(id_envio: int, ctx: Contexto = Depends(_transferir)) 
         auditoria.registrar(cur, ctx.id_usuario, "tarefa", id_envio, "cancelar_transferencia",
                             antes=r.pop("referencias"), id_unidade=u)
     return r
+
+
+@router.delete("/transferencias/{id_envio}")
+def excluir_transferencia(id_envio: int, ctx: Contexto = Depends(_transferir)) -> dict:
+    """Só o programador (`usuarios.programador`): apaga a transferência de teste, estornando o que ela lançou."""
+    with get_cursor() as cur:
+        licenca.exigir_programador(cur, ctx.id_usuario, "Só o programador do sistema exclui transferências.")
+        u = unidade_atual(cur, ctx)
+        r = servico.excluir_transferencia(cur, ctx, u, id_envio)
+        auditoria.registrar(cur, ctx.id_usuario, "tarefa", id_envio, "excluir_transferencia",
+                            antes=r.pop("referencias"), depois={"estornados": r["estornados"]}, id_unidade=u)
+    n = r["estornados"]
+    return {**r, "message": "Transferência excluída." + (
+        f" {n} movimento{'s' if n > 1 else ''} de estoque estornado{'s' if n > 1 else ''}." if n else "")}
 
 
 @router.get("/transferir/costume/{id_produto}")

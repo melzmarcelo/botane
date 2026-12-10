@@ -176,6 +176,28 @@ try {
   checar("montar não rola para o lado", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, "solicitacao-celular.png"), fullPage: true });
   checar("nenhum erro de JavaScript", !erros.length, erros);
+
+  // 🔑 10/12/2026, pedido do dono: o programador (o admin local é) exclui a remessa e a solicitação de teste.
+  console.log("\n5. excluir (programador)");
+  await p.setViewport({ width: 1366, height: 1000 });
+  await loja(1, `/transferencias/${idRem}`);
+  await p.waitForSelector("#remessa-excluir", { timeout: 30000 }).catch(() => {});
+  checar("a remessa mostra o Excluir para o programador", !!(await p.$("#remessa-excluir")));
+  await p.$eval("#remessa-excluir", (b) => { b.scrollIntoView({ block: "center" }); b.click(); }).catch(() => {});
+  await p.waitForSelector("[role=dialog]", { timeout: 10000 }).catch(() => {});
+  await clicarTexto("[role=dialog] button", /^Excluir a remessa$/);
+  await p.waitForFunction(() => location.pathname === "/transferencias", { timeout: 20000 }).catch(() => {});
+  const { status: stRem } = await api("GET", `/transferencias/${idRem}`, undefined, token, 1);
+  checar("excluir leva à lista e a remessa deixa de existir", stRem === 404, stRem);
+  await loja(1, `/estoque/solicitacoes/${idSol}`);
+  await p.waitForSelector("#sol-excluir", { timeout: 30000 }).catch(() => {});
+  checar("a solicitação mostra o Excluir", !!(await p.$("#sol-excluir")));
+  await p.$eval("#sol-excluir", (b) => { b.scrollIntoView({ block: "center" }); b.click(); }).catch(() => {});
+  await p.waitForSelector("[role=dialog]", { timeout: 10000 }).catch(() => {});
+  await clicarTexto("[role=dialog] button", /^Excluir a solicitação$/);
+  await p.waitForFunction(() => location.pathname === "/estoque/solicitacoes", { timeout: 20000 }).catch(() => {});
+  const { status: stSol } = await api("GET", `/solicitacoes/${idSol}`, undefined, token, F);
+  checar("e a solicitação também", stSol === 404, stSol);
 } finally {
   await navegador.close();
   // As abertas que sobrarem são canceladas; a remessa em trânsito também (nada foi lançado).

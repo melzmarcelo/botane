@@ -287,6 +287,67 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
     return {"id": id_transferencia, "itens": resultado, "faltas": faltas}
 
 
+def excluir(cur, *, id_transferencia: int, id_usuario: int) -> dict:
+    """APAGA a remessa — só o programador (pedido do dono, 10/12/2026: remessas de teste na produção).
+
+    🔑 **O razão continua append-only**: o que a remessa lançou (saída, entrada, perda do que não
+    chegou) é ESTORNADO antes de a remessa sumir. O estoque volta ao que era, e o razão guarda o
+    par movimento + estorno com o motivo. Só a remessa e os itens dela são apagados.
+    ⚠️ A solicitação atendida por ela volta a ABERTA (sem remessa, ela não foi atendida); quem
+    quiser apagá-la também usa o Excluir da solicitação.
+    ⚠️ Se o destino já consumiu o que chegou, o estorno da entrada pode ser recusado pelo saldo: a
+    transação inteira volta e nada é apagado.
+    """
+    r = _remessa(cur, id_transferencia, travar=True)
+    cur.execute(
+        """SELECT id_movimento_entrada, id_movimento_saida, id_movimento_perda
+             FROM transferencia_itens WHERE id_transferencia = %s ORDER BY id""",
+        (id_transferencia,))
+    movimentos = [m for row in cur.fetchall() for m in
+                  (row["id_movimento_entrada"], row["id_movimento_saida"], row["id_movimento_perda"]) if m]
+    # A perda do que não chegou aponta para a remessa pela origem, e pode não estar no item.
+    cur.execute("""SELECT id FROM estoque_movimentos WHERE origem_tipo = 'REMESSA' AND origem_id = %s""",
+                (id_transferencia,))
+    movimentos += [m["id"] for m in cur.fetchall() if m["id"] not in movimentos]
+    # ⚠️ O que ENTROU no destino tem de ainda estar lá: estornar o que já foi usado deixaria o
+    # saldo negativo (com trava, como no cancelar da lista de transferências).
+    cur.execute(
+        """SELECT m.id_unidade, m.id_local, m.id_produto, p.nome, l.nome AS local,
+                  sum(m.quantidade) AS quantidade
+             FROM estoque_movimentos m JOIN produtos p ON p.id = m.id_produto
+             JOIN locais_estoque l ON l.id = m.id_local
+            WHERE m.id = ANY(%s) AND m.quantidade > 0
+              AND NOT EXISTS (SELECT 1 FROM estoque_movimentos e WHERE e.id_estorno_de = m.id)
+            GROUP BY m.id_unidade, m.id_local, m.id_produto, p.nome, l.nome""", (movimentos,))
+    for e in [dict(x) for x in cur.fetchall()]:
+        cur.execute("""SELECT quantidade FROM estoque_saldos
+                        WHERE id_unidade = %s AND id_local = %s AND id_produto = %s FOR UPDATE""",
+                    (e["id_unidade"], e["id_local"], e["id_produto"]))
+        saldo = dec((cur.fetchone() or {}).get("quantidade"))
+        if saldo < dec(e["quantidade"]):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Parte de {e['nome']} já saiu de {e['local']} ({saldo:g} de "
+                       f"{dec(e['quantidade']):g}). Acerte o saldo antes de excluir a remessa.")
+    estornados = 0
+    for id_mov in movimentos:
+        cur.execute("SELECT 1 FROM estoque_movimentos WHERE id_estorno_de = %s", (id_mov,))
+        if cur.fetchone():
+            continue
+        motor.estornar(cur, id_mov, id_usuario,
+                               motivo=f"Remessa {id_transferencia} excluída")
+        estornados += 1
+    cur.execute(
+        """UPDATE transferencia_solicitacoes
+              SET status = 'ABERTA', atendida_em = NULL, id_usuario_atendimento = NULL,
+                  chave_atendimento = NULL, id_transferencia = NULL
+            WHERE id_transferencia = %s""", (id_transferencia,))
+    reabertas = cur.rowcount
+    cur.execute("DELETE FROM transferencias WHERE id = %s", (id_transferencia,))
+    return {"id": id_transferencia, "status_anterior": r["status"], "estornados": estornados,
+            "solicitacoes_reabertas": reabertas}
+
+
 def cancelar(cur, *, id_transferencia: int, id_usuario: int) -> dict:
     """Desiste da remessa. **Não estorna nada** — nada foi lançado."""
     r = _remessa(cur, id_transferencia, travar=True)

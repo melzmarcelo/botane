@@ -1046,3 +1046,28 @@ A busca dos saldos dispara uma carga por mudança e não havia trava: a resposta
   `em_transito_por_local`). A primeira versão das descrições dizia o contrário; o teste pegou.
 - Cobertura: `api/tests/smoke_mcp_remessas.py` (chama `mcp_ferramentas.chamar` dentro do processo, com o token
   do admin).
+
+## Excluir transferência, remessa e solicitação — só o programador (10/12/2026, 1.3.84, sem migração)
+
+🔑 Pedido do dono: *"para o usuario Marcelo Melz, que é o programador/administrador, poderia colocar um botão
+excluir nas transferencias/solicitação/remessa"* — testes feitos na produção (remessa 3 / solicitação 1).
+
+- 🔑 **A trava é `usuarios.programador`** (a da Liberação de telas, 180), não chave de papel:
+  `licenca.exigir_programador(cur, id, mensagem)` (ganhou a mensagem). A tela esconde para os outros
+  (`components/excluir-do-programador.tsx`), a API recusa com 403 de qualquer jeito.
+- 🔑 **O razão continua append-only: excluir ESTORNA e só depois apaga o registro.**
+  - `DELETE /transferencias/{id}` (`transferencias.excluir`): estorna saída, entrada e a perda do que não chegou
+    (pelos itens e por `origem_tipo='REMESSA'`), com o motivo "Remessa N excluída"; a solicitação que ela
+    atendeu volta a ABERTA; apaga a remessa (itens em cascata). ⚠️ Confere com trava se o que ENTROU ainda está
+    no destino; se já foi usado, 409 e nada muda.
+  - `DELETE /tarefas/transferencias/{id_envio}` (`tarefas.excluir_transferencia`, a lista de Estoque ▸
+    Transferências): exclui as remessas do envio pelo caminho acima, estorna as duas pontas da interna que
+    ainda não foi desfeita (`_desfazer_transferencia`, com a conferência de saldo) e apaga o `tarefa_envios`.
+  - `DELETE /solicitacoes/{id}`: solicitação não lança estoque; solta os ponteiros (a remessa dela FICA, e a
+    das pendências perde `id_solicitacao_origem`) e apaga.
+- Auditoria registra `excluir` / `excluir_transferencia` com o antes.
+- Telas: "excluir" na lista de Transferências (link vermelho), cartão "Excluir a remessa" em
+  `/transferencias/[id]` e "Excluir a solicitação" em `/estoque/solicitacoes/[id]`, que levam de volta à lista.
+- No ar, o Marcelo Melz (id 2) já tem `programador = true` (conferido por `quem_sou` em 10/12).
+- Cobertura: `smoke_solicitacoes.py` seção 8 e `verificar-solicitacoes.mjs` seção 5. ⚠️ No roteiro, o botão do
+  cartão e o da confirmação têm o MESMO texto: clicar dentro de `[role=dialog]`.

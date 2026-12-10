@@ -12,6 +12,7 @@ from database import get_cursor
 from models.estoque import RecebimentoRequest, RemessaCreate
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao, unidade_atual
+from services import licenca
 from services import transferencias as servico
 
 router = APIRouter(prefix="/transferencias", tags=["transferências"])
@@ -153,6 +154,27 @@ def receber(id_transferencia: int, body: RecebimentoRequest,
                           for f in feito["faltas"])
         return {**feito, "message": f"Remessa recebida. Lançado como perda o que não chegou: {falta}."}
     return {**feito, "message": "Remessa recebida e lançada no estoque."}
+
+
+@router.delete("/{id_transferencia}")
+def excluir(id_transferencia: int, ctx: Contexto = Depends(_ver)) -> dict:
+    """Só o programador (`usuarios.programador`): apaga a remessa de teste, estornando o que ela lançou."""
+    with get_cursor() as cur:
+        licenca.exigir_programador(cur, ctx.id_usuario, "Só o programador do sistema exclui remessas.")
+        r = servico.obter(cur, id_transferencia)
+        feito = servico.excluir(cur, id_transferencia=id_transferencia, id_usuario=ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "transferencia", id_transferencia, "excluir",
+                            antes={"status": r["status"], "origem": r["loja_origem"],
+                                   "destino": r["loja_destino"], "itens": len(r.get("itens") or [])},
+                            depois={"estornados": feito["estornados"]},
+                            id_unidade=r["id_unidade_origem"])
+    n = feito["estornados"]
+    partes = [f"Remessa {id_transferencia} excluída."]
+    if n:
+        partes.append(f"{n} movimento{'s' if n > 1 else ''} de estoque estornado{'s' if n > 1 else ''}.")
+    if feito["solicitacoes_reabertas"]:
+        partes.append("A solicitação dela voltou a aberta.")
+    return {**feito, "message": " ".join(partes)}
 
 
 @router.post("/{id_transferencia}/cancelar", status_code=201)

@@ -11,6 +11,7 @@ from database import get_cursor
 from models.solicitacoes import Atendimento, SolicitacaoCreate
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao, unidade_atual
+from services import licenca
 from services import solicitacoes as servico
 
 router = APIRouter(prefix="/solicitacoes", tags=["solicitações entre lojas"])
@@ -78,6 +79,17 @@ def atender(id_sol: int, body: Atendimento, ctx: Contexto = Depends(_atender)) -
             auditoria.registrar(cur, ctx.id_usuario, "transferencia", r["id_transferencia"], "enviar",
                                 depois={"solicitacao": id_sol}, id_unidade=s["id_unidade_fornecedora"])
     return r
+
+
+@router.delete("/{id_sol}")
+def excluir(id_sol: int, ctx: Contexto = Depends(_ver)) -> dict:
+    """Só o programador (`usuarios.programador`): apaga a solicitação de teste."""
+    with get_cursor() as cur:
+        licenca.exigir_programador(cur, ctx.id_usuario, "Só o programador do sistema exclui solicitações.")
+        r = servico.excluir(cur, id_sol=id_sol)
+        auditoria.registrar(cur, ctx.id_usuario, "solicitacao", id_sol, "excluir",
+                            antes={"status": r["status_anterior"]}, id_unidade=unidade_atual(cur, ctx))
+    return {**r, "message": f"Solicitação {id_sol} excluída."}
 
 
 @router.post("/{id_sol}/cancelar", status_code=201)

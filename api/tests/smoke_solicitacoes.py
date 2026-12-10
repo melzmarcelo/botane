@@ -233,6 +233,74 @@ chamar("POST", f"/solicitacoes/{s2['id']}/cancelar", {}, token=adm, unidade=F)
 st, _ = chamar("GET", "/solicitacoes")
 checar("sem login: 401", st == 401, st)
 
+# 🔑 10/12/2026, pedido do dono: o programador exclui transferência, remessa e solicitação de teste. O que foi
+# lançado é ESTORNADO (o razão continua append-only) e só o registro some.
+print("\n8. excluir (só o programador)")
+st, p2 = chamar("POST", "/papeis", {"nome": f"TRANSFERE {marca}",
+                                    "permissoes": ["estoque.solicitar", "estoque.transferencias"]}, token=adm)
+criados["papeis"].append(p2["id"])
+email2 = f"transfere.{marca}@exemplo.com.br"
+st, u2 = chamar("POST", "/usuarios", {"nome": "Transfere", "email": email2, "senha": SENHA,
+                                      "papeis": [{"id_papel": p2["id"]}]}, token=adm)
+criados["usuarios"].append(u2["id"])
+st, r = chamar("POST", "/auth/login", {"email": email2, "senha": SENHA})
+tecnico = r["access_token"]
+id_rem = at["id_transferencia"]
+st, r = chamar("DELETE", f"/transferencias/{id_rem}", token=tecnico, unidade=M)
+checar("quem transfere mas não é programador não exclui a remessa (403)",
+       st == 403 and "programador" in str(r.get("detail")), (st, r))
+st, r = chamar("DELETE", f"/solicitacoes/{sol['id']}", token=tecnico, unidade=M)
+checar("nem a solicitação (403)", st == 403, (st, r))
+
+st, r = chamar("POST", "/tarefas/transferir", {"chave": nova(), "id_local_destino": local["SECO"], "observacao": None,
+               "itens": [{"id_produto": prod["FARINHA"], "id_local_origem": local["CAMARA"], "quantidade": 1}]},
+               token=adm, unidade=M)
+checar("uma transferência interna para excluir", st in (200, 201) and saldo(prod["FARINHA"], local["SECO"]) == 1.0,
+       (st, r))
+st, hist = chamar("GET", "/tarefas/transferencias?limite=50", token=adm, unidade=M)
+envio = next((e for e in hist or [] if not e.get("outra_loja") and not e.get("desfeito_em")
+              and any(i.get("id_produto") == prod["FARINHA"] for i in e.get("itens", []))), None)
+checar("ela aparece na lista de transferências", envio is not None, hist[:2] if hist else hist)
+if envio:
+    st, r = chamar("DELETE", f"/tarefas/transferencias/{envio['id']}", token=tecnico, unidade=M)
+    checar("não programador não exclui a transferência (403)", st == 403, (st, r))
+    st, r = chamar("DELETE", f"/tarefas/transferencias/{envio['id']}", token=adm, unidade=M)
+    checar("o programador exclui: as duas pontas estornadas", st == 200 and r.get("estornados") == 2, (st, r))
+    checar("e a farinha volta à câmara",
+           saldo(prod["FARINHA"], local["CAMARA"]) == 5.0 and saldo(prod["FARINHA"], local["SECO"]) == 0.0)
+    st, hist = chamar("GET", "/tarefas/transferencias?limite=50", token=adm, unidade=M)
+    checar("e some da lista", not any(e["id"] == envio["id"] for e in hist or []))
+
+st, r = chamar("DELETE", f"/transferencias/{id_rem}", token=adm, unidade=M)
+checar("o programador exclui a remessa recebida: 8 movimentos estornados (4 itens, saída e entrada)",
+       st == 200 and r.get("estornados") == 8 and r.get("solicitacoes_reabertas") == 1, (st, r))
+checar("a filial fica sem o que tinha chegado",
+       saldo(prod["FARINHA"], destino) == 0.0 and saldo(prod["ACUCAR"], destino) == 0.0
+       and saldo(prod["SAL"], destino) == 0.0)
+checar("e a matriz recupera de cada local (farinha 10, açúcar: câmara 4, seco 6; sal 5)",
+       saldo(prod["ACUCAR"], local["CAMARA"]) == 4.0 and saldo(prod["ACUCAR"], local["SECO"]) == 6.0
+       and saldo(prod["SAL"], local["SECO"]) == 5.0 and saldo(prod["FARINHA"], local["CAMARA"]) == 10.0,
+       [saldo(prod["ACUCAR"], local["CAMARA"]), saldo(prod["ACUCAR"], local["SECO"]),
+        saldo(prod["SAL"], local["SECO"]), saldo(prod["FARINHA"], local["CAMARA"])])
+st, _ = chamar("GET", f"/transferencias/{id_rem}", token=adm, unidade=M)
+checar("a remessa não existe mais", st == 404, st)
+from database import get_cursor  # noqa: E402
+with get_cursor() as cur:
+    cur.execute("SELECT count(*) AS n FROM estoque_movimentos WHERE observacao = %s", (f"Remessa {id_rem} excluída",))
+    checar("o razão guarda os estornos, com o motivo", cur.fetchone()["n"] == 8)
+st, det = chamar("GET", f"/solicitacoes/{sol['id']}", token=adm, unidade=M)
+checar("a solicitação dela volta a aberta, sem remessa",
+       det.get("status") == "ABERTA" and det.get("id_transferencia") is None, det.get("status"))
+st, r = chamar("DELETE", f"/solicitacoes/{sol['id']}", token=adm, unidade=M)
+checar("o programador exclui a solicitação", st == 200, (st, r))
+st, _ = chamar("GET", f"/solicitacoes/{sol['id']}", token=adm, unidade=M)
+checar("ela não existe mais", st == 404, st)
+st, pend = chamar("GET", f"/solicitacoes/{at['id_pendencias']}", token=adm, unidade=M)
+checar("e a das pendências fica, sem apontar para ela",
+       st == 200 and pend.get("id_solicitacao_origem") is None, (st, pend.get("id_solicitacao_origem")))
+st, r = chamar("DELETE", f"/solicitacoes/{sol['id']}", token=adm, unidade=M)
+checar("excluir de novo: 404", st == 404, st)
+
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 for x in falhas:
     print("  -", x)

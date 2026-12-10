@@ -10,7 +10,7 @@ import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { plural, qtd } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
-import { cancelarTransferencia, imprimirRemessa, listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
+import { cancelarTransferencia, excluirTransferencia, imprimirRemessa, listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
 
 /**
  * Estoque ▸ Transferências.
@@ -38,7 +38,9 @@ function Situacao({ t }: { t: Transferencia }) {
 const cancelavel = (t: Transferencia) =>
   !t.desfeito_em && (!t.outra_loja || t.itens.some((i) => i.situacao === "EM_TRANSITO"));
 
-function Itens({ t, aoCancelar }: { t: Transferencia; aoCancelar?: (t: Transferencia) => void }) {
+function Itens({ t, aoCancelar, aoExcluir }: {
+  t: Transferencia; aoCancelar?: (t: Transferencia) => void; aoExcluir?: (t: Transferencia) => void;
+}) {
   return (
     <ul className="flex flex-col divide-y divide-linha text-[14px]" data-itens-transferencia={t.id}>
       {t.itens.map((i, k) => (
@@ -52,7 +54,7 @@ function Itens({ t, aoCancelar }: { t: Transferencia; aoCancelar?: (t: Transfere
         </li>
       ))}
       {t.observacao && <li className="py-1.5 text-[13.5px] text-suave">Observação: {t.observacao}</li>}
-      {(!!t.remessas.length || (aoCancelar && cancelavel(t))) && (
+      {(!!t.remessas.length || (aoCancelar && cancelavel(t)) || aoExcluir) && (
         <li className="flex flex-wrap gap-x-4 gap-y-1 py-1.5 text-[13.5px]">
           {t.remessas.map((r) => (
             <Fragment key={r}>
@@ -69,6 +71,13 @@ function Itens({ t, aoCancelar }: { t: Transferencia; aoCancelar?: (t: Transfere
               cancelar
             </button>
           )}
+          {/* 10/12/2026: só o programador (testes na produção). */}
+          {aoExcluir && (
+            <button type="button" className="link-acao link-acao-erro" data-excluir-transferencia={t.id}
+                    onClick={(e) => { e.stopPropagation(); aoExcluir(t); }}>
+              excluir
+            </button>
+          )}
         </li>
       )}
     </ul>
@@ -76,7 +85,7 @@ function Itens({ t, aoCancelar }: { t: Transferencia; aoCancelar?: (t: Transfere
 }
 
 export default function PaginaTransferencias() {
-  const { pode } = useSessao();
+  const { pode, eu } = useSessao();
   const [de, setDe] = useEstadoNaUrl<string>("de", "");
   const [ate, setAte] = useEstadoNaUrl<string>("ate", "");
   const [lista, setLista] = useState<Transferencia[] | null>(null);
@@ -110,6 +119,21 @@ export default function PaginaTransferencias() {
   const [cancelando, setCancelando] = useState<Transferencia | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const podeCancelar = pode("estoque.transferencias");
+  const [excluindo, setExcluindo] = useState<Transferencia | null>(null);
+  const aoExcluir = eu?.programador ? setExcluindo : undefined;
+  async function excluir() {
+    if (!excluindo) return;
+    setOcupado(true);
+    try {
+      aviso.sucesso((await excluirTransferencia(excluindo.id)).message);
+      setExcluindo(null);
+      await carregar();
+    } catch (e) {
+      aviso.erro(e instanceof Error ? e.message : "Não foi possível excluir");
+    } finally {
+      setOcupado(false);
+    }
+  }
   async function cancelar() {
     if (!cancelando) return;
     setOcupado(true);
@@ -191,7 +215,7 @@ export default function PaginaTransferencias() {
                       {aberta === t.id && (
                         <tr>
                           <td colSpan={5} className="bg-fundo">
-                            <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} />
+                            <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} aoExcluir={aoExcluir} />
                           </td>
                         </tr>
                       )}
@@ -216,7 +240,7 @@ export default function PaginaTransferencias() {
                   </button>
                   {aberta === t.id && (
                     <div className="mt-2 border-t border-linha pt-1">
-                      <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} />
+                      <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} aoExcluir={aoExcluir} />
                     </div>
                   )}
                 </li>
@@ -226,6 +250,18 @@ export default function PaginaTransferencias() {
         )}
         <Paginacao p={pag} rotulo="transferências" />
       </Cartao>
+
+      {excluindo && (
+        <Confirmacao titulo="Excluir a transferência?" rotuloConfirmar="Excluir a transferência" perigo
+                     ocupado={ocupado} aoCancelar={() => setExcluindo(null)} aoConfirmar={() => void excluir()}>
+          <p>
+            Só o programador vê esta opção, para tirar testes. O que ela lançou e ainda não foi desfeito é estornado
+            {excluindo.outra_loja ? " (e a remessa é apagada)" : " (os produtos voltam ao local de onde saíram)"}, e a
+            transferência some da lista.
+          </p>
+          <p className="mt-2 text-[13.5px] text-suave">Não tem volta: a auditoria guarda quem excluiu.</p>
+        </Confirmacao>
+      )}
 
       {cancelando && (
         <Confirmacao titulo="Cancelar a transferência?" rotuloConfirmar="Cancelar a transferência" perigo

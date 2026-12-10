@@ -617,6 +617,39 @@ def cancelar_transferencia(cur, ctx, id_unidade: int, id_envio: int) -> dict:
     return {"id": id_envio, "referencias": ref, "message": mensagem}
 
 
+def excluir_transferencia(cur, ctx, id_unidade: int, id_envio: int) -> dict:
+    """APAGA uma transferência da lista — só o programador (pedido do dono, 10/12/2026: testes na produção).
+
+    🔑 O razão continua append-only: o que ainda não foi desfeito é ESTORNADO (interna: as duas
+    pontas; remessa: `transferencias.excluir`, que estorna o que ela lançou e apaga a remessa), e
+    só então o envio sai da lista.
+    """
+    cur.execute("""SELECT * FROM tarefa_envios WHERE id = %s AND id_unidade = %s AND tipo = %s FOR UPDATE""",
+                (id_envio, id_unidade, TRANSFERENCIA))
+    envio = cur.fetchone()
+    if not envio:
+        raise HTTPException(status_code=404, detail="Transferência não encontrada nesta loja.")
+    ref = envio["referencias"] or {}
+    estornados, remessas = 0, 0
+    for id_remessa in sorted(ref.get("remessas") or []):
+        cur.execute("SELECT 1 FROM transferencias WHERE id = %s", (id_remessa,))
+        if cur.fetchone():
+            estornados += transferencias.excluir(cur, id_transferencia=id_remessa,
+                                                 id_usuario=ctx.id_usuario)["estornados"]
+            remessas += 1
+    movimentos = ref.get("movimentos") or []
+    if movimentos and not envio["desfeito_em"]:
+        cur.execute("SELECT id_estorno_de FROM estoque_movimentos WHERE id_estorno_de = ANY(%s)",
+                    ([m["entrada"] for m in movimentos],))
+        ja = {r["id_estorno_de"] for r in cur.fetchall()}
+        pendentes = [m for m in movimentos if m["entrada"] not in ja]
+        if pendentes:
+            _desfazer_transferencia(cur, ctx, pendentes, "Transferência excluída")
+            estornados += 2 * len(pendentes)
+    cur.execute("DELETE FROM tarefa_envios WHERE id = %s", (id_envio,))
+    return {"id": id_envio, "referencias": ref, "estornados": estornados, "remessas": remessas}
+
+
 def _desfazer_producao(cur, ctx, id_unidade: int, ref: dict, motivo: str) -> str:
     # ⚠️ Com etiqueta impressa existe um pote na câmara dizendo que a produção aconteceu.
     cur.execute("SELECT 1 FROM etiquetas WHERE id_producao = %s LIMIT 1", (ref["id_producao"],))

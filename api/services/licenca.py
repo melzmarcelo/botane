@@ -37,11 +37,11 @@ def eh_programador(cur, id_usuario: int) -> bool:
     return bool(r and r["programador"])
 
 
-def exigir_programador(cur, id_usuario: int) -> None:
+def exigir_programador(cur, id_usuario: int,
+                       mensagem: str = "Só o programador do sistema libera as telas.") -> None:
     """⚠️ Não é chave de papel: nenhum administrador da casa se dá isto pela tela de Papéis."""
     if not eh_programador(cur, id_usuario):
-        raise HTTPException(status_code=403,
-                            detail="Só o programador do sistema libera as telas.")
+        raise HTTPException(status_code=403, detail=mensagem)
 
 
 def situacao(cur) -> dict:

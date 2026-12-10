@@ -51,6 +51,9 @@ export const atenderSolicitacao = (id: number, corpo: {
 }) => api.post<{ id_transferencia: number; id_pendencias: number | null; pendentes: number; message: string }>(
   `/solicitacoes/${id}/atender`, corpo);
 
+/** 10/12/2026: só o programador — apaga a solicitação de teste (a remessa dela fica). */
+export const excluirSolicitacao = (id: number) => api.delete<{ message: string }>(`/solicitacoes/${id}`);
+
 export const cancelarSolicitacao = (id: number) =>
   api.post<{ message: string }>(`/solicitacoes/${id}/cancelar`, {});
 
