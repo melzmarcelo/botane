@@ -283,6 +283,14 @@ export default function PaginaOrdemDeCompra() {
       <CabecalhoTela
         caminho="Compras › Ordem de compra"
         titulo="Pedir insumo para compra"
+        // 🔑 10/12/2026, pedido do dono: o texto vai para trás do "saber mais", como nas outras telas (era aberto
+        // desde 23/11).
+        explica={<span id="ordem-explica">
+          Acabou ou está acabando alguma coisa? Peça aqui. O pedido passa pela{" "}
+          <strong className="text-tinta">aprovação</strong>; aprovado, quem compra recebe, compra e
+          marca como <strong className="text-tinta">comprado</strong>: você acompanha tudo nesta
+          tela. Marcar não mexe no estoque; a mercadoria entra quando a nota é lançada.
+        </span>}
         acoes={
           <div className="flex flex-wrap gap-2">
             {podePedir && (
@@ -301,14 +309,6 @@ export default function PaginaOrdemDeCompra() {
           </div>
         }
       >
-        {/* 🔑 Aberta, e não atrás de "saber mais" (o padrão de 15/09): é a tela que a equipe
-            inteira usa, e o modelo do dono a mostra à vista. */}
-        <p className="prosa mt-2 max-w-[38rem] text-[15px] text-suave" id="ordem-explica">
-          Acabou ou está acabando alguma coisa? Peça aqui. O pedido passa pela{" "}
-          <strong className="text-tinta">aprovação</strong>; aprovado, quem compra recebe, compra e
-          marca como <strong className="text-tinta">comprado</strong>: você acompanha tudo nesta
-          tela. Marcar não mexe no estoque; a mercadoria entra quando a nota é lançada.
-        </p>
       </CabecalhoTela>
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -331,7 +331,9 @@ export default function PaginaOrdemDeCompra() {
         </ol>
       )}
 
-      {aberta && podePedir && (
+      {/* 🔑 Em TODAS as abas (10/12/2026, pedido do dono): só nas abertas, ao escolher Comprados ou Recusados o quadro
+          sumia e a lista subia para o lugar dele — a tela pulava debaixo do dedo. */}
+      {podePedir && (
         <section className="cartao flex flex-col gap-4 p-5">
           <div role="group" aria-label="Jeito de pedir" id="ordem-modo"
                className="flex w-fit gap-1 rounded-lg border border-linha bg-superficie p-1">

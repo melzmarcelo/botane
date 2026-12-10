@@ -848,3 +848,7 @@ pedido (necessário solicitar novamente), pedido incorreto"*.
   `#ordem-selecionar-todos` na barra da lista, onde há caixinhas (Aguardando para quem aprova, A comprar para quem
   compra). Marca a PÁGINA (a lista é paginada), fica no meio-termo com parte marcada. Os botões "Aprovar N"/"Recusar
   N"/"Marcar N como comprado" já existiam. Coberto em `verificar-ordens-compra`.
+- **Saber mais + quadro fixo** (10/12/2026, 1.3.91, pedido do dono): a frase da ordem de compra foi para o
+  `explica` do CabecalhoTela (atrás do "saber mais"; antes era aberta de propósito, desde 23/11). E o quadro de incluir
+  produtos aparece em TODAS as abas (era só nas abertas): ao escolher Comprados/Recusados o quadro sumia e a lista
+  subia — a tela pulava. Medido: as abas ficam na mesma altura nas quatro.
