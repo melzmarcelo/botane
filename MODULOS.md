@@ -66,10 +66,10 @@ faria a produção de ontem mudar de valor sozinha.
 
 Notas de entrada (XML, digitação, conciliação e lançamento no razão), a ordem de compra e o recebimento de notas.
 
-- **Rotas:** `notas.py`, `ordens_compra.py`, `recebimentos.py`
+- **Rotas:** `notas.py`, `ordens_compra.py`, `recebimentos.py`, `compras_painel.py` (o painel, 10/12/2026)
 - **Serviços:** `nfe_xml.py`, `ean_das_notas.py`, `notas_lote.py` (lançar as conciliadas de uma vez, com prévia), `ordens_compra.py`, `recebimentos.py` (suíte `smoke_recebimentos.py`)
 - **Nota RECEBIDA** (migração 168): `POST`/`DELETE /notas/{id}/receber`, com o nome de quem recebeu; suíte `smoke_nota_recebida.py`
-- **Telas:** `compras/`, `compras/[id]/`, `compras/nova/`, `compras/ordens/` (pedir por lista é o padrão — `por-lista.tsx`, `?modo=item` para um por vez; janela de sugestões do mínimo, `?sugestoes=1`; roteiro `verificar-ordens-compra.mjs`; a leitura da lista em `services/ordens_compra_lista.py`, suíte `smoke_ordem_lista.py`), `compras/recebimentos/` (roteiro `verificar-recebimentos.mjs`)
+- **Telas:** `compras/painel/` (variações de preço de compra por produto/fornecedor/categoria — serviço `compras_painel.py`, suíte `smoke_compras_painel.py`, roteiro `verificar-compras-painel.mjs`), `compras/`, `compras/[id]/`, `compras/nova/`, `compras/ordens/` (pedir por lista é o padrão — `por-lista.tsx`, `?modo=item` para um por vez; janela de sugestões do mínimo, `?sugestoes=1`; roteiro `verificar-ordens-compra.mjs`; a leitura da lista em `services/ordens_compra_lista.py`, suíte `smoke_ordem_lista.py`), `compras/recebimentos/` (roteiro `verificar-recebimentos.mjs`)
 - **Permissões:** `compras.notas`, `compras.conciliar`, `compras.lancar`, `compras.ordem_solicitar`, `compras.ordem_ver_todos`, `compras.ordem_aprovar`, `compras.ordem_comprar`, `compras.receber`
 
 ⚠️ **A nota só vira estoque no LANÇAMENTO**, não na importação: o XML entra como

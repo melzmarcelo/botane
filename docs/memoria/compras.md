@@ -852,3 +852,21 @@ pedido (necessário solicitar novamente), pedido incorreto"*.
   `explica` do CabecalhoTela (atrás do "saber mais"; antes era aberta de propósito, desde 23/11). E o quadro de incluir
   produtos aparece em TODAS as abas (era só nas abertas): ao escolher Comprados/Recusados o quadro sumia e a lista
   subia — a tela pulava. Medido: as abas ficam na mesma altura nas quatro.
+
+## Painel de compras — variações de preço de compra (10/12/2026, 1.3.92, sem migração)
+
+Pedido do dono: *"hoje so temos o que o custo subiu dentro do CMV, que acompanha a configuração de periodo, podemos ter
+um painel dentro do compras e podemos inicar com esta informação. um filtro de periodo, conforme o padrão. por produto,
+fornecedor, categoria. e apresentar as variações de preço de compra"*.
+- Tela `compras/painel/` (menu Compras › Painel, chave `compras.notas` ou `cmv.relatorios`); rota
+  `GET /compras-painel/precos` (+ `/precos/{id_produto}`, a série); conta em `services/compras_painel.py`.
+- 🔑 **"Antes" = a última compra ANTERIOR ao período** (ou a primeira dentro dele, sem anterior — `antes_no_periodo`).
+  O "O que subiu de preço" do CMV (`relatorios.evolucao_de_preco`) compara primeiro × último DENTRO do período e exige
+  2 compras: o insumo de compra mensal nunca aparecia lá. Os dois convivem; o do CMV ficou como estava.
+- 🔑 Impacto = (último − antes) × qtd do período; grupos com variação ponderada = Σimpacto / Σ(antes × qtd).
+- ⚠️ Por FORNECEDOR, a comparação é do par produto×fornecedor (trocar de fornecedor não vira aumento de ninguém);
+  com filtro de fornecedor, o "antes" é o daquele fornecedor. Por categoria, soma das linhas de produto.
+- Período pelo padrão (AtalhosDeData): sem data na URL, o mês corrente; "Todos" = `de=2000-01-01` (o par vazio já é o
+  mês). As opções de categoria/fornecedor saem do período ANTES dos filtros (senão escolher um esvaziaria a lista).
+- Só loja atual (sem Ver loja/rede por ora). Sem relatório/impressão ainda — se pedirem, sai da mesma conta.
+- Cobertura: `smoke_compras_painel.py` (35, cenário próprio no ano 2031, apaga ao fim) e `verificar-compras-painel.mjs` (12).

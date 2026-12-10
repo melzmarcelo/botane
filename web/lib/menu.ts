@@ -85,6 +85,8 @@ export const MENU: GrupoMenu[] = [
     grupo: "Compras",
     icone: "nota",
     itens: [
+      // 🔑 Painel de compras (10/12/2026): começa pelas variações de preço de compra.
+      { href: "/compras/painel", nome: "Painel", icone: "grafico", chave: ["compras.notas", "cmv.relatorios"] },
       { href: "/compras", nome: "Notas de entrada", icone: "nota", chave: "compras.notas" },
       // 🔑 Recebimento de notas (162, 24/11/2026): quem recebeu, e se a nota chegou ao sistema.
       { href: "/compras/recebimentos", nome: "Recebimento de notas", icone: "nota",
