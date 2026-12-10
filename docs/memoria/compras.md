@@ -831,3 +831,16 @@ demais botões colocar dentro do botão Mais"*. "Sincronizar com o Omie" virou o
 de compras" saiu do Mais; Importar XML, Digitar nota, Lançar as conciliadas, itens em cadastro arquivado, Reconciliar
 e Vincular fornecedores foram para o Mais. ⚠️ Isso desfaz a decisão antiga "o lote fica sempre à vista para quem
 lança" — por pedido do dono. O `<input type=file>` do XML continua fora do menu (o botão do menu só o aciona).
+
+## Recusar com motivo PRÉ-LISTADO (10/12/2026, 1.3.90, sem migração)
+
+Pedido do dono: *"quando rejeitar uma ordem de compra - solicitar motivo já pre listados ex: já tem em estoque, adiar
+pedido (necessário solicitar novamente), pedido incorreto"*.
+- `ordens_compra.MOTIVOS_RECUSA` (TEM_ESTOQUE, ADIAR, INCORRETO, OUTRO) é a fonte única; a tela lê de
+  `GET /ordens-compra/motivos-recusa`. `POST /recusar` recebe `motivo_codigo` (obrigatório) + `motivo` (complemento;
+  obrigatório só em OUTRO). `texto_do_motivo` monta o que se grava em `motivo_recusa`: "Já tem em estoque: no freezer
+  2" — sem coluna nova, a aba Recusados e o relatório leem como sempre.
+- ⚠️ Recusar SEM motivo deixou de valer (era opcional): 422. Página antiga em cache que mande só `motivo` (texto) vale
+  como Outro.
+- Auditoria grava o texto e o código. Tela: rádios `[data-motivo-recusa]` + "Complemento"/"Qual motivo".
+- Cobertura: `smoke_ordens_compra` 5b, `verificar-ordens-compra` (motivos na janela).

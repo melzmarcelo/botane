@@ -91,5 +91,8 @@ class OrdemAprovarRequest(BaseModel):
 
 class OrdemRecusarRequest(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
-    # Opcional, mas é o que quem pediu lê na aba Recusados.
+    # 🔑 10/12/2026, pedido do dono: o motivo é ESCOLHIDO entre os pré-listados (`MOTIVOS_RECUSA`), obrigatório.
+    # Sem código e com texto (página antiga em cache) vale como "Outro".
+    motivo_codigo: str | None = Field(default=None, max_length=20)
+    # O complemento (obrigatório só em "Outro"). É o que quem pediu lê na aba Recusados, junto do motivo.
     motivo: str | None = Field(default=None, max_length=300)

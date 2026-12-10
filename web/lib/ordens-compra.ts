@@ -205,8 +205,12 @@ export const marcarComprado = (
 export const aprovarPedidos = (ids: number[]) =>
   api.post<RespostaLote>("/ordens-compra/aprovar", { ids });
 
-export const recusarPedidos = (ids: number[], motivo: string | null) =>
-  api.post<RespostaLote>("/ordens-compra/recusar", { ids, motivo });
+/** 10/12/2026: o motivo da recusa é escolhido entre os pré-listados (a lista vem do servidor). */
+export type MotivoRecusa = { codigo: string; nome: string };
+export const motivosRecusa = () => api.get<MotivoRecusa[]>("/ordens-compra/motivos-recusa");
+
+export const recusarPedidos = (ids: number[], motivoCodigo: string, motivo: string | null) =>
+  api.post<RespostaLote>("/ordens-compra/recusar", { ids, motivo_codigo: motivoCodigo, motivo });
 
 export const voltarParaLista = (ids: number[]) =>
   api.post<RespostaLote>("/ordens-compra/voltar", { ids });

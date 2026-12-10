@@ -320,11 +320,23 @@ if tk:
            s == 201 and not r["somado"] and r["status"] == "A_COMPRAR", (s, r))
     s, _ = api("POST", f"/ordens-compra/{r['id']}/cancelar", {})
 
-    s, r = api("POST", "/ordens-compra/recusar", {"ids": [id_extra], "motivo": "tem no freezer 2"})
+    # 🔑 10/12/2026: o motivo é escolhido entre os pré-listados, obrigatório.
+    s, mot = api("GET", "/ordens-compra/motivos-recusa")
+    checar("os motivos pré-listados", s == 200 and [m["codigo"] for m in mot] == ["TEM_ESTOQUE", "ADIAR", "INCORRETO", "OUTRO"]
+           and mot[0]["nome"] == "Já tem em estoque", mot)
+    s, r = api("POST", "/ordens-compra/recusar", {"ids": [id_extra]})
+    checar("recusar sem motivo: 422", s == 422 and "motivo" in str(r.get("detail")), (s, r))
+    s, r = api("POST", "/ordens-compra/recusar", {"ids": [id_extra], "motivo_codigo": "OUTRO"})
+    checar("Outro sem escrever qual: 422", s == 422, (s, r))
+    s, r = api("POST", "/ordens-compra/recusar", {"ids": [id_extra], "motivo_codigo": "XYZ"})
+    checar("motivo que não existe: 422", s == 422, (s, r))
+    checar("e nada foi recusado", linha(id_extra, "AGUARDANDO") is not None)
+    s, r = api("POST", "/ordens-compra/recusar", {"ids": [id_extra], "motivo_codigo": "TEM_ESTOQUE",
+                                                  "motivo": "tem no freezer 2"})
     checar("o administrador recusa com motivo", s == 201, (s, r))
     l = linha(id_extra, "RECUSADO")
-    checar("recusado vai para Recusados, com motivo e quem recusou",
-           l and l["motivo_recusa"] == "tem no freezer 2" and l["recusado_por_nome"], l)
+    checar("recusado vai para Recusados, com o motivo escolhido + complemento e quem recusou",
+           l and l["motivo_recusa"] == "Já tem em estoque: tem no freezer 2" and l["recusado_por_nome"], l)
     checar("e sai de Aguardando", linha(id_extra, "AGUARDANDO") is None)
     s, r = api("POST", f"/ordens-compra/{id_extra}/cancelar", {}, tk=tk)
     checar("recusado não se cancela: 409", s == 409 and "recusado" in r["detail"], (s, r))
@@ -339,8 +351,10 @@ if tk:
     s, r = api("POST", "/ordens-compra/aprovar", {"ids": [a2["id"], 999999999]})
     checar("aprovar lote com item inexistente: 404", s == 404, s)
     checar("e nada foi aprovado (tudo ou nada)", linha(a2["id"], "AGUARDANDO") is not None)
-    s, r = api("POST", "/ordens-compra/recusar", {"ids": [a2["id"]]})
-    checar("recusar sem motivo também vale", s == 201 and linha(a2["id"], "RECUSADO") is not None, (s, r))
+    s, r = api("POST", "/ordens-compra/recusar", {"ids": [a2["id"]], "motivo_codigo": "ADIAR"})
+    l = linha(a2["id"], "RECUSADO")
+    checar("só o motivo, sem complemento", s == 201 and l
+           and l["motivo_recusa"] == "Adiar o pedido — solicite novamente depois", (s, l))
 
     s, r = api("POST", "/ordens-compra/lote", {"itens": [
         {"descricao_livre": f"Lote cozinha {marca}", "quantidade": 2, "um": "UN"}]}, tk=tk)

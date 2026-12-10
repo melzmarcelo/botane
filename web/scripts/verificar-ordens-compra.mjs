@@ -298,7 +298,11 @@ try {
   checar("aprovado, sai de Aguardando", !(await p.$(`li[data-ordem-item="${aguarda.id}"]`)));
 
   await clicar(p, `li[data-ordem-item="${recusar.id}"] [data-acao="recusar"]`);
-  await p.waitForSelector("#ordem-motivo-recusa", { timeout: 10000 }).catch(() => {});
+  // 🔑 10/12/2026: o motivo é escolhido entre os pré-listados.
+  await p.waitForSelector('[data-motivo-recusa="TEM_ESTOQUE"]', { timeout: 10000 }).catch(() => {});
+  const motivosTela = await p.$$eval("[data-motivo-recusa]", (xs) => xs.map((x) => x.value)).catch(() => []);
+  checar("a recusa oferece os motivos pré-listados", motivosTela.join() === "TEM_ESTOQUE,ADIAR,INCORRETO,OUTRO", motivosTela);
+  await p.click('[data-motivo-recusa="TEM_ESTOQUE"]');
   await p.type("#ordem-motivo-recusa", "tem no freezer 2");
   await p.evaluate(() => {
     const b = [...document.querySelectorAll("button")]

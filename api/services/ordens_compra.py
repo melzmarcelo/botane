@@ -568,9 +568,37 @@ def aprovar(cur, id_unidade: int, id_usuario: int, ids: list[int]) -> dict:
                        else f"{n} pedidos aprovados: estão em A comprar."}
 
 
+# 🔑 Os motivos de recusa (10/12/2026, pedido do dono: "solicitar motivo já pre listados ex: já tem em estoque, adiar
+# pedido (necessário solicitar novamente), pedido incorreto"). Fonte ÚNICA: a tela lê de GET /motivos-recusa.
+# ⚠️ O que se grava é o TEXTO em `motivo_recusa` ("Já tem em estoque: no freezer 2") — é o que a aba Recusados, o
+# relatório e quem pediu já leem; sem coluna nova nem migração.
+MOTIVOS_RECUSA = {
+    "TEM_ESTOQUE": "Já tem em estoque",
+    "ADIAR": "Adiar o pedido — solicite novamente depois",
+    "INCORRETO": "Pedido incorreto",
+    "OUTRO": "Outro motivo",
+}
+
+
+def texto_do_motivo(codigo: str | None, complemento: str | None) -> str:
+    """O texto gravado: o motivo escolhido e, se houver, o complemento. "Outro" exige o complemento."""
+    extra = _texto(complemento)
+    if not codigo:
+        if not extra:
+            raise HTTPException(status_code=422, detail="Escolha o motivo da recusa.")
+        return extra   # página antiga, só com o texto: vale como "Outro"
+    if codigo not in MOTIVOS_RECUSA:
+        raise HTTPException(status_code=422, detail="Motivo de recusa que não existe.")
+    if codigo == "OUTRO":
+        if not extra:
+            raise HTTPException(status_code=422, detail="Em “Outro motivo”, escreva qual é.")
+        return extra
+    return f"{MOTIVOS_RECUSA[codigo]}: {extra}" if extra else MOTIVOS_RECUSA[codigo]
+
+
 def recusar(cur, id_unidade: int, id_usuario: int, ids: list[int], motivo: str | None) -> dict:
     """🔑 Recusado é situação própria, não cancelado: quem pediu vê na aba Recusados, e o
-    motivo junto. Nada se apaga."""
+    motivo junto. Nada se apaga. `motivo` já vem pronto de `texto_do_motivo`."""
     linhas = _travar_varios(cur, id_unidade, ids)
     for linha in linhas:
         _exigir_aberto(cur, linha, (AGUARDANDO,))

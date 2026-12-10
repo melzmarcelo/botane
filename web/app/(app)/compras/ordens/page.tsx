@@ -17,7 +17,7 @@ import {
   aprovarPedidos,
   cancelarItem,
   FILTRO_COMPRADOS,
-  listarOrdens, solicitantesOrdens,
+  listarOrdens, motivosRecusa, solicitantesOrdens, type MotivoRecusa,
   OrdemItem,
   recusarPedidos,
   resumoOrdens,
@@ -132,6 +132,9 @@ export default function PaginaOrdemDeCompra() {
   const [contagem, setContagem] = useState<{ a_comprar: number; aguardando: number } | null>(null);
   const [recusando, setRecusando] = useState<OrdemItem[] | null>(null);
   const [motivo, setMotivo] = useState("");
+  // 🔑 10/12/2026, pedido do dono: o motivo da recusa é escolhido entre os pré-listados.
+  const [motivoCodigo, setMotivoCodigo] = useState("");
+  const [motivos, setMotivos] = useState<MotivoRecusa[]>([]);
   const [erro, setErro] = useState("");
   const [marcados, setMarcados] = useState<Set<number>>(new Set());
   const [comprando, setComprando] = useState<OrdemItem[] | null>(null);
@@ -209,14 +212,21 @@ export default function PaginaOrdemDeCompra() {
     }
   }
 
+  useEffect(() => {
+    if (recusando && !motivos.length) motivosRecusa().then(setMotivos).catch(() => setMotivos([]));
+  }, [recusando, motivos.length]);
+
   async function recusar() {
     if (!recusando) return;
+    if (!motivoCodigo) { aviso.erro("Escolha o motivo da recusa."); return; }
+    if (motivoCodigo === "OUTRO" && !motivo.trim()) { aviso.erro("Em “Outro motivo”, escreva qual é."); return; }
     setOcupado(true);
     try {
-      const r = await recusarPedidos(recusando.map((i) => i.id), motivo.trim() || null);
+      const r = await recusarPedidos(recusando.map((i) => i.id), motivoCodigo, motivo.trim() || null);
       aviso.sucesso(r.message);
       setRecusando(null);
       setMotivo("");
+      setMotivoCodigo("");
       await carregar();
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível recusar");
@@ -601,17 +611,30 @@ export default function PaginaOrdemDeCompra() {
         <Confirmacao titulo={recusando.length === 1 ? "Recusar este pedido?" : `Recusar ${recusando.length} pedidos?`}
                      rotuloConfirmar="Recusar" rotuloCancelar="Voltar" perigo ocupado={ocupado}
                      aoConfirmar={() => void recusar()}
-                     aoCancelar={() => { setRecusando(null); setMotivo(""); }}>
+                     aoCancelar={() => { setRecusando(null); setMotivo(""); setMotivoCodigo(""); }}>
           <p>
             {recusando.length === 1
               ? `${recusando[0].item}, ${qtd(recusando[0].quantidade)} ${recusando[0].um}, não vai para a compra.`
               : "Eles não vão para a compra."}{" "}
             Quem pediu vê a recusa na aba Recusados.
           </p>
+          <fieldset className="mt-3" id="ordem-motivos-recusa">
+            <legend className="rotulo-campo">Motivo</legend>
+            <div className="mt-1.5 flex flex-col gap-1.5">
+              {!motivos.length && <span className="text-[13px] text-suave">Carregando os motivos…</span>}
+              {motivos.map((m) => (
+                <label key={m.codigo} className="flex cursor-pointer items-center gap-2 text-[14.5px]">
+                  <input type="radio" name="ordem-motivo" value={m.codigo} data-motivo-recusa={m.codigo}
+                         checked={motivoCodigo === m.codigo} onChange={() => setMotivoCodigo(m.codigo)} />
+                  {m.nome}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="mt-3">
-            <Campo rotulo="Motivo" opcional>
+            <Campo rotulo={motivoCodigo === "OUTRO" ? "Qual motivo" : "Complemento"} opcional={motivoCodigo !== "OUTRO"}>
               <textarea className="campo min-h-[4rem]" id="ordem-motivo-recusa" maxLength={300} rows={2}
-                        placeholder="Ex.: ainda tem no estoque do freezer 2"
+                        placeholder={motivoCodigo === "TEM_ESTOQUE" ? "Ex.: no freezer 2" : "Ex.: comprar só na semana que vem"}
                         value={motivo} onChange={(e) => setMotivo(e.target.value)} />
             </Campo>
           </div>

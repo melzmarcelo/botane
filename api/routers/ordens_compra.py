@@ -177,11 +177,19 @@ def aprovar(body: OrdemAprovarRequest, ctx: Contexto = Depends(_aprovar)) -> dic
 def recusar(body: OrdemRecusarRequest, ctx: Contexto = Depends(_aprovar)) -> dict:
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
-        r = servico.recusar(cur, id_unidade, ctx.id_usuario, body.ids, body.motivo)
+        motivo = servico.texto_do_motivo(body.motivo_codigo, body.motivo)
+        r = servico.recusar(cur, id_unidade, ctx.id_usuario, body.ids, motivo)
         for id_item in r["ids"]:
             auditoria.registrar(cur, ctx.id_usuario, "ordem_compra", id_item, "recusar",
-                                depois={"motivo": body.motivo}, id_unidade=id_unidade)
+                                depois={"motivo": motivo, "motivo_codigo": body.motivo_codigo},
+                                id_unidade=id_unidade)
     return r
+
+
+@router.get("/motivos-recusa")
+def motivos_recusa(ctx: Contexto = Depends(_ver)) -> list[dict]:
+    """Os motivos pré-listados da recusa (10/12/2026), na ordem da tela."""
+    return [{"codigo": k, "nome": v} for k, v in servico.MOTIVOS_RECUSA.items()]
 
 
 @router.put("/{id_item}")
