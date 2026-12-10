@@ -88,7 +88,8 @@ MODELOS: dict[str, dict] = {
                              "Confira o pagamento na emissão de vales do sistema."},
     "mensagem_recebida": {"modelo": "botane_loja_mensagem_recebida", "variaveis": ["loja", "cliente"],
                           "texto": "Mensagem de cliente no número de avisos da loja {{1}}: {{2}} escreveu. "
-                                   "Veja em WhatsApp, aba Envios, e responda pelo número de atendimento."},
+                                   "Veja em Notificações, aba Recebidos, e responda pelo número de atendimento."},
+    # ⚠️ (10/12/2026) Texto editado na Meta: a tela WhatsApp virou Notificações (1.3.69) e as recebidas têm aba própria.
     "gondolas.ruptura": {"modelo": "botane_loja_gondola",
                          "texto": _ALERTA + "produto(s) estão com a gôndola vazia ou no ponto de reposição. Faça a "
                                             "reposição pelo sistema."},
