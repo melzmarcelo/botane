@@ -15,11 +15,14 @@ import { plural } from "@/lib/numeros";
 /**
  * Imprimir (ex-"Baixar") deixou de ser um clique cego.
  *
- * 🔑 **"Imprimir", e o PDF abre numa ABA** (pedido do dono, 28/10/2026: *"hoje
- * utilizamos a palavra Baixar em botão de relatório … seja considerado o termo
- * Imprimir"*). O PDF vai para uma aba nova (`api.abrir`) — de lá se imprime ou se
- * salva; a planilha continua sendo arquivo ("Gerar planilha"), porque planilha não se
- * imprime, se confere no Excel.
+ * 🔑 **"Imprimir"** (pedido do dono, 28/10/2026: *"hoje utilizamos a palavra Baixar em botão
+ * de relatório … seja considerado o termo Imprimir"*).
+ * 🔑 **O PDF sai como ARQUIVO, com o nome do relatório** (pedido do dono, 11/12/2026: *"tivemos
+ * um problema com o nome do relatório também, onde ele parece um link que foi enviado ao cliente.
+ * não abrir o relatório e sim sempre já fazer o download dele"*). Até aqui abria numa aba
+ * (`api.abrir`), cujo endereço "blob:…" parecia link quando compartilhado. Agora `api.baixar`,
+ * com o nome do Content-Disposition ("ordem-de-compra-simples-2026-12-11.pdf"), em todos os
+ * relatórios. ⚠️ Documentos (pedido, vale, comprovante, remessa) seguem abrindo na aba.
  *
  * Antes, cada tela tinha um botão que despejava a planilha inteira: o cadastro
  * de produtos saía com os 3.226, sempre, e a posição de estoque com todos os
@@ -477,12 +480,9 @@ function Dialogo({
       // A extensão vai no CAMINHO: é ela que decide o formato, e assim a URL
       // que gerou o arquivo nunca discorda do arquivo.
       const caminho = `/exportar/${rel.chave}.${qual}${query}`;
-      // ⚠️ `api.abrir` abre a aba ANTES do primeiro `await` — ainda dentro do clique,
-      // senão o navegador a bloqueia como popup.
-      if (qual === "pdf") await api.abrir(caminho);
-      else await api.baixar(caminho);
+      await api.baixar(caminho);
       aviso.sucesso(
-        qual === "pdf" ? "PDF aberto numa aba nova." : "Planilha gerada.",
+        qual === "pdf" ? "PDF gerado: está nos downloads." : "Planilha gerada.",
       );
       // Na prévia a janela fica aberta: a pessoa pode querer o outro formato do mesmo recorte.
       if (!emPrevia) aoFechar();

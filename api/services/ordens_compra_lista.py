@@ -58,6 +58,9 @@ _UNIDADES = {
     "PCT": ("pct", "pcts", "pac", "pacote", "pacotes"),
     "FD": ("fd", "fds", "fardo", "fardos"),
     "BDJ": ("bdj", "bandeja", "bandejas"),
+    # 🔑 (11/12/2026, relatado pelo dono) "1 maco de salsinha" virou 1 MAÇÃ: "maco" não era unidade, ficou no nome,
+    # e a raiz dele ("mac") é a de maçã. O cadastro tem MC = MAÇO.
+    "MC": ("mc", "maco", "macos"),
 }
 _PALAVRA_UNIDADE = {p: sigla for sigla, ps in _UNIDADES.items() for p in ps}
 
@@ -85,6 +88,19 @@ def raiz(palavra: str) -> str:
     w = re.sub(r"s$", "", w)
     w = re.sub(r"[aeo]$", "", w)
     return w
+
+
+def _unidade_pelo_nome(cur, palavra: str) -> str | None:
+    """A sigla da unidade ativa cujo nome é a palavra (sem acento, singular ou plural: "macos" → MC)."""
+    p = normalizar(palavra)
+    if len(p) < 3:
+        return None
+    cur.execute("SELECT sigla, nome FROM unidades_medida WHERE ativo")
+    for u in cur.fetchall():
+        n = normalizar(u["nome"])
+        if p in (n, n + "s", n + "es") or (n.endswith("ao") and p == n[:-2] + "oes"):
+            return u["sigla"]
+    return None
 
 
 def _quantidade(texto: str) -> Decimal | None:
@@ -117,6 +133,10 @@ def ler_linha(cur, bruta: str) -> dict | None:
             sigla = _PALAVRA_UNIDADE.get(normalizar(palavra))
             if not sigla and len(palavra) <= 6:
                 sigla = resolver_unidade(cur, palavra)
+            if not sigla:
+                # 🔑 (11/12/2026) O NOME da unidade no cadastro também vale ("maço", "lata", "frasco", "garrafas"):
+                # o mapa acima é só o jeito curto de escrever; a unidade nova do cadastro não precisa entrar nele.
+                sigla = _unidade_pelo_nome(cur, palavra)
             if sigla:
                 linha["um_escrita"], linha["um_sigla"] = palavra, sigla
                 fim = m.end()

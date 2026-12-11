@@ -361,3 +361,12 @@ mesmo `_render` daqui. ⚠️ Relatório novo no catálogo precisa de uma entrad
   - ⚠️ O avulso (folha de UM registro: produto, inventário, ficha) não tem prévia: não está no
     catálogo e não tem `/dados`.
   - Cobertura: `verificar-inicio-personalizado.mjs` parte 2.
+
+## O PDF de relatório sai como ARQUIVO (11/12/2026, 1.3.96)
+🔑 Pedido do dono: *"tivemos um problema com o nome do relatório também, onde ele parece um link que foi enviado ao
+cliente. não abrir o relatório e sim sempre já fazer o download dele"* — perguntado, "todos os relatórios".
+Inverte a aba de 28/10: `BotaoExportar`, a tela Relatórios (inclusive os do Estúdio BI) e o documento do lote de
+cobrança usam `api.baixar` (nome do Content-Disposition, ex. `botane-ordem-de-compra-simples-20261211.pdf`). O rótulo
+continua "Imprimir"/"Imprimir PDF"; o aviso diz "PDF gerado: está nos downloads". ⚠️ Documentos (pedido, vale,
+comprovante, remessa, folha de inventário, reposição, QR) seguem abrindo na aba. Cobertura:
+`verificar-relatorio-arquivo.mjs` (arquivo com nome, nenhuma aba nova).

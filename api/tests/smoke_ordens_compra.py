@@ -423,6 +423,15 @@ if tk:
     texto = json.dumps(rel, ensure_ascii=False).upper()
     checar("o relatório também filtra por quem pediu",
            s == 200 and f"SO MEU {marca}" in texto and "INSUMO ORDEM" not in texto, texto[:300])
+    # 🔑 (11/12/2026, pedido do dono) A lista simples também filtra pelo solicitante, e a unidade sai pelo nome.
+    s, rel = api("GET", "/exportar/ordens-compra-simples/dados?situacao_ordem=AGUARDANDO&situacao_ordem=A_COMPRAR"
+                        f"&pedido_ordem={u['id']}")
+    texto = json.dumps(rel, ensure_ascii=False).upper()
+    checar("a lista simples filtra pelo solicitante",
+           s == 200 and f"SO MEU {marca}" in texto and "INSUMO ORDEM" not in texto, texto[:300])
+    s, rel = api("GET", "/exportar/ordens-compra-simples/dados?situacao_ordem=AGUARDANDO&situacao_ordem=A_COMPRAR")
+    texto = json.dumps(rel, ensure_ascii=False).upper()
+    checar("a unidade sai pelo nome (UN → UNIDADE)", " UNIDADE" in texto and '1 UN"' not in texto, texto[:300])
     s, _ = api("POST", f"/ordens-compra/{meu2['id']}/cancelar", {}, tk=tk)
 
 print("6. lojas")
@@ -482,8 +491,8 @@ s, rs = api("GET", "/exportar/ordens-compra-simples/dados")
 colunas = [c.get("rotulo") for c in (rs or {}).get("colunas", [])]
 checar("a lista simples tem só Produto, Quantidade e Observação",
        s == 200 and colunas == ["Produto", "Quantidade", "Observação"], (s, colunas))
-checar("e traz o item aberto, com a unidade junto da quantidade",
-       any(f"INSUMO ORDEM {marca} A" in str(x[0]).upper() and str(x[1]).endswith("UN")
+checar("e traz o item aberto, com a unidade (pelo nome) junto da quantidade",
+       any(f"INSUMO ORDEM {marca} A" in str(x[0]).upper() and str(x[1]).endswith("UNIDADE")
            for x in (rs or {}).get("linhas", [])), str(rs)[:300])
 s, cat = chamar("POST", "/categorias", {"nome": f"CAT ORDEM {marca}"}, token=token)
 s, rs = api("GET", f"/exportar/ordens-compra-simples/dados?categorias={cat.get('id')}")

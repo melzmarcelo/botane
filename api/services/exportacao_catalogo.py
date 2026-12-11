@@ -3953,8 +3953,15 @@ def _opcoes_pedido_ordem(cur, id_unidade) -> list[dict]:
 
 
 # 10/12/2026, pedido do dono: o "Pedido por" da tela também no papel.
-FILTROS["pedido_ordem"] = {"tipo": "escolha", "rotulo": "Pedido por", "ajuda": "todos",
+FILTROS["pedido_ordem"] = {"tipo": "escolha", "rotulo": "Solicitante (pedido por)", "ajuda": "todos",
                            "opcoes": _opcoes_pedido_ordem}
+
+
+def _nomes_das_unidades(cur) -> dict[str, str]:
+    """🔑 (11/12/2026, pedido do dono) "no relatório, a unidade pode ser apresentada pelo nome completo. MC -> MAÇO":
+    sigla → nome do cadastro; o que não estiver lá fica como veio."""
+    cur.execute("SELECT upper(sigla) AS sigla, nome FROM unidades_medida")
+    return {r["sigla"]: r["nome"] for r in cur.fetchall()}
 
 
 def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
@@ -3971,7 +3978,10 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
         pedido_por=int(f["pedido_ordem"]) if str(f.get("pedido_ordem") or "").isdigit() else None)
     cur.execute(sql, params)
     quando = lambda d: d.strftime("%d/%m/%Y %H:%M") if d else ""
-    linhas = [dict(r) | {"situacao": ordens_compra.SITUACOES[r["status"]],
+    rows = cur.fetchall()
+    nomes_um = _nomes_das_unidades(cur)
+    linhas = [dict(r) | {"um": nomes_um.get((r["um"] or "").upper(), r["um"]),
+                         "situacao": ordens_compra.SITUACOES[r["status"]],
                          "para_quando": ordens_compra.URGENCIAS.get(r["urgencia"], ""),
                          "pedido_quem": r["setor_pedido"] or r["pedido_por"],
                          "pedido_em": quando(r["criado_em"]),
@@ -3981,7 +3991,7 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
                                        + (f": {r['motivo_recusa']}" if r["motivo_recusa"] else "")
                                        if r["status"] == "RECUSADO"
                                        else r["aprovado_por_nome"] or "")}
-              for r in cur.fetchall()]
+              for r in rows]
     resumo: list[tuple[str, object]] = [("Itens", len(linhas))]
     if inicio and fim:
         resumo.insert(0, ("Período", _intervalo(inicio, fim)))
@@ -4008,9 +4018,13 @@ def _ordens_compra_simples(cur, id_unidade: int, f: dict) -> Saida:
     """
     from services import ordens_compra
     status = _lista(f.get("situacao_ordem")) or [ordens_compra.A_COMPRAR]
+    # 🔑 (11/12/2026, pedido do dono) "No relatório simples da ordem de compra, colocar o filtro de solicitante".
     sql, params = ordens_compra.consulta_da_lista(
-        id_unidade, status, None, None, None, f.get("_ordem_so_de"))
+        id_unidade, status, None, None, None, f.get("_ordem_so_de"),
+        pedido_por=int(f["pedido_ordem"]) if str(f.get("pedido_ordem") or "").isdigit() else None)
     cur.execute(sql, params)
+    rows = cur.fetchall()
+    nomes_um = _nomes_das_unidades(cur)
     cats = {int(c) for c in _lista(f.get("categorias")) or []}
 
     def num(v) -> str:
@@ -4018,9 +4032,9 @@ def _ordens_compra_simples(cur, id_unidade: int, f: dict) -> Saida:
         return t.replace(".", ",")
 
     linhas = [{"item": r["item"],
-               "quantidade": f"{num(r['quantidade'])} {r['um'] or ''}".strip(),
+               "quantidade": f"{num(r['quantidade'])} {nomes_um.get((r['um'] or '').upper(), r['um'] or '')}".strip(),
                "observacao": r["observacao"] or ""}
-              for r in cur.fetchall() if not cats or r["id_categoria"] in cats]
+              for r in rows if not cats or r["id_categoria"] in cats]
     linhas.sort(key=lambda x: (x["item"] or "").lower())
     return Saida(linhas, [("item", "Produto"), ("quantidade", "Quantidade"), ("observacao", "Observação")],
                  "Ordem de compra — lista simples", [("Itens", len(linhas))], None, None)
@@ -4353,9 +4367,9 @@ RELATORIOS: dict[str, Relatorio] = {
     "ordens-compra-simples": Relatorio(
         "Ordem de compra — lista simples",
         "Só o produto, a quantidade e a observação, em ordem alfabética, para levar ao mercado. "
-        "Filtra por categoria.",
+        "Filtra por categoria e por solicitante.",
         "compras.ordem_solicitar", "ordem-de-compra-simples",
-        ("situacao_ordem", "categorias"), _ordens_compra_simples),
+        ("situacao_ordem", "categorias", "pedido_ordem"), _ordens_compra_simples),
 }
 
 

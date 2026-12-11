@@ -255,6 +255,19 @@ checar("201 linhas: 400", s == 400, s)
 s, x = api("POST", "/ordens-compra/interpretar", {"texto": ""})
 checar("texto vazio: 422", s == 422, s)
 
+# 🔑 (11/12/2026, relatado pelo dono) "1 maco de salsinha" virou 1 MAÇÃ.
+print("6. maço e as unidades pelo nome")
+with get_cursor() as cur:
+    m = lista.ler_linha(cur, "1 maco de salsinha")
+    checar("'1 maco de salsinha' = 1 MC, e só 'salsinha' procura o produto",
+           m["quantidade"] == 1 and m["um_sigla"] == "MC" and m["palavras"] == ["salsinha"], m)
+    m = lista.ler_linha(cur, "2 maços de salsinha")
+    checar("'2 maços' também", m["um_sigla"] == "MC" and m["palavras"] == ["salsinha"], m)
+    m = lista.ler_linha(cur, "2 quilogramas de arroz")
+    checar("o NOME da unidade no cadastro vale (quilogramas = KG)", m["um_sigla"] == "KG", m)
+    m = lista.ler_linha(cur, "2 molho de tomate")
+    checar("'molho de tomate' continua produto", m["um_sigla"] is None and "molho" in m["palavras"], m)
+
 print(f"\n{ok} ok, {len(falhas)} falha(s)")
 if falhas:
     for f in falhas:

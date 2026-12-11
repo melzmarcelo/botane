@@ -887,3 +887,17 @@ nome de quem recebeu, na mesma tela, colocar um campo observação, não obrigat
   (opcional, até 500, aparada; vazia = nula). Aparece na linha "Recebida por…" da nota e no relatório de compras (por
   nota), coluna "Obs. do recebimento".
 - Cobertura: `smoke_nota_recebida.py` (seção 2b e o relatório).
+
+## Ordem de compra: "maço", unidade pelo nome e solicitante na lista simples (11/12/2026, 1.3.96)
+🔑 Relatado pelo dono: *"foi digitado 1 maco de salsinha, e o sistema interpretou como 1 MAÇA … temos esta unidade,
+que é o MAÇO. no relatório, a unidade pode ser apresentada pelo nome completo. MC -> MAÇO … No relatório simples da
+ordem de compra, colocar o filtro de solicitante"*.
+- Causa: "maco" não estava no mapa de `ordens_compra_lista._UNIDADES`, ficou entre as palavras do produto, e a raiz
+  dele ("mac") é a de maçã. Agora `"MC": ("mc", "maco", "macos")` e, quando o mapa não conhece, `_unidade_pelo_nome`
+  procura o NOME da unidade no cadastro (sem acento, singular/plural: "garrafas" → GF, "quilogramas" → KG).
+  ⚠️ "molho" NÃO entrou: "2 molho de tomate" é produto.
+- Relatórios da ordem de compra (completo e lista simples): a unidade sai pelo nome do cadastro
+  (`_nomes_das_unidades`: MC → MAÇO, UN → UNIDADE); sigla fora do cadastro fica como veio.
+- Lista simples ganhou o filtro `pedido_ordem`, rotulado agora "Solicitante (pedido por)" nos dois; a tela passa o
+  solicitante filtrado para os dois botões.
+- Cobertura: `smoke_ordem_lista` seção 6, `smoke_ordens_compra` (solicitante e unidade na simples).
