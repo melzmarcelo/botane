@@ -7,6 +7,7 @@ import { Aviso, Campo, Carregando, Cartao } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useSessao } from "@/lib/sessao";
 import ExplicaTela from "@/components/explica-tela";
+import OpcoesDeTempo, { type OpcaoDeTempo } from "./opcoes-de-tempo";
 
 /**
  * A primeira tela do módulo de Reservas: quando a casa abre, até quando aceita
@@ -66,6 +67,7 @@ type Config = {
   whatsapp_texto_reserva: string | null;
   horarios: Horario[];
   permanencias: Faixa[];
+  duracoes: OpcaoDeTempo[];
   dias_abertos: number;
   ligado: boolean;
 };
@@ -173,6 +175,10 @@ export default function ConfiguracoesDeReservas() {
           de: f.de,
           ate: f.ate,
           minutos: Number(f.minutos),
+        })),
+        duracoes: (cfg.duracoes ?? []).map((d) => ({
+          id: d.id ?? null, nome: d.nome.trim(), descricao: d.descricao?.trim() || null,
+          minutos: d.minutos ? Number(d.minutos) : null, padrao: d.padrao,
         })),
       });
       aviso.sucesso(r.message);
@@ -379,6 +385,8 @@ export default function ConfiguracoesDeReservas() {
           ⚠️ As faixas não podem se sobrepor: cada horário do dia tem uma permanência só.
         </p>
       </Cartao>
+
+      <OpcoesDeTempo opcoes={cfg.duracoes ?? []} mudar={(d) => mudar("duracoes", d)} somenteLeitura={somenteLeitura} />
 
       <Cartao
         titulo="Regras da reserva"

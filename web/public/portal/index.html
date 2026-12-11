@@ -792,6 +792,21 @@ html { scroll-padding-bottom: 126px; }
   box-shadow: 0 6px 16px color-mix(in srgb, var(--erva) 30%, transparent);
 }
 [data-tela="reserva"] .horarios { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* 🔑 210 (11/12/2026, pedido do dono): "Quanto tempo vocês vão ficar" — quadrados como os do dia, a padrão marcada. */
+.duracoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.duracao {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  padding: 14px 16px; border-radius: 16px; border: 1px solid var(--linha-forte); background: var(--superficie);
+  font: 500 13px/1.25 var(--sans); color: inherit; transition: transform .15s var(--mola), background .2s, color .2s;
+}
+.duracao strong { font-size: 16px; font-weight: 700; }
+.duracao b { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.duracao small { font-size: 12.5px; opacity: .8; }
+.duracao:active { transform: scale(.97); }
+.duracao[aria-pressed="true"] {
+  background: var(--erva); border-color: var(--erva); color: #fff;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--erva) 30%, transparent);
+}
 [data-tela="reserva"] .horarios .vazio { grid-column: 1 / -1; }
 .hora {
   min-height: 46px; min-width: 0; border-radius: 14px; border: 1px solid var(--linha-forte);
@@ -1412,6 +1427,10 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
         <label class="campo outro-dia">Outro dia
           <input id="dia" type="date">
         </label>
+      </div>
+      <div id="bloco-duracao" hidden>
+        <span class="rot">Quanto tempo vocês vão ficar</span>
+        <div class="duracoes" id="duracoes" role="group" aria-label="Quanto tempo vocês vão ficar"></div>
       </div>
       <div>
         <span class="rot">Horários com mesa</span>
@@ -2127,6 +2146,7 @@ const TRADUCOES = {
   "Quantas pessoas": ["How many people", "Wie viele Personen"],
   "Que dia": ["Which day", "Welcher Tag"],
   "Horários com mesa": ["Times with a free table", "Zeiten mit freiem Tisch"],
+  "Quanto tempo vocês vão ficar": ["How long will you stay", "Wie lange bleiben Sie"],
   "horários disponíveis": ["available times", "verfügbare Zeiten"],
   "Escolha o dia e quantas pessoas.": ["Choose the day and how many people.", "Wählen Sie den Tag und die Personenzahl."],
   "Alguma observação? (opcional)": ["Anything we should know? (optional)", "Noch etwas, das wir wissen sollten? (optional)"],
@@ -5354,7 +5374,7 @@ async function buscarHorarios() {
   buscando = minha;
   let r;
   try {
-    r = await pedir(`/horarios?dia=${dia}&pessoas=${pessoas}`);
+    r = await pedir(`/horarios?dia=${dia}&pessoas=${pessoas}${comDuracao()}`);
   } catch {
     if (buscando !== minha) return;
     caixa.innerHTML = `<span class="vazio">Não conseguimos consultar agora.</span>`;
@@ -5438,6 +5458,7 @@ $("#confirmar").addEventListener("click", async () => {
       // mostra a observação quando ela existe, e uma vazia acenderia uma linha
       // de recado sem recado nenhum.
       observacao_cliente: $("#observacao").value.trim() || null,
+      id_duracao: duracaoEscolhida,
     });
   } catch (e) {
     $("#confirmar").disabled = false;
@@ -5467,7 +5488,7 @@ $("#confirmar").addEventListener("click", async () => {
   $("#recibo").innerHTML =
     `<b>${esc(quando)} · ${esc(feita.hora)}</b>
      <span>${t(feita.pessoas === 1 ? "1 pessoa, em nome de {nome}" : "{n} pessoas, em nome de {nome}",
-       { n: feita.pessoas, nome: esc(feita.nome) })}</span>`;
+       { n: feita.pessoas, nome: esc(feita.nome) })}</span>${feita.duracao ? `<span>${esc(feita.duracao)}</span>` : ""}`;
   // 🔑 **O texto muda conforme a casa confirme na hora ou vá olhar depois**
   // (`reserva_config.confirmacao`). Dizer "está reservado" numa casa que
   // confirma à mão seria prometer o que ela ainda não decidiu.
@@ -5509,8 +5530,47 @@ let diaTocado = false;
  * abrir em hoje mostraria uma lista vazia de cara. Quem responde é a mesma rota
  * de horários, com o mesmo corte de antecedência da gravação.
  */
+/**
+ * 🔑 210 (11/12/2026, pedido do dono): "Colocar para o cliente algo para ele selecionar, nada como uma obrigação —
+ * pretende permanecer quanto tempo, aí os quadrados para seleção." As opções vêm da casa (`/reserva`), a padrão já
+ * marcada; com uma só (ou nenhuma), não aparece nada. ⚠️ O tempo muda até quando a mesa fica presa — por isso
+ * trocar a opção busca os horários de novo.
+ */
+let duracaoEscolhida = null;
+function rotuloDuracao(m) {
+  if (!m) return "";
+  const h = Math.floor(m / 60), r = m % 60;
+  return h ? (r ? `${h}h${String(r).padStart(2, "0")}` : `${h}h`) : `${r} min`;
+}
+function montarDuracoes() {
+  const opcoes = (reservaOnline && reservaOnline.duracoes) || [];
+  const bloco = $("#bloco-duracao");
+  bloco.hidden = opcoes.length < 2;
+  if (bloco.hidden) { duracaoEscolhida = null; return; }
+  if (!opcoes.some((o) => o.id === duracaoEscolhida)) {
+    duracaoEscolhida = (opcoes.find((o) => o.padrao) || opcoes[0]).id;
+  }
+  const caixa = $("#duracoes");
+  caixa.innerHTML = opcoes.map((o) => `<button type="button" class="duracao" data-duracao="${o.id}"
+      aria-pressed="${o.id === duracaoEscolhida}">
+      <strong>${esc(o.nome)}</strong>
+      ${o.minutos ? `<b>${esc(rotuloDuracao(o.minutos))}</b>` : ""}
+      ${o.descricao ? `<small>${esc(o.descricao)}</small>` : ""}</button>`).join("");
+  caixa.onclick = (e) => {
+    const b = e.target.closest(".duracao");
+    if (!b) return;
+    duracaoEscolhida = Number(b.dataset.duracao);
+    caixa.querySelectorAll(".duracao").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    horaEscolhida = null;
+    $("#confirmar").hidden = true;
+    buscarHorarios();
+  };
+}
+const comDuracao = () => (duracaoEscolhida ? `&duracao=${duracaoEscolhida}` : "");
+
 async function abrirReserva() {
   ir("reserva");
+  montarDuracoes();
   // 🔑 Quem está identificado nesta aba vê quem é — e a saída, para o celular
   // emprestado. Sem ela, a sessão da aba prenderia o próximo a usar o aparelho.
   const naoSou = $("#nao-sou-eu");
@@ -5524,7 +5584,7 @@ async function abrirReserva() {
     let hoje = null;
     try {
       hoje = await pedir(`/horarios?dia=${diaIso(0)}&pessoas=${
-        Number($("#pessoas").value || 0) || 2}`);
+        Number($("#pessoas").value || 0) || 2}${comDuracao()}`);
     } catch { /* sem resposta, fica amanhã — o seguro */ }
     if (!diaTocado) {
       $("#dia").value = hoje && hoje.horarios.length ? diaIso(0) : diaIso(1);

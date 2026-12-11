@@ -51,6 +51,15 @@ class FaixaPermanencia(BaseModel):
         return self
 
 
+class OpcaoDuracao(BaseModel):
+    """Uma opção de "quanto tempo vão ficar" (210, pedido do dono de 11/12/2026). `minutos` vazio = pelo horário."""
+    id: int | None = None
+    nome: str = Field(min_length=1, max_length=40)
+    descricao: str | None = Field(default=None, max_length=80)
+    minutos: int | None = Field(default=None, ge=5, le=720)
+    padrao: bool = False
+
+
 class ReservaCreate(BaseModel):
     """Uma reserva nova. O balcão preenche isto; o site, o mesmo com origem SITE."""
     data: date
@@ -72,6 +81,8 @@ class ReservaCreate(BaseModel):
     # casa acabou de aceitá-la. Pôr o balcão para esperar aprovação criaria uma
     # fila de reservas que a recepção teria de aprovar para si mesma.
     confirmacao_da_loja: Literal["AUTOMATICA", "MANUAL"] = "AUTOMATICA"
+    # 🔑 (210) A opção de tempo escolhida; sem ela, vale a padrão da loja (se houver opções).
+    id_duracao: int | None = None
 
     def status_inicial(self) -> str:
         if self.origem == "SITE" and self.confirmacao_da_loja == "MANUAL":
@@ -100,6 +111,8 @@ class ReservaRemarcar(BaseModel):
     objetivo: str | None = Field(default=None, max_length=40)
     observacao_cliente: str | None = Field(default=None, max_length=2000)
     observacao_interna: str | None = Field(default=None, max_length=2000)
+    # 🔑 (210) Trocar o tempo de permanência — realoca a mesa, como dia, hora e pessoas.
+    id_duracao: int | None = None
 
     @model_validator(mode="after")
     def _algo_mudou(self):
@@ -111,8 +124,9 @@ class ReservaRemarcar(BaseModel):
 
     def mexe_na_mesa(self) -> bool:
         """Dia, hora ou pessoas: só esses realocam a mesa."""
-        return any(c in self.model_fields_set and getattr(self, c) is not None
-                   for c in ("data", "hora", "pessoas"))
+        return (any(c in self.model_fields_set and getattr(self, c) is not None
+                    for c in ("data", "hora", "pessoas"))
+                or "id_duracao" in self.model_fields_set)
 
 
 ReservaAlterar = ReservaRemarcar
@@ -330,6 +344,8 @@ class ConfiguracaoReservas(BaseModel):
     whatsapp_texto_reserva: str | None = Field(default=None, max_length=400)
     horarios: list[HorarioDia]
     permanencias: list[FaixaPermanencia] = []
+    # 🔑 (210) As opções que o cliente escolhe. Vazio = sem pergunta, só as faixas (como antes).
+    duracoes: list[OpcaoDuracao] = Field(default_factory=list, max_length=6)
 
     @model_validator(mode="after")
     def _coerente(self):
@@ -350,6 +366,13 @@ class ConfiguracaoReservas(BaseModel):
                 raise ValueError(
                     f'As faixas "{anterior.nome}" e "{atual.nome}" se sobrepõem. '
                     "Cada horário do dia só pode ter uma permanência.")
+
+        if self.duracoes:
+            if sum(1 for d in self.duracoes if d.padrao) > 1:
+                raise ValueError("Só uma opção de tempo pode ser a padrão.")
+            nomes = [d.nome.strip().lower() for d in self.duracoes]
+            if len(set(nomes)) != len(nomes):
+                raise ValueError("Duas opções de tempo com o mesmo nome: o cliente não saberia qual é qual.")
         return self
 
 
@@ -451,6 +474,8 @@ class ReservaDoSite(BaseModel):
     hora: time
     pessoas: int = Field(ge=1, le=99)
     observacao_cliente: str | None = Field(default=None, max_length=500)
+    # 🔑 (210) "Quanto tempo vocês vão ficar" — opcional: sem ela, a padrão.
+    id_duracao: int | None = None
 
 
 class AppDeReservas(BaseModel):

@@ -1827,3 +1827,27 @@ contato pedindo ajuste de data, horario, pessoas..."*. O "remarcar" da agenda (d
 `/reservas/agenda` e `/reservas/calendario` aceitam `?lojas=<id>` (`_loja_da_agenda`: `_unidade` primeiro, pela trava
 do Portal; rede = 422). Na tela, `EscolhaDeLojas comRede={false}`, `podeEditar` falso e sem "Exceção do dia" quando é
 outra loja, com o aviso de trocar o seletor; a folha "Reservas do dia" imprime a da loja escolhida.
+
+## Quanto tempo o cliente vai ficar (migração 210, 11/12/2026, 1.3.101)
+
+🔑 Pedido do dono: *"gostaria de uma opção para que o cliente selecione. na configuração podemos cadastrar as
+opções… tendo uma de padrão. Colocar para o cliente algo para ele selecionar, nada como uma obrigação"* (com o
+protótipo "Visita 2h / Evento especial até 4h").
+
+- `reserva_duracoes` (nome, descrição, `minutos` NULO = "pelo horário" → a faixa de permanência, padrão, ordem; índice
+  único de uma padrão por loja). **As opções NÃO substituem as faixas**: sem opção nenhuma, nada muda; a opção sem
+  minutos usa a faixa da hora.
+- 🔑 **A reserva GUARDA o tempo resolvido** (`reservas.permanencia_min`) e o nome (`reservas.duracao`). `_presas`
+  usa o tempo de CADA reserva (`permanencia_min or faixa`) e o da nova (`minutos`); mudar a configuração depois não
+  mexe nas já marcadas.
+- ⚠️ **Opções salvas PELO ID, não reescritas** (ao contrário das faixas): o site aberto antes de salvar manda o id
+  que o cliente tocou; reescrever trocaria os ids e a reserva dele seria recusada (409 "essa opção não existe
+  mais"). Apagar é seguro: nada aponta para a opção.
+- Sem escolha vale a **padrão** (`resolver_duracao`). Remarcar sem `id_duracao` mantém o tempo gravado; com ele,
+  realoca (`mexe_na_mesa`). A disponibilidade do remarcar (`ignorar`) usa o tempo gravado.
+- Telas: Configurações (cartão "Quanto tempo o cliente vai ficar", `opcoes-de-tempo.tsx`), balcão em
+  `EscolherHorario` (`#reserva-duracoes`, só com 2+ opções; nova reserva e alterar), site (`#bloco-duracao`,
+  `montarDuracoes`, `&duracao=` em `/horarios`, `id_duracao` no POST). Agenda: "sai por volta de… (Evento especial)";
+  folha do dia: o tempo FIXO entra na observação.
+- ⚠️ O MCP (`criar_reserva`, `disponibilidade_de_reserva`) ainda não recebe a opção: sem ela, vale a padrão.
+- Cobertura: `smoke_reserva_duracoes` (18, em processo, desfeito).

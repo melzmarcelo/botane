@@ -78,7 +78,7 @@ export default function DetalheDaReserva({
         {linha("Horário", (
           <span className="mono">
             {r.hora}
-            {r.sai_por_volta && <span className="text-suave"> — sai por volta de {r.sai_por_volta}</span>}
+            {r.sai_por_volta && <span className="text-suave"> — sai por volta de {r.sai_por_volta}{r.duracao ? ` (${r.duracao})` : ""}</span>}
           </span>
         ))}
         {linha("Pessoas", <span className="mono">{r.pessoas}</span>)}

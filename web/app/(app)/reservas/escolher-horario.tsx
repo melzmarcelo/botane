@@ -36,7 +36,19 @@ export type Horario = {
   sai_por_volta: string;
 };
 
+/** Uma opção de "quanto tempo vão ficar" (210). `minutos` nulo = pelo horário. */
+export type OpcaoDuracao = { id: number; nome: string; descricao: string | null; minutos: number | null; padrao: boolean };
+
+export function rotuloDuracao(minutos: number | null): string {
+  if (!minutos) return "pelo horário";
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return h ? `${h}h${m ? String(m).padStart(2, "0") : ""}` : `${m} min`;
+}
+
 export type Disponibilidade = {
+  duracao?: { id: number; nome: string; minutos: number | null } | null;
+  duracoes?: OpcaoDuracao[];
   data: string;
   pessoas: number;
   abre?: string;
@@ -55,6 +67,8 @@ export default function EscolherHorario({
   hora,
   aoMudarHora,
   ignorar,
+  duracao,
+  aoMudarDuracao,
 }: {
   dia: string;
   pessoas: number;
@@ -63,6 +77,9 @@ export default function EscolherHorario({
   aoMudarHora: (h: string) => void;
   /** A reserva que está sendo remarcada — ela não disputa mesa consigo mesma. */
   ignorar?: number;
+  /** 🔑 (210) A opção de tempo escolhida; sem escolha, a padrão (ou, remarcando, a que a reserva já tem). */
+  duracao?: number;
+  aoMudarDuracao?: (id: number) => void;
 }) {
   const [disp, setDisp] = useState<Disponibilidade | null>(null);
 
@@ -71,7 +88,8 @@ export default function EscolherHorario({
     setDisp(null);
     const alvo =
       `/reservas/disponibilidade?data=${dia}&pessoas=${pessoas}` +
-      (ignorar ? `&ignorar=${ignorar}` : "");
+      (ignorar ? `&ignorar=${ignorar}` : "") +
+      (duracao ? `&duracao=${duracao}` : "");
     api
       .get<Disponibilidade>(alvo)
       .then((d) => vivo && setDisp(d))
@@ -79,7 +97,9 @@ export default function EscolherHorario({
     return () => {
       vivo = false;
     };
-  }, [dia, pessoas, ignorar]);
+  }, [dia, pessoas, ignorar, duracao]);
+  const opcoes = disp?.duracoes ?? [];
+  const marcada = duracao ?? disp?.duracao?.id;
 
   const grupos = Array.from({ length: 12 }, (_v, i) => i + 1);
 
@@ -116,6 +136,26 @@ export default function EscolherHorario({
           </p>
         )}
       </div>
+
+      {/* 🔑 (11/12/2026, pedido do dono) "Quanto tempo vão ficar": só com duas opções ou mais — com uma, não há
+          o que escolher. O tempo muda até quando a mesa fica presa, então muda os horários abaixo. */}
+      {opcoes.length > 1 && aoMudarDuracao && (
+        <div>
+          <span className="rot text-[13px] font-medium">Quanto tempo vão ficar</span>
+          <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3" id="reserva-duracoes">
+            {opcoes.map((o) => (
+              <button key={o.id} type="button" data-duracao={o.id} aria-pressed={marcada === o.id}
+                      className={`rounded-lg border px-3 py-2 text-left ${
+                        marcada === o.id ? "border-erva bg-erva-claro text-erva" : "border-linha2 hover:border-erva"}`}
+                      onClick={() => aoMudarDuracao(o.id)}>
+                <span className="block text-[13.5px] font-semibold">{o.nome}</span>
+                <span className="block text-[15px] font-bold">{o.minutos ? rotuloDuracao(o.minutos) : "pelo horário"}</span>
+                {o.descricao && <span className="block text-[12px] text-suave">{o.descricao}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div>
         <span className="rot text-[13px] font-medium">Horário</span>

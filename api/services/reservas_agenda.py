@@ -71,6 +71,32 @@ def permanencia(faixas: list[dict], minuto: int) -> int:
     return PERMANENCIA_RESERVA
 
 
+def duracoes(cur, id_unidade: int) -> list[dict]:
+    """As opções de "quanto tempo vão ficar" (210), na ordem da casa. Nulo em `minutos` = pelo horário."""
+    cur.execute("""SELECT id, nome, descricao, minutos, padrao FROM reserva_duracoes
+                    WHERE id_unidade = %s ORDER BY ordem, id""", (id_unidade,))
+    return [dict(r) for r in cur.fetchall()]
+
+
+def resolver_duracao(cur, id_unidade: int, id_duracao: int | None) -> dict | None:
+    """A opção escolhida, ou a PADRÃO quando não veio nenhuma; None se a loja não tem opções.
+
+    🔑 (11/12/2026, pedido do dono) "Algo para ele selecionar, nada como uma obrigação": sem escolha vale a
+    padrão. ⚠️ Opção que não é desta loja (ou foi apagada da configuração) é recusada com a frase — senão a
+    reserva entraria com um tempo que a casa não oferece mais.
+    """
+    opcoes = duracoes(cur, id_unidade)
+    if not opcoes:
+        return None
+    if id_duracao is None:
+        return next((o for o in opcoes if o["padrao"]), opcoes[0])
+    escolhida = next((o for o in opcoes if o["id"] == id_duracao), None)
+    if not escolhida:
+        raise HTTPException(status_code=409,
+                            detail="Essa opção de tempo não existe mais. Atualize a página e escolha de novo.")
+    return escolhida
+
+
 def _faixas(cur, id_unidade: int) -> list[dict]:
     cur.execute(
         "SELECT de, ate, minutos FROM reserva_permanencias WHERE id_unidade = %s ORDER BY de",
@@ -264,24 +290,29 @@ def _reservas_do_dia(cur, id_unidade: int, dia: date,
                      ignorar: int | None = None) -> list[dict]:
     """As reservas que seguram mesa neste dia, com as mesas de cada uma."""
     cur.execute(
-        f"""SELECT r.id, r.hora, array_remove(array_agg(rm.id_mesa), NULL) AS mesas
+        f"""SELECT r.id, r.hora, r.permanencia_min, array_remove(array_agg(rm.id_mesa), NULL) AS mesas
               FROM reservas r
               LEFT JOIN reserva_mesas rm ON rm.id_reserva = r.id
              WHERE r.id_unidade = %s AND r.data = %s
                AND r.status = ANY(%s) AND (%s::bigint IS NULL OR r.id <> %s)
-             GROUP BY r.id, r.hora""",
+             GROUP BY r.id, r.hora, r.permanencia_min""",
         (id_unidade, dia, list(VIVOS), ignorar, ignorar or 0),
     )
     return [dict(r) for r in cur.fetchall()]
 
 
-def _presas(reservas: list[dict], faixas: list[dict], inicio: int, folga: int) -> set[int]:
-    """As mesas ocupadas por quem cruza a janela que começa em `inicio`."""
-    fim = inicio + permanencia(faixas, inicio) + folga
+def _presas(reservas: list[dict], faixas: list[dict], inicio: int, folga: int,
+            minutos: int | None = None) -> set[int]:
+    """As mesas ocupadas por quem cruza a janela que começa em `inicio`.
+
+    🔑 (210) Cada reserva segura a mesa pelo tempo DELA (`permanencia_min`, o que o cliente escolheu), e a nova
+    pelo `minutos` pedido; nulo nos dois casos = a faixa do horário, como antes.
+    """
+    fim = inicio + (minutos or permanencia(faixas, inicio)) + folga
     presas: set[int] = set()
     for r in reservas:
         r_inicio = _min(r["hora"])
-        r_fim = r_inicio + permanencia(faixas, r_inicio) + folga
+        r_fim = r_inicio + (r.get("permanencia_min") or permanencia(faixas, r_inicio)) + folga
         if r_inicio < fim and inicio < r_fim:
             presas.update(r["mesas"] or [])
     return presas
@@ -323,7 +354,8 @@ def alocar(mesas: list[dict], presas: set[int], pessoas: int,
 
 
 def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
-                    ignorar: int | None = None, origem: str | None = None) -> dict:
+                    ignorar: int | None = None, origem: str | None = None,
+                    id_duracao: int | None = None) -> dict:
     """Os horários que aceitam um grupo de `pessoas` neste dia.
 
     `origem="SITE"` é a pergunta do site do cliente: só entram os salões que
@@ -332,7 +364,20 @@ def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
     `ignorar` é a reserva que está sendo REMARCADA: ela não pode disputar mesa
     consigo mesma, senão remarcar das 12h para as 12h30 esbarraria na própria
     permanência.
+
+    `id_duracao` (210) é a opção de "quanto tempo vão ficar": muda até quando a mesa fica presa, e portanto
+    quais horários cabem. Sem ela vale a padrão — ou, remarcando, o tempo que a reserva já tem.
     """
+    if id_duracao is None and ignorar:
+        cur.execute("SELECT permanencia_min, duracao FROM reservas WHERE id = %s AND id_unidade = %s",
+                    (ignorar, id_unidade))
+        r_ign = cur.fetchone()
+        minutos_pedidos = r_ign["permanencia_min"] if r_ign else None
+        # Só para a tela marcar o quadrado: o TEMPO é o gravado, mesmo que a opção tenha mudado depois.
+        escolhida = next((o for o in duracoes(cur, id_unidade) if r_ign and o["nome"] == r_ign["duracao"]), None)
+    else:
+        escolhida = resolver_duracao(cur, id_unidade, id_duracao)
+        minutos_pedidos = escolhida["minutos"] if escolhida else None
     cur.execute(
         """SELECT folga_min, passo_min, teto_online, antecedencia_min_horas,
                   antecedencia_max_dias
@@ -377,7 +422,7 @@ def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
     minuto = _min(janela["abre"])
     ultimo = _min(janela["ultima_reserva"])
     while minuto <= ultimo:
-        presas = _presas(reservas, faixas, minuto, folga)
+        presas = _presas(reservas, faixas, minuto, folga, minutos_pedidos)
         onde = alocar(mesas, presas, pessoas, conjuntos)
         horarios.append({
             "hora": _hm(_hora(minuto)),
@@ -386,11 +431,15 @@ def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
             # deixa a tela dizer "últimas mesas" em vez de só verde ou vermelho.
             "mesas_livres": sum(1 for m in mesas
                                 if m["id"] not in presas and m["capacidade_max"] >= pessoas),
-            "sai_por_volta": _hm(_hora(minuto + permanencia(faixas, minuto))),
+            "sai_por_volta": _hm(_hora(minuto + (minutos_pedidos or permanencia(faixas, minuto)))),
         })
         minuto += passo
 
     return {
+        "duracao": ({"id": escolhida["id"], "nome": escolhida["nome"], "minutos": escolhida["minutos"]}
+                    if escolhida else None),
+        # As opções da casa, para o balcão mostrar os quadrados (o site as recebe por `/reserva`).
+        "duracoes": duracoes(cur, id_unidade),
         "data": dia.isoformat(),
         "pessoas": pessoas,
         "abre": _hm(janela["abre"]),
@@ -500,8 +549,11 @@ def criar(cur, id_unidade: int, corpo, id_usuario: int | None) -> dict:
     # a que veio do site — a MESMA lista que a disponibilidade mostrou.
     mesas = cadastro._mesas_vivas(cur, id_unidade, corpo.data, corpo.origem)
     faixas = _faixas(cur, id_unidade)
+    # 🔑 (210) O tempo que o cliente escolheu (ou a padrão) — é ele que segura a mesa, e fica gravado.
+    escolhida = resolver_duracao(cur, id_unidade, corpo.id_duracao)
     reservas = _reservas_do_dia(cur, id_unidade, corpo.data)
-    presas = _presas(reservas, faixas, _min(corpo.hora), int(cfg["folga_min"]))
+    presas = _presas(reservas, faixas, _min(corpo.hora), int(cfg["folga_min"]),
+                     escolhida["minutos"] if escolhida else None)
     onde = alocar(mesas, presas, corpo.pessoas,
                   cadastro.conjuntos_vivos(cur, id_unidade, mesas))
     if onde is None:
@@ -514,11 +566,13 @@ def criar(cur, id_unidade: int, corpo, id_usuario: int | None) -> dict:
     cur.execute(
         """INSERT INTO reservas (id_unidade, data, hora, pessoas, status, origem,
                                  id_pessoa, nome, telefone, objetivo,
-                                 observacao_cliente, observacao_interna, criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                 observacao_cliente, observacao_interna, criado_por,
+                                 permanencia_min, duracao)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (id_unidade, corpo.data, corpo.hora, corpo.pessoas, corpo.status_inicial(),
          corpo.origem, corpo.id_pessoa, corpo.nome.strip(), corpo.telefone,
-         corpo.objetivo, corpo.observacao_cliente, corpo.observacao_interna, id_usuario),
+         corpo.objetivo, corpo.observacao_cliente, corpo.observacao_interna, id_usuario,
+         escolhida["minutos"] if escolhida else None, escolhida["nome"] if escolhida else None),
     )
     id_reserva = cur.fetchone()["id"]
     for id_mesa in onde:
@@ -526,7 +580,8 @@ def criar(cur, id_unidade: int, corpo, id_usuario: int | None) -> dict:
                     (id_reserva, id_mesa))
 
     nomes = [m["nome"] for m in mesas if m["id"] in onde]
-    return {"id": id_reserva, "mesas": nomes, "status": corpo.status_inicial()}
+    return {"id": id_reserva, "mesas": nomes, "status": corpo.status_inicial(),
+            "duracao": escolhida["nome"] if escolhida else None}
 
 
 def _travar_os_dias(cur, id_unidade: int, *dias: date) -> None:
@@ -562,7 +617,7 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
     """
     cur.execute(
         """SELECT data, hora, pessoas, status, nome, telefone, objetivo, observacao_cliente,
-                  observacao_interna FROM reservas
+                  observacao_interna, permanencia_min, duracao FROM reservas
             WHERE id = %s AND id_unidade = %s FOR UPDATE""",
         (id_reserva, id_unidade),
     )
@@ -626,7 +681,13 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
     # 🔑 `ignorar=id_reserva`: ela sai da conta de quem ocupa mesa, senão
     # disputaria com a versão antiga de si mesma.
     reservas = _reservas_do_dia(cur, id_unidade, nova_data, ignorar=id_reserva)
-    presas = _presas(reservas, faixas, _min(nova_hora), int(cfg["folga_min"]))
+    # 🔑 (210) Trocar o tempo também realoca; sem trocar, vale o que a reserva já tinha.
+    if "id_duracao" in corpo.model_fields_set:
+        escolhida = resolver_duracao(cur, id_unidade, corpo.id_duracao)
+        novo_min, novo_nome = (escolhida["minutos"], escolhida["nome"]) if escolhida else (None, None)
+    else:
+        novo_min, novo_nome = atual["permanencia_min"], atual["duracao"]
+    presas = _presas(reservas, faixas, _min(nova_hora), int(cfg["folga_min"]), novo_min)
     onde = alocar(mesas, presas, novas_pessoas,
                   cadastro.conjuntos_vivos(cur, id_unidade, mesas))
     if onde is None:
@@ -638,8 +699,9 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
         )
 
     cur.execute(
-        """UPDATE reservas SET data = %s, hora = %s, pessoas = %s WHERE id = %s""",
-        (nova_data, nova_hora, novas_pessoas, id_reserva),
+        """UPDATE reservas SET data = %s, hora = %s, pessoas = %s, permanencia_min = %s, duracao = %s
+            WHERE id = %s""",
+        (nova_data, nova_hora, novas_pessoas, novo_min, novo_nome, id_reserva),
     )
     if textos:
         _gravar_textos(cur, id_reserva, textos)
@@ -654,9 +716,9 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
     return {
         "id": id_reserva,
         "antes": {"data": str(atual["data"]), "hora": _hm(atual["hora"]),
-                  "pessoas": atual["pessoas"]} | {k: atual[k] for k in textos},
+                  "pessoas": atual["pessoas"], "duracao": atual["duracao"]} | {k: atual[k] for k in textos},
         "depois": {"data": str(nova_data), "hora": _hm(nova_hora),
-                   "pessoas": novas_pessoas} | textos,
+                   "pessoas": novas_pessoas, "duracao": novo_nome} | textos,
         "mesas": nomes,
         "mudou_mesa": True,
     }
@@ -687,6 +749,7 @@ def agenda(cur, id_unidade: int, dia: date) -> dict:
     cur.execute(
         """SELECT r.id, r.hora, r.pessoas, r.status, r.origem, r.nome, r.telefone,
                   r.objetivo, r.observacao_cliente, r.observacao_interna, r.id_pessoa,
+                  r.permanencia_min, r.duracao,
                   -- 🔑 O que o cliente respondeu ao lembrete do WhatsApp (099).
                   r.presenca, r.presenca_em,
                   coalesce(
@@ -705,7 +768,8 @@ def agenda(cur, id_unidade: int, dia: date) -> dict:
         linha["sai_por_volta"] = (
             None if linha["status"] in ("CANCELADA", "NAO_COMPARECEU")
             else _hm(_hora(_min(time.fromisoformat(linha["hora"]))
-                           + permanencia(faixas, _min(time.fromisoformat(linha["hora"])))))
+                           + (linha.get("permanencia_min")
+                              or permanencia(faixas, _min(time.fromisoformat(linha["hora"]))))))
         )
     vivas = [x for x in linhas if x["status"] in VIVOS]
     janela = janela_do_dia(cur, id_unidade, dia)

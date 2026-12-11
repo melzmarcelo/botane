@@ -370,7 +370,7 @@ export default function AgendaDoDia() {
                   return (
                     <tr key={r.id} className={solta ? "text-suave" : ""}>
                       <td className="num mono">{r.hora}</td>
-                      <td className="num mono text-suave">{r.sai_por_volta ?? "—"}</td>
+                      <td className="num mono text-suave" title={r.duracao ?? undefined}>{r.sai_por_volta ?? "—"}</td>
                       <td>
                         <span className="font-medium">{r.nome}</span>
                         {r.telefone && (

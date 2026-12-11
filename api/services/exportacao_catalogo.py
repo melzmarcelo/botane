@@ -3046,7 +3046,7 @@ def _reservas_dia(cur, id_unidade: int, f: dict) -> Saida:
     situacoes = _lista(f.get("situacao_reserva"))
     cur.execute(
         """SELECT r.id, r.hora, r.nome, r.telefone, r.pessoas, r.status, r.origem,
-                  r.objetivo, r.observacao_cliente, r.observacao_interna,
+                  r.objetivo, r.observacao_cliente, r.observacao_interna, r.duracao, r.permanencia_min,
                   string_agg(m.nome, ' + ' ORDER BY m.nome) AS mesas,
                   string_agg(DISTINCT s.nome, ', ') AS salao
              FROM reservas r
@@ -3065,7 +3065,11 @@ def _reservas_dia(cur, id_unidade: int, f: dict) -> Saida:
         d["hora"] = str(d["hora"])[:5]
         d["situacao"] = SITUACOES_RESERVA.get(d["status"], d["status"])
         d["origem_txt"] = "site" if d["origem"] == "SITE" else "balcão"
-        d["observacao"] = _junta(d["objetivo"], d["observacao_cliente"],
+        # 🔑 (210) O tempo que o cliente escolheu, quando é um tempo FIXO ("Evento especial (4h)"); a opção
+        # "pelo horário" é a de sempre e não precisa ocupar a folha.
+        tempo = (f"{d['duracao']} ({d['permanencia_min'] // 60}h{d['permanencia_min'] % 60 or ''})"
+                 if d["duracao"] and d["permanencia_min"] else None)
+        d["observacao"] = _junta(tempo, d["objetivo"], d["observacao_cliente"],
                                  d["observacao_interna"], sep=" — ")
         d["chegou"] = "[   ]"
         linhas.append(d)

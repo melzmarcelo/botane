@@ -448,7 +448,7 @@ PRESERVADAS = [
     # 🔑 **Mas as RESERVAS em si, quando existirem, vão para OPERACAO** — elas
     # apontam para pessoas e mesas, que saem no TRUNCATE, e o guarda deste
     # script vai apitar no dia em que a tabela nascer. Que é o serviço dele.
-    "reserva_config", "reserva_horarios", "reserva_permanencias",
+    "reserva_config", "reserva_horarios", "reserva_permanencias", "reserva_duracoes",
     # A regra do cartão (quantas visitas, qual prêmio) descreve a casa.
     "fidelidade_config",
     "whatsapp_avisos",

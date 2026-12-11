@@ -12,6 +12,8 @@ export type Reserva = {
   id: number;
   hora: string;
   sai_por_volta: string | null;
+  /** 210: a opção de tempo escolhida ("Evento especial"); nula nas reservas antigas. */
+  duracao?: string | null;
   pessoas: number;
   status: string;
   origem: string;

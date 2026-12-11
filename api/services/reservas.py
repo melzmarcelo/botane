@@ -397,11 +397,16 @@ def obter(cur, id_unidade: int) -> dict:
         for r in cur.fetchall()
     ]
 
+    cur.execute("""SELECT id, nome, descricao, minutos, padrao FROM reserva_duracoes
+                    WHERE id_unidade = %s ORDER BY ordem, id""", (id_unidade,))
+    opcoes = [dict(r) for r in cur.fetchall()]
+
     return config | {
         "id_unidade": id_unidade,
         "ligado": ligado(cur, id_unidade),
         "horarios": horarios,
         "permanencias": faixas,
+        "duracoes": opcoes,
         # 🔑 **A tela precisa saber o que ainda falta**, e quem sabe é o
         # servidor. Sem nenhum dia aberto a agenda não responde nada, e a tela
         # tem de DIZER isso em vez de parecer pronta.
@@ -468,4 +473,30 @@ def salvar(cur, id_unidade: int, body) -> dict:
             (id_unidade, f.nome.strip(), f.de, f.ate, f.minutos),
         )
 
+    _salvar_duracoes(cur, id_unidade, body.duracoes)
     return obter(cur, id_unidade)
+
+
+def _salvar_duracoes(cur, id_unidade: int, opcoes) -> None:
+    """As opções de tempo (210). ⚠️ Atualizadas PELO ID, não reescritas: o site que abriu antes de salvar manda
+    o id da opção que o cliente tocou, e reescrever trocaria todos os ids — a reserva dele seria recusada. A
+    reserva não aponta para a opção (guarda minutos e nome), então apagar a que saiu é seguro.
+    🔑 Havendo opções, uma é a padrão: se nenhuma veio marcada, a primeira.
+    """
+    marcada = next((i for i, o in enumerate(opcoes) if o.padrao), 0)
+    cur.execute("SELECT id FROM reserva_duracoes WHERE id_unidade = %s", (id_unidade,))
+    existentes = {r["id"] for r in cur.fetchall()}
+    mantidas = {o.id for o in opcoes if o.id in existentes}
+    if existentes - mantidas:
+        cur.execute("DELETE FROM reserva_duracoes WHERE id_unidade = %s AND NOT (id = ANY(%s))",
+                    (id_unidade, list(mantidas)))
+    # ⚠️ Tira a marca antes de remarcar: o índice único (uma padrão por loja) recusaria a troca no meio.
+    cur.execute("UPDATE reserva_duracoes SET padrao = false WHERE id_unidade = %s", (id_unidade,))
+    for i, o in enumerate(opcoes):
+        valores = (o.nome.strip(), (o.descricao or "").strip() or None, o.minutos, i == marcada, i)
+        if o.id in existentes:
+            cur.execute("""UPDATE reserva_duracoes SET nome = %s, descricao = %s, minutos = %s, padrao = %s,
+                                  ordem = %s WHERE id = %s""", (*valores, o.id))
+        else:
+            cur.execute("""INSERT INTO reserva_duracoes (nome, descricao, minutos, padrao, ordem, id_unidade)
+                           VALUES (%s, %s, %s, %s, %s, %s)""", (*valores, id_unidade))

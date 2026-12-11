@@ -327,16 +327,17 @@ def ver_disponibilidade(
     data: date,
     pessoas: int = Query(ge=1, le=99),
     ignorar: int | None = None,
+    duracao: int | None = None,
     ctx: Contexto = Depends(requer_permissao("reservas.ver")),
 ) -> dict:
-    """Que horários aceitam um grupo deste tamanho neste dia.
+    """Que horários aceitam um grupo deste tamanho neste dia. `duracao`: a opção de tempo (210).
 
     ⚠️ **`pessoas` é obrigatório porque "esgotado" DEPENDE do tamanho do
     grupo.** No mesmo sábado às 12h pode não haver mesa para 6 e haver para 2 —
     uma lista de horários sem saber quantos são não responde nada.
     """
     with get_cursor() as cur:
-        return agenda.disponibilidade(cur, _unidade(cur, ctx), data, pessoas, ignorar)
+        return agenda.disponibilidade(cur, _unidade(cur, ctx), data, pessoas, ignorar, id_duracao=duracao)
 
 
 @router.get("/clientes/painel")
