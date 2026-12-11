@@ -82,15 +82,18 @@ def remessa_pdf(id_transferencia: int, ctx: Contexto = Depends(_ver)) -> Respons
         timbre = exportacao_catalogo.papel_timbrado(cur)
         auditoria.registrar(cur, ctx.id_usuario, "transferencia", id_transferencia, "imprimir_remessa",
                             id_unidade=r["id_unidade_origem"])
-    situacao = {"EM_TRANSITO": "em trânsito", "RECEBIDA": "recebida", "CANCELADA": "cancelada"}.get(r["status"],
-                                                                                                    r["status"])
+    situacao = {"EM_TRANSITO": "em trânsito", "RECEBIDA": "recebida", "CANCELADA": "cancelada",
+                "PROGRAMADA": "programada"}.get(r["status"], r["status"])
     linhas = [{"produto": i["nome"], "codigo": i["codigo"] or "", "origem": i["local_origem_item"],
                "quantidade": f"{float(i['qtd_enviada']):g}".replace(".", ","), "um": i["um_estoque"] or "",
                "entra": i.get("local_destino_item") or ("—" if r["status"] == "RECEBIDA" else ""),
                "conferido": ""} for i in r["itens"]]
     enviada = r["enviada_em"].strftime("%d/%m/%Y %H:%M") if r.get("enviada_em") else "—"
+    # 209: programada mostra a data PARA envio; enviada, quando saiu.
     resumo = [("De", r["loja_origem"]), ("Para", r["loja_destino"]),
-              ("Enviada", f"{enviada}{' por ' + r['enviada_por'] if r.get('enviada_por') else ''}"),
+              *([("Data para envio", r["data_envio"].strftime("%d/%m/%Y"))] if r.get("data_envio") else []),
+              *([] if r["status"] == "PROGRAMADA" else
+                [("Enviada", f"{enviada}{' por ' + r['enviada_por'] if r.get('enviada_por') else ''}")]),
               ("Situação", situacao), ("Itens", len(linhas))]
     if r.get("observacao"):
         resumo.append(("Observação", r["observacao"]))

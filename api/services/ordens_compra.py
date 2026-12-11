@@ -422,6 +422,9 @@ def cancelar(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: 
     cur.execute("""UPDATE ordem_compra_itens
                       SET status = 'CANCELADO', cancelado_em = now(), cancelado_por = %s
                     WHERE id = %s""", (id_usuario, id_item))
+    # 209: o item solicitado por outra loja que esperava esta compra volta para "solicitado".
+    from services import solicitacoes_loja
+    solicitacoes_loja.sincronizar_ordem(cur, [id_item])
     return {"id": id_item, "item": _nome_do_item(cur, linha), "message": "Pedido cancelado."}
 
 
@@ -483,6 +486,9 @@ def comprar(cur, id_unidade: int, id_usuario: int, itens: list[dict],
                 (id_usuario, id_fornecedor, qtd, total if qtd > total else None, linha["id"]))
             comprados.append(linha["id"])
 
+    # 209 (escolha do dono): o item solicitado por outra loja, comprado, volta para "solicitado" — pronto para remessa.
+    from services import solicitacoes_loja
+    solicitacoes_loja.sincronizar_ordem(cur, ids)
     n = len(comprados)
     frase = "1 item comprado" if n == 1 else f"{n} itens comprados"
     if parciais:
@@ -534,6 +540,8 @@ def voltar(cur, id_unidade: int, ids: list[int]) -> dict:
                           quantidade_pedida = NULL
                     WHERE id = %s""", (i,))
             linha["status"] = A_COMPRAR
+    from services import solicitacoes_loja
+    solicitacoes_loja.sincronizar_ordem(cur, unicos + origens)
     n = len(unicos)
     return {"ids": unicos,
             "message": "1 item voltou à lista." if n == 1 else f"{n} itens voltaram à lista."}
@@ -607,6 +615,8 @@ def recusar(cur, id_unidade: int, id_usuario: int, ids: list[int], motivo: str |
                           motivo_recusa = %s
                     WHERE id = ANY(%s)""",
                 (id_usuario, _texto(motivo), [l["id"] for l in linhas]))
+    from services import solicitacoes_loja
+    solicitacoes_loja.sincronizar_ordem(cur, [l["id"] for l in linhas])
     n = len(linhas)
     return {"ids": [l["id"] for l in linhas],
             "message": "1 pedido recusado." if n == 1 else f"{n} pedidos recusados."}

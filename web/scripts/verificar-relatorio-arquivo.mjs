@@ -1,6 +1,7 @@
 /**
  * Relatório em PDF sai como ARQUIVO com nome (11/12/2026, pedido do dono): "não abrir o relatório e sim sempre
- * com o período pelo padrão da casa. já fazer o download dele". Pela lista simples da ordem de compra: arquivo nos downloads, nenhuma aba nova.
+ * já fazer o download dele". Pela lista simples da ordem de compra: arquivo nos downloads, nenhuma aba nova; e no
+ * celular, a folha de compartilhar com só o arquivo (1.3.97).
  *
  *    node scripts/verificar-relatorio-arquivo.mjs     (API na 9200 e o Next na 3100 de pé)
  */

@@ -13,6 +13,9 @@ import { useSessao } from "@/lib/sessao";
 import { excluirRemessa } from "@/lib/transferencias-estoque";
 import { qtd } from "@/lib/numeros";
 import { imprimirRemessa } from "@/lib/transferencias-estoque";
+import type { ItemSolicitado } from "@/lib/solicitados";
+
+import RemessaProgramada from "./programada";
 
 /**
  * Uma remessa: o que foi despachado, e a conferência de quem recebe.
@@ -54,6 +57,10 @@ type LocalLoja = { id: number; nome: string; id_unidade: number; ativo?: boolean
 type Remessa = {
   id: number;
   status: string;
+  /** 209: a data PARA envio da remessa programada. */
+  data_envio: string | null;
+  /** 209: os itens solicitados que ela leva. */
+  solicitados: ItemSolicitado[];
   enviada_em: string;
   recebida_em: string | null;
   observacao: string | null;
@@ -138,7 +145,8 @@ export default function PaginaRemessa() {
   const recebeNaOutraLoja = aberta && pode("estoque.transferencia_receber")
     && minhaLoja !== r.id_unidade_destino
     && !!eu?.unidades.some((u) => u.id === r.id_unidade_destino);
-  const podeCancelar = aberta && pode("estoque.transferencias")
+  const programada = r.status === "PROGRAMADA";
+  const podeCancelar = (aberta || programada) && pode("estoque.transferencias")
     && minhaLoja === r.id_unidade_origem;
 
   const recebidaDe = (item: Item) => {
@@ -195,8 +203,9 @@ export default function PaginaRemessa() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Voltar href="/transferencias" className="nao-imprimir self-start">
-        ← Remessas
+      {/* 209: a remessa mora na tela de solicitações (aba Remessas). */}
+      <Voltar href="/estoque/solicitacoes?aba=REMESSAS" className="nao-imprimir self-start">
+        ← Solicitação entre lojas
       </Voltar>
 
       <header className="flex flex-wrap items-start justify-between gap-3 print:hidden">
@@ -215,8 +224,9 @@ export default function PaginaRemessa() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Etiqueta cor={aberta ? "alerta" : r.status === "RECEBIDA" ? "erva" : "neutro"}>
-            {aberta ? "em trânsito" : r.status === "RECEBIDA" ? "recebida" : "cancelada"}
+          <Etiqueta cor={aberta || programada ? "alerta" : r.status === "RECEBIDA" ? "erva" : "neutro"}>
+            {programada ? `programada${r.data_envio ? ` para ${r.data_envio.slice(0, 10).split("-").reverse().join("/")}` : ""}`
+              : aberta ? "em trânsito" : r.status === "RECEBIDA" ? "recebida" : "cancelada"}
           </Etiqueta>
           {/* 🔑 (03/12/2026, pedido do dono) A folha vai junto para a filial conferir e achar pelo número. */}
           {/* 🔑 (04/12/2026, pedido do dono) No padrão do sistema: o PDF com o timbre da casa, numa aba. */}
@@ -227,6 +237,12 @@ export default function PaginaRemessa() {
           </button>
         </div>
       </header>
+
+      {programada && (
+        <RemessaProgramada id={r.id} dataEnvio={r.data_envio} solicitados={r.solicitados ?? []} loja={r.loja_destino}
+                           podeMexer={pode("estoque.transferencias") && minhaLoja === r.id_unidade_origem}
+                           aoMudar={() => void carregar()} />
+      )}
 
       {aberta && (
         <div className="nao-imprimir"><Aviso tipo="info">
@@ -239,10 +255,12 @@ export default function PaginaRemessa() {
       <Cartao className="print:hidden">
         <dl className="grid gap-4 sm:grid-cols-3">
           <div>
-            <dt className="rotulo">Enviada</dt>
+            <dt className="rotulo">{programada ? "Envio programado" : "Enviada"}</dt>
             <dd>
-              {quando(r.enviada_em)}
-              {r.enviada_por && <span className="text-suave"> · {r.enviada_por}</span>}
+              {programada ? (r.data_envio ? r.data_envio.slice(0, 10).split("-").reverse().join("/") : "sem data") : <>
+                {quando(r.enviada_em)}
+                {r.enviada_por && <span className="text-suave"> · {r.enviada_por}</span>}
+              </>}
             </dd>
           </div>
           <div>
@@ -460,13 +478,13 @@ export default function PaginaRemessa() {
         </Cartao>
       )}
 
-      <ExcluirDoProgramador id="remessa-excluir" titulo="Excluir a remessa" depois="/transferencias"
+      <ExcluirDoProgramador id="remessa-excluir" titulo="Excluir a remessa" depois="/estoque/solicitacoes?aba=REMESSAS"
                             aoExcluir={() => excluirRemessa(r.id)}>
         <p>
           {r.status === "RECEBIDA"
             ? <>O que ela lançou é estornado: os produtos saem de {r.loja_destino} e voltam a {r.loja_origem}. </>
             : <>Ela ainda não lançou nada no estoque. </>}
-          Depois, a remessa nº {r.id} é apagada; a solicitação que ela atendeu, se houver, volta a aberta.
+          Depois, a remessa nº {r.id} é apagada; os pedidos que ela levava voltam para Solicitados.
         </p>
       </ExcluirDoProgramador>
 

@@ -191,7 +191,7 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
         ? { texto: r.remessas.length === 1 ? "imprimir a remessa" : "ver as remessas",
             ao: () => (r.remessas!.length === 1
               ? void imprimirRemessa(r.remessas![0])
-              : router.push("/transferencias")) }
+              : router.push("/estoque/solicitacoes?aba=REMESSAS")) }
         : undefined);
       // A lista e a chave recomeçam (quem chamou decide para onde ir: a página volta para a lista).
       setItens([]);

@@ -901,3 +901,8 @@ ordem de compra, colocar o filtro de solicitante"*.
 - Lista simples ganhou o filtro `pedido_ordem`, rotulado agora "Solicitante (pedido por)" nos dois; a tela passa o
   solicitante filtrado para os dois botões.
 - Cobertura: `smoke_ordem_lista` seção 6, `smoke_ordens_compra` (solicitante e unidade na simples).
+
+## A ordem de compra recebe itens da solicitação entre lojas (11/12/2026, 1.3.98)
+Ver `estoque.md` ("Solicitação POR ITEM"). A loja que atende manda itens solicitados para a ordem de compra DELA
+(observação "Para <loja> (solicitação N)"). `comprar`, `voltar`, `cancelar` e `recusar` chamam
+`solicitacoes_loja.sincronizar_ordem`: comprado, o item volta para Solicitados, pronto para a remessa.

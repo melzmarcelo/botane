@@ -4040,6 +4040,65 @@ def _ordens_compra_simples(cur, id_unidade: int, f: dict) -> Saida:
                  "Ordem de compra — lista simples", [("Itens", len(linhas))], None, None)
 
 
+# ---------------------------------------------------------------- solicitação entre lojas por item (209)
+def _opcoes_situacao_solicitado(_c, _u) -> list[dict]:
+    from services import solicitacoes_loja
+    return [{"valor": v, "nome": n} for v, n in solicitacoes_loja.SITUACOES.items()]
+
+
+def _opcoes_outra_loja(cur, id_unidade) -> list[dict]:
+    cur.execute("SELECT id AS valor, nome FROM unidades WHERE ativo AND id <> %s ORDER BY matriz DESC, nome",
+                (id_unidade,))
+    return [dict(r) for r in cur.fetchall()]
+
+
+FILTROS["situacao_solicitado"] = {"tipo": "multipla", "rotulo": "Situação", "ajuda": "só os solicitados",
+                                  "opcoes": _opcoes_situacao_solicitado}
+FILTROS["outra_loja"] = {"tipo": "escolha", "rotulo": "Loja (a que pede ou a que atende)", "ajuda": "todas",
+                         "opcoes": _opcoes_outra_loja}
+
+
+def _solicitados(cur, id_unidade: int, f: dict) -> Saida:
+    """🔑 (11/12/2026, pedido do dono) "incluir um relatório para emissão dos produtos solicitados": a lista que
+    a loja que atende separa — a MESMA consulta da tela de solicitações."""
+    from services import solicitacoes_loja as sl
+    status = _lista(f.get("situacao_solicitado")) or [sl.SOLICITADO]
+    outra = int(f["outra_loja"]) if str(f.get("outra_loja") or "").isdigit() else None
+    sql, params = sl.consulta_da_lista(id_unidade=id_unidade, status=status, outra_loja=outra)
+    cur.execute(sql, params)
+    rows = cur.fetchall()
+    nomes_um = _nomes_das_unidades(cur)
+    cats = {int(c) for c in _lista(f.get("categorias")) or []}
+    from services.ordens_compra import URGENCIAS
+
+    def num(v) -> str:
+        return f"{Decimal(str(v or 0)).normalize():f}".replace(".", ",")
+
+    linhas = []
+    for r in rows:
+        if cats and r["id_categoria"] not in cats:
+            continue
+        linhas.append({
+            "item": r["item"], "codigo": r["codigo"] or "",
+            "quantidade": f"{num(r['quantidade'])} {nomes_um.get((r['um'] or '').upper(), r['um'] or '')}".strip(),
+            "pede": r["loja_solicitante"], "atende": r["loja_fornecedora"],
+            "para_quando": URGENCIAS.get(r["urgencia"], ""), "observacao": r["observacao"] or "",
+            "situacao": sl.SITUACOES[r["status"]],
+            "anotacao": (f"remessa {r['id_transferencia']}"
+                         + (f" · {num(r['qtd_remessa'])}" if r["qtd_remessa"] is not None else "")
+                         if r["id_transferencia"] else (r["anotacao"] or "")),
+            "saldo": num(r["saldo_fornecedora"]),
+            "pedido_por": r["pedido_por"] or "", "pedido_em": r["criado_em"].strftime("%d/%m/%Y %H:%M"),
+        })
+    return Saida(
+        linhas,
+        [("item", "Produto"), ("codigo", "Código"), ("quantidade", "Quantidade"), ("pede", "Pede"),
+         ("atende", "Atende"), ("para_quando", "Para quando"), ("observacao", "Observação"),
+         ("situacao", "Situação"), ("anotacao", "Remessa / anotação"), ("saldo", "Saldo em quem atende"),
+         ("pedido_por", "Pedido por"), ("pedido_em", "Pedido em")],
+        "Produtos solicitados entre lojas", [("Itens", len(linhas))], None, None)
+
+
 def _valor_patrimonio(cur, id_unidade: int, f: dict) -> Saida:
     """141 — o valor do patrimônio numa data: compra, depreciação acumulada e valor atual,
     bem a bem e por setor. 🔑 Pedido do dono (28/10/2026, etapa 4): "valor patrimonial por
@@ -4370,6 +4429,13 @@ RELATORIOS: dict[str, Relatorio] = {
         "Filtra por categoria e por solicitante.",
         "compras.ordem_solicitar", "ordem-de-compra-simples",
         ("situacao_ordem", "categorias", "pedido_ordem"), _ordens_compra_simples),
+    # 🔑 11/12/2026, pedido do dono: "um relatório para emissão dos produtos solicitados".
+    "solicitados": Relatorio(
+        "Produtos solicitados entre lojas",
+        "Os itens que uma loja pediu à outra — para separar e mandar —, com a situação de cada um "
+        "(solicitado, aguardando compra, em remessa…) e o saldo de quem atende.",
+        "estoque.solicitar", "produtos-solicitados",
+        ("situacao_solicitado", "outra_loja", "categorias"), _solicitados),
 }
 
 
@@ -4385,7 +4451,7 @@ GRUPOS = {
     "consumo-pessoa": "Vendas", "recebimentos": "Vendas", "precos-pdv": "Vendas", "conferencia-pdv": "Vendas",
     "cmv": "Custos e CMV", "abc": "Custos e CMV", "memoria-cmv": "Custos e CMV",
     "memoria-produto": "Custos e CMV", "precos": "Custos e CMV", "margem": "Custos e CMV",
-    "compras": "Compras", "ordens-compra": "Compras", "ordens-compra-simples": "Compras",
+    "compras": "Compras", "ordens-compra": "Compras", "ordens-compra-simples": "Compras", "solicitados": "Estoque",
     "producao": "Produção", "agenda-producao": "Produção", "fichas": "Produção", "etiquetas": "Produção",
     "reservas-dia": "Portal de Clientes", "pedidos": "Portal de Clientes", "vales": "Portal de Clientes", "fidelidade": "Portal de Clientes",
     "app-metricas": "Portal de Clientes",

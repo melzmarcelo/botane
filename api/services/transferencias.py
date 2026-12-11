@@ -65,7 +65,7 @@ def local_sugerido(cur, id_produto: int, id_unidade: int) -> int | None:
 def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | None = None,
            id_unidade_destino: int | None = None,
            id_local_origem: int | None = None, observacao: str | None = None,
-           id_solicitacao: int | None = None) -> dict:
+           id_solicitacao: int | None = None, programada: bool = False, data_envio=None) -> dict:
     """Cria a remessa. Nenhum movimento de estoque nasce aqui.
 
     🔑 (178) **A remessa é UM lote**: cada item diz o seu `id_local_origem` (sem ele, vale o do cabeçalho). Um envio
@@ -74,6 +74,9 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
     🔑 (182, pedido do dono) **Para a filial, sem local**: basta `id_unidade_destino`. O local é a filial que aponta
     no recebimento (`receber`, com a sugestão de `local_sugerido`). `id_local_destino` continua aceito (a
     solicitação da filial já diz onde quer receber).
+    🔑 (209, pedido do dono) `programada=True`: a remessa nasce PROGRAMADA, com `data_envio`, montada pela tela de
+    solicitações; ainda mexível, não conta como em trânsito e a filial não recebe. O "Enviar"
+    (`solicitacoes_loja.enviar_remessa`) a põe EM_TRANSITO — e só então sai o aviso para a filial.
     """
     if not itens:
         raise HTTPException(status_code=400, detail="Informe ao menos um produto.")
@@ -105,10 +108,10 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
     cur.execute(
         """INSERT INTO transferencias
                (id_unidade_origem, id_local_origem, id_unidade_destino, id_local_destino,
-                observacao, id_usuario_envio, id_solicitacao)
-           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                observacao, id_usuario_envio, id_solicitacao, status, data_envio)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (origem["id_unidade"], origem["id"], destino["id_unidade"], destino["id"],
-         observacao, id_usuario, id_solicitacao))
+         observacao, id_usuario, id_solicitacao, "PROGRAMADA" if programada else ABERTA, data_envio))
     id_transferencia = cur.fetchone()["id"]
 
     vistos: set[tuple[int, int]] = set()
@@ -139,13 +142,15 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
             (id_transferencia, id_produto, id_origem, qtd, item.get("observacao")))
 
     # 184: o WhatsApp da loja que RECEBE, se ela marcou "remessa a caminho" em Notificações da loja.
+    # (209) A programada avisa só quando for enviada.
     from services import notificacoes_loja
-    notificacoes_loja.avisar(
-        cur, destino["id_unidade"], "remessa_a_caminho",
-        [id_transferencia, notificacoes_loja.loja(cur, origem["id_unidade"]),
-         notificacoes_loja.loja(cur, destino["id_unidade"]), len(itens)], str(id_transferencia))
+    if not programada:
+        notificacoes_loja.avisar(
+            cur, destino["id_unidade"], "remessa_a_caminho",
+            [id_transferencia, notificacoes_loja.loja(cur, origem["id_unidade"]),
+             notificacoes_loja.loja(cur, destino["id_unidade"]), len(itens)], str(id_transferencia))
 
-    return {"id": id_transferencia, "status": ABERTA,
+    return {"id": id_transferencia, "status": "PROGRAMADA" if programada else ABERTA,
             "id_unidade_origem": origem["id_unidade"],
             "id_unidade_destino": destino["id_unidade"],
             "origem": f"{origem['nome']} · {origem['loja']}" if len(locais_origem) == 1
@@ -188,6 +193,7 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
         raise HTTPException(
             status_code=409,
             detail=("Esta remessa já foi recebida." if r["status"] == "RECEBIDA"
+                    else "Esta remessa ainda não foi enviada." if r["status"] == "PROGRAMADA"
                     else "Esta remessa foi cancelada."))
 
     cur.execute(
@@ -284,6 +290,8 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
               SET status = 'RECEBIDA', recebida_em = now(),
                   id_usuario_recebimento = %s, observacao_recebimento = %s
             WHERE id = %s""", (id_usuario, observacao, id_transferencia))
+    from services import solicitacoes_loja
+    solicitacoes_loja.ao_receber(cur, id_transferencia)
     return {"id": id_transferencia, "itens": resultado, "faltas": faltas}
 
 
@@ -343,6 +351,8 @@ def excluir(cur, *, id_transferencia: int, id_usuario: int) -> dict:
                   chave_atendimento = NULL, id_transferencia = NULL
             WHERE id_transferencia = %s""", (id_transferencia,))
     reabertas = cur.rowcount
+    from services import solicitacoes_loja
+    reabertas += solicitacoes_loja.ao_desfazer(cur, id_transferencia, "excluída")
     cur.execute("DELETE FROM transferencias WHERE id = %s", (id_transferencia,))
     return {"id": id_transferencia, "status_anterior": r["status"], "estornados": estornados,
             "solicitacoes_reabertas": reabertas}
@@ -351,7 +361,7 @@ def excluir(cur, *, id_transferencia: int, id_usuario: int) -> dict:
 def cancelar(cur, *, id_transferencia: int, id_usuario: int) -> dict:
     """Desiste da remessa. **Não estorna nada** — nada foi lançado."""
     r = _remessa(cur, id_transferencia, travar=True)
-    if r["status"] != ABERTA:
+    if r["status"] not in (ABERTA, "PROGRAMADA"):
         raise HTTPException(
             status_code=409,
             detail=("Remessa já recebida — o caminho agora é estornar os movimentos."
@@ -360,6 +370,9 @@ def cancelar(cur, *, id_transferencia: int, id_usuario: int) -> dict:
         """UPDATE transferencias SET status = 'CANCELADA', cancelada_em = now(),
                   id_usuario_cancelamento = %s WHERE id = %s""",
         (id_usuario, id_transferencia))
+    # 209: os itens solicitados que ela levava voltam para "solicitado".
+    from services import solicitacoes_loja
+    solicitacoes_loja.ao_desfazer(cur, id_transferencia, "cancelada")
     return {"id": id_transferencia, "status": "CANCELADA"}
 
 
@@ -373,7 +386,7 @@ def consulta_da_lista(*, id_unidade: int, status: str | None = None) -> tuple[st
     dizendo que falta argumento.
     """
     sql = """
-SELECT t.id, t.status, t.enviada_em, t.recebida_em, t.observacao,
+SELECT t.id, t.status, t.enviada_em, t.recebida_em, t.observacao, t.data_envio,
        t.id_unidade_origem, t.id_unidade_destino,
        uo.nome AS loja_origem, ud.nome AS loja_destino,
        CASE WHEN (SELECT count(DISTINCT i.id_local_origem) FROM transferencia_itens i
@@ -444,7 +457,9 @@ def obter(cur, id_transferencia: int) -> dict:
     if not cabecalho.get("local_destino"):
         cabecalho["local_destino"] = ("no recebimento" if cabecalho["status"] == "RECEBIDA"
                                       else "a definir na filial")
-    return {**cabecalho, "itens": itens}
+    # 209: de que pedido veio cada item (a solicitação por item).
+    from services import solicitacoes_loja
+    return {**cabecalho, "itens": itens, "solicitados": solicitacoes_loja.itens_da_remessa(cur, id_transferencia)}
 
 
 def em_transito_por_local(cur, id_unidade: int) -> dict[tuple[int, int], float]:

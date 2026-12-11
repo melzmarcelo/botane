@@ -96,6 +96,7 @@ from routers import (
     publico,
     receber,
     solicitacoes,
+    solicitacoes_loja,
     transferencias,
     tokens_api,
     usuarios,
@@ -119,7 +120,7 @@ from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
 # constante compilada no front. Um número gravado no build diz o que foi
 # COMPILADO; este diz o que está NO AR, que é a pergunta que se faz quando algo
 # não bate. É a mesma razão da `impressao`.
-VERSAO = "1.3.97"
+VERSAO = "1.3.98"
 
 
 def conferir_segredo() -> None:
@@ -540,6 +541,7 @@ app.include_router(inventario.router)
 app.include_router(transferencias.router)
 # (178) A filial pede à matriz; a matriz monta a remessa.
 app.include_router(solicitacoes.router)
+app.include_router(solicitacoes_loja.router)
 app.include_router(licenca.router)  # 180: liberação de telas (só o programador)
 app.include_router(rede.router)  # 04/12/2026: Rede ▸ Estoque e Vendas
 app.include_router(ajuda.router)  # 04/12/2026: o manual para o conector do Claude

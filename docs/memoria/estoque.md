@@ -1071,3 +1071,44 @@ excluir nas transferencias/solicitação/remessa"* — testes feitos na produç�
 - No ar, o Marcelo Melz (id 2) já tem `programador = true` (conferido por `quem_sou` em 10/12).
 - Cobertura: `smoke_solicitacoes.py` seção 8 e `verificar-solicitacoes.mjs` seção 5. ⚠️ No roteiro, o botão do
   cartão e o da confirmação têm o MESMO texto: clicar dentro de `[role=dialog]`.
+
+## Solicitação POR ITEM, remessa como status — tudo numa tela (11/12/2026, 1.3.98, migração 209)
+
+🔑 Pedido do dono: *"tudo na tela de solicitação, remessa vira um status. Deixar a tela de solicitação com o mesmo
+layout de inclusão da ordem de compra. Não criar uma solicitação, e sim uma lista de produtos solicitados, onde todos
+estes itens podem entrar em uma remessa. Nesta remessa colocar a data para envio. Permitir imprimir, como é hoje.
+Incluir um relatório para emissão dos produtos solicitados. Os itens solicitados podem ter 3 destinos [a fazer pela
+matriz, ou a loja a quem foi pedido]: 1. remessa com a quantidade informada ou maior, em lote; 2. ordem de compra com
+os itens selecionados; 3. remessa com quantidade menor e, com o restante, abrir uma ordem de compra e deixar essa
+quantidade numa nova solicitação. Para os itens que foram para a ordem de compra, anotar que estão aguardando compra."*
+Perguntado: comprado na ordem → **volta para Solicitados** (nada vai sozinho); a remessa nasce **PROGRAMADA** e só
+vira EM_TRANSITO no "Enviar"; o **recebimento também** é pela tela única.
+
+- **209**: `solicitacao_itens` (um produto por linha, quantidade na UM de estoque, urgência, observação, `status`
+  SOLICITADO · AGUARDANDO_COMPRA · EM_REMESSA · RECEBIDO · CANCELADO, `id_item_origem` do restante, `id_transferencia`
+  + `qtd_remessa`, `id_ordem_item`, `anotacao`, `chave` de idempotência); `transferencias.data_envio`. As solicitações
+  ABERTAS da 178 foram copiadas item a item (`id_solicitacao_antiga`, idempotente); as tabelas da 178 ficam de histórico.
+  Sem local de destino: a filial aponta no recebimento (182).
+- Serviço `services/solicitacoes_loja.py`, rotas `/solicitados` (`routers/solicitacoes_loja.py`): pedir (`somar_em`,
+  `chave`), corrigir (PUT), cancelar (lote, motivo; aguardando compra cancela a linha da ordem junto), `ordem-de-compra`
+  (destino 2, `ordens_compra.adicionar` na loja que atende, observação "Para <loja> (solicitação N)"), `locais`
+  (saldos por local + programadas para juntar), `remessa` (destinos 1 e 3: uma remessa por loja de destino, ou junta
+  numa programada; mesmo produto+local soma na linha; a menos → item novo com o restante, COMPRAR abre a ordem ou
+  PENDENTE), `remessa/{id}/enviar|data|tirar`.
+- 🔑 **Ganchos**: `ordens_compra.comprar/voltar/cancelar/recusar` chamam `sincronizar_ordem` (comprado → SOLICITADO
+  "Comprado em dd/mm — pronto para enviar"; cancelado/recusado → SOLICITADO dizendo isso; voltou para a comprar →
+  aguardando de novo). `transferencias.receber` → RECEBIDO; `cancelar` e `excluir` → `ao_desfazer` (volta a SOLICITADO).
+- ⚠️ PROGRAMADA não conta em `em_transito_por_local` e `receber` a recusa ("ainda não foi enviada"); o aviso
+  `remessa_a_caminho` sai no Enviar. O aviso `solicitacao_recebida` sai **um por leva** (nada se o mesmo par de lojas
+  pediu algo nos últimos 30 min), para não mandar um WhatsApp por produto.
+- Tela `/estoque/solicitacoes`: quadro "Novo pedido" (o mesmo da ordem de compra: produto, quanto, para quando,
+  observação; "Pedir a" com mais de uma loja), abas Solicitados · Aguardando compra · Remessas · Recebidos · Cancelados,
+  filtro de loja e busca, caixinhas + "Gerar remessa" / "Gerar ordem de compra" (só itens pedidos à loja do seletor) /
+  "Cancelar". `partes/janela-remessa.tsx` (data, juntar, quantidade, local com saldo, o restante), `partes/lista-remessas.tsx`.
+  `/transferencias/[id]` ganhou `programada.tsx` (data, enviar, tirar item, "pedidos que ela leva"). `/transferencias`
+  e `/estoque/solicitacoes/nova` redirecionam; "Remessa" saiu do menu. `/estoque/solicitacoes/[id]` fica de histórico.
+- Relatório `solicitados` ("Produtos solicitados entre lojas", Estoque): situação, loja, categorias.
+- Conector: `opcoes_de_solicitacao`, `solicitacoes`, `solicitar_produtos` (um produto), `gerar_remessa_de_solicitados`,
+  `solicitados_para_ordem_de_compra`, `enviar_remessa_programada`, `cancelar_solicitacao`; saíram `solicitacao` e
+  `atender_solicitacao`. As rotas antigas `/solicitacoes` continuam (histórico).
+- Cobertura: `smoke_solicitados.py` (dentro do processo, transação desfeita: 32), `smoke_mcp_remessas.py` (reescrito).

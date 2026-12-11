@@ -2484,70 +2484,80 @@ FERRAMENTAS: list[Ferramenta] = [
                     "required": ["id_produto", "quantidade"]}),
          "observacao": Param("string", "Recado para quem recebe.", no_corpo=True)},
         metodo="POST"),
+    # 🔑 (209, 11/12/2026) Solicitação entre lojas POR ITEM — a mesma tela única: a loja pede produtos, a que atende
+    # dá o destino (remessa programada, ordem de compra, ou remessa a menos com o restante comprado) e envia.
     Ferramenta(
-        "opcoes_de_solicitacao", "De quem pedir e para onde",
-        "Para montar uma solicitação: as lojas de quem esta loja pode pedir (a matriz primeiro) e os locais desta "
-        "loja onde a mercadoria pode chegar.",
-        "/solicitacoes/opcoes"),
+        "opcoes_de_solicitacao", "De quem pedir",
+        "As lojas de quem esta loja (`id_loja`) pode pedir produtos — a matriz primeiro.",
+        "/solicitados/opcoes"),
     Ferramenta(
-        "solicitacoes", "Solicitações entre lojas",
-        "Os pedidos de produtos entre lojas que envolvem esta loja — os que ela fez e os que recebeu para atender —, "
-        "do mais recente.",
-        "/solicitacoes",
-        {"status": Param("string", "Situação.", enum=["ABERTA", "ATENDIDA", "CANCELADA"]),
-         "limite": _lim(30, 200), "offset": _OFFSET}),
+        "solicitacoes", "Produtos solicitados entre lojas",
+        "Os itens pedidos entre lojas que envolvem esta loja — os que ela pediu e os que pediram a ela —, os "
+        "urgentes primeiro. Cada um diz a situação, a anotação (ex.: aguardando compra), a remessa em que foi e o "
+        "saldo na loja que atende.",
+        "/solicitados",
+        {"status": Param("string", "Situação (padrão: SOLICITADO).",
+                         enum=["SOLICITADO", "AGUARDANDO_COMPRA", "EM_REMESSA", "RECEBIDO", "CANCELADO"]),
+         "busca": Param("string", "Parte do nome ou do código do produto."),
+         "outra_loja": Param("integer", "Só os que envolvem esta outra loja."),
+         "limite": _lim(50, 500), "offset": _OFFSET}),
     Ferramenta(
-        "solicitacao", "Uma solicitação",
-        "Uma solicitação com os itens pedidos, quem pediu, de quem, e a remessa que a atendeu.",
-        "/solicitacoes/{id_sol}",
-        {"id_sol": Param("integer", "Id da solicitação (de `solicitacoes`).", obrigatorio=True)}),
-    Ferramenta(
-        "solicitar_produtos", "Pedir produtos a outra loja",
-        "A loja (`id_loja`, a que PEDE) pede produtos a outra — sem `id_unidade_fornecedora`, à matriz. Não mexe no "
-        "estoque: quem fornece atende em `atender_solicitacao`, e aí nasce a remessa. Destino e fornecedoras em "
-        "`opcoes_de_solicitacao`. Mostre a lista à pessoa antes de pedir. 🔑 `chave`: deixe vazia (o sistema gera "
-        "e devolve); só ao REPETIR a mesma tentativa que falhou mande a mesma chave, e o pedido não duplica.",
-        "/solicitacoes",
-        {"id_local_destino": Param("integer", "Onde a mercadoria vai chegar (local desta loja).",
-                                   obrigatorio=True, no_corpo=True),
-         "id_unidade_fornecedora": Param("integer", "De quem pedir; sem ela, a matriz.", no_corpo=True),
-         "itens": Param("array", "Os produtos e as quantidades.", obrigatorio=True, no_corpo=True,
-                        itens={"type": "object",
-                    "properties": {
-                        "id_produto": {"type": "integer", "description": "Id do produto."},
-                        "quantidade": {"type": "number",
-                                       "description": "Quanto, na unidade de estoque do produto."},
-                        "observacao": {"type": "string"}},
-                    "required": ["id_produto", "quantidade"]}),
+        "solicitar_produtos", "Pedir um produto a outra loja",
+        "A loja (`id_loja`, a que PEDE) pede UM produto a outra — sem `id_unidade_fornecedora`, à matriz. Entra na "
+        "lista de solicitados; não mexe no estoque. Para vários produtos, chame uma vez por produto. Mostre o "
+        "pedido à pessoa antes. 🔑 `chave`: deixe vazia (o sistema gera e devolve); só ao REPETIR a mesma "
+        "tentativa que falhou mande a mesma chave, e o pedido não duplica.",
+        "/solicitados",
+        {"id_produto": Param("integer", "Id do produto (de `buscar_produtos`).", obrigatorio=True, no_corpo=True),
+         "quantidade": Param("number", "Quanto, na unidade de ESTOQUE do produto.", obrigatorio=True, no_corpo=True),
+         "urgencia": Param("string", "Para quando.", enum=["HOJE", "SEMANA", "PODE_ESPERAR"], no_corpo=True),
          "observacao": Param("string", "Recado para quem atende.", no_corpo=True),
+         "id_unidade_fornecedora": Param("integer", "De quem pedir; sem ela, a matriz.", no_corpo=True),
          "chave": Param("string", "Só ao repetir uma tentativa: a chave dela.", no_corpo=True)},
         metodo="POST", chave_unica="chave"),
     Ferramenta(
-        "atender_solicitacao", "Atender uma solicitação (gera a remessa)",
-        "A loja que FORNECE (`id_loja`) atende o pedido: os itens mandados viram UMA remessa em trânsito para quem "
-        "pediu; o que foi pedido e não vai (ou vai a menos) vira uma nova solicitação com as pendências. Cada item "
-        "diz de qual local desta loja sai (`locais`, `saldos_estoque`). O estoque sai quando quem pediu recebe "
-        "(`receber_transferencia`); desfazer é `cancelar_transferencia` enquanto não foi recebida. Mostre à pessoa o que vai e o que fica pendente antes. "
-        "`chave`: como em `solicitar_produtos`.",
-        "/solicitacoes/{id_sol}/atender",
-        {"id_sol": Param("integer", "Id da solicitação (de `solicitacoes`).", obrigatorio=True),
-         "itens": Param("array", "O que vai na remessa.", obrigatorio=True, no_corpo=True,
+        "gerar_remessa_de_solicitados", "Gerar remessa com itens solicitados",
+        "A loja que ATENDE (`id_loja`) põe itens solicitados numa remessa PROGRAMADA (uma por loja de destino), com "
+        "a data para envio. Cada item: de que local sai (`locais`, `saldos_estoque`) e quanto vai — igual ou mais "
+        "que o pedido vai inteiro; MENOS, o restante vira um item novo: `restante=COMPRAR` (padrão) abre a ordem "
+        "de compra e fica aguardando compra; `PENDENTE` fica só solicitado. `id_remessa`: juntar numa programada "
+        "que já existe. Não mexe no estoque; enviar é `enviar_remessa_programada`. Mostre à pessoa antes.",
+        "/solicitados/remessa",
+        {"itens": Param("array", "Os itens solicitados que vão.", obrigatorio=True, no_corpo=True,
                         itens={"type": "object",
                                "properties": {
-                                   "id_produto": {"type": "integer"},
-                                   "id_local_origem": {"type": "integer",
-                                                       "description": "De onde sai, nesta loja (de `locais`)."},
-                                   "quantidade": {"type": "number"}},
-                               "required": ["id_produto", "id_local_origem", "quantidade"]}),
-         "observacao": Param("string", "Recado para quem pediu.", no_corpo=True),
-         "chave": Param("string", "Só ao repetir uma tentativa: a chave dela.", no_corpo=True)},
-        metodo="POST", chave_unica="chave"),
+                                   "id": {"type": "integer", "description": "Id do item solicitado (de `solicitacoes`)."},
+                                   "quantidade": {"type": "number"},
+                                   "id_local_origem": {"type": "integer", "description": "De onde sai, nesta loja."},
+                                   "restante": {"type": "string", "enum": ["COMPRAR", "PENDENTE"]}},
+                               "required": ["id", "quantidade", "id_local_origem"]}),
+         "data_envio": Param("string", "Data para envio (AAAA-MM-DD).", no_corpo=True),
+         "observacao": Param("string", "Recado para quem recebe.", no_corpo=True),
+         "id_remessa": Param("integer", "Juntar nesta remessa programada.", no_corpo=True)},
+        metodo="POST"),
     Ferramenta(
-        "cancelar_solicitacao", "Cancelar uma solicitação",
-        "Quem pediu desiste, ou quem fornece recusa — só enquanto ABERTA (`id_loja` = uma das duas lojas). Não mexe "
-        "no estoque.",
-        "/solicitacoes/{id_sol}/cancelar",
-        {"id_sol": Param("integer", "Id da solicitação.", obrigatorio=True)},
+        "solicitados_para_ordem_de_compra", "Mandar itens solicitados para a ordem de compra",
+        "A loja que ATENDE (`id_loja`) manda itens SOLICITADOS para a ordem de compra dela; eles ficam aguardando "
+        "compra e, comprados lá, voltam para solicitados, prontos para a remessa. Produto produzido pela casa não "
+        "entra na ordem de compra. Mostre à pessoa antes.",
+        "/solicitados/ordem-de-compra",
+        {"ids": Param("array", "Ids dos itens solicitados.", obrigatorio=True, no_corpo=True,
+                      itens={"type": "integer"})},
+        metodo="POST"),
+    Ferramenta(
+        "enviar_remessa_programada", "Enviar uma remessa programada",
+        "A loja que manda (`id_loja`) envia a remessa PROGRAMADA: ela vai a caminho, a loja de destino é avisada e "
+        "pode receber (`receber_transferencia`). Depois de enviada, só cancelar (`cancelar_transferencia`).",
+        "/solicitados/remessa/{id_transferencia}/enviar",
+        {"id_transferencia": Param("integer", "Número da remessa.", obrigatorio=True)},
+        metodo="POST"),
+    Ferramenta(
+        "cancelar_solicitacao", "Cancelar itens solicitados",
+        "Quem pediu desiste, ou quem atende recusa — só itens solicitados ou aguardando compra (`id_loja` = uma das "
+        "duas lojas). Aguardando compra: a linha da ordem de compra é cancelada junto. Não mexe no estoque.",
+        "/solicitados/cancelar",
+        {"ids": Param("array", "Ids dos itens solicitados.", obrigatorio=True, no_corpo=True, itens={"type": "integer"}),
+         "motivo": Param("string", "Por quê.", no_corpo=True)},
         metodo="POST"),
 
     # 🔑 **Produzir pelo conector** (pedido do dono, 08/10/2026). É a mesma rota da

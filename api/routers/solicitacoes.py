@@ -53,8 +53,14 @@ def obter(id_sol: int, ctx: Contexto = Depends(_ver)) -> dict:
         return s
 
 
+_ANTIGA = ("A solicitação agora é por item (209): use Estoque ▸ Transferência ▸ Solicitação. As abertas daqui já "
+           "estão na lista nova.")
+
+
 @router.post("", status_code=201)
 def criar(body: SolicitacaoCreate, ctx: Contexto = Depends(_pedir)) -> dict:
+    # 🔑 209: pedir e atender pelo modelo antigo duplicariam o que foi copiado para `solicitacao_itens`.
+    raise HTTPException(status_code=410, detail=_ANTIGA)
     with get_cursor() as cur:
         u = unidade_atual(cur, ctx)
         s, nova = servico.criar(cur, id_unidade=u, corpo=body.model_dump(), id_usuario=ctx.id_usuario)
@@ -68,6 +74,7 @@ def criar(body: SolicitacaoCreate, ctx: Contexto = Depends(_pedir)) -> dict:
 
 @router.post("/{id_sol}/atender", status_code=201)
 def atender(id_sol: int, body: Atendimento, ctx: Contexto = Depends(_atender)) -> dict:
+    raise HTTPException(status_code=410, detail=_ANTIGA)
     with get_cursor() as cur:
         s = servico.obter(cur, id_sol)
         _exigir_loja(cur, ctx, s["id_unidade_fornecedora"], "Quem atende é a loja que fornece")

@@ -73,7 +73,10 @@ export default function PaginaSolicitacao() {
 
   const souFornecedora = s.id_unidade_fornecedora === minhaLoja;
   const souSolicitante = s.id_unidade_solicitante === minhaLoja;
-  const montar = s.status === "ABERTA" && souFornecedora && pode("estoque.transferencias");
+  // 209: a solicitação antiga é só histórico — as abertas foram copiadas item a item para a tela nova, e montar a
+  // remessa por aqui duplicaria. Atender agora é em Estoque ▸ Transferência ▸ Solicitação.
+  const somenteHistorico: boolean = true;
+  const montar = !somenteHistorico && s.status === "ABERTA" && souFornecedora && pode("estoque.transferencias");
 
   const n = (l: Linha) => textoParaNumero(l.quantidade) ?? 0;
   const tem = (l: Linha) => Number(l.opcoes.find((o) => String(o.id_local) === l.origem)?.quantidade ?? 0);
@@ -175,7 +178,13 @@ export default function PaginaSolicitacao() {
           {s.id_pendencias && <> · <Link href={`/estoque/solicitacoes/${s.id_pendencias}`} className="link-acao" id="sol-pendencias">o que ficou pendente: #{s.id_pendencias}</Link></>}
         </Aviso>
       )}
-      {s.status === "ABERTA" && souSolicitante && !souFornecedora && (
+      {s.status === "ABERTA" && (
+        <Aviso tipo="info">
+          Esta solicitação é do modelo antigo: os itens dela já estão na lista nova, em{" "}
+          <a href="/estoque/solicitacoes" className="link-acao">Solicitação entre lojas</a>. Atenda por lá.
+        </Aviso>
+      )}
+      {!somenteHistorico && s.status === "ABERTA" && souSolicitante && !souFornecedora && (
         <Aviso tipo="info">Aguardando {s.loja_fornecedora} montar a remessa.</Aviso>
       )}
       {s.status === "ABERTA" && souFornecedora && !pode("estoque.transferencias") && (

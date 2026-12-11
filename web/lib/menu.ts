@@ -143,18 +143,10 @@ export const MENU: GrupoMenu[] = [
         nome: "Solicitação",
         icone: "loja",
         soComVariasLojas: true,
-        chave: ["estoque.solicitar", "estoque.transferencias"],
+        chave: ["estoque.solicitar", "estoque.transferencias", "estoque.transferencia_receber"],
         subgrupo: "Transferência",
       },
-      {
-        href: "/transferencias",
-        nome: "Remessa",
-        icone: "caminhao",
-        // ⚠️ Só com mais de uma loja: numa casa só, remessa não existe (a transferência é imediata).
-        soComVariasLojas: true,
-        chave: ["estoque.transferencias", "estoque.transferencia_receber"],
-        subgrupo: "Transferência",
-      },
+      // 209 (11/12/2026, pedido do dono): "Remessa" saiu do menu — virou a aba Remessas da Solicitação.
       { href: "/producao", nome: "Produção", icone: "panela",
         chave: ["producao.registrar", "producao.agenda"] },
       { href: "/inventario", nome: "Inventário", icone: "inventario", chave: "estoque.inventario" },

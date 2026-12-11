@@ -4420,17 +4420,33 @@
       <p class="chamada">
         Mover estoque entre locais e entre lojas, pedir à outra loja, e ver a rede inteira de uma vez.
       </p>
-      <p>No menu <strong>Estoque ▸ Transferência</strong>: <strong>Cadastro</strong>, <strong>Solicitação</strong> e
-        <strong>Remessa</strong> (as duas últimas só com mais de uma loja).</p>
+      <p>No menu <strong>Estoque ▸ Transferência</strong>: <strong>Cadastro</strong> e <strong>Solicitação</strong>
+        (esta só com mais de uma loja). A remessa entre lojas mora dentro da Solicitação, na aba <strong>Remessas</strong>.</p>
       <ul>
         <li><strong>Dentro da mesma loja</strong> a transferência é imediata: sai de um local, entra no outro.</li>
         <li><strong>Para outra loja</strong> vira uma <strong>remessa</strong>: a origem escolhe só a loja, não o local —
           quem recebe confere cada item e aponta em qual local dela entra (o sistema sugere). Enquanto não é recebida,
           a remessa pode ser <strong>cancelada</strong>. O botão <strong>Imprimir</strong> gera o PDF da remessa com o
           cabeçalho da loja e o espaço para as assinaturas.</li>
-        <li><strong>Solicitação</strong>: a filial pede produtos à matriz (ou a outra loja). Quem atende gera a remessa,
-          pode acrescentar ou tirar itens, e o que ficou pendente vira uma solicitação nova sozinha.</li>
+        <li><strong>Solicitação</strong>: uma lista de <strong>produtos pedidos</strong>, não um pedido fechado. A loja
+          pede pelo quadro <em>Novo pedido</em> — o mesmo da ordem de compra: qual produto, quanto (na unidade do
+          estoque), para quando e uma observação.</li>
       </ul>
+      <p>Quem <strong>atende</strong> (a matriz, ou a loja a quem se pediu) marca os itens em <strong>Solicitados</strong>
+        e dá o destino, em lote:</p>
+      <ol>
+        <li><strong>Gerar remessa</strong> com a quantidade pedida ou mais. Escolhe-se a <strong>data para envio</strong>,
+          de que local sai cada item, e dá para juntar numa remessa programada que já existe para a mesma loja.</li>
+        <li><strong>Gerar ordem de compra</strong>: os itens entram na ordem de compra de quem atende e ficam em
+          <strong>Aguardando compra</strong>. Marcados como comprados lá, voltam sozinhos para Solicitados
+          (“Comprado em … — pronto para enviar”).</li>
+        <li><strong>Remessa com menos</strong> do que foi pedido: o restante vira um item novo — vai para a ordem de
+          compra (padrão) ou fica só solicitado, à escolha.</li>
+      </ol>
+      <p>A remessa nasce <strong>programada</strong>: dá para imprimir, mudar a data e tirar itens (eles voltam para
+        Solicitados). No botão <strong>Enviar remessa</strong> ela vai a caminho, a outra loja é avisada e confere e recebe
+        pela mesma tela (aba Remessas ▸ Abrir). O estoque só muda no recebimento. O relatório
+        <strong>Imprimir solicitados</strong> lista os produtos pedidos, com o saldo de quem atende, para separar.</p>
       <h3>O menu Rede</h3>
       <p>
         Com mais de uma loja aparece o menu <strong>Rede</strong>, para o gestor ver o todo — sempre com a mesma conta
@@ -4838,6 +4854,7 @@
           <tbody>
 <tr><td class="mono">10/12</td><td>Ordem de compra: caixinha <strong>Selecionar todos</strong> para aprovar (ou recusar, ou marcar como comprado) em lote</td><td><a href="#ordem-compra">24</a></td></tr>
 <tr><td class="mono">10/12</td><td>Ordem de compra: recusar pede o <strong>motivo</strong> entre os pré-listados (já tem em estoque, adiar, pedido incorreto, outro)</td><td><a href="#ordem-compra">24</a></td></tr>
+<tr><td class="mono">11/12</td><td><strong>Solicitação entre lojas numa tela só</strong>: uma lista de produtos pedidos (o quadro é o da ordem de compra); quem atende gera a <strong>remessa</strong> (com data para envio, em lote, a mais ou a menos) ou a <strong>ordem de compra</strong> — comprado, o item volta pronto para enviar. A Remessa virou uma aba da Solicitação. Novo relatório <em>Produtos solicitados entre lojas</em></td><td><a href="#transferencias">25</a></td></tr>
 <tr><td class="mono">11/12</td><td>No <strong>celular</strong>, o PDF do relatório abre a tela de compartilhar do aparelho (WhatsApp e outros) e vai <strong>só o arquivo</strong>, sem aquele link “blob:” que não abria. Se aparecer o aviso no rodapé, toque em <em>Compartilhar PDF</em> (ou <em>Salvar no aparelho</em>)</td><td>relatórios</td></tr>
 <tr><td class="mono">11/12</td><td>Relatórios: o PDF sai direto como <strong>arquivo</strong>, com o nome do relatório (não abre mais numa aba). Ordem de compra: "1 maço de salsinha" reconhece o MAÇO; os relatórios mostram a unidade pelo nome (MC → MAÇO); a lista simples filtra por <strong>solicitante</strong></td><td>relatórios, compras</td></tr>
 <tr><td class="mono">11/12</td><td><strong>Custo centralizado</strong> (Administração ▸ Empresa): escolha a loja onde estão as compras e a produção, e as outras passam a usar o custo dela em tudo — ficha, custo do prato vendido, precificação, margem e o valor do estoque. Mostra a prévia antes de aplicar</td><td>custos</td></tr>
