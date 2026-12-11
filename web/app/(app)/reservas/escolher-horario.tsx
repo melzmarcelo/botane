@@ -145,7 +145,7 @@ export default function EscolherHorario({
           o que escolher. O tempo muda até quando a mesa fica presa, então muda os horários abaixo. */}
       {opcoes.length > 1 && aoMudarDuracao && (
         <div>
-          <span className="rot text-[13px] font-medium">Quanto tempo vão ficar</span>
+          <span className="rot text-[13px] font-medium">Tempo de permanência previsto</span>
           <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3" id="reserva-duracoes">
             {opcoes.map((o) => (
               <button key={o.id} type="button" data-duracao={o.id} aria-pressed={marcada === o.id}

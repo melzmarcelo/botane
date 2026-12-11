@@ -1878,3 +1878,4 @@ lista para seleção."*
 - ⚠️ Remarcar (balcão) NÃO respeita a preferência: realoca em todos os salões — a casa decide. A agenda mostra
   "Preferiu: salão X" no detalhe.
 - Cobertura: `smoke_reserva_duracoes` seção 9 (29 no total).
+- 11/12/2026 (1.3.104): o rótulo no site e no balcão virou **"Tempo de permanência previsto"** (o dono achou "Quanto tempo vocês vão ficar" seco).
