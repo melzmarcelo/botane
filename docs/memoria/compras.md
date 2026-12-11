@@ -870,3 +870,20 @@ fornecedor, categoria. e apresentar as variações de preço de compra"*.
   mês). As opções de categoria/fornecedor saem do período ANTES dos filtros (senão escolher um esvaziaria a lista).
 - Só loja atual (sem Ver loja/rede por ora). Sem relatório/impressão ainda — se pedirem, sai da mesma conta.
 - Cobertura: `smoke_compras_painel.py` (35, cenário próprio no ano 2031, apaga ao fim) e `verificar-compras-painel.mjs` (12).
+
+## Receber a nota com produto não reconhecido + observação do recebimento (11/12/2026, 1.3.93, migração 204)
+
+Pedido do dono: *"MOSTRAR O BOTÃO DE RECEBER NOTA MESMO EM CASOS DE NOTAS COM PRODUTO NÃO RECONHECIDO. Quando pedir o
+nome de quem recebeu, na mesma tela, colocar um campo observação, não obrigatorio"*.
+- `pode_receber` e `POST /notas/{id}/receber` aceitam **IMPORTADA** além de CONCILIADA (ainda: só Omie, só com
+  "Somente recebidas" desligado, e só se ninguém marcou — `recebido_por` nulo).
+- 🔑 **A IMPORTADA marcada CONTINUA IMPORTADA** (não se lança com item pendente): o recebimento fica nas colunas e o
+  `calcular_nota` já existente a leva a RECEBIDA quando o último item é resolvido (a regra `recebido_por IS NOT NULL`
+  da 168). Desfazer nela apaga nome/observação e a deixa IMPORTADA.
+- ⚠️ Por isso o filtro "recebida" (status RECEBIDA) da lista e do relatório NÃO traz a importada já marcada — ela
+  aparece entre as importadas, com o nome na linha. A tela da nota diz "fica recebida quando os itens sem produto forem
+  resolvidos".
+- Migração 204: `notas_entrada.recebido_observacao text` (só ADD COLUMN IF NOT EXISTS). Corpo do POST: `observacao`
+  (opcional, até 500, aparada; vazia = nula). Aparece na linha "Recebida por…" da nota e no relatório de compras (por
+  nota), coluna "Obs. do recebimento".
+- Cobertura: `smoke_nota_recebida.py` (seção 2b e o relatório).

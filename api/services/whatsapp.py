@@ -735,6 +735,9 @@ def _varrer_com_cursor() -> None:
     from services import notificacoes_loja
     with get_cursor() as cur:
         notificacoes_loja.varrer(cur)
+    # 206: os resumos do dia (reservas, entregas) na hora marcada — outra transação, pelo mesmo motivo.
+    with get_cursor() as cur:
+        notificacoes_loja.varrer_agendados(cur)
 
 
 # ---------------------------------------------------------------- o webhook
@@ -855,6 +858,10 @@ def _ninguem_le(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> int:
     return 1
 
 
+_TIPOS_MIDIA = {"image": "uma foto", "audio": "um áudio", "video": "um vídeo", "document": "um documento",
+                "sticker": "uma figurinha", "location": "uma localização", "contacts": "um contato"}
+
+
 def _guardar_recebida(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> None:
     """🔑 200 (08/12/2026, pedido do dono): guarda o que o CLIENTE escreveu no número que ninguém lê, para a loja ver
     em Notificações ▸ Recebidos e responder pelo atendimento. Na 1ª mensagem do dia daquele telefone, avisa a equipe
@@ -878,9 +885,16 @@ def _guardar_recebida(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> None
                         (chave_do_fone(fone), fone))
             c = cur.fetchone()
             from services import notificacoes_loja
+            # 🔑 (11/12/2026, pedido do dono) "quando for no e-mail, pode mandar a mensagem que foi enviada pelo
+            # cliente": o e-mail leva o texto (o WhatsApp não — variável de modelo não aceita texto livre longo).
+            # ⚠️ O aviso é o da 1ª mensagem do dia daquele telefone; as seguintes ficam só em Recebidos.
+            conteudo = texto if texto else f"(o cliente enviou {_TIPOS_MIDIA.get(tipo, 'um arquivo')}, sem texto)"
+            detalhe = (f"Mensagem de {(c and c['nome']) or 'cliente sem cadastro'} — telefone {fone}:\n\n{conteudo}"
+                       "\n\nPara responder, use o número de atendimento. As mensagens seguintes deste telefone hoje "
+                       "ficam em Notificações ▸ Recebidos.")
             notificacoes_loja.avisar(cur, id_unidade, "mensagem_recebida",
                                      [notificacoes_loja.loja(cur, id_unidade), (c and c["nome"]) or fone],
-                                     f"{fone}:{agora_da_casa().date()}")
+                                     f"{fone}:{agora_da_casa().date()}", detalhe=detalhe)
         cur.execute("RELEASE SAVEPOINT recebida")
     except Exception as e:  # noqa: BLE001
         cur.execute("ROLLBACK TO SAVEPOINT recebida")

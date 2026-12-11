@@ -43,6 +43,8 @@ export type Conta = {
   valor_pago: number | string | null;
   baixado_automaticamente: boolean;
   tem_comprovante: boolean;
+  /** 11/12/2026 (205): quantos arquivos anexados (fora o comprovante do pagamento). */
+  anexos: number;
   lote: string | null;
   /** Etapa 3 (migração 167): a conta gerada por uma conta fixa, ou a parcela (2 de 3). */
   id_conta_fixa: number | null;
@@ -151,7 +153,8 @@ export const alterarCategoria = (id: number, nome: string, ativo: boolean) =>
 export const ultimoDaPessoa = (id: number) =>
   api.get<{ valor?: number; funcao?: string | null; id_categoria?: number | null }>(
     `/contas-pagar/pessoa/${id}/ultimo`);
-export const lancarConta = (c: NovaConta) => api.post<Msg & { id: number }>("/contas-pagar", c);
+/** Uma conta devolve `id`; parcelada devolve `ids` (uma por parcela). */
+export const lancarConta = (c: NovaConta) => api.post<Msg & { id?: number; ids?: number[] }>("/contas-pagar", c);
 export const corrigirConta = (id: number, c: NovaConta) => api.put<Msg>(`/contas-pagar/${id}`, c);
 export const lancarEquipe = (corpo: {
   data: string; vencimento: string; id_categoria: number | null; descricao: string;

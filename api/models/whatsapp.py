@@ -70,3 +70,5 @@ class NotificacoesLoja(BaseModel):
     # 201: os e-mails (até 5) e, por tipo, quais recebem (a mesma regra).
     emails: list[str] = Field(default_factory=list, max_length=10)
     destinos_email: dict[str, list[str]] = Field(default_factory=dict)
+    # 206: a hora (HH:MM) de cada aviso agendado — resumo das reservas e das entregas do dia.
+    horarios: dict[str, str] = Field(default_factory=dict)

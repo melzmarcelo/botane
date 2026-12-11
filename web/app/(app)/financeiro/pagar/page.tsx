@@ -1,5 +1,6 @@
 "use client";
 
+import { JanelaAnexos } from "@/components/anexos-financeiro";
 import AtalhosDeData from "@/components/atalhos-de-data";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -90,7 +91,8 @@ export default function PaginaContasPagar() {
     | { tipo: "nova" } | { tipo: "corrigir"; conta: Conta } | { tipo: "equipe" } | { tipo: "categorias" }
     | { tipo: "fixas" }
     | { tipo: "agendar"; contas: Conta[] } | { tipo: "pagar"; contas: Conta[] }
-    | { tipo: "anexar"; contas: Conta[] } | { tipo: "comprovante"; conta: Conta } | null>(null);
+    | { tipo: "anexar"; contas: Conta[] } | { tipo: "comprovante"; conta: Conta }
+    | { tipo: "anexos"; conta: Conta } | null>(null);
   const [confirmar, setConfirmar] = useState<{ acao: "estornar" | "cancelar"; contas: Conta[] } | null>(null);
   const ultimo = useRef(0);
 
@@ -226,6 +228,13 @@ export default function PaginaContasPagar() {
           {c.status === "PAGO" && podeBaixar && !c.tem_comprovante && (
             <button type="button" className="btn btn-terciario btn-pequeno" data-acao="anexar"
                     onClick={() => setJanela({ tipo: "anexar", contas: [c] })}>Anexar</button>
+          )}
+          {/* 🔑 11/12/2026 (205): vários arquivos por conta, a qualquer momento (recibo, nota, orçamento…). */}
+          {(c.anexos > 0 || podeLancar || podeBaixar) && (
+            <button type="button" className="btn btn-terciario btn-pequeno" data-acao="anexos"
+                    onClick={() => setJanela({ tipo: "anexos", conta: c })}>
+              {c.anexos > 0 ? `Arquivos (${c.anexos})` : "Arquivos"}
+            </button>
           )}
         </span>
         )}
@@ -363,6 +372,17 @@ export default function PaginaContasPagar() {
       {janela?.tipo === "pagar" && <JanelaPagar contas={janela.contas} aoFechar={() => fechar()} aoSalvar={fechar} />}
       {janela?.tipo === "anexar" && <JanelaAnexar contas={janela.contas} aoFechar={() => fechar()} aoSalvar={fechar} />}
       {janela?.tipo === "comprovante" && <JanelaComprovante conta={janela.conta} aoFechar={() => fechar()} />}
+      {janela?.tipo === "anexos" && (
+        <JanelaAnexos origem="pagar" id={janela.conta.id} podeMexer={podeLancar || podeBaixar}
+                      titulo={`Arquivos — ${janela.conta.pessoa} · ${janela.conta.descricao}`}
+                      extra={janela.conta.tem_comprovante && (
+                        <p className="text-[13.5px]">
+                          Esta conta tem o <button type="button" className="link-registro"
+                            onClick={() => setJanela({ tipo: "comprovante", conta: janela.conta })}>comprovante do pagamento</button>.
+                        </p>
+                      )}
+                      aoFechar={() => { setJanela(null); void carregar(); }} />
+      )}
       {janela?.tipo === "fixas" && (
         <JanelaFixas categorias={categorias} podeLancar={podeLancar}
                      aoFechar={(mudou) => { setJanela(null); if (mudou) void carregar(); }} />

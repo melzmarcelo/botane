@@ -95,6 +95,8 @@ export type NotaDetalhe = Omit<Nota, "itens"> & {
   recebido_em: string | null;
   /** O usuário que marcou. */
   recebido_marcado_por: string | null;
+  /** 11/12/2026 (migração 204): observação do recebimento, opcional. */
+  recebido_observacao: string | null;
   /** Mostra "Marcar como recebida": conciliada do Omie com "Somente recebidas" desligado. */
   pode_receber: boolean;
   /** O limite de alta que esta loja configurou, em %. Zero desliga o aviso. */

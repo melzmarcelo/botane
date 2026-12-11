@@ -68,6 +68,8 @@ export type Lote = {
   baixado_em: string | null;
   baixou: string | null;
   observacao_baixa: string | null;
+  /** 11/12/2026 (205): quantos arquivos anexados ao lote. */
+  anexos: number;
   cancelado_em: string | null;
   id_consumo_periodo: number | null;
 };

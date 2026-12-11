@@ -26,7 +26,7 @@ PREFIXO_URL = "/arquivos"
 # O comprovante das contas a pagar (163) e a foto da nota recebida (162) já saíam só por rota com
 # login nas telas, mas a pública também os entregava a quem tivesse o nome. ⚠️ O primeiro é o do vale
 # (`routers/vales_site.py` usa `PRIVADOS[0]`).
-PRIVADOS = ("vale-comprovante-", "comprovante-", "recebimento-")
+PRIVADOS = ("vale-comprovante-", "comprovante-", "recebimento-", "anexo-financeiro-")
 
 # SVG fica de fora de propósito: SVG é executável (pode carregar script) e a
 # logo é exibida em página autenticada.

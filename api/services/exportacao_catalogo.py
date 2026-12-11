@@ -1683,7 +1683,7 @@ def _compras(cur, id_unidade: int, f: dict) -> Saida:
                        n.cnpj_emitente AS cnpj, n.status, n.origem,
                        (SELECT count(*) FROM nota_itens i WHERE i.id_nota = n.id) AS itens,
                        n.valor_produtos, n.valor_desconto, n.valor_frete, n.valor_outros,
-                       n.valor_total, n.recebido_por
+                       n.valor_total, n.recebido_por, n.recebido_observacao
                   FROM notas_entrada n
                   LEFT JOIN fornecedores fo ON fo.id = n.id_fornecedor
                  WHERE {filtro_nota}
@@ -1694,7 +1694,8 @@ def _compras(cur, id_unidade: int, f: dict) -> Saida:
                   for r in cur.fetchall()]
         colunas = [("data", "Entrada"), ("nota", "Nota"), ("fornecedor", "Fornecedor"),
                    ("cnpj", "CNPJ"), ("status", "Situação"),
-                   ("recebido_por", "Recebido por"), ("itens", "Itens"),
+                   ("recebido_por", "Recebido por"),
+                   ("recebido_observacao", "Obs. do recebimento"), ("itens", "Itens"),
                    ("valor_produtos", "Produtos"), ("valor_desconto", "Desconto"),
                    ("valor_frete", "Frete"), ("valor_outros", "Outros (IPI, ST)"),
                    ("valor_total", "Total da nota")]

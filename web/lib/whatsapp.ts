@@ -125,8 +125,11 @@ export type NotificacoesDaLoja = {
   destinos_email: Record<string, string[]>;
   /** 201: sem SMTP real (Integrações ▸ E-mail), o e-mail sai simulado — só gravado. */
   email_real: boolean;
+  /** 206: a hora (HH:MM) de cada aviso agendado — resumo das reservas e das entregas do dia. */
+  horarios: Record<string, string>;
   // 185: cada tipo tem o seu modelo de Utilidade na Meta (nome e texto exatos).
-  opcoes: { tipo: string; nome: string; quando: "na hora" | "central de alertas"; modelo: string; texto_do_modelo: string }[];
+  opcoes: { tipo: string; nome: string; quando: "na hora" | "central de alertas" | "no horário"; modelo: string;
+            texto_do_modelo: string }[];
 };
 
 export const obterNotificacoesDaLoja = (idLoja: number) =>
@@ -134,7 +137,7 @@ export const obterNotificacoesDaLoja = (idLoja: number) =>
 
 export const gravarNotificacoesDaLoja = (idLoja: number, corpo: {
   telefones: string[]; tipos: string[]; destinos: Record<string, string[]>;
-  emails: string[]; destinos_email: Record<string, string[]>;
+  emails: string[]; destinos_email: Record<string, string[]>; horarios?: Record<string, string>;
 }) => api.put<NotificacoesDaLoja & { message: string }>(`/unidades/${idLoja}/whatsapp/notificacoes`, corpo);
 
 /** 201: um e-mail das notificações da loja. */

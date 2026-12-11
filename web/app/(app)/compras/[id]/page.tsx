@@ -56,6 +56,7 @@ export default function PaginaNota() {
   // A janela do "Marcar como recebida" (168): o nome de quem recebeu é obrigatório.
   const [recebendo, setRecebendo] = useState(false);
   const [recebidoPor, setRecebidoPor] = useState("");
+  const [obsRecebido, setObsRecebido] = useState("");
   const [erroRecebido, setErroRecebido] = useState<string | null>(null);
   /** O item cujo produto vai ser SUBSTITUIDO por um cadastro novo.
    *
@@ -266,7 +267,7 @@ export default function PaginaNota() {
     }
     setOcupado(true);
     try {
-      const r = await marcarRecebida(Number(id), nome);
+      const r = await marcarRecebida(Number(id), nome, obsRecebido);
       aviso.sucesso(r.message);
       setRecebendo(false);
       await carregar();
@@ -343,6 +344,14 @@ export default function PaginaNota() {
             {nota.status === "RECEBIDA" && (
               <span className="text-suave"> · falta dar o recebimento no Omie</span>
             )}
+            {nota.status === "IMPORTADA" && (
+              <span className="text-suave"> · fica recebida quando os itens sem produto forem resolvidos</span>
+            )}
+            {nota.recebido_observacao && (
+              <span className="block text-[13.5px] text-suave" id="nota-recebido-obs">
+                Observação: {nota.recebido_observacao}
+              </span>
+            )}
           </p>
         )}
         <p className="mt-2 max-w-[70ch] prosa text-suave">
@@ -404,14 +413,15 @@ export default function PaginaNota() {
             <button
               id="nota-marcar-recebida"
               className="btn btn-secundario"
-              onClick={() => { setRecebidoPor(""); setErroRecebido(null); setRecebendo(true); }}
+              onClick={() => { setRecebidoPor(""); setObsRecebido(""); setErroRecebido(null); setRecebendo(true); }}
               disabled={ocupado}
               title="A mercadoria chegou: registra quem recebeu, para depois dar o recebimento no Omie"
             >
               Marcar como recebida
             </button>
           )}
-          {nota.status === "RECEBIDA" && pode("compras.notas") && (
+          {(nota.status === "RECEBIDA" || (nota.status === "IMPORTADA" && !!nota.recebido_por))
+            && pode("compras.notas") && (
             <button
               id="nota-desfazer-recebida"
               className="btn btn-secundario"
@@ -897,6 +907,18 @@ export default function PaginaNota() {
                 onChange={(e) => { setRecebidoPor(e.target.value); setErroRecebido(null); }}
               />
             </Campo>
+            {/* 11/12/2026, pedido do dono: observação na mesma janela, não obrigatória. */}
+            <Campo rotulo="Observação" opcional className="mt-3">
+              <textarea id="nota-recebido-obs-campo" className="campo min-h-[4rem]" rows={2} maxLength={500}
+                        placeholder="Ex.: chegou uma caixa amassada; faltou 1 fardo"
+                        value={obsRecebido} onChange={(e) => setObsRecebido(e.target.value)} />
+            </Campo>
+            {nota.status === "IMPORTADA" && (
+              <p className="mt-3 text-[13.5px] text-suave">
+                Esta nota tem item com produto não reconhecido: o recebimento fica registrado, e ela passa a
+                recebida quando os itens forem resolvidos.
+              </p>
+            )}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button type="button" className="btn btn-secundario" onClick={() => setRecebendo(false)}>
                 Cancelar
@@ -918,8 +940,10 @@ export default function PaginaNota() {
           aoConfirmar={() => void desfazerReceb()}
         >
           <p>
-            A <b>NF {nota.numero ?? "—"}</b> volta a conciliada e o nome de quem recebeu
-            ({nota.recebido_por}) é apagado.
+            {nota.status === "IMPORTADA"
+              ? <>O recebimento da <b>NF {nota.numero ?? "—"}</b> é apagado</>
+              : <>A <b>NF {nota.numero ?? "—"}</b> volta a conciliada e o nome de quem recebeu</>}
+            {" "}({nota.recebido_por}){nota.status === "IMPORTADA" ? "" : " é apagado"}, com a observação.
           </p>
         </Confirmacao>
       )}

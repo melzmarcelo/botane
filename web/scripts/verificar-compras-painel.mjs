@@ -63,9 +63,12 @@ try {
     await p.waitForFunction(() => /Fornecedor/.test(document.querySelector("#painel-compras-tabela th")?.textContent ?? ""),
       { timeout: 20000 }).catch(() => {});
     checar("por fornecedor", /Fornecedor/.test(await p.$eval("#painel-compras-tabela th", (e) => e.textContent).catch(() => "")));
+    await p.waitForFunction(() => !document.querySelector("[aria-busy=true]"), { timeout: 20000 }).catch(() => {}); await espera(1500);
     const chave = await p.$eval("[data-linha-painel]", (e) => e.getAttribute("data-linha-painel"));
     await p.click("[data-linha-painel]");
-    await espera(1500);
+    // ⚠️ A URL só muda depois da ida ao servidor (no dev lento, 3 s ou mais): esperar por ela, não por um tempo fixo.
+    await p.waitForFunction((k) => new URL(location.href).searchParams.get("fornecedor") === k, { timeout: 30000 }, chave)
+      .catch(() => {});
     const u = new URL(p.url());
     checar("clicar no fornecedor abre os produtos dele", u.searchParams.get("fornecedor") === chave
       && !u.searchParams.get("por") && (await p.$eval("#painel-compras-fornecedor", (e) => e.value)) === chave, p.url());

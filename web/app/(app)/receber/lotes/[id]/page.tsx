@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { EscolhaDeAnexos, JanelaAnexos } from "@/components/anexos-financeiro";
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Vazio } from "@/components/ui";
 import Voltar from "@/components/voltar";
@@ -19,6 +20,7 @@ import { dataBr } from "../../../vendas/tipos";
 import { EtiquetaDoLote } from "../../lotes";
 
 import { plural } from "@/lib/numeros";
+import { enviarAnexos } from "@/lib/financeiro-anexos";
 /**
  * Um lote de cobrança: o valor congelado, os documentos, o relatório e a baixa.
  *
@@ -42,6 +44,9 @@ export default function PaginaLote() {
   const [forma, setForma] = useState<FormaPagamento>("PIX");
   const [obs, setObs] = useState("");
   const [pergunta, setPergunta] = useState<null | "cancelar" | "estornar" | { tirar: LinhaDocumento }>(null);
+  // 🔑 11/12/2026 (205): os arquivos do lote (o comprovante do Pix recebido, um recibo…).
+  const [vendoAnexos, setVendoAnexos] = useState(false);
+  const [anexosBaixa, setAnexosBaixa] = useState<File[]>([]);
 
   const carregar = useCallback(async () => {
     try {
@@ -106,6 +111,11 @@ export default function PaginaLote() {
           <button className="btn btn-secundario" onClick={() => baixar("csv")}>
             Planilha
           </button>
+          {(gerir || lote.anexos > 0) && (
+            <button id="lote-anexos" className="btn btn-secundario" onClick={() => setVendoAnexos(true)}>
+              {lote.anexos > 0 ? `Arquivos (${lote.anexos})` : "Arquivos"}
+            </button>
+          )}
           {gerir && emCobranca && (
             <>
               <button id="lote-dar-baixa" className="btn btn-primario" onClick={() => setBaixando(true)}>
@@ -160,15 +170,27 @@ export default function PaginaLote() {
         </Cartao>
       </div>
 
+      {vendoAnexos && (
+        <JanelaAnexos origem="receber" id={lote.id} podeMexer={gerir}
+                      titulo={`Arquivos — lote nº ${lote.id} · ${lote.pessoa}`}
+                      aoFechar={() => { setVendoAnexos(false); void carregar(); }} />
+      )}
       {baixando && (
         <Cartao titulo="Dar baixa no lote" descricao="O lote inteiro foi pago. Se faltou alguma parte, tire o documento do lote antes.">
           <form
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              void agir(() => receberLote(lote.id, {
-                recebido_em: recebidoEm, forma_pagamento: forma, observacao: obs.trim() || null,
-              }));
+              void agir(async () => {
+                const r = await receberLote(lote.id, {
+                  recebido_em: recebidoEm, forma_pagamento: forma, observacao: obs.trim() || null,
+                });
+                if (!anexosBaixa.length) return r;
+                const falhas = await enviarAnexos("receber", [lote.id], anexosBaixa);
+                if (falhas.length) aviso.erro(`Baixa feita, mas estes arquivos não foram: ${falhas.join("; ")}`);
+                setAnexosBaixa([]);
+                return { message: `${r.message} · ${anexosBaixa.length} arquivo(s) anexado(s)` };
+              });
             }}
           >
             <div className="grid gap-4 sm:grid-cols-3">
@@ -189,6 +211,9 @@ export default function PaginaLote() {
                   onChange={(e) => setObs(e.target.value)} />
               </Campo>
             </div>
+            <Campo rotulo="Comprovante ou outros arquivos" opcional>
+              <EscolhaDeAnexos id="baixa-anexos" arquivos={anexosBaixa} aoMudar={setAnexosBaixa} />
+            </Campo>
             <div className="flex gap-2">
               <button id="baixa-confirmar" className="btn btn-primario" type="submit"
                 aria-busy={ocupado} disabled={ocupado}>

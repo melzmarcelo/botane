@@ -7,7 +7,9 @@ pessoa confere as recebidas, dá o recebimento no Omie, e a nota volta LANÇADA.
 O que este arquivo cobra:
 
 1. `pode_receber` no detalhe: só a conciliada do Omie, só com "Somente recebidas" desligado
-2. as recusas: sem nome, importada, XML, "Somente recebidas" ligado, já recebida
+2. as recusas: sem nome, XML, "Somente recebidas" ligado, já recebida
+2b. (11/12/2026) a IMPORTADA (produto não reconhecido) também se marca: segue IMPORTADA, guarda nome e
+    observação, desfazer a mantém IMPORTADA, e resolvido o item ela vira RECEBIDA
 3. marcar: status, nome (espaços normalizados), data e quem marcou ficam na nota
 4. a lista: filtro RECEBIDA e o nome de quem recebeu; o "a lançar" a inclui
 5. o recálculo NÃO a devolve a conciliada; com item pendente vira importada e volta recebida
@@ -164,7 +166,7 @@ print("1. pode_receber")
 d = detalhe(omie)
 checar("a conciliada do Omie pode", d["status"] == "CONCILIADA" and d["pode_receber"] is True, d.get("status"))
 checar("a do XML não pode", detalhe(xml)["pode_receber"] is False)
-checar("a importada (item sem produto) não pode", detalhe(pendente)["pode_receber"] is False)
+checar("a importada (item sem produto) também pode (11/12/2026)", detalhe(pendente)["pode_receber"] is True)
 _so_recebidas(True)
 checar("com Somente recebidas ligado, não pode", detalhe(omie)["pode_receber"] is False)
 
@@ -176,8 +178,28 @@ s, _ = chamar("POST", f"/notas/{omie}/receber", {}, token)
 checar("sem nome: 422", s == 422, s)
 s, _ = chamar("POST", f"/notas/{omie}/receber", {"recebido_por": "   "}, token)
 checar("nome só de espaços: 422", s == 422, s)
-s, r = chamar("POST", f"/notas/{pendente}/receber", {"recebido_por": "Maria"}, token)
-checar("importada: 409, e diz do item sem produto", s == 409 and "sem produto" in r["detail"], (s, r))
+print("2b. a importada (produto não reconhecido)")
+s, r = chamar("POST", f"/notas/{pendente}/receber", {"recebido_por": "Maria", "observacao": "  faltou 1 fardo "}, token)
+d = detalhe(pendente)
+checar("importada: marca, e continua IMPORTADA (não se lança com item pendente)",
+       s == 200 and r["status"] == "IMPORTADA" and d["status"] == "IMPORTADA" and d["recebido_por"] == "Maria", (s, r))
+checar("guarda a observação, aparada", d["recebido_observacao"] == "faltou 1 fardo", d.get("recebido_observacao"))
+checar("e não oferece marcar de novo", d["pode_receber"] is False)
+s, r = chamar("POST", f"/notas/{pendente}/receber", {"recebido_por": "Outro"}, token)
+checar("de novo: 409", s == 409 and "já está" in r["detail"], (s, r))
+s, r = chamar("DELETE", f"/notas/{pendente}/receber", token=token)
+d = detalhe(pendente)
+checar("desfazer: segue IMPORTADA, sem nome nem observação",
+       s == 200 and d["status"] == "IMPORTADA" and d["recebido_por"] is None and d["recebido_observacao"] is None
+       and d["pode_receber"] is True, (s, r, d["status"]))
+chamar("POST", f"/notas/{pendente}/receber", {"recebido_por": "Maria", "observacao": "caixa amassada"}, token)
+with get_cursor() as cur:
+    cur.execute("UPDATE nota_itens SET id_produto = %s WHERE id_nota = %s", (produto["id"], pendente))
+    importador.calcular_nota(cur, pendente)
+d = detalhe(pendente)
+checar("resolvido o item, vira RECEBIDA com nome e observação",
+       d["status"] == "RECEBIDA" and d["recebido_por"] == "Maria" and d["recebido_observacao"] == "caixa amassada",
+       (d["status"], d.get("recebido_observacao")))
 s, r = chamar("POST", f"/notas/{xml}/receber", {"recebido_por": "Maria"}, token)
 checar("XML: 409", s == 409 and "Omie" in r["detail"], (s, r))
 
@@ -189,6 +211,7 @@ checar("status RECEBIDA", d["status"] == "RECEBIDA", d["status"])
 checar("o nome fica na nota, com os espaços arrumados", d["recebido_por"] == "Maria da Silva", d["recebido_por"])
 checar("com a data e quem marcou", bool(d["recebido_em"]) and bool(d["recebido_marcado_por"]), d)
 checar("e não oferece marcar de novo", d["pode_receber"] is False)
+checar("sem observação, fica nula", d["recebido_observacao"] is None, d.get("recebido_observacao"))
 s, r = chamar("POST", f"/notas/{omie}/receber", {"recebido_por": "Outro"}, token)
 checar("de novo: 409", s == 409 and "já está" in r["detail"], (s, r))
 
@@ -235,7 +258,7 @@ s, _ = chamar("DELETE", f"/notas/{omie}/receber", token=token)
 checar("de novo: 409", s == 409, s)
 
 print("8. o relatório de compras")
-chamar("POST", f"/notas/{omie}/receber", {"recebido_por": "João"}, token)
+chamar("POST", f"/notas/{omie}/receber", {"recebido_por": "João", "observacao": "Obs RC1 recebida"}, token)
 br = hoje.strftime("%d/%m/%Y")
 s, dd = chamar("GET", f"/exportar/compras/dados?inicio={hoje}&fim={hoje}&situacao_nota=recebida"
                       f"&busca_fornecedor=recebida%20{marca}", token=token)
@@ -243,6 +266,8 @@ texto = json.dumps(dd, ensure_ascii=False, default=str)
 checar("filtra as recebidas, com a coluna 'Recebido por' e o nome",
        s == 200 and "Recebido por" in texto and "João" in texto and f"RC1{marca}" in texto
        and f"RC2{marca}" not in texto, (s, texto[:400]))
+checar("e a observação do recebimento (11/12/2026)",
+       "Obs. do recebimento" in texto and "Obs RC1 recebida" in texto, texto[:400])
 
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 if falhas:

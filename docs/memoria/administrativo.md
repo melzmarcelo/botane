@@ -1256,3 +1256,24 @@ os que ja tem na base coloca como usuario o e-mail e permite alterar. Mas soment
 - ⚠️ Roteiros de navegador digitavam em `input[type="email"]` no login — trocados para `#login-usuario`
   (verificar.mjs, base-vazia, celular, verificar-auditoria-medias). A tela de "esqueci a senha" continua por e-mail.
 - Cobertura: `tests/smoke_usuario_login.py` (22).
+
+## Resumos do dia na hora marcada: reservas e entregas (migração 206, 11/12/2026, 1.3.93)
+🔑 Pedido do dono: *"notificação para a loja. Gostaria de enviar notificação em horario configuravel e distinatario
+configuravel sobre reservas do dia, entregas do dia."*
+- Dois tipos novos em `notificacoes_loja.AGENDADOS`: `resumo_reservas` e `resumo_entregas` (grupo "no horário" no
+  cartão Notificações da loja). Destinatários = a regra de sempre (`destinos`/`destinos_email` por tipo).
+- `loja_notificacoes.horarios` (jsonb `{tipo: "HH:MM"}`, padrão 08:00; o salvar MESCLA com o que havia). Campo
+  "enviar às" embaixo do aviso marcado.
+- `varrer_agendados` roda no `_varrer_com_cursor` (a cada 10 min, transação à parte): na janela de 2 h a partir da hora
+  (como o bom dia do assistente), uma vez por dia — chave = a data (`AAAAMMDD`), índice único das filas. **Dia sem
+  nada não manda.** Reservas: status em `reservas_agenda.VIVOS`. Entregas: `pedidos.modo = 'ENTREGA'`,
+  `para_quando` no dia (fuso da casa), fora RECUSADO/CANCELADO.
+- WhatsApp só com contagens (modelos `botane_loja_reservas_do_dia` e `botane_loja_entregas_do_dia`, Utilidade —
+  ⚠️ **precisam ser submetidos e aprovados na Meta** antes de marcar com telefone); o e-mail leva a LISTA
+  (`avisar(..., detalhe=)` acrescenta só no e-mail). Por e-mail funciona já.
+- Cobertura: `smoke_notificacoes_loja.py` seção 1c.
+- 🔑 **(11/12/2026, 1.3.93) "Cliente escreveu no número de avisos" leva a MENSAGEM no e-mail.** Pedido do dono: *"quando
+  for no e-mail, pode mandar a mensagem que foi enviada pelo cliente"*. `_guardar_recebida` passa `detalhe=` ao
+  `avisar` (só o e-mail recebe): quem, telefone e o texto (mídia vira "enviou um áudio/foto…"). ⚠️ Continua um aviso
+  por telefone por dia — é a 1ª mensagem do dia que vai; as seguintes ficam só em Recebidos (o e-mail diz isso).
+  O WhatsApp segue igual (modelo aprovado). Cobertura: `smoke_notificacoes_loja` 1d.

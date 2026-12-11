@@ -280,7 +280,9 @@ _LOTE = """
            l.cupons, l.itens, l.total_cheio, l.desconto, l.total,
            l.criado_em, uc.nome AS criou, l.observacao,
            l.recebido_em, l.forma_pagamento, l.baixado_em, ub.nome AS baixou,
-           l.observacao_baixa, l.cancelado_em, l.id_consumo_periodo
+           l.observacao_baixa, l.cancelado_em, l.id_consumo_periodo,
+           (SELECT count(*) FROM financeiro_anexos fa
+             WHERE fa.origem = 'RECEBER' AND fa.id_registro = l.id) AS anexos
       FROM consumo_lotes l
       JOIN fornecedores f ON f.id = l.id_pessoa
       LEFT JOIN usuarios uc ON uc.id = l.id_usuario_criou

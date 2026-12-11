@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import { EscolhaDeAnexos } from "@/components/anexos-financeiro";
 import { useAviso } from "@/components/aviso-flutuante";
 import BuscaCadastro from "@/components/busca-cadastro";
 import { Aviso, Campo, Carregando, Modal, SeletorDeArquivo } from "@/components/ui";
@@ -26,6 +27,7 @@ import {
   ultimoDaPessoa,
   dataBr,
 } from "@/lib/contas-pagar";
+import { enviarAnexos } from "@/lib/financeiro-anexos";
 import { reduzirFoto } from "@/lib/imagem";
 import { textoParaNumero, reais } from "@/lib/numeros";
 
@@ -79,6 +81,9 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
   const [obs, setObs] = useState(conta?.observacao ?? "");
   // 🔑 Parcelar (etapa 3, 167): só ao lançar. Com 2 ou mais, o valor é o TOTAL da compra.
   const [parcelas, setParcelas] = useState("1");
+  // 🔑 11/12/2026 (205): arquivos já na criação; vão depois que a conta (ou as parcelas) tiver id.
+  const [anexos, setAnexos] = useState<File[]>([]);
+  const avisoAnexo = useAviso();
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const nParcelas = Math.min(60, Math.max(1, Math.floor(Number(parcelas) || 1)));
@@ -114,6 +119,13 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
                       observacao: obs.trim() || null };
       const r = conta ? await corrigirConta(conta.id, corpo)
         : await lancarConta(parcelado ? { ...corpo, parcelas: nParcelas } : corpo);
+      if (!conta && anexos.length) {
+        const criada = r as { id?: number; ids?: number[] };
+        const ids = criada.ids ?? (criada.id ? [criada.id] : []);
+        const falhas = await enviarAnexos("pagar", ids, anexos);
+        if (falhas.length) avisoAnexo.erro(`Conta lançada, mas estes arquivos não foram: ${falhas.join("; ")}`);
+        return aoSalvar(`${r.message} · ${anexos.length === 1 ? "1 arquivo" : `${anexos.length} arquivos`} anexado(s)`);
+      }
       aoSalvar(r.message);
     } catch (x) {
       setErro(x instanceof Error ? x.message : "Não foi possível salvar");
@@ -178,6 +190,12 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
         <Campo rotulo="Observação" opcional className={conta ? "" : "sm:col-span-2"}>
           <input className="campo" maxLength={300} value={obs} onChange={(e) => setObs(e.target.value)} />
         </Campo>
+        {!conta && (
+          <Campo rotulo="Arquivos" opcional className="sm:col-span-2"
+                 dica={parcelado ? "vão em todas as parcelas" : "nota, orçamento, recibo… dá para anexar mais depois"}>
+            <EscolhaDeAnexos id="conta-anexos" arquivos={anexos} aoMudar={setAnexos} />
+          </Campo>
+        )}
         {previa.length > 0 && (
           <div className="rounded-lg bg-erva-claro/60 px-3 py-2 text-[13px] sm:col-span-2" id="conta-previa-parcelas">
             <p className="font-semibold">{nParcelas} parcelas, somando {reais(valorNum)}:</p>

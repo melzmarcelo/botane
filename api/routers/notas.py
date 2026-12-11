@@ -682,10 +682,12 @@ def obter(id_nota: int,
         nota["situacao_no_omie"] = (_mapeadores.situacao_no_omie(_bruto)
                                     if isinstance(_bruto, dict) else None)
         nota["tem_xml"] = bool(nota.pop("xml_bruto", None))
-        # 🔑 O botão "Marcar como recebida" (168): só na conciliada do Omie e só com
-        # "Somente recebidas" desligado — a MESMA regra que `receber` confere.
+        # 🔑 O botão "Marcar como recebida" (168): só na nota do Omie e só com "Somente recebidas"
+        # desligado — a MESMA regra que `receber` confere. 🔑 11/12/2026, pedido do dono: também na
+        # IMPORTADA (item com produto não reconhecido), enquanto ninguém marcou.
         nota["pode_receber"] = bool(
-            nota["status"] == "CONCILIADA" and nota.get("origem") == "OMIE"
+            nota["status"] in ("CONCILIADA", "IMPORTADA") and not nota.get("recebido_por")
+            and nota.get("origem") == "OMIE"
             and not importador._opcoes_de_notas(cur, nota["id_unidade"])["so_recebidas"])
 
         cur.execute(
@@ -1352,6 +1354,8 @@ def repontar_arquivados(
 
 class ReceberRequest(BaseModel):
     recebido_por: str = Field(min_length=2, max_length=120)
+    # 11/12/2026, pedido do dono: observação do recebimento, opcional (migração 204).
+    observacao: str | None = Field(default=None, max_length=500)
 
 
 @router.post("/{id_nota}/receber")
@@ -1372,20 +1376,21 @@ def receber(id_nota: int, body: ReceberRequest,
     nome = " ".join(body.recebido_por.split())
     if len(nome) < 2:
         raise HTTPException(status_code=422, detail="Informe o nome de quem recebeu.")
+    obs = (body.observacao or "").strip() or None
     with get_cursor() as cur:
-        cur.execute("""SELECT id_unidade, status, origem FROM notas_entrada
+        cur.execute("""SELECT id_unidade, status, origem, recebido_por FROM notas_entrada
                         WHERE id = %s FOR UPDATE""", (id_nota,))
         nota = cur.fetchone()
         if not nota:
             raise HTTPException(status_code=404, detail="Nota não encontrada")
-        if nota["status"] == "RECEBIDA":
+        if nota["status"] == "RECEBIDA" or (nota["status"] == "IMPORTADA" and nota["recebido_por"]):
             raise HTTPException(status_code=409, detail="Esta nota já está marcada como recebida.")
-        if nota["status"] != "CONCILIADA":
-            raise HTTPException(
-                status_code=409,
-                detail=("Só a nota conciliada pode ser marcada como recebida"
-                        + (" — esta tem item sem produto; resolva antes."
-                           if nota["status"] == "IMPORTADA" else ".")))
+        # 🔑 11/12/2026, pedido do dono: a IMPORTADA (item com produto não reconhecido) também se marca.
+        # Ela continua IMPORTADA — não se lança com item pendente —, o recebimento fica nas colunas, e o
+        # recálculo (`calcular_nota`) a leva a RECEBIDA quando o último item for resolvido.
+        if nota["status"] not in ("CONCILIADA", "IMPORTADA"):
+            raise HTTPException(status_code=409,
+                                detail="Só a nota ainda não lançada pode ser marcada como recebida.")
         if nota["origem"] != "OMIE":
             raise HTTPException(status_code=409,
                                 detail="Só nota vinda do Omie é marcada como recebida.")
@@ -1396,15 +1401,20 @@ def receber(id_nota: int, body: ReceberRequest,
                         "de recebida lá — não há o que marcar."))
         cur.execute(
             """UPDATE notas_entrada
-                  SET status = 'RECEBIDA', recebido_por = %s, recebido_em = now(),
-                      recebido_id_usuario = %s
-                WHERE id = %s""",
-            (nome, ctx.id_usuario, id_nota),
+                  SET status = CASE WHEN status = 'IMPORTADA' THEN 'IMPORTADA' ELSE 'RECEBIDA' END,
+                      recebido_por = %s, recebido_em = now(), recebido_id_usuario = %s,
+                      recebido_observacao = %s
+                WHERE id = %s
+            RETURNING status""",
+            (nome, ctx.id_usuario, obs, id_nota),
         )
+        status = cur.fetchone()["status"]
         auditoria.registrar(cur, ctx.id_usuario, "nota", id_nota, "receber",
-                            depois={"recebido_por": nome}, id_unidade=nota["id_unidade"])
-    return {"id": id_nota, "status": "RECEBIDA", "recebido_por": nome,
-            "message": f"Nota marcada como recebida por {nome}"}
+                            depois={"recebido_por": nome, "observacao": obs}, id_unidade=nota["id_unidade"])
+    return {"id": id_nota, "status": status, "recebido_por": nome, "observacao": obs,
+            "message": (f"Nota marcada como recebida por {nome}" if status == "RECEBIDA" else
+                        f"Recebimento por {nome} registrado. A nota fica recebida quando os itens sem "
+                        "produto forem resolvidos.")}
 
 
 @router.delete("/{id_nota}/receber")
@@ -1412,7 +1422,8 @@ def desfazer_recebimento(id_nota: int,
                          ctx: Contexto = Depends(requer_permissao("compras.notas"))) -> dict:
     """Tira a marca de recebida (marcada por engano): a nota volta a CONCILIADA.
 
-    ⚠️ Só a RECEBIDA. A lançada já entrou no estoque — o nome de quem recebeu fica nela.
+    ⚠️ Só a RECEBIDA (ou a IMPORTADA marcada, que segue IMPORTADA). A lançada já entrou no estoque — o
+    nome de quem recebeu fica nela.
     """
     _conferir_loja_da_nota(ctx, id_nota)
     with get_cursor() as cur:
@@ -1421,20 +1432,23 @@ def desfazer_recebimento(id_nota: int,
         nota = cur.fetchone()
         if not nota:
             raise HTTPException(status_code=404, detail="Nota não encontrada")
-        if nota["status"] != "RECEBIDA":
+        if not (nota["status"] == "RECEBIDA" or (nota["status"] == "IMPORTADA" and nota["recebido_por"])):
             raise HTTPException(status_code=409,
                                 detail="Esta nota não está marcada como recebida.")
         cur.execute(
             """UPDATE notas_entrada
-                  SET status = 'CONCILIADA', recebido_por = NULL, recebido_em = NULL,
-                      recebido_id_usuario = NULL
-                WHERE id = %s""",
+                  SET status = CASE WHEN status = 'IMPORTADA' THEN 'IMPORTADA' ELSE 'CONCILIADA' END,
+                      recebido_por = NULL, recebido_em = NULL,
+                      recebido_id_usuario = NULL, recebido_observacao = NULL
+                WHERE id = %s
+            RETURNING status""",
             (id_nota,),
         )
+        status = cur.fetchone()["status"]
         auditoria.registrar(cur, ctx.id_usuario, "nota", id_nota, "desfazer_recebimento",
                             antes={"recebido_por": nota["recebido_por"]},
                             id_unidade=nota["id_unidade"])
-    return {"id": id_nota, "status": "CONCILIADA", "message": "Recebimento desfeito"}
+    return {"id": id_nota, "status": status, "message": "Recebimento desfeito"}
 
 
 @router.post("/{id_nota}/estornar")

@@ -208,6 +208,61 @@ try:
         nl.varrer(cur)
         checar("a central de alertas manda o e-mail mesmo sem telefone",
                any(f["tipo"] == "gondolas.ruptura" and ": 4 produto(s)" in f["texto"] for f in emails_na_fila()))
+
+        # 🔑 206 (11/12/2026, pedido do dono): resumos do dia na hora marcada — reservas e entregas.
+        print("  1c. resumos do dia (206)")
+        cur.execute("UPDATE whatsapp_avisos SET ativo = true WHERE id_unidade = %s AND evento = 'ALERTA_LOJA'", (LOJA,))
+        from datetime import datetime, timedelta
+        agora = whatsapp.agora_da_casa().replace(hour=9, minute=30, second=0, microsecond=0)
+        dia = agora.date()
+        try:
+            nl.salvar(cur, LOJA, [], ["resumo_reservas"], 1, emails=["gerente@exemplo.com"],
+                      horarios={"resumo_reservas": "25:00"})
+            checar("horário inválido é recusado", False)
+        except HTTPException as e:
+            checar("horário inválido é recusado", e.status_code == 422)
+        cfg = nl.salvar(cur, LOJA, ["(47) 99999-0001"], ["resumo_reservas", "resumo_entregas"], 1,
+                        emails=["gerente@exemplo.com"], horarios={"resumo_reservas": "09:00", "resumo_entregas": "11:00"})
+        checar("grava os horários", cfg["horarios"] == {"resumo_reservas": "09:00", "resumo_entregas": "11:00"}, cfg["horarios"])
+        checar("as opções trazem o grupo 'no horário'",
+               {o["tipo"] for o in cfg["opcoes"] if o["quando"] == "no horário"} == {"resumo_reservas", "resumo_entregas"})
+        cur.execute("DELETE FROM reservas WHERE id_unidade = %s AND data = %s", (LOJA, dia))
+        cur.execute("""UPDATE pedidos SET situacao = 'CANCELADO' WHERE id_unidade = %s AND modo = 'ENTREGA'
+                         AND (para_quando AT TIME ZONE 'America/Sao_Paulo')::date = %s""", (LOJA, dia))
+        antes = len(mensagens(cur))
+        checar("dia sem reserva: nada sai", nl.varrer_agendados(cur, agora) == 0)
+        for hora, pessoas, nome, status in (("12:30", 4, "Ana Resumo", "CONFIRMADA"), ("19:00", 2, "Bia Resumo", "PENDENTE"),
+                                            ("20:00", 6, "Cancelada", "CANCELADA")):
+            cur.execute("""INSERT INTO reservas (id_unidade, data, hora, pessoas, status, origem, nome)
+                           VALUES (%s, %s, %s, %s, %s, 'BALCAO', %s)""", (LOJA, dia, hora, pessoas, status, nome))
+        checar("antes da hora: nada", nl.varrer_agendados(cur, agora.replace(hour=8, minute=59)) == 0)
+        checar("passada a janela de 2 h: nada", nl.varrer_agendados(cur, agora.replace(hour=11, minute=1)) == 0)
+        n = nl.varrer_agendados(cur, agora)
+        checar("na janela: um WhatsApp e um e-mail", n == 2, n)
+        m = mensagens(cur)[antes:]
+        checar("o WhatsApp leva o modelo das reservas, só com as contagens (cancelada fora)",
+               len(m) == 1 and m[0]["modelo"] == "botane_loja_reservas_do_dia"
+               and "2 reserva(s) para 6 pessoa(s), a primeira às 12:30" in m[0]["texto"], m)
+        em = [f for f in emails_na_fila() if f["tipo"] == "resumo_reservas"]
+        checar("o e-mail leva a lista, com cada reserva", len(em) == 1 and "12:30 · Ana Resumo · 4 pessoa(s)" in em[0]["texto"]
+               and "Bia Resumo" in em[0]["texto"] and "Cancelada" not in em[0]["texto"], em)
+        checar("uma vez por dia: a volta seguinte não repete", nl.varrer_agendados(cur, agora + timedelta(minutes=10)) == 0)
+        checar("as entregas (11:00) ainda não", not [f for f in emails_na_fila() if f["tipo"] == "resumo_entregas"])
+
+        # 🔑 (11/12/2026, pedido do dono) "Cliente escreveu no número de avisos": o e-mail leva o que o cliente escreveu.
+        print("  1d. a mensagem do cliente no e-mail")
+        nl.salvar(cur, LOJA, [], ["mensagem_recebida"], 1, emails=["gerente@exemplo.com"])
+        cur.execute("SELECT id FROM unidade_whatsapps WHERE id_unidade = %s AND numero = '(47) 90000-0001'", (LOJA,))
+        id_wa = cur.fetchone()["id"]
+        whatsapp._guardar_recebida(cur, LOJA, {"from": "5547988870001", "id": "wamid.smoke.notif.1", "type": "text",
+                                               "text": {"body": "Vocês abrem no feriado?"}}, id_wa)
+        em = [f for f in emails_na_fila() if f["tipo"] == "mensagem_recebida"]
+        checar("o e-mail traz o texto do cliente e o telefone",
+               len(em) == 1 and "Vocês abrem no feriado?" in em[0]["texto"] and "5547988870001" in em[0]["texto"], em)
+        whatsapp._guardar_recebida(cur, LOJA, {"from": "5547988870002", "id": "wamid.smoke.notif.2", "type": "audio",
+                                               "audio": {"id": "x"}}, id_wa)
+        em = [f for f in emails_na_fila() if f["tipo"] == "mensagem_recebida"]
+        checar("áudio: o e-mail diz o que veio", len(em) == 2 and "enviou um áudio" in em[1]["texto"], em)
         raise Desfazer
 except Desfazer:
     pass

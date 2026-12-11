@@ -16,6 +16,8 @@ import { gravarNotificacoesDaLoja, obterNotificacoesDaLoja, type NotificacoesDaL
  * (aceso = recebe). Um canal pode ficar todo apagado no aviso (só e-mail, ou só WhatsApp); os dois, não.
  * ⚠️ O e-mail não depende do aviso de WhatsApp estar ligado: estar na lista basta.
  * ⚠️ Os da central de alertas só avisam quando a quantidade AUMENTA (a gôndola que segue vazia não repete).
+ * 🔑 206 (11/12/2026, pedido do dono): "enviar notificação em horario configuravel e distinatario configuravel sobre
+ * reservas do dia, entregas do dia" — o grupo "No horário": cada um com a sua hora; quem recebe, pelos mesmos botões.
  */
 const fone = (d: string) => (d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
   : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d);
@@ -92,6 +94,7 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
   // 187/201: para cada tipo, os telefones (só dígitos) e os e-mails que recebem. Ausente = todos.
   const [destinos, setDestinos] = useState<Rotas>({});
   const [destinosEmail, setDestinosEmail] = useState<Rotas>({});
+  const [horarios, setHorarios] = useState<Record<string, string>>({});
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
@@ -102,6 +105,7 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
     setTipos(new Set(d.tipos));
     setDestinos(d.destinos ?? {});
     setDestinosEmail(d.destinos_email ?? {});
+    setHorarios(d.horarios ?? {});
   }
 
   const fonesValidos = [...new Set(telefones.map(digitos).filter((d) => d.length >= 10))];
@@ -120,6 +124,7 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
         telefones: telefones.filter((t) => t.trim()), tipos: [...tipos], emails: emails.filter((t) => t.trim()),
         destinos: limparRotas(destinos, tipos, fonesValidos),
         destinos_email: limparRotas(destinosEmail, tipos, emailsValidos),
+        horarios,
       });
       montar(r);
       aviso.sucesso(r.message);
@@ -139,7 +144,9 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
   if (!dados) return <Carregando />;
 
-  const grupos = (["na hora", "central de alertas"] as const).map((q) => ({ q, itens: dados.opcoes.filter((o) => o.quando === q) }));
+  const grupos = (["no horário", "na hora", "central de alertas"] as const)
+    .map((q) => ({ q, itens: dados.opcoes.filter((o) => o.quando === q) }))
+    .filter((g) => g.itens.length);
 
   return (
     <Cartao titulo="Notificações da loja"
@@ -166,9 +173,11 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
         {grupos.map(({ q, itens }) => (
           <div key={q}>
             <p className="mb-1 text-[13.5px] font-semibold">
-              {q === "na hora" ? "Na hora em que acontece" : "Da central de alertas (quando o número aumenta)"}
+              {q === "na hora" ? "Na hora em que acontece"
+                : q === "no horário" ? "Resumo do dia, no horário escolhido (dia sem nada não manda mensagem)"
+                  : "Da central de alertas (quando o número aumenta)"}
             </p>
-            {q === "na hora" && contatos > 1 && (
+            {q === "no horário" && contatos > 1 && (
               <p className="mb-1 text-[12.5px] text-suave">
                 Toque nos telefones e e-mails embaixo de cada aviso para escolher quem recebe (riscado = não recebe).
               </p>
@@ -181,6 +190,14 @@ export default function NotificacoesDaLojaCartao({ idLoja, podeEditar }: { idLoj
                            onChange={(e) => marcar(o.tipo, e.target.checked)} />
                     {o.nome}
                   </label>
+                  {q === "no horário" && tipos.has(o.tipo) && (
+                    <label className="ml-6 mt-1 flex items-center gap-2 text-[13px] text-suave">
+                      enviar às
+                      <input type="time" className="campo py-0.5" style={{ width: "auto" }} disabled={!podeEditar}
+                             data-notif-horario={o.tipo} value={horarios[o.tipo] ?? "08:00"}
+                             onChange={(e) => setHorarios({ ...horarios, [o.tipo]: e.target.value || "08:00" })} />
+                    </label>
+                  )}
                   {/* Com mais de um contato, cada aviso escolhe para quais vai (todos, se nada mudar). */}
                   {tipos.has(o.tipo) && contatos > 1 && (
                     <div className="ml-6 mt-1 flex flex-wrap gap-1" data-notif-destinos={o.tipo}>

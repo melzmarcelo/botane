@@ -144,3 +144,22 @@ informada"* — e lançar pelo conector do Claude.
 
 As quatro do estudo estão feitas. Ideias que ficaram: prazo de depósito do cartão por forma no
 fluxo; integrar com o financeiro do Omie, se a casa usar.
+
+- 🔑 **Anexos das contas a pagar e a receber** (1.3.93, migração 205, 11/12/2026, pedido do dono: *"CONTAS A PAGAR
+  e receber, PERMITIR UPLOAD DE ARQUIVOS desde sua criação. Pois ao fazer um lançamento as vezes é necessario anexar
+  algum comprovante, depois algum recibo e assim por diante."*).
+  - Tabela `financeiro_anexos` (origem PAGAR = `contas_pagar.id`, RECEBER = `consumo_lotes.id`), vários por
+    lançamento (até 30). Arquivo em `arquivos` (banco), nome `anexo-financeiro-…` — PRIVADO (`arquivos.PRIVADOS`) e
+    na varredura de órfãos (`_SO_O_NOME`, só o nome). Foto reduzida no navegador (`reduzirFoto`; servidor aceita até
+    8 MB) ou PDF (10 MB, confere `%PDF-`). Guarda o nome original e quem anexou.
+  - Rotas `/financeiro-anexos/{pagar|receber}/{id}` (GET lista, POST multipart `arquivo` + `descricao`),
+    `GET /financeiro-anexos/arquivo/{id}` (com login), `DELETE /financeiro-anexos/{id}` (apaga linha e arquivo).
+    Chave pela origem, conferida dentro (a rota declara a união): pagar ver = `pagar_ver|lancar|baixar`, mexer =
+    `pagar_lancar|baixar`; receber ver = `consumo.periodos|cmv.relatorios`, mexer = `consumo.periodos`.
+  - Telas: "Nova conta a pagar" tem o campo Arquivos (parcelada: vão em TODAS as parcelas); cada linha tem
+    "Arquivos (N)" (janela com abrir/anexar mais/excluir, e o atalho para o comprovante do pagamento, que continua na
+    coluna `comprovante` da 163). Contas a receber: ao gerar o lote de UMA pessoa (documentos a dedo), na baixa do
+    lote ("Comprovante ou outros arquivos") e o botão "Arquivos (N)" no lote. Gerar vários lotes de uma vez não pede
+    arquivo (seria o mesmo arquivo em cada pessoa).
+  - Listas trazem `anexos` (contagem): `contas_pagar._COLUNAS` e `receber._LOTE`.
+  - Cobertura: `smoke_financeiro_anexos.py`.

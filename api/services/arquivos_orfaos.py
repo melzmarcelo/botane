@@ -21,7 +21,7 @@ IDADE_MINIMA = "1 day"
 # do `*url*` não as via, e a varredura listava o comprovante como órfão: confirmar a limpeza apagava
 # o comprovante de um pagamento. ⚠️ Coluna nova que guarde arquivo: com `url` no nome e o endereço
 # inteiro (`/arquivos/...`), como `bem_anexos.url`. Só entra aqui o que já nasceu assim.
-_SO_O_NOME = (("contas_pagar", "comprovante"), ("recebimentos", "foto"))
+_SO_O_NOME = (("contas_pagar", "comprovante"), ("recebimentos", "foto"), ("financeiro_anexos", "arquivo"))
 
 
 def _referencias(cur) -> str:

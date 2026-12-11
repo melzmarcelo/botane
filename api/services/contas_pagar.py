@@ -32,6 +32,7 @@ _COLUNAS = """
     c.id_pessoa, c.id_categoria, c.descricao, c.funcao, c.competencia,
     c.vencimento, c.valor, c.observacao, c.status, c.agendado_para, c.forma, c.baixa_automatica,
     c.pago_em, c.valor_pago, c.baixado_automaticamente, (c.comprovante IS NOT NULL) AS tem_comprovante,
+    (SELECT count(*) FROM financeiro_anexos fa WHERE fa.origem = 'PAGAR' AND fa.id_registro = c.id) AS anexos,
     c.lote, c.criado_em, c.id_conta_fixa, c.parcela, c.parcelas, c.pessoa_nome,
     coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, f.chave_pix, f.cnpj AS documento,
     cat.nome AS categoria, uc.nome AS criado_por_nome, up.nome AS pago_por_nome,

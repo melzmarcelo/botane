@@ -311,7 +311,7 @@ para um setor; a mais específica de mesmo nome substitui a geral.
 Contas a pagar; no menu, também as contas a receber (cujo código e memória continuam em Vendas).
 Memória: [`docs/memoria/financeiro.md`](docs/memoria/financeiro.md).
 
-- **Rotas:** `contas_pagar.py`
+- **Rotas:** `contas_pagar.py`, `financeiro_anexos.py` (anexos das contas a pagar e dos lotes a receber, migração 205; serviço `financeiro_anexos.py`, suíte `smoke_financeiro_anexos.py`, componente `components/anexos-financeiro.tsx`)
 - **Serviços:** `contas_pagar.py` (com o laço da baixa automática, em `main.py`, que também gera
   as contas fixas do mês), `contas_fixas.py` (etapa 3, migração 167) e `fluxo_caixa.py` (etapa 4,
   sem migração: só calcula)

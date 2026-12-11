@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { EscolhaDeAnexos } from "@/components/anexos-financeiro";
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
 import { reais } from "@/lib/cadastros";
+import { enviarAnexos } from "@/lib/financeiro-anexos";
 import { documentosEmAberto, gerarLotes } from "@/lib/receber";
 import type { LinhaDocumento } from "../vendas/por-pessoa/tabelas-documento";
 import { dataBr } from "../vendas/tipos";
@@ -38,6 +40,7 @@ export default function DocumentosDaPessoa({
   const [erro, setErro] = useState("");
   const [marcados, setMarcados] = useState<Set<number>>(new Set());
   const [ocupado, setOcupado] = useState(false);
+  const [anexos, setAnexos] = useState<File[]>([]);
 
   useEffect(() => {
     let vivo = true;
@@ -75,7 +78,12 @@ export default function DocumentosDaPessoa({
         ids_pessoa: [pessoa.id],
         ids_venda: escolhidos.map((d) => d.id_venda),
       });
-      aviso.sucesso(r.message);
+      // 🔑 11/12/2026 (205): os arquivos escolhidos vão para o lote recém-criado.
+      if (anexos.length) {
+        const falhas = await enviarAnexos("receber", r.lotes.map((l) => l.id), anexos);
+        if (falhas.length) aviso.erro(`Lote gerado, mas estes arquivos não foram: ${falhas.join("; ")}`);
+      }
+      aviso.sucesso(r.message + (anexos.length ? ` · ${anexos.length} arquivo(s) anexado(s)` : ""));
       aoGerar();
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível gerar o lote");
@@ -146,6 +154,12 @@ export default function DocumentosDaPessoa({
               </tbody>
             </table>
           </div>
+          {gerir && (
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] font-semibold">Arquivos <span className="font-normal text-suave">(opcional — dá para anexar mais depois, no lote)</span></span>
+              <EscolhaDeAnexos id="receber-anexos" arquivos={anexos} aoMudar={setAnexos} />
+            </div>
+          )}
           {gerir && (
             <div className="flex flex-wrap items-center gap-3">
               <button

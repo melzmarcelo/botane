@@ -59,7 +59,18 @@ DA_CENTRAL = {
     "etiquetas.vencidas": "Etiqueta vencida",
     "patrimonio.critico_parado": "Equipamento crítico parado",
 }
-TIPOS = {**NA_HORA, **DA_CENTRAL}
+# 🔑 206 (11/12/2026, pedido do dono): "enviar notificação em horario configuravel e distinatario configuravel sobre
+# reservas do dia, entregas do dia". Saem UMA vez por dia, na hora marcada (`horarios`, padrão 08:00), para os
+# destinatários do aviso (a mesma regra de destinos). Dia sem nada não manda mensagem.
+AGENDADOS = {
+    "resumo_reservas": "Reservas do dia",
+    "resumo_entregas": "Entregas do dia",
+}
+HORA_PADRAO = "08:00"
+# Da hora marcada até 2 h depois (como o bom dia do assistente): o contêiner que reinicia às 8h10 ainda manda; o que
+# reinicia à tarde não manda o resumo da manhã.
+JANELA_MIN = 120
+TIPOS = {**NA_HORA, **DA_CENTRAL, **AGENDADOS}
 MAX_TELEFONES = 5
 MAX_EMAILS = 5
 TENTATIVAS_EMAIL = 3
@@ -125,6 +136,13 @@ MODELOS: dict[str, dict] = {
     "inventario.terminado": {"modelo": "botane_loja_inventario",
                              "texto": _ALERTA + "contagem(ns) de inventário terminaram e aguardam o fechamento. Feche "
                                                 "a contagem no sistema."},
+    # 206: os resumos do dia. ⚠️ Só contagens no WhatsApp (lista não cabe em variável de modelo); o e-mail leva a lista.
+    "resumo_reservas": {"modelo": "botane_loja_reservas_do_dia", "variaveis": ["loja", "quantidade", "pessoas", "primeira"],
+                        "texto": "Reservas de hoje na loja {{1}}: {{2}} reserva(s) para {{3}} pessoa(s), a primeira às "
+                                 "{{4}}. Veja a agenda de reservas no sistema."},
+    "resumo_entregas": {"modelo": "botane_loja_entregas_do_dia", "variaveis": ["loja", "quantidade", "primeira"],
+                        "texto": "Entregas de hoje na loja {{1}}: {{2}} pedido(s) para entregar, o primeiro às {{3}}. "
+                                 "Veja o painel de pedidos no sistema."},
     "integracao.pdv": {"modelo": "botane_loja_pdv_falhou",
                        "texto": "Alerta da loja {{1}}: a busca das vendas no PDV falhou {{2}} vez(es). Confira a "
                                 "integração no sistema."},
@@ -141,8 +159,8 @@ def montar(tipo: str, variaveis: list) -> str:
 
 
 def configuracao(cur, id_unidade: int) -> dict:
-    cur.execute("SELECT telefones, tipos, destinos, emails, destinos_email FROM loja_notificacoes WHERE id_unidade = %s",
-                (id_unidade,))
+    cur.execute("""SELECT telefones, tipos, destinos, emails, destinos_email, horarios
+                     FROM loja_notificacoes WHERE id_unidade = %s""", (id_unidade,))
     r = cur.fetchone() or {}
     aviso = whatsapp._avisos(cur, id_unidade)[EVENTO]
     from services import email
@@ -154,7 +172,10 @@ def configuracao(cur, id_unidade: int) -> dict:
             "emails": list(r.get("emails") or []), "destinos_email": dict(r.get("destinos_email") or {}),
             # Sem SMTP real, o e-mail sai SIMULADO (só gravado): a tela avisa.
             "email_real": email.configuracao(cur)["modo"] == "real",
-            "opcoes": [{"tipo": k, "nome": v, "quando": "na hora" if k in NA_HORA else "central de alertas",
+            # 206: a hora de cada aviso agendado (HH:MM).
+            "horarios": {k: (r.get("horarios") or {}).get(k, HORA_PADRAO) for k in AGENDADOS},
+            "opcoes": [{"tipo": k, "nome": v,
+                        "quando": "na hora" if k in NA_HORA else "no horário" if k in AGENDADOS else "central de alertas",
                         "modelo": MODELOS[k]["modelo"], "texto_do_modelo": MODELOS[k]["texto"]}
                        for k, v in TIPOS.items()]}
 
@@ -169,7 +190,14 @@ def _rota(escolha: list[str] | None, todos: list[str], limpar) -> list[str] | No
 
 def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usuario: int,
            destinos: dict[str, list[str]] | None = None, emails: list[str] | None = None,
-           destinos_email: dict[str, list[str]] | None = None) -> dict:
+           destinos_email: dict[str, list[str]] | None = None, horarios: dict[str, str] | None = None) -> dict:
+    horas: dict[str, str] = {}
+    for k, v in (horarios or {}).items():
+        if k not in AGENDADOS:
+            continue
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", (v or "").strip()):
+            raise HTTPException(status_code=422, detail=f"{AGENDADOS[k]}: horário inválido ({v}). Use HH:MM, ex.: 08:00.")
+        horas[k] = v.strip()
     limpos = []
     for t in telefones:
         if not (t or "").strip():
@@ -218,13 +246,16 @@ def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usua
         if caixas_t is not None:
             rotas_email[tipo] = caixas_t
     cur.execute(
-        """INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, destinos, emails, destinos_email, atualizado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, destinos, emails, destinos_email, horarios,
+                                          atualizado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (id_unidade) DO UPDATE SET telefones = EXCLUDED.telefones, tipos = EXCLUDED.tipos,
                                                   destinos = EXCLUDED.destinos, emails = EXCLUDED.emails,
                                                   destinos_email = EXCLUDED.destinos_email,
+                                                  horarios = loja_notificacoes.horarios || EXCLUDED.horarios,
                                                   atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por""",
-        (id_unidade, limpos, escolhidos, json.dumps(rotas), caixas, json.dumps(rotas_email), id_usuario))
+        (id_unidade, limpos, escolhidos, json.dumps(rotas), caixas, json.dumps(rotas_email), json.dumps(horas),
+         id_usuario))
     return configuracao(cur, id_unidade)
 
 
@@ -245,11 +276,12 @@ def loja(cur, id_unidade: int) -> str:
     return _texto(_loja(cur, id_unidade), 60)
 
 
-def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str) -> int:
+def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str, detalhe: str | None = None) -> int:
     """Põe o aviso na fila para cada telefone da loja — se o tipo está marcado e o aviso ALERTA_LOJA, ligado.
 
     `variaveis` na ordem de `MODELOS[tipo]["variaveis"]` (185: cada tipo tem o seu modelo na Meta).
     `chave` identifica o fato (a reserva 12, a remessa 30): a mesma não entra duas vezes. Devolve quantas entraram.
+    `detalhe` (206): texto a mais SÓ no e-mail (a lista das reservas do dia) — no WhatsApp não cabe.
     ⚠️ Nunca levanta: é chamado na transação de outra coisa (a reserva, a remessa), e um aviso que falha não pode
     desfazer o fato.
     """
@@ -281,7 +313,8 @@ def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str) -> int:
                     """INSERT INTO notificacao_emails (id_unidade, tipo, chave, para, assunto, texto)
                        VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id_unidade, chave) DO NOTHING""",
                     (id_unidade, tipo, f"{tipo}:{chave}:{para}", para,
-                     f"{TIPOS[tipo]} — {_texto(_loja(cur, id_unidade), 60)}", texto))
+                     f"{TIPOS[tipo]} — {_texto(_loja(cur, id_unidade), 60)}",
+                     texto + (f"\n\n{detalhe}" if detalhe else "")))
                 n += cur.rowcount
         cur.execute("RELEASE SAVEPOINT notificacao_loja")
         return n
@@ -325,6 +358,65 @@ def varrer(cur) -> int:
                            SET quantidade = EXCLUDED.quantidade,
                                notificado_em = coalesce(EXCLUDED.notificado_em, loja_notificacoes_estado.notificado_em)""",
                     (l["id_unidade"], chave, q, q > antes.get(chave, 0)))
+    return n
+
+
+# ---------------------------------------------------------------- 206: os resumos do dia, na hora marcada
+def _resumo_reservas(cur, id_unidade: int, dia) -> tuple[list, str] | None:
+    from services.reservas_agenda import VIVOS
+    cur.execute("""SELECT hora, pessoas, nome, status, observacao_cliente FROM reservas
+                    WHERE id_unidade = %s AND data = %s AND status = ANY(%s)
+                    ORDER BY hora NULLS LAST, id""", (id_unidade, dia, list(VIVOS)))
+    rs = [dict(r) for r in cur.fetchall()]
+    if not rs:
+        return None
+    pessoas = sum(int(r["pessoas"] or 0) for r in rs)
+    primeira = next((r["hora"] for r in rs if r["hora"]), None)
+    linhas = [f"{r['hora']:%H:%M} · {r['nome'] or 'sem nome'} · {r['pessoas']} pessoa(s)"
+              + (f" · {r['observacao_cliente']}" if r["observacao_cliente"] else "")
+              if r["hora"] else f"sem hora · {r['nome']} · {r['pessoas']} pessoa(s)" for r in rs]
+    return ([loja(cur, id_unidade), len(rs), pessoas, f"{primeira:%H:%M}" if primeira else "hora a definir"],
+            "Reservas de hoje:\n" + "\n".join(linhas))
+
+
+def _resumo_entregas(cur, id_unidade: int, dia) -> tuple[list, str] | None:
+    cur.execute("""SELECT numero, nome, para_quando, endereco, total, situacao FROM pedidos
+                    WHERE id_unidade = %s AND modo = 'ENTREGA'
+                      AND (para_quando AT TIME ZONE 'America/Sao_Paulo')::date = %s
+                      AND situacao NOT IN ('RECUSADO', 'CANCELADO')
+                    ORDER BY para_quando, id""", (id_unidade, dia))
+    ps = [dict(r) for r in cur.fetchall()]
+    if not ps:
+        return None
+    fuso = whatsapp.agora_da_casa().tzinfo
+    hora = lambda p: p["para_quando"].astimezone(fuso).strftime("%H:%M")  # noqa: E731
+    linhas = [f"{hora(p)} · pedido nº {p['numero']} · {p['nome'] or 'sem nome'}"
+              + (f" · {_texto(p['endereco'], 120)}" if p["endereco"] else "") + f" · R$ {p['total']:.2f}".replace(".", ",")
+              for p in ps]
+    return ([loja(cur, id_unidade), len(ps), hora(ps[0])], "Entregas de hoje:\n" + "\n".join(linhas))
+
+
+_RESUMOS = {"resumo_reservas": _resumo_reservas, "resumo_entregas": _resumo_entregas}
+
+
+def varrer_agendados(cur, agora=None) -> int:
+    """Os resumos do dia: na janela da hora marcada de cada loja, uma vez por dia (a chave é a data). Idempotente."""
+    from datetime import datetime, timedelta
+    agora = agora or whatsapp.agora_da_casa()
+    cur.execute("""SELECT n.id_unidade, n.tipos, n.horarios FROM loja_notificacoes n
+                    LEFT JOIN whatsapp_avisos a ON a.id_unidade = n.id_unidade AND a.evento = %s AND a.ativo
+                   WHERE ((a.id_unidade IS NOT NULL AND cardinality(n.telefones) > 0) OR cardinality(n.emails) > 0)
+                     AND n.tipos && %s""", (EVENTO, list(AGENDADOS)))
+    n = 0
+    for l in [dict(r) for r in cur.fetchall()]:
+        for tipo in [t for t in l["tipos"] if t in AGENDADOS]:
+            hh, mm = map(int, (l["horarios"] or {}).get(tipo, HORA_PADRAO).split(":"))
+            inicio = agora.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if not (inicio <= agora < inicio + timedelta(minutes=JANELA_MIN)):
+                continue
+            r = _RESUMOS[tipo](cur, l["id_unidade"], agora.date())
+            if r:
+                n += avisar(cur, l["id_unidade"], tipo, r[0], f"{agora.date():%Y%m%d}", detalhe=r[1])
     return n
 
 
