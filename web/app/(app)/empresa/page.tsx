@@ -8,6 +8,7 @@ import { avisarEmpresaMudou } from "@/lib/eventos";
 import { Aviso, Campo, Carregando, Cartao } from "@/components/ui";
 import ExplicaTela from "@/components/explica-tela";
 import ArquivosSemDono from "./arquivos-sem-dono";
+import CustoCentralizado from "./custo-centralizado";
 
 type Empresa = Record<string, string | null>;
 
@@ -310,6 +311,7 @@ export default function PaginaEmpresa() {
         </div>
       )}
     </form>
+    {podeEditar && <CustoCentralizado />}
     {podeEditar && <ArquivosSemDono />}
     </div>
   );

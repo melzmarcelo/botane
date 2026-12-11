@@ -286,6 +286,13 @@ def _ajustar_um(cur, *, id_unidade: int, id_produto: int, id_local: int | None,
                 custo_novo, observacao: str | None, documento: str | None,
                 id_usuario: int | None, id_lote: int, pode_retroativo: bool) -> dict:
     local = id_local or estoque.local_padrao(cur, id_unidade)
+    # 🔑 208: com o custo centralizado, o custo desta loja É o da central — ajustá-lo aqui seria desfeito no próximo
+    # movimento. O ajuste é na central, e as outras acompanham.
+    from services import custo_central
+    if custo_central.subordinada(cur, id_unidade):
+        raise HTTPException(status_code=400, detail=(
+            "O custo desta loja é centralizado em outra loja (Administração ▸ Empresa). Ajuste o custo lá: "
+            "esta acompanha sozinha."))
 
     # ⚠️ `FOR UPDATE` pela mesma razão de `lancar`: entre ler o saldo e gravar o
     # movimento, outra requisição pode ter lançado uma entrada — e o ajuste
@@ -397,6 +404,10 @@ def _ajustar_um(cur, *, id_unidade: int, id_produto: int, id_local: int | None,
                     WHERE id_unidade = %s AND id_local = %s AND id_produto = %s""",
                 (novo_arred, id_unidade, outra["id_local"], id_produto),
             )
+
+    # 208: na loja central, as outras lojas acompanham o custo novo.
+    custo_central.propagar(cur, id_central=id_unidade, id_produto=id_produto, origem_id=id_movimento,
+                           id_usuario=id_usuario)
 
     return {
         "id_movimento": id_movimento,

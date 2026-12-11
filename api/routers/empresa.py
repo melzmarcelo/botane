@@ -11,6 +11,7 @@ import auditoria
 from database import get_cursor
 from models.empresa import (
     ApagarOrfaos,
+    CustoCentralGravar,
     EmpresaResponse,
     EmpresaUpdate,
     ParametrosResponse,
@@ -21,7 +22,7 @@ from models.empresa import (
     UnidadeResponse,
 )
 from seguranca import Contexto, contexto_atual, requer_permissao
-from services import arquivos_orfaos, periodos, pix, whatsapps_da_loja
+from services import arquivos_orfaos, custo_central, periodos, pix, whatsapps_da_loja
 
 router = APIRouter(tags=["empresa"])
 
@@ -136,6 +137,35 @@ def apagar_orfaos(body: ApagarOrfaos,
         r = arquivos_orfaos.apagar(cur, body.nomes)
         auditoria.registrar(cur, ctx.id_usuario, "arquivos", 0, "apagar_orfaos",
                             depois={"apagados": r["apagados"], "bytes": r["bytes"]})
+        return r
+
+
+# ---------------------------------------------------------------- 208: custo centralizado
+@router.get("/empresa/custo-central")
+def obter_custo_central(ctx: Contexto = Depends(contexto_atual)) -> dict:
+    """Qual loja centraliza o custo (vazio = cada loja com o seu). Leitura livre: telas de custo avisam."""
+    with get_cursor() as cur:
+        return custo_central.configuracao(cur)
+
+
+@router.get("/empresa/custo-central/previa")
+def previa_custo_central(id_unidade: int | None = Query(default=None),
+                         ctx: Contexto = Depends(requer_permissao("admin.empresa"))) -> dict:
+    """O que ligar (ou trocar a loja) faria no estoque das outras lojas, sem gravar."""
+    with get_cursor() as cur:
+        return custo_central.previa(cur, id_unidade)
+
+
+@router.put("/empresa/custo-central")
+def gravar_custo_central(body: CustoCentralGravar,
+                         ctx: Contexto = Depends(requer_permissao("admin.empresa"))) -> dict:
+    """Liga, troca ou desliga. Ligar alinha as outras lojas (AJUSTE_CUSTO no razão de cada uma)."""
+    with get_cursor() as cur:
+        antes = custo_central.configuracao(cur)
+        r = custo_central.aplicar(cur, body.id_unidade, ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "empresa", 1, "custo_centralizado",
+                            antes=antes, depois={"id_unidade": r["id_unidade"], "loja": r["loja"],
+                                                 "reavaliadas": r.get("reavaliadas"), "diferenca": r.get("diferenca")})
         return r
 
 

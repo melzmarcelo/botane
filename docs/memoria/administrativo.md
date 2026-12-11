@@ -1289,3 +1289,6 @@ uma tela popup para selecionar quem vai receber. ai na tela principal so aparece
   `JanelaQuemRecebe` (caixinhas por WhatsApp e e-mail, Marcar/Desmarcar todos). ⚠️ A janela mexe no rascunho; grava
   no "Salvar notificações" — o texto da janela diz isso. Os botões riscáveis (chips) da 187/201 saíram.
 - Cobertura: `smoke_notificacoes_loja` (207) e `verificar-notificacoes-loja.mjs` (janela, nomes, reload).
+
+- ↪ **Custo centralizado** (cartão na tela Empresa, migração 208, 11/12/2026): a regra mora em
+  [`custos.md`](custos.md) — "Custo CENTRALIZADO numa loja".

@@ -168,6 +168,11 @@ class ParametrosResponse(ParametrosUpdate):
     id_unidade: int
 
 
+class CustoCentralGravar(BaseModel):
+    """208: a loja cujo custo vale para todas; vazio = cada loja com o seu."""
+    id_unidade: int | None = None
+
+
 class ApagarOrfaos(BaseModel):
     """Os arquivos sem dono que a pessoa conferiu na lista e mandou apagar."""
     nomes: list[str] = Field(..., max_length=5000)

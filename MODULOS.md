@@ -84,7 +84,7 @@ Sem `compras.ordem_ver_todos` (nem comprar ou aprovar), cada um vê só os próp
 Tudo que decide quanto uma coisa custa.
 
 - **Serviço central:** `custos.py` — **o único lugar que sabe quanto custa um insumo**
-- **Também:** `precos.py`, `memoria_calculo.py`, o ajuste de custo em `ajustes.py`, a conferência da referência em `custo_referencia.py`
+- **Também:** `precos.py`, `memoria_calculo.py`, o ajuste de custo em `ajustes.py`, a conferência da referência em `custo_referencia.py`, o custo centralizado numa loja em `custo_central.py` (rotas `/empresa/custo-central`, cartão em `empresa/custo-centralizado.tsx`, migração 208)
 - **Telas:** o cartão de custo em `produtos/[id]/custo.tsx`, os relatórios de memória, e `precos/` (preço × custo no tempo — o começo da Precificação, `docs/precificacao-estudo.md`)
 
 🔑 **A ordem de precedência é a da confiança:** custo médio do razão → último

@@ -386,3 +386,28 @@ ficha técnica."* (Repete a decisão de 13/09, que só tinha chegado à tela do 
   `sem_estoque: true`, e a folha de produção (`previsao_producao`) não diz que falta.
   - ⚠️ Sem custo conhecido soma ZERO, calado: a ficha já avisa "sem preço" antes.
   - Cobertura dos três: `tests/smoke_custo_informado.py` (37).
+
+## Custo CENTRALIZADO numa loja (migração 208, 11/12/2026, 1.3.95)
+🔑 Pedido do dono: *"os custos da filial estão bem fora da realidade, pois as produções estão sendo feitas na matriz
+e por alguns custos errados na filial que ainda não receberam entradas ficam muito errado. Como a produção e as
+entradas são somente pela matriz, gostaria de uma configuração na empresa para utilizar Custo centralizado em
+determinada loja"*. Perguntado o alcance, escolheu **"tudo, até o estoque"** (não só ficha/CMV teórico).
+- `empresa.custo_central_unidade` (vazio = cada loja com o seu). Serviço `services/custo_central.py`; cartão
+  "Custo centralizado" em Administração ▸ Empresa (`admin.empresa`), com PRÉVIA antes de aplicar.
+- `custos.custo_do_insumo(cur, p, loja)`: o degrau do médio usa a central (`unidade_de_custo`). Sem loja, a rede.
+- `estoque.lancar` numa loja SUBORDINADA: antes de mexer, `reavaliar_loja` põe as prateleiras dela no médio da
+  central (diferença vira `AJUSTE_CUSTO`, origem `CUSTO_CENTRAL`); entrada E saída valem esse médio — inclusive nota
+  lançada direto na filial (o valor da nota fica no financeiro). Produto que a central não sabe quanto custa
+  (`medio` = None) segue o caminho de sempre.
+- Na CENTRAL, toda entrada chama `propagar` (as outras lojas ativas acompanham por `AJUSTE_CUSTO`); idem
+  `ajustes._ajustar_um` e o `reprocessar` aplicado. ⚠️ A data da reavaliação é a do fato; se o período da outra loja
+  estiver fechado nela, vai com a data de hoje.
+- Na subordinada são RECUSADOS ajuste de custo e reprocessar (seriam desfeitos no próximo movimento).
+- ⚠️ Só lojas ATIVAS entram (prévia, alinhamento e propagação). Na base local há dezenas de filiais de teste inativas.
+- ⚠️ Travas: a subordinada lê a central sem travar; a central, ao propagar, trava as prateleiras das outras — uma
+  ordem só, sem impasse.
+- Ligar = `aplicar` alinha tudo de uma vez (AJUSTE_CUSTO por prateleira com saldo; UPDATE nas zeradas). Desligar
+  não reescreve nada: cada loja segue do custo que ficou.
+- Cobertura: `smoke_custo_central.py` (24, inclui "o razão fecha" — Σ dos movimentos = saldo × médio — nas duas
+  lojas) e `verificar-custo-central.mjs` (9). Rodaram verdes também estoque, custo geral, ajustes, CMV, duas lojas,
+  produção, transferências, remessa, reprocessar, preço×custo.

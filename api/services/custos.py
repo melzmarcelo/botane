@@ -61,6 +61,10 @@ def custo_do_insumo(cur, id_produto: int,
     o insumo. Cair no médio da OUTRA loja seria voltar a misturar o que este
     filtro separa, e sem dizer que misturou.
     """
+    # 🔑 208 (11/12/2026, pedido do dono): com o custo CENTRALIZADO numa loja, o médio que responde por qualquer
+    # loja é o dela (`services/custo_central.py`). Sem loja pedida, segue a conta da rede.
+    from services.custo_central import unidade_de_custo
+    id_unidade = unidade_de_custo(cur, id_unidade)
     cur.execute(
         """
         SELECT sum(quantidade * custo_medio) AS valor, sum(quantidade) AS qtd

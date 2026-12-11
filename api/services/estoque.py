@@ -390,7 +390,18 @@ def lancar(
     if tipo == "SAIDA_PERDA" and par["exigir_motivo_perda"] and not id_motivo_perda:
         raise HTTPException(status_code=400, detail="Informe o motivo da perda.")
 
+    # 🔑 208 (11/12/2026, pedido do dono): custo CENTRALIZADO. Nesta loja, se ela anda pelo custo de outra, o
+    # médio é o da central (`custo_central.medio`). Antes de mexer, as prateleiras daqui são postas nele — o que
+    # estiver divergente vira AJUSTE_CUSTO —, e o movimento entra e sai por esse custo. Produto que a central não sabe
+    # quanto custa segue o caminho de sempre.
+    from services import custo_central
+    central = custo_central.subordinada(cur, id_unidade)
+    medio_central = custo_central.medio(cur, central, id_produto) if central else None
     saldo = _travar_saldo(cur, id_unidade, id_local, id_produto)
+    if medio_central is not None:
+        custo_central.reavaliar_loja(cur, id_unidade=id_unidade, id_produto=id_produto, custo=medio_central,
+                                     origem_id=None, data_movimento=data_movimento, id_usuario=id_usuario)
+        saldo = _travar_saldo(cur, id_unidade, id_local, id_produto)
     saldo_atual, medio_atual = dec(saldo["quantidade"]), dec(saldo["custo_medio"])
     provisorio = False
 
@@ -422,6 +433,10 @@ def lancar(
     else:
         base_qtd, base_medio = saldo_atual, medio_atual
 
+    if medio_central is not None:
+        # 208: entra e sai pelo médio da central; o médio daqui fica sendo ele.
+        base_medio = medio_central
+        custo_unitario = medio_central
     if tipo in ENTRADAS:
         unitario = dec(custo_unitario) if custo_unitario is not None else base_medio
         saldo_novo = saldo_atual + qtd
@@ -433,7 +448,9 @@ def lancar(
             medio_novo = unitario
         sinal = qtd
     else:
-        if base_qtd <= 0 and base_medio == 0:
+        if medio_central is not None:
+            unitario = medio_central
+        elif base_qtd <= 0 and base_medio == 0:
             unitario = _ultimo_medio_conhecido(cur, id_produto, id_unidade)
             provisorio = True
         else:
@@ -455,7 +472,9 @@ def lancar(
         # geral quem decide "zerou" é a LOJA: esvaziar o bar não pode apagar o
         # custo do que continua na despensa.
         base_nova = base_qtd - qtd
-        if geral:
+        if medio_central is not None:
+            medio_novo = medio_central
+        elif geral:
             medio_novo = base_medio if base_nova > 0 else (base_medio or unitario)
         else:
             medio_novo = medio_atual if saldo_novo > 0 else (medio_atual or unitario)
@@ -560,6 +579,11 @@ def lancar(
                         WHERE id_unidade = %s AND id_local = %s AND id_produto = %s""",
                     (medio_novo, id_unidade, prateleira["id_local"], id_produto),
                 )
+
+    # 🔑 208: na loja CENTRAL, a entrada que mudou o médio leva as outras lojas junto (AJUSTE_CUSTO nelas).
+    if tipo in ENTRADAS and medio_central is None:
+        custo_central.propagar(cur, id_central=id_unidade, id_produto=id_produto, origem_id=movimento["id"],
+                               data_movimento=data_movimento, id_usuario=id_usuario)
 
     lotes_movidos = []
     if produto["controla_lote"]:
@@ -772,6 +796,14 @@ def reprocessar(cur, *, id_unidade: int, id_produto: int, aplicar: bool = False,
     if not produto:
         raise HTTPException(status_code=404, detail="Produto não encontrado")
 
+    # 🔑 208: com o custo centralizado em OUTRA loja, o custo daqui não se deriva do razão daqui — reprocessar
+    # recalcularia um médio próprio que o próximo movimento desfaria. Reprocessa-se na central.
+    from services import custo_central
+    if custo_central.subordinada(cur, id_unidade):
+        raise HTTPException(status_code=400, detail=(
+            "O custo desta loja é centralizado em outra loja (Administração ▸ Empresa): reprocesse o produto lá, "
+            "e esta acompanha."))
+
     par = _parametros(cur, id_unidade)
     geral = not par.get("custo_por_local", False)
 
@@ -982,6 +1014,9 @@ def reprocessar(cur, *, id_unidade: int, id_produto: int, aplicar: bool = False,
     # únicos e menores que o id de qualquer movimento futuro, que entra no fim.
     # ⚠️ Fora do `if mudancas`: a posição acompanha a corrente mesmo quando
     # nenhum número mudou.
+    if aplicar and mudancas:
+        # 208: na central, o médio reprocessado leva as outras lojas junto.
+        custo_central.propagar(cur, id_central=id_unidade, id_produto=id_produto, id_usuario=id_usuario)
     if aplicar:
         posicoes = sorted(m["id"] for m in movimentos)
         for m, posicao in zip(movimentos, posicoes):
