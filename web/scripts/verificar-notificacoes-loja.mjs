@@ -52,26 +52,47 @@ try {
     await p.evaluate(() => !!document.querySelector('[data-notif-tipo="reserva_nova"]') && !!document.querySelector('[data-notif-tipo="gondolas.ruptura"]')));
 
   await p.type('[data-notif-telefone="0"]', "47999990004");
+  await p.type('[data-notif-nome="telefone-0"]', "Ana Gerente");
   await p.click("#notif-mais-telefone");
   await p.type('[data-notif-telefone="1"]', "(47) 99999-0005");
-  // ⚠️ Clique pelo elemento: marcar um aviso com dois telefones abre os botões de destino embaixo dele e a lista
-  // desce — o clique por coordenada no aviso seguinte errava o alvo.
+  // ⚠️ Clique pelo elemento: marcar um aviso mostra quem recebe embaixo dele e a lista desce.
   await p.$eval('[data-notif-tipo="remessa_a_caminho"]', (e) => e.click());
   await p.$eval('[data-notif-tipo="compras.ordem_aguardando"]', (e) => e.click());
-  // 🔑 187: cada aviso escolhe os telefones — a remessa só para o segundo.
-  await p.waitForSelector('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino="47999990004"]', { timeout: 5000 });
-  checar("com dois telefones, cada aviso marcado mostra para quem vai (todos acesos)",
-    await p.$$eval('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino]', (bs) =>
-      bs.length === 2 && bs.every((b) => b.getAttribute("aria-pressed") === "true")));
-  await p.$eval('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino="47999990004"]', (b) => b.click());
-  // 🔑 201: e-mails, e cada aviso escolhe os seus — a ordem de compra só por e-mail (os dois telefones apagados).
+  // 🔑 207: embaixo do aviso só os NOMES de quem recebe (o número para quem não tem nome) e o botão "quem recebe".
+  await p.waitForSelector('[data-notif-destinos="remessa_a_caminho"] [data-notif-recebe="47999990004"]', { timeout: 5000 });
+  checar("o aviso marcado mostra quem recebe pelo nome (e o número de quem não tem nome)",
+    await p.$$eval('[data-notif-destinos="remessa_a_caminho"] [data-notif-recebe]', (bs) =>
+      bs.map((b) => b.textContent).join("|") === "Ana Gerente|(47) 99999-0005"));
+  checar("sem caixinhas na tela principal: a escolha é na janela",
+    !(await p.$('#notificacoes-loja [data-notif-escolha]')) && !!(await p.$('[data-notif-vincular="remessa_a_caminho"]')));
+  // 🔑 187: a remessa só para o segundo telefone — pela janela.
+  await p.$eval('[data-notif-vincular="remessa_a_caminho"]', (b) => b.click());
+  await p.waitForSelector('[data-notif-janela="remessa_a_caminho"]', { timeout: 5000 });
+  checar("a janela lista os contatos com nome e número, todos marcados",
+    await p.$$eval('[data-notif-janela="remessa_a_caminho"] [data-notif-escolha]', (cs) => cs.length === 2 && cs.every((c) => c.checked))
+    && await p.$eval('[data-notif-janela="remessa_a_caminho"]', (e) => /Ana Gerente/.test(e.innerText) && /\(47\) 99999-0004/.test(e.innerText)));
+  await p.$eval('[data-notif-janela="remessa_a_caminho"] [data-notif-escolha="47999990004"]', (c) => c.click());
+  await p.click("#notif-quem-pronto");
+  await p.waitForFunction(() => !document.querySelector("[data-notif-janela]"), { timeout: 5000 }).catch(() => {});
+  checar("fechada a janela, embaixo do aviso fica só quem recebe",
+    await p.$$eval('[data-notif-destinos="remessa_a_caminho"] [data-notif-recebe]', (bs) =>
+      bs.map((b) => b.getAttribute("data-notif-recebe")).join("|") === "47999990005"));
+  // 🔑 201: e-mails, e cada aviso escolhe os seus — a ordem de compra só por e-mail (os dois telefones desmarcados).
   await p.type('[data-notif-campo="email-0"]', "Gerencia@Exemplo.com");
-  await p.waitForSelector('[data-notif-destinos="compras.ordem_aguardando"] [data-notif-destino-email="gerencia@exemplo.com"]', { timeout: 5000 });
-  checar("o e-mail aparece como destino em cada aviso marcado",
-    !!(await p.$('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino-email="gerencia@exemplo.com"]')));
-  await p.$eval('[data-notif-destinos="compras.ordem_aguardando"] [data-notif-destino="47999990004"]', (b) => b.click());
-  await p.$eval('[data-notif-destinos="compras.ordem_aguardando"] [data-notif-destino="47999990005"]', (b) => b.click());
-  await p.$eval('[data-notif-destinos="remessa_a_caminho"] [data-notif-destino-email="gerencia@exemplo.com"]', (b) => b.click());
+  await p.waitForSelector('[data-notif-destinos="compras.ordem_aguardando"] [data-notif-recebe="gerencia@exemplo.com"]', { timeout: 5000 });
+  checar("o e-mail aparece entre quem recebe em cada aviso marcado",
+    !!(await p.$('[data-notif-destinos="remessa_a_caminho"] [data-notif-recebe="gerencia@exemplo.com"]')));
+  await p.$eval('[data-notif-vincular="compras.ordem_aguardando"]', (b) => b.click());
+  await p.waitForSelector('[data-notif-janela="compras.ordem_aguardando"]', { timeout: 5000 });
+  await p.click("#notif-quem-nenhum");
+  checar("desmarcar todos avisa que ninguém recebe",
+    await p.$eval("#notif-quem-recebe", (e) => /Ninguém recebe/.test(e.innerText)));
+  await p.$eval('[data-notif-janela="compras.ordem_aguardando"] [data-notif-escolha="gerencia@exemplo.com"]', (c) => c.click());
+  await p.click("#notif-quem-pronto");
+  await p.$eval('[data-notif-vincular="remessa_a_caminho"]', (b) => b.click());
+  await p.waitForSelector('[data-notif-janela="remessa_a_caminho"]', { timeout: 5000 });
+  await p.$eval('[data-notif-janela="remessa_a_caminho"] [data-notif-escolha="gerencia@exemplo.com"]', (c) => c.click());
+  await p.click("#notif-quem-pronto");
   const resposta = p.waitForResponse((r) => r.url().endsWith("/whatsapp/notificacoes") && r.request().method() === "PUT");
   await p.click("#notif-salvar");
   checar("salvar grava", (await resposta).status() === 200);
@@ -91,6 +112,8 @@ try {
     await p.$eval('[data-notif-telefone="0"]', (e) => e.value) === "(47) 99999-0004"
     && await p.$eval('[data-notif-tipo="remessa_a_caminho"]', (e) => e.checked));
   checar("e o e-mail continua lá", await p.$eval('[data-notif-campo="email-0"]', (e) => e.value) === "gerencia@exemplo.com");
+  checar("e o nome do contato voltou", await p.$eval('[data-notif-nome="telefone-0"]', (e) => e.value) === "Ana Gerente"
+    && JSON.stringify(depois.nomes) === JSON.stringify({ "47999990004": "Ana Gerente" }), depois.nomes);
   // Envios: WhatsApp e e-mail; Recebidos: o que os clientes escreveram.
   await p.click('[data-aba-whatsapp="envios"]');
   await p.waitForFunction(() => /E-mails das notificações/.test(document.body.innerText) && /WhatsApp da loja/.test(document.body.innerText),
@@ -107,6 +130,7 @@ try {
   await api("PUT", "/unidades/1/whatsapp/notificacoes", {
     telefones: antes?.telefones ?? [], tipos: antes?.tipos ?? [], destinos: antes?.destinos ?? {},
     emails: antes?.emails ?? [], destinos_email: antes?.destinos_email ?? {},
+    horarios: antes?.horarios ?? {}, nomes: antes?.nomes ?? {},
   }, token);
 }
 

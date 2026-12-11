@@ -109,11 +109,11 @@ def salvar_notificacoes(id_unidade: int, body: NotificacoesLoja, ctx: Contexto =
     with get_cursor() as cur:
         _loja(cur, ctx, id_unidade)
         cfg = notificacoes_loja.salvar(cur, id_unidade, body.telefones, body.tipos, ctx.id_usuario, body.destinos,
-                                       body.emails, body.destinos_email, body.horarios)
+                                       body.emails, body.destinos_email, body.horarios, body.nomes)
         auditoria.registrar(cur, ctx.id_usuario, "whatsapp", id_unidade, "notificacoes_da_loja",
                             depois={"telefones": cfg["telefones"], "tipos": cfg["tipos"],
                                     "destinos": cfg["destinos"], "emails": cfg["emails"],
-                                    "destinos_email": cfg["destinos_email"], "horarios": cfg["horarios"]},
+                                    "destinos_email": cfg["destinos_email"], "horarios": cfg["horarios"], "nomes": cfg["nomes"]},
                             id_unidade=id_unidade)
         return cfg | {"message": "Notificações da loja gravadas."}
 

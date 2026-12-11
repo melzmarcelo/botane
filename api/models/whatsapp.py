@@ -72,3 +72,5 @@ class NotificacoesLoja(BaseModel):
     destinos_email: dict[str, list[str]] = Field(default_factory=dict)
     # 206: a hora (HH:MM) de cada aviso agendado — resumo das reservas e das entregas do dia.
     horarios: dict[str, str] = Field(default_factory=dict)
+    # 207: o nome de cada contato (chave = telefone ou e-mail).
+    nomes: dict[str, str] = Field(default_factory=dict)

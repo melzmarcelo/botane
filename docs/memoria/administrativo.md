@@ -1277,3 +1277,15 @@ configuravel sobre reservas do dia, entregas do dia."*
   `avisar` (só o e-mail recebe): quem, telefone e o texto (mídia vira "enviou um áudio/foto…"). ⚠️ Continua um aviso
   por telefone por dia — é a 1ª mensagem do dia que vai; as seguintes ficam só em Recebidos (o e-mail diz isso).
   O WhatsApp segue igual (modelo aprovado). Cobertura: `smoke_notificacoes_loja` 1d.
+
+## Nome de cada contato e "quem recebe" numa janela (migração 207, 11/12/2026, 1.3.94)
+🔑 Pedido do dono: *"Hoje colocamos o numero, poderia colocar o nome vinculado ao contato para ficar mais facil. e o
+vinculo com quem vai receber a mensagem esta ficando ruim. quando habilitado poderia ter um botãozinho de vinculo, abre
+uma tela popup para selecionar quem vai receber. ai na tela principal so aparece na notiicação em vai receber"*.
+- `loja_notificacoes.nomes` (jsonb `{chave: nome}`, chave = telefone só dígitos ou e-mail minúsculo). `salvar(nomes=)`
+  limpa a chave como limpa o contato, aperta espaços, corta em 60 e descarta nome vazio ou de quem saiu da lista.
+- Tela: cada linha de contato = Nome + número/e-mail. Embaixo do aviso marcado, SÓ quem recebe (nome; o número para
+  quem ficou sem nome; "ninguém" em vermelho) e o botão "🔗 quem recebe" (com mais de um contato) que abre a janela
+  `JanelaQuemRecebe` (caixinhas por WhatsApp e e-mail, Marcar/Desmarcar todos). ⚠️ A janela mexe no rascunho; grava
+  no "Salvar notificações" — o texto da janela diz isso. Os botões riscáveis (chips) da 187/201 saíram.
+- Cobertura: `smoke_notificacoes_loja` (207) e `verificar-notificacoes-loja.mjs` (janela, nomes, reload).

@@ -159,7 +159,7 @@ def montar(tipo: str, variaveis: list) -> str:
 
 
 def configuracao(cur, id_unidade: int) -> dict:
-    cur.execute("""SELECT telefones, tipos, destinos, emails, destinos_email, horarios
+    cur.execute("""SELECT telefones, tipos, destinos, emails, destinos_email, horarios, nomes
                      FROM loja_notificacoes WHERE id_unidade = %s""", (id_unidade,))
     r = cur.fetchone() or {}
     aviso = whatsapp._avisos(cur, id_unidade)[EVENTO]
@@ -172,6 +172,8 @@ def configuracao(cur, id_unidade: int) -> dict:
             "emails": list(r.get("emails") or []), "destinos_email": dict(r.get("destinos_email") or {}),
             # Sem SMTP real, o e-mail sai SIMULADO (só gravado): a tela avisa.
             "email_real": email.configuracao(cur)["modo"] == "real",
+            # 207: o nome de cada contato (chave = telefone só dígitos ou e-mail minúsculo).
+            "nomes": dict(r.get("nomes") or {}),
             # 206: a hora de cada aviso agendado (HH:MM).
             "horarios": {k: (r.get("horarios") or {}).get(k, HORA_PADRAO) for k in AGENDADOS},
             "opcoes": [{"tipo": k, "nome": v,
@@ -190,7 +192,8 @@ def _rota(escolha: list[str] | None, todos: list[str], limpar) -> list[str] | No
 
 def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usuario: int,
            destinos: dict[str, list[str]] | None = None, emails: list[str] | None = None,
-           destinos_email: dict[str, list[str]] | None = None, horarios: dict[str, str] | None = None) -> dict:
+           destinos_email: dict[str, list[str]] | None = None, horarios: dict[str, str] | None = None,
+           nomes: dict[str, str] | None = None) -> dict:
     horas: dict[str, str] = {}
     for k, v in (horarios or {}).items():
         if k not in AGENDADOS:
@@ -247,16 +250,29 @@ def salvar(cur, id_unidade: int, telefones: list[str], tipos: list[str], id_usua
             rotas_email[tipo] = caixas_t
     cur.execute(
         """INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, destinos, emails, destinos_email, horarios,
-                                          atualizado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                                          nomes, atualizado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (id_unidade) DO UPDATE SET telefones = EXCLUDED.telefones, tipos = EXCLUDED.tipos,
                                                   destinos = EXCLUDED.destinos, emails = EXCLUDED.emails,
                                                   destinos_email = EXCLUDED.destinos_email,
                                                   horarios = loja_notificacoes.horarios || EXCLUDED.horarios,
+                                                  nomes = EXCLUDED.nomes,
                                                   atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por""",
         (id_unidade, limpos, escolhidos, json.dumps(rotas), caixas, json.dumps(rotas_email), json.dumps(horas),
-         id_usuario))
+         json.dumps(_nomes(nomes, limpos, caixas)), id_usuario))
     return configuracao(cur, id_unidade)
+
+
+def _nomes(nomes: dict[str, str] | None, telefones: list[str], emails: list[str]) -> dict[str, str]:
+    """207: só o nome de quem continua na lista; a chave chega como foi digitada (com máscara, maiúscula) e é limpa
+    do mesmo jeito que os contatos. Nome vazio não fica."""
+    fica: dict[str, str] = {}
+    for k, v in (nomes or {}).items():
+        nome = " ".join((v or "").split())[:60]
+        chave = (k or "").strip().lower() if "@" in (k or "") else "".join(c for c in (k or "") if c.isdigit())
+        if nome and (chave in telefones or chave in emails):
+            fica[chave] = nome
+    return fica
 
 
 def _loja(cur, id_unidade: int) -> str:

@@ -249,6 +249,14 @@ try:
         checar("uma vez por dia: a volta seguinte não repete", nl.varrer_agendados(cur, agora + timedelta(minutes=10)) == 0)
         checar("as entregas (11:00) ainda não", not [f for f in emails_na_fila() if f["tipo"] == "resumo_entregas"])
 
+        # 🔑 207 (11/12/2026, pedido do dono): o nome de cada contato.
+        cfg = nl.salvar(cur, LOJA, ["(47) 99999-0001", "(47) 99999-0002"], ["reserva_nova"], 1,
+                        emails=["Gerente@Exemplo.com"],
+                        nomes={"(47) 99999-0001": "  Ana   Souza ", "Gerente@Exemplo.com": "Gerência",
+                               "(47) 99999-0009": "Fora da lista", "(47) 99999-0002": ""})
+        checar("207: grava o nome pela chave limpa; quem saiu da lista e nome vazio não ficam",
+               cfg["nomes"] == {"47999990001": "Ana Souza", "gerente@exemplo.com": "Gerência"}, cfg["nomes"])
+
         # 🔑 (11/12/2026, pedido do dono) "Cliente escreveu no número de avisos": o e-mail leva o que o cliente escreveu.
         print("  1d. a mensagem do cliente no e-mail")
         nl.salvar(cur, LOJA, [], ["mensagem_recebida"], 1, emails=["gerente@exemplo.com"])
