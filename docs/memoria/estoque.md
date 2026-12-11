@@ -1120,3 +1120,7 @@ vira EM_TRANSITO no "Enviar"; o **recebimento também** é pela tela única.
   a tabela de apelidos é a da ordem; apelido de produzido é ignorado lá porque não está no catálogo de compra). Sem
   item fora do cadastro: a linha sem produto vira "Falta o item" com a busca aberta. Tela: "Por lista / Um item por
   vez" (`?modo=`) e "Pedir a" da lista. Cobertura: `smoke_solicitados` seção 7.
+- 🔑 **Pedir numa tela própria** (11/12/2026, 1.3.100, dono: *"na página principal somente os pedidos … adiciona um
+  botão, nova solicitação, que vai para uma nova tela com este primeiro quadro"*): `/estoque/solicitacoes` só com a
+  lista (abas) e o botão `#nova-solicitacao`; o quadro (Por lista / Um item por vez, "Pedir a") mora em
+  `/estoque/solicitacoes/nova`. Enviada a lista, volta para Solicitados; um item por vez fica na tela para o próximo.

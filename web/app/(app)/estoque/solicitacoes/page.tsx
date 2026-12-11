@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import CabecalhoTela from "@/components/cabecalho-tela";
@@ -13,9 +13,6 @@ import { qtd } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import {
   cancelarSolicitados,
-  interpretarListaSolicitada,
-  opcoesDoProdutoSolicitado,
-  pedirLoteSolicitado,
   gerarOrdemDeCompra,
   ItemSolicitado,
   listarSolicitados,
@@ -28,8 +25,6 @@ import {
   URGENCIAS_SOLIC,
 } from "@/lib/solicitados";
 
-import PedidoPorLista, { type DestinoDaLista } from "../../compras/ordens/por-lista";
-import FormSolicitar from "./partes/form-solicitar";
 import JanelaRemessa from "./partes/janela-remessa";
 import ListaRemessas from "./partes/lista-remessas";
 
@@ -38,7 +33,8 @@ import ListaRemessas from "./partes/lista-remessas";
  *
  * 🔑 "Tudo na tela de solicitação, remessa vira um status … não criar uma solicitação, e sim uma lista de produtos
  * solicitados, onde todos estes itens podem entrar em uma remessa." Abas: Solicitados · Aguardando compra · Remessas
- * · Recebidos · Cancelados. Quem PEDE inclui pelo quadro (o mesmo da ordem de compra); quem ATENDE marca os itens e
+ * · Recebidos · Cancelados. Quem PEDE vai em "Nova solicitação" (`nova/`, o quadro da ordem de compra — 11/12/2026, o
+ * dono pediu a página principal só com os pedidos); quem ATENDE marca os itens e
  * dá o destino: gerar remessa (inteira, a mais ou a menos — o restante vai para a ordem de compra ou fica
  * solicitado) ou gerar ordem de compra. A remessa nasce programada, com a data para envio; abre-se, imprime-se,
  * envia-se e a loja que pede a recebe pela página dela (`/transferencias/[id]`).
@@ -75,12 +71,6 @@ export default function PaginaSolicitacoes() {
   const [ordemDe, setOrdemDe] = useState<number[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const pag = usePaginacao("solicitados", { filtros: [aba, busca, outra] });
-  // 🔑 (11/12/2026, pedido do dono) "No padrão da ordem de compra, permitir o lançamento Por lista": o mesmo
-  // seletor "Por lista / Um item por vez" e o mesmo componente, apontado para cá.
-  const [modo, setModo] = useEstadoNaUrl<string>("modo", "lista", { atraso: 0 });
-  const porLista = modo !== "item";
-  const [lojaLista, setLojaLista] = useState<number | null>(null);
-  const lojaDaLista = lojas.find((l) => l.id === lojaLista) ?? lojas[0];
   const podePedir = pode("estoque.solicitar");
   const podeAtender = pode("estoque.transferencias");
 
@@ -141,20 +131,6 @@ export default function PaginaSolicitacoes() {
     }
   }
 
-  const destinoLista = useMemo<DestinoDaLista>(() => ({
-    filtro: "controla_estoque=true",
-    rascunho: "botane.solicitacao-por-lista",
-    interpretar: interpretarListaSolicitada,
-    opcoes: async (id) => {
-      const o = await opcoesDoProdutoSolicitado(id);
-      return { unidades: [o.um], um: o.um };
-    },
-    gerar: (itens, apelidos) =>
-      pedirLoteSolicitado({ itens, apelidos, id_unidade_fornecedora: lojaDaLista?.id ?? null }),
-    pronto: (n) => `Tudo certo: ${n === 1 ? "1 produto vai" : `${n} produtos vão`} para Solicitados${lojaDaLista ? `, pedidos a ${lojaDaLista.nome}` : ""}.`,
-    rotuloGerar: "Enviar pedidos",
-  }), [lojaDaLista]);
-
   const contagem = (a: Aba) =>
     !resumo ? null : a === "REMESSAS" ? resumo.remessas : a === "SOLICITADO" || a === "AGUARDANDO_COMPRA" ? resumo[a] : null;
 
@@ -169,52 +145,16 @@ export default function PaginaSolicitacoes() {
           <strong className="text-tinta">ordem de compra</strong> (comprado, volta para Solicitados). A remessa nasce
           programada, com a data para envio; o estoque só anda quando a loja que pediu receber.
         </span>}
-        acoes={
+        acoes={<div className="flex flex-wrap gap-2">
+          {/* 🔑 (11/12/2026, pedido do dono) Pedir é numa tela própria; aqui ficam só os pedidos. */}
+          {podePedir && <Link href="/estoque/solicitacoes/nova" className="btn btn-primario" id="nova-solicitacao">Nova solicitação</Link>}
           <BotaoExportar relatorio="solicitados" rotulo="Imprimir solicitados"
                          iniciais={{ situacao_solicitado: [abaAtual === "REMESSAS" ? "EM_REMESSA" : abaAtual],
                                      ...(outra ? { outra_loja: outra } : {}) }} />
-        }
+        </div>}
       />
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
-
-      {podePedir && (
-        <section className="cartao p-5">
-          {!lojas.length ? <p className="text-suave">Não há outra loja ativa para pedir.</p> : (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div role="group" aria-label="Jeito de pedir" id="solic-modo"
-                     className="flex w-fit gap-1 rounded-lg border border-linha bg-superficie p-1">
-                  <button type="button" id="solic-modo-lista" aria-pressed={porLista}
-                          className={`btn ${porLista ? "btn-primario" : "border-transparent bg-transparent"}`}
-                          onClick={() => setModo("lista")}>Por lista</button>
-                  <button type="button" id="solic-modo-item" aria-pressed={!porLista}
-                          className={`btn ${!porLista ? "btn-primario" : "border-transparent bg-transparent"}`}
-                          onClick={() => setModo("item")}>Um item por vez</button>
-                </div>
-                {porLista && lojas.length > 1 && (
-                  <label className="flex items-center gap-2 text-[14px]">
-                    <span className="text-suave">Pedir a</span>
-                    <select className="campo py-1.5" id="solic-lista-fornecedora" style={{ width: "auto" }}
-                            value={lojaDaLista?.id ?? ""} onChange={(e) => setLojaLista(Number(e.target.value))}>
-                      {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}{l.matriz ? " (matriz)" : ""}</option>)}
-                    </select>
-                  </label>
-                )}
-                {porLista && lojas.length === 1 && (
-                  <p className="text-[14px] text-suave">Pedido a <strong className="text-tinta">{lojas[0].nome}</strong></p>
-                )}
-              </div>
-              {porLista ? (
-                <PedidoPorLista podeAprovar destino={destinoLista}
-                                aoPedir={() => { if (abaAtual !== "SOLICITADO") setAba("SOLICITADO"); else void carregar(); }} />
-              ) : (
-                <FormSolicitar lojas={lojas} aoPedir={() => { if (abaAtual !== "SOLICITADO") setAba("SOLICITADO"); else void carregar(); }} />
-              )}
-            </div>
-          )}
-        </section>
-      )}
 
       <section className="cartao p-5">
         <div className="flex flex-wrap items-center gap-2">

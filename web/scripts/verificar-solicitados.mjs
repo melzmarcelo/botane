@@ -64,8 +64,14 @@ try {
     return !!b;
   }, sel, re.source);
 
-  console.log("1. a filial pede pelo quadro");
+  console.log("1. a filial pede pela Nova solicitação");
   await entrar(F, "/estoque/solicitacoes");
+  await p.waitForSelector("#nova-solicitacao", { timeout: 60000 });
+  checar("a página principal tem só os pedidos (o quadro saiu)", !(await p.$("#solic-form")) && !(await p.$("#solic-modo")));
+  await p.click("#nova-solicitacao");
+  await p.waitForFunction(() => location.pathname === "/estoque/solicitacoes/nova", { timeout: 30000 });
+  await p.waitForSelector("#solic-modo-item", { timeout: 60000 });
+  await p.click("#solic-modo-item");
   await p.waitForSelector("#solic-form", { timeout: 60000 });
   checar("o quadro tem as quatro perguntas da ordem de compra",
     await p.$eval("#solic-form", (f) => ["1. Qual produto?", "2. Quanto precisa?", "3. Para quando?", "4. Alguma observação?"]
@@ -81,9 +87,11 @@ try {
     await p.click("#solic-quantidade", { clickCount: 3 });
     await p.type("#solic-quantidade", q);
     await p.click("#solic-adicionar");
-    await p.waitForFunction((t) => document.querySelector("#solic-lista")?.innerText.includes(t), { timeout: 30000 }, `SOLIC ${n} ${marca}`)
-      .catch(() => {});
+    await p.waitForFunction(() => !document.querySelector("#solic-quantidade")?.value, { timeout: 30000 }).catch(() => {});
   }
+  await p.goto(`${WEB}/estoque/solicitacoes?busca=${marca}`, { waitUntil: "networkidle2", timeout: 120000 });
+  await p.waitForFunction((t) => document.querySelector("#solic-lista")?.innerText.includes(t), { timeout: 60000 }, `SOLIC B ${marca}`)
+    .catch(() => {});
   const naFilial = await p.$eval("#solic-lista", (l) => l.innerText).catch(() => "");
   checar("os dois pedidos aparecem em Solicitados, aguardando", naFilial.includes(`SOLIC A ${marca}`)
     && naFilial.includes(`SOLIC B ${marca}`) && /aguardando/.test(naFilial), naFilial.slice(0, 300));
