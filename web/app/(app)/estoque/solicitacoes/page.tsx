@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import CabecalhoTela from "@/components/cabecalho-tela";
@@ -13,6 +13,9 @@ import { qtd } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
 import {
   cancelarSolicitados,
+  interpretarListaSolicitada,
+  opcoesDoProdutoSolicitado,
+  pedirLoteSolicitado,
   gerarOrdemDeCompra,
   ItemSolicitado,
   listarSolicitados,
@@ -25,6 +28,7 @@ import {
   URGENCIAS_SOLIC,
 } from "@/lib/solicitados";
 
+import PedidoPorLista, { type DestinoDaLista } from "../../compras/ordens/por-lista";
 import FormSolicitar from "./partes/form-solicitar";
 import JanelaRemessa from "./partes/janela-remessa";
 import ListaRemessas from "./partes/lista-remessas";
@@ -71,6 +75,12 @@ export default function PaginaSolicitacoes() {
   const [ordemDe, setOrdemDe] = useState<number[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const pag = usePaginacao("solicitados", { filtros: [aba, busca, outra] });
+  // 🔑 (11/12/2026, pedido do dono) "No padrão da ordem de compra, permitir o lançamento Por lista": o mesmo
+  // seletor "Por lista / Um item por vez" e o mesmo componente, apontado para cá.
+  const [modo, setModo] = useEstadoNaUrl<string>("modo", "lista", { atraso: 0 });
+  const porLista = modo !== "item";
+  const [lojaLista, setLojaLista] = useState<number | null>(null);
+  const lojaDaLista = lojas.find((l) => l.id === lojaLista) ?? lojas[0];
   const podePedir = pode("estoque.solicitar");
   const podeAtender = pode("estoque.transferencias");
 
@@ -131,6 +141,20 @@ export default function PaginaSolicitacoes() {
     }
   }
 
+  const destinoLista = useMemo<DestinoDaLista>(() => ({
+    filtro: "controla_estoque=true",
+    rascunho: "botane.solicitacao-por-lista",
+    interpretar: interpretarListaSolicitada,
+    opcoes: async (id) => {
+      const o = await opcoesDoProdutoSolicitado(id);
+      return { unidades: [o.um], um: o.um };
+    },
+    gerar: (itens, apelidos) =>
+      pedirLoteSolicitado({ itens, apelidos, id_unidade_fornecedora: lojaDaLista?.id ?? null }),
+    pronto: (n) => `Tudo certo: ${n === 1 ? "1 produto vai" : `${n} produtos vão`} para Solicitados${lojaDaLista ? `, pedidos a ${lojaDaLista.nome}` : ""}.`,
+    rotuloGerar: "Enviar pedidos",
+  }), [lojaDaLista]);
+
   const contagem = (a: Aba) =>
     !resumo ? null : a === "REMESSAS" ? resumo.remessas : a === "SOLICITADO" || a === "AGUARDANDO_COMPRA" ? resumo[a] : null;
 
@@ -156,8 +180,39 @@ export default function PaginaSolicitacoes() {
 
       {podePedir && (
         <section className="cartao p-5">
-          {lojas.length ? <FormSolicitar lojas={lojas} aoPedir={() => { if (abaAtual !== "SOLICITADO") setAba("SOLICITADO"); else void carregar(); }} />
-            : <p className="text-suave">Não há outra loja ativa para pedir.</p>}
+          {!lojas.length ? <p className="text-suave">Não há outra loja ativa para pedir.</p> : (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div role="group" aria-label="Jeito de pedir" id="solic-modo"
+                     className="flex w-fit gap-1 rounded-lg border border-linha bg-superficie p-1">
+                  <button type="button" id="solic-modo-lista" aria-pressed={porLista}
+                          className={`btn ${porLista ? "btn-primario" : "border-transparent bg-transparent"}`}
+                          onClick={() => setModo("lista")}>Por lista</button>
+                  <button type="button" id="solic-modo-item" aria-pressed={!porLista}
+                          className={`btn ${!porLista ? "btn-primario" : "border-transparent bg-transparent"}`}
+                          onClick={() => setModo("item")}>Um item por vez</button>
+                </div>
+                {porLista && lojas.length > 1 && (
+                  <label className="flex items-center gap-2 text-[14px]">
+                    <span className="text-suave">Pedir a</span>
+                    <select className="campo py-1.5" id="solic-lista-fornecedora" style={{ width: "auto" }}
+                            value={lojaDaLista?.id ?? ""} onChange={(e) => setLojaLista(Number(e.target.value))}>
+                      {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}{l.matriz ? " (matriz)" : ""}</option>)}
+                    </select>
+                  </label>
+                )}
+                {porLista && lojas.length === 1 && (
+                  <p className="text-[14px] text-suave">Pedido a <strong className="text-tinta">{lojas[0].nome}</strong></p>
+                )}
+              </div>
+              {porLista ? (
+                <PedidoPorLista podeAprovar destino={destinoLista}
+                                aoPedir={() => { if (abaAtual !== "SOLICITADO") setAba("SOLICITADO"); else void carregar(); }} />
+              ) : (
+                <FormSolicitar lojas={lojas} aoPedir={() => { if (abaAtual !== "SOLICITADO") setAba("SOLICITADO"); else void carregar(); }} />
+              )}
+            </div>
+          )}
         </section>
       )}
 

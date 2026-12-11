@@ -1,4 +1,5 @@
 import { api } from "./api";
+import type { LeituraDaLista } from "./ordens-compra";
 
 /**
  * Solicitação entre lojas POR ITEM (209, 11/12/2026, pedido do dono): uma lista de produtos solicitados, e a
@@ -123,3 +124,13 @@ export const URGENCIAS_SOLIC: { valor: Urgencia; rotulo: string; dica: string }[
   { valor: "SEMANA", rotulo: "Esta semana", dica: "Pode ir na próxima remessa da semana." },
   { valor: "PODE_ESPERAR", rotulo: "Pode esperar", dica: "Sem pressa: vai quando der." },
 ];
+
+/** 🔑 (11/12/2026) O pedido POR LISTA — a mesma leitura da ordem de compra, sobre os produtos que controlam estoque. */
+export const interpretarListaSolicitada = (texto: string) =>
+  api.post<LeituraDaLista>("/solicitados/interpretar", { texto });
+
+export const pedirLoteSolicitado = (corpo: {
+  itens: { id_produto: number; quantidade: number; urgencia: Urgencia; observacao: string | null }[];
+  id_unidade_fornecedora: number | null;
+  apelidos: { termo: string; id_produto: number }[];
+}) => api.post<{ ids: number[]; aprendidos: number; message: string }>("/solicitados/lote", corpo);

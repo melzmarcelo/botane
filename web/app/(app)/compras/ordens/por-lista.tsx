@@ -57,7 +57,7 @@ type Linha = {
   ensinou: boolean;
 };
 
-const RASCUNHO = "botane.ordem-por-lista";
+const RASCUNHO_ORDEM = "botane.ordem-por-lista";
 const EXEMPLO = "batatinha 10kg lavada\ntomate 5 kg bem maduro\n2 cx de leite integral";
 
 let proximaChave = 1;
@@ -85,15 +85,34 @@ function daLeitura(l: LinhaLida): Linha {
   };
 }
 
+/**
+ * 🔑 (11/12/2026, pedido do dono: "no padrão da ordem de compra, permitir o lançamento Por lista nas solicitações")
+ * O MESMO componente serve à solicitação entre lojas: muda de onde vêm os produtos, como se lê, a unidade e onde se
+ * grava. Sem `destino`, é a ordem de compra de sempre.
+ */
+export type DestinoDaLista = {
+  filtro: string;
+  rascunho: string;
+  interpretar: (texto: string) => Promise<LeituraDaLista>;
+  opcoes: (idProduto: number) => Promise<{ unidades: string[]; um: string }>;
+  gerar: (itens: { id_produto: number; quantidade: number; urgencia: Urgencia; observacao: string | null }[],
+          apelidos: { termo: string; id_produto: number }[]) => Promise<{ message: string; aprendidos?: number }>;
+  /** Frase quando está tudo certo, e o rótulo do botão. */
+  pronto: (n: number) => string;
+  rotuloGerar: string;
+};
+
 const faltaQuantidade = (l: Linha) => !((textoParaNumero(l.quantidade) ?? 0) > 0);
 const faltaItem = (l: Linha) => !l.produto && !l.livre.trim();
 
-export default function PedidoPorLista({ aoPedir, podeAprovar }: {
+export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
   aoPedir: (status?: AbaOrdem) => void;
   podeAprovar: boolean;
+  destino?: DestinoDaLista;
 }) {
   const aviso = useAviso();
-  const fonte = useMemo(() => fonteProdutos(FILTRO_COMPRADOS), []);
+  const fonte = useMemo(() => fonteProdutos(destino?.filtro ?? FILTRO_COMPRADOS), [destino?.filtro]);
+  const RASCUNHO = destino?.rascunho ?? RASCUNHO_ORDEM;
   const [texto, setTexto] = useState("");
   const [conferido, setConferido] = useState<string | null>(null);
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
@@ -107,7 +126,7 @@ export default function PedidoPorLista({ aoPedir, podeAprovar }: {
 
   useEffect(() => {
     try { setTexto(localStorage.getItem(RASCUNHO) ?? ""); } catch { /* navegador sem armazenamento */ }
-  }, []);
+  }, [RASCUNHO]);
   const mudarTexto = (t: string) => {
     setTexto(t);
     try { if (t) localStorage.setItem(RASCUNHO, t); else localStorage.removeItem(RASCUNHO); } catch { /* idem */ }
@@ -123,8 +142,10 @@ export default function PedidoPorLista({ aoPedir, podeAprovar }: {
     setLendo(true);
     setErro("");
     try {
-      const r = await interpretarLista(texto);
-      setLinhas(r.linhas.map(daLeitura));
+      const r = destino ? await destino.interpretar(texto) : await interpretarLista(texto);
+      // Na solicitação não há item fora do cadastro: a linha sem produto fica "Falta o item" até escolher.
+      setLinhas(r.linhas.map(daLeitura).map((l) =>
+        (destino && !l.produto ? { ...l, livre: "", situacao: "CONFIRA" as const, unidades: [] } : l)));
       setIa(r.ia);
       setGerais(r.unidades_gerais);
       setConferido(texto);
@@ -140,9 +161,18 @@ export default function PedidoPorLista({ aoPedir, podeAprovar }: {
 
   async function escolherProduto(l: Linha, id: number, nome: string, rotulo: string) {
     try {
-      const o = await opcoesDoProduto(id);
-      const unidades = o.unidades.map((u) => u.um);
-      const um = unidades.find((u) => u.toUpperCase() === l.um.toUpperCase()) ?? o.um_padrao ?? unidades[0] ?? l.um;
+      let unidades: string[];
+      let padrao: string | null;
+      if (destino) {
+        const o = await destino.opcoes(id);
+        unidades = o.unidades;
+        padrao = o.um;
+      } else {
+        const o = await opcoesDoProduto(id);
+        unidades = o.unidades.map((u) => u.um);
+        padrao = o.um_padrao;
+      }
+      const um = unidades.find((u) => u.toUpperCase() === l.um.toUpperCase()) ?? padrao ?? unidades[0] ?? l.um;
       mexer(l.chave, {
         produto: { id, nome, rotulo }, situacao: "CADASTRO", alternativas: [], unidades, um,
         avisoUnidade: null, ensinou: !!l.termo,
@@ -174,7 +204,10 @@ export default function PedidoPorLista({ aoPedir, podeAprovar }: {
       const ensinadas = linhas
         .filter((l) => l.ensinou && l.produto && l.termo)
         .map((l) => ({ termo: l.termo, id_produto: l.produto!.id }));
-      const r = await pedirLote(itens, { origem: "lista", apelidos: ensinadas });
+      const r = destino
+        ? await destino.gerar(linhas.map((l) => ({ id_produto: l.produto!.id, quantidade: textoParaNumero(l.quantidade) ?? 0,
+                                                   urgencia: l.urgencia, observacao: l.observacao.trim() || null })), ensinadas)
+        : await pedirLote(itens, { origem: "lista", apelidos: ensinadas });
       const n = r.aprendidos ?? 0;
       aviso.sucesso(r.message + (n ? ` O sistema guardou ${n === 1 ? "1 jeito" : `${n} jeitos`} de você escrever.` : ""));
       setLinhas(null);
@@ -315,7 +348,7 @@ export default function PedidoPorLista({ aoPedir, podeAprovar }: {
                 <LinhaDaConferencia key={l.chave} l={l} fonte={fonte} gerais={gerais}
                                     mexer={(m) => mexer(l.chave, m)}
                                     escolher={(id, nome, rotulo) => void escolherProduto(l, id, nome, rotulo)}
-                                    paraItemEscrito={() => paraItemEscrito(l)}
+                                    paraItemEscrito={destino ? undefined : () => paraItemEscrito(l)}
                                     remover={() => setLinhas((ls) => ls && ls.filter((x) => x.chave !== l.chave))} />
               ))}
             </ol>
@@ -328,11 +361,12 @@ export default function PedidoPorLista({ aoPedir, podeAprovar }: {
                   ? <span className="text-erro">Falta {nFalta === 1 ? "completar 1 linha" : `completar ${nFalta} linhas`} (produto ou quantidade). Preencha ou tire a linha.</span>
                   : nConfira
                     ? <>Há {nConfira === 1 ? "1 linha" : `${nConfira} linhas`} em <strong>Confira</strong>: o sistema escolheu o mais provável. Dá para gerar assim, mas vale olhar.</>
+                    : destino ? <>{destino.pronto(n)}</>
                     : <>Tudo certo: {n === 1 ? "1 item vai" : `${n} itens vão`} {podeAprovar ? "para A comprar" : "para aprovação"}.</>}
               </p>
               <button type="button" className="btn btn-primario shrink-0" id="ordem-lista-gerar"
                       disabled={gerando || nFalta > 0} onClick={() => void gerar()}>
-                {gerando ? "Gerando…" : "Gerar ordem de compra"}
+                {gerando ? "Gerando…" : destino?.rotuloGerar ?? "Gerar ordem de compra"}
               </button>
             </div>
           )}
@@ -363,7 +397,7 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
   gerais: string[];
   mexer: (m: Partial<Linha>) => void;
   escolher: (id: number, nome: string, rotulo: string) => void;
-  paraItemEscrito: () => void;
+  paraItemEscrito?: () => void;
   remover: () => void;
 }) {
   const unidades = l.unidades.length ? l.unidades : gerais;
@@ -433,7 +467,7 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
       </div>
 
       {l.avisoUnidade && <p className="text-[12.5px] text-alerta">{l.avisoUnidade}</p>}
-      <p className="text-[12.5px] text-suave">
+      {paraItemEscrito && <p className="text-[12.5px] text-suave">
         {!noCadastro && <>Entra como item escrito; quem compra liga ao cadastro depois. </>}
         {noCadastro ? (
           <button type="button" className="underline underline-offset-2 hover:text-tinta" onClick={paraItemEscrito}>
@@ -445,7 +479,7 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
             Buscar no cadastro
           </button>
         )}
-      </p>
+      </p>}
     </li>
   );
 }

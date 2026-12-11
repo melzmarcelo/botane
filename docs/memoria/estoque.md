@@ -1112,3 +1112,11 @@ vira EM_TRANSITO no "Enviar"; o **recebimento também** é pela tela única.
   `solicitados_para_ordem_de_compra`, `enviar_remessa_programada`, `cancelar_solicitacao`; saíram `solicitacao` e
   `atender_solicitacao`. As rotas antigas `/solicitacoes` continuam (histórico).
 - Cobertura: `smoke_solicitados.py` (dentro do processo, transação desfeita: 32), `smoke_mcp_remessas.py` (reescrito).
+- 🔑 **Por lista** (11/12/2026, 1.3.99, dono: *"no padrão da ordem de compra, permitir o lançamento Por lista nas
+  solicitações"*): o MESMO `compras/ordens/por-lista.tsx`, agora com a prop `destino` (`DestinoDaLista`: filtro da
+  busca, rascunho próprio, interpretar, unidades, gerar, frases). Na solicitação: `POST /solicitados/interpretar`
+  (`ordens_compra_lista.interpretar(..., para="solicitacao")` — catálogo dos que CONTROLAM ESTOQUE, inclusive
+  PRODUZIDO, só na UM de estoque) e `POST /solicitados/lote` (tudo ou nada, aprende os apelidos na mesma transação —
+  a tabela de apelidos é a da ordem; apelido de produzido é ignorado lá porque não está no catálogo de compra). Sem
+  item fora do cadastro: a linha sem produto vira "Falta o item" com a busca aberta. Tela: "Por lista / Um item por
+  vez" (`?modo=`) e "Pedir a" da lista. Cobertura: `smoke_solicitados` seção 7.

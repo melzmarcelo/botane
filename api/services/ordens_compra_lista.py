@@ -157,8 +157,27 @@ def ler_linha(cur, bruta: str) -> dict | None:
 
 # ─── o cadastro ────────────────────────────────────────────────────────────────────────────
 
-def catalogo(cur, id_unidade: int) -> list[dict]:
-    """Os produtos que se COMPRAM, ativos, com as unidades de pedir e o quanto já se pediu/comprou."""
+def catalogo(cur, id_unidade: int, para: str = "compra") -> list[dict]:
+    """Os produtos que se COMPRAM, ativos, com as unidades de pedir e o quanto já se pediu/comprou.
+
+    🔑 (11/12/2026, pedido do dono: "permitir o lançamento Por lista nas solicitações") `para="solicitacao"`: os
+    produtos que CONTROLAM ESTOQUE, inclusive os produzidos (a matriz produz e manda), e só na unidade de estoque —
+    é nela que a remessa anda.
+    """
+    if para == "solicitacao":
+        cur.execute(
+            """SELECT p.id, p.nome, p.codigo, p.um_estoque,
+                      coalesce((SELECT count(*) FROM solicitacao_itens si
+                                 WHERE si.id_produto = p.id AND si.id_unidade_solicitante = %s), 0)
+                      + coalesce((SELECT count(*) FROM transferencia_itens ti WHERE ti.id_produto = p.id), 0) AS uso
+                 FROM produtos p
+                WHERE p.ativo AND p.status <> 'ARQUIVADO' AND p.controla_estoque""", (id_unidade,))
+        produtos = [dict(r) for r in cur.fetchall()]
+        for p in produtos:
+            p["unidades"] = [p["um_estoque"]] if p["um_estoque"] else []
+            p["normal"] = normalizar(p["nome"])
+            p["raizes"] = [r for r in (raiz(w) for w in p["normal"].split() if w not in _LIGA) if r]
+        return produtos
     cur.execute(
         f"""SELECT p.id, p.nome, p.codigo, p.um_estoque, p.um_compra, p.fator_compra,
                    coalesce(oc.n, 0) + coalesce(ni.n, 0) AS uso
@@ -401,13 +420,14 @@ def _unidade(linha: dict, produto: dict | None, siglas: list[str]) -> tuple[str,
     return ok or ("UN" if "UN" in siglas else (siglas[0] if siglas else "")), siglas, None
 
 
-def interpretar(cur, id_unidade: int, id_usuario: int, texto: str, usar_ia: bool = True) -> dict:
-    """O texto inteiro → as linhas da conferência. Não grava nada."""
+def interpretar(cur, id_unidade: int, id_usuario: int, texto: str, usar_ia: bool = True,
+                para: str = "compra") -> dict:
+    """O texto inteiro → as linhas da conferência. Não grava nada. `para`: "compra" ou "solicitacao" (ver `catalogo`)."""
     brutas = [b for b in (texto or "").splitlines() if b.strip()]
     if len(brutas) > MAX_LINHAS:
         raise HTTPException(status_code=400,
                             detail=f"São {len(brutas)} linhas; o máximo de uma vez é {MAX_LINHAS}.")
-    produtos = catalogo(cur, id_unidade)
+    produtos = catalogo(cur, id_unidade, para)
     por_id = {p["id"]: p for p in produtos}
     # ⚠️ Só código com letra e 3+ caracteres: "10" ou "2" são quantidade, nunca produto.
     por_codigo = {p["codigo"].upper(): p for p in produtos

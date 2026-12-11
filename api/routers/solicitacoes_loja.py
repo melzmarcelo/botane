@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 import auditoria
 from database import get_cursor
-from models.solicitacoes_loja import Cancelamento, DataEnvio, GerarRemessa, Ids, ItemCorrigir, ItemPedir
+from models.solicitacoes_loja import (Cancelamento, DataEnvio, GerarRemessa, Ids, ItemCorrigir, ItemPedir,
+                                      ListaInterpretar, LoteSolicitado)
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao, unidade_atual
 from services import solicitacoes_loja as servico
@@ -65,6 +66,36 @@ def pedir(body: ItemPedir, ctx: Contexto = Depends(_pedir)) -> dict:
                                         "para": item["id_unidade_fornecedora"]}, id_unidade=u)
     return {**item, "repetido": not novo,
             "message": f"{item['item']} solicitado a {item['loja_fornecedora']}."}
+
+
+@router.post("/interpretar")
+def interpretar(body: ListaInterpretar, ctx: Contexto = Depends(_pedir)) -> dict:
+    """🔑 (11/12/2026, pedido do dono) "No padrão da ordem de compra, permitir o lançamento Por lista": a MESMA leitura
+    (regras, o jeito da pessoa e a IA só no que sobrou), sobre os produtos que controlam estoque. Não grava nada."""
+    from services import ordens_compra_lista as lista
+    with get_cursor() as cur:
+        return lista.interpretar(cur, unidade_atual(cur, ctx), ctx.id_usuario, body.texto, body.usar_ia,
+                                 para="solicitacao")
+
+
+@router.post("/lote", status_code=201)
+def pedir_lote(body: LoteSolicitado, ctx: Contexto = Depends(_pedir)) -> dict:
+    """A lista conferida, de uma vez — tudo ou nada. O apelido só nasce aqui, na mesma transação (como na ordem)."""
+    from services import ordens_compra_lista as lista
+    with get_cursor() as cur:
+        u = unidade_atual(cur, ctx)
+        ids = []
+        for i in body.itens:
+            item, _ = servico.pedir(cur, u, ctx.id_usuario, {**i.model_dump(),
+                                                              "id_unidade_fornecedora": body.id_unidade_fornecedora})
+            ids.append(item["id"])
+            auditoria.registrar(cur, ctx.id_usuario, "solicitacao_item", item["id"], "pedir",
+                                depois={"produto": item["id_produto"], "quantidade": str(item["quantidade"]),
+                                        "para": item["id_unidade_fornecedora"], "origem": "lista"}, id_unidade=u)
+        aprendidos = sum(lista.aprender(cur, ctx.id_usuario, a.termo, a.id_produto) for a in body.apelidos)
+    n = len(ids)
+    return {"ids": ids, "aprendidos": aprendidos,
+            "message": ("1 produto solicitado." if n == 1 else f"{n} produtos solicitados.")}
 
 
 @router.put("/{id_item}")

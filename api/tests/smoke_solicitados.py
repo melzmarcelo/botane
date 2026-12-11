@@ -179,6 +179,28 @@ try:
         checar("cancelar o aguardando compra cancela a linha da ordem junto",
                sl.obter(cur, nr["id"])["status"] == "CANCELADO" and st_ordem == "CANCELADO", st_ordem)
         checar("recebido não se cancela", recusa(sl.cancelar, cur, filial, eu, [ia["id"]], None) == 409)
+        print("7. por lista (11/12/2026)")
+        from services import ordens_compra_lista as lista
+        # ⚠️ Pelo CÓDIGO: os produtos de teste da base têm número no nome, que a leitura toma por quantidade.
+        cur.execute("""SELECT id, nome, codigo, um_estoque FROM produtos WHERE ativo AND controla_estoque
+                        AND status <> 'ARQUIVADO' AND tipo = 'PRODUZIDO' AND codigo ~ '[A-Za-z]' AND length(codigo) >= 3
+                        ORDER BY id LIMIT 1""")
+        prod = cur.fetchone()
+        cur.execute("SELECT codigo FROM produtos WHERE id = %s", (a["id"],))
+        cod_a = cur.fetchone()["codigo"]
+        texto = f"{cod_a} 3\n" + (f"{prod['codigo']} 2 urgente" if prod else "")
+        lido = lista.interpretar(cur, filial, eu, texto, usar_ia=False, para="solicitacao")
+        l1 = lido["linhas"][0]
+        checar("a lista acha o produto, na unidade de estoque", l1["id_produto"] == a["id"]
+               and l1["um"] == a["um_estoque"] and float(l1["quantidade"]) == 3, l1)
+        if prod:
+            l2 = lido["linhas"][1]
+            checar("e o PRODUZIDO também entra (a matriz produz e manda)", l2["id_produto"] == prod["id"]
+                   and l2["urgencia"] == "HOJE", l2)
+        compra = lista.interpretar(cur, matriz, eu, texto, usar_ia=False)
+        if prod:
+            checar("na ordem de compra o produzido continua de fora",
+                   all(x["id_produto"] != prod["id"] for x in compra["linhas"]), compra["linhas"])
         res = sl.resumo(cur, filial)
         checar("o resumo conta as abas", res["SOLICITADO"] >= 1 and "remessas" in res, res)
         raise Desfazer()

@@ -53,3 +53,27 @@ class GerarRemessa(BaseModel):
 
 class DataEnvio(BaseModel):
     data_envio: date | None = None
+
+
+class ListaInterpretar(BaseModel):
+    texto: str = Field(min_length=1, max_length=20000)
+    usar_ia: bool = True
+
+
+class ItemDaLista(BaseModel):
+    id_produto: int
+    quantidade: Decimal = Field(gt=0)
+    urgencia: Urgencia = "SEMANA"
+    observacao: str | None = Field(None, max_length=300)
+
+
+class Apelido(BaseModel):
+    termo: str = Field(min_length=1, max_length=120)
+    id_produto: int
+
+
+class LoteSolicitado(BaseModel):
+    """Pedido POR LISTA (11/12/2026): os itens conferidos, de uma vez, para a mesma loja."""
+    itens: list[ItemDaLista] = Field(min_length=1, max_length=200)
+    id_unidade_fornecedora: int | None = None
+    apelidos: list[Apelido] = Field(default_factory=list, max_length=200)
