@@ -7,6 +7,7 @@ import { Campo, Cartao } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { Reserva } from "@/lib/reservas";
 import EscolherHorario from "../escolher-horario";
+import TrocarTempo, { TempoEscolhido } from "./trocar-tempo";
 import { podeRemarcar } from "./status";
 
 /**
@@ -183,11 +184,10 @@ export function Remarcar({
   const [objetivo, setObjetivo] = useState(reserva.objetivo ?? "");
   const [obsCliente, setObsCliente] = useState(reserva.observacao_cliente ?? "");
   const [obsInterna, setObsInterna] = useState(reserva.observacao_interna ?? "");
-  const [duracao, setDuracao] = useState<number | undefined>(undefined);
+  const [tempo, setTempo] = useState<TempoEscolhido>(undefined);
   const [ocupado, setOcupado] = useState(false);
 
-  const mexeNaMesa = dia !== diaAtual || pessoas !== reserva.pessoas || hora !== reserva.hora
-    || duracao !== undefined;
+  const mexeNaMesa = dia !== diaAtual || pessoas !== reserva.pessoas || hora !== reserva.hora;
   // ⚠️ Só o que MUDA vai ao servidor: a auditoria registra exatamente o que a recepção trocou.
   const textos: Record<string, string | null> = {};
   const comparar = (chave: string, novo: string, antigo: string | null) => {
@@ -198,7 +198,7 @@ export function Remarcar({
   comparar("objetivo", objetivo, reserva.objetivo);
   comparar("observacao_cliente", obsCliente, reserva.observacao_cliente);
   comparar("observacao_interna", obsInterna, reserva.observacao_interna);
-  const mudou = mexeNaMesa || Object.keys(textos).length > 0;
+  const mudou = mexeNaMesa || tempo !== undefined || Object.keys(textos).length > 0;
   const nomeOk = nome.trim().length >= 2;
 
   async function salvar() {
@@ -208,7 +208,7 @@ export function Remarcar({
       if (dia !== diaAtual) corpo.data = dia;
       if (hora !== reserva.hora) corpo.hora = hora;
       if (pessoas !== reserva.pessoas) corpo.pessoas = pessoas;
-      if (duracao !== undefined) corpo.id_duracao = duracao;
+      if (tempo) Object.assign(corpo, tempo);
       const r = await api.put<{ message: string }>(`/reservas/${reserva.id}`, corpo);
       aviso.sucesso(r.message);
       await aoRemarcar();
@@ -260,10 +260,14 @@ export function Remarcar({
               hora={hora}
               aoMudarHora={setHora}
               ignorar={reserva.id}
-              duracao={duracao}
-              aoMudarDuracao={(id) => { setDuracao(id); setHora(""); }}
+              duracao={tempo && "id_duracao" in tempo ? tempo.id_duracao : undefined}
+              minutos={tempo && "permanencia_min" in tempo ? tempo.permanencia_min : undefined}
             />
           </>
+        )}
+
+        {(podeMesa || reserva.status === "CHEGOU") && (
+          <TrocarTempo atual={reserva.duracao} saiPorVolta={reserva.sai_por_volta} valor={tempo} aoMudar={setTempo} />
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">

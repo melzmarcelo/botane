@@ -328,6 +328,7 @@ def ver_disponibilidade(
     pessoas: int = Query(ge=1, le=99),
     ignorar: int | None = None,
     duracao: int | None = None,
+    minutos: int | None = Query(None, ge=5, le=720),
     ctx: Contexto = Depends(requer_permissao("reservas.ver")),
 ) -> dict:
     """Que horários aceitam um grupo deste tamanho neste dia. `duracao`: a opção de tempo (210).
@@ -337,7 +338,16 @@ def ver_disponibilidade(
     uma lista de horários sem saber quantos são não responde nada.
     """
     with get_cursor() as cur:
-        return agenda.disponibilidade(cur, _unidade(cur, ctx), data, pessoas, ignorar, id_duracao=duracao)
+        return agenda.disponibilidade(cur, _unidade(cur, ctx), data, pessoas, ignorar, id_duracao=duracao,
+                                      minutos=minutos)
+
+
+@router.get("/duracoes")
+def opcoes_de_tempo(ctx: Contexto = Depends(requer_permissao("reservas.ver"))) -> list[dict]:
+    """As opções de "quanto tempo vão ficar" (210) — para o balcão trocar o tempo de uma reserva (11/12/2026).
+    ⚠️ Com `reservas.ver`, não a de configurar: quem atende o salão troca o tempo, mas não mexe nas opções."""
+    with get_cursor() as cur:
+        return agenda.duracoes(cur, _unidade(cur, ctx))
 
 
 @router.get("/clientes/painel")
@@ -640,6 +650,9 @@ def remarcar_reserva(id_reserva: int, body: ReservaRemarcar,
         rotulos = {"nome": "nome", "telefone": "telefone", "objetivo": "ocasião",
                    "observacao_cliente": "observação do cliente", "observacao_interna": "observação interna"}
         mudou = [rotulos[k] for k in rotulos if k in para]
+        # 🔑 (11/12/2026) O tempo trocado na mesma mesa: diz até quando ela fica.
+        if "sai_por_volta" in r:
+            mudou.insert(0, f"tempo ({para.get('duracao') or 'pelo horário'}, sai por volta de {r['sai_por_volta']})")
         return r | {"message": ("Reserva alterada: " + ", ".join(mudou) + ".") if mudou
                     else "Nada mudou na reserva."}
     mudou_dia = de["data"] != para["data"]

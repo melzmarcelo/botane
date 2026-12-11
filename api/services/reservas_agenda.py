@@ -355,7 +355,7 @@ def alocar(mesas: list[dict], presas: set[int], pessoas: int,
 
 def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
                     ignorar: int | None = None, origem: str | None = None,
-                    id_duracao: int | None = None) -> dict:
+                    id_duracao: int | None = None, minutos: int | None = None) -> dict:
     """Os horários que aceitam um grupo de `pessoas` neste dia.
 
     `origem="SITE"` é a pergunta do site do cliente: só entram os salões que
@@ -368,7 +368,10 @@ def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
     `id_duracao` (210) é a opção de "quanto tempo vão ficar": muda até quando a mesa fica presa, e portanto
     quais horários cabem. Sem ela vale a padrão — ou, remarcando, o tempo que a reserva já tem.
     """
-    if id_duracao is None and ignorar:
+    if minutos:
+        # O balcão digitou um tempo (alterar a reserva): vale ele, sem opção marcada.
+        escolhida, minutos_pedidos = None, minutos
+    elif id_duracao is None and ignorar:
         cur.execute("SELECT permanencia_min, duracao FROM reservas WHERE id = %s AND id_unidade = %s",
                     (ignorar, id_unidade))
         r_ign = cur.fetchone()
@@ -626,7 +629,14 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
         raise HTTPException(status_code=404, detail="Reserva não encontrada")
     # 🔑 (09/12/2026) Contato, ocasião e observações mudam sem tocar na mesa.
     textos = _textos_alterados(atual, corpo)
-    if not corpo.mexe_na_mesa():
+    # 🔑 (11/12/2026) O tempo novo, se veio: (minutos, nome da opção). Minutos digitados = "Tempo ajustado".
+    tempo = _tempo_pedido(cur, id_unidade, corpo) if corpo.mexe_no_tempo() else None
+    if tempo and not corpo.mexe_na_mesa():
+        so_tempo = _so_o_tempo(cur, id_unidade, id_reserva, atual, tempo, textos)
+        if so_tempo:
+            return so_tempo
+        # Não coube na mesma mesa e ainda não sentou: segue para realocar com o tempo novo.
+    if not corpo.mexe_na_mesa() and not tempo:
         if atual["status"] not in REMARCAVEIS + ("CHEGOU",):
             raise HTTPException(
                 status_code=409,
@@ -682,11 +692,7 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
     # disputaria com a versão antiga de si mesma.
     reservas = _reservas_do_dia(cur, id_unidade, nova_data, ignorar=id_reserva)
     # 🔑 (210) Trocar o tempo também realoca; sem trocar, vale o que a reserva já tinha.
-    if "id_duracao" in corpo.model_fields_set:
-        escolhida = resolver_duracao(cur, id_unidade, corpo.id_duracao)
-        novo_min, novo_nome = (escolhida["minutos"], escolhida["nome"]) if escolhida else (None, None)
-    else:
-        novo_min, novo_nome = atual["permanencia_min"], atual["duracao"]
+    novo_min, novo_nome = tempo if tempo else (atual["permanencia_min"], atual["duracao"])
     presas = _presas(reservas, faixas, _min(nova_hora), int(cfg["folga_min"]), novo_min)
     onde = alocar(mesas, presas, novas_pessoas,
                   cadastro.conjuntos_vivos(cur, id_unidade, mesas))
@@ -722,6 +728,70 @@ def remarcar(cur, id_unidade: int, id_reserva: int, corpo) -> dict:
         "mesas": nomes,
         "mudou_mesa": True,
     }
+
+
+TEMPO_AJUSTADO = "Tempo ajustado"
+
+
+def _tempo_pedido(cur, id_unidade: int, corpo) -> tuple[int | None, str | None]:
+    """O tempo que a alteração pede: o de uma opção da casa, ou os minutos digitados."""
+    if corpo.permanencia_min is not None:
+        return corpo.permanencia_min, TEMPO_AJUSTADO
+    escolhida = resolver_duracao(cur, id_unidade, corpo.id_duracao)
+    return (escolhida["minutos"], escolhida["nome"]) if escolhida else (None, None)
+
+
+def _so_o_tempo(cur, id_unidade: int, id_reserva: int, atual, tempo, textos: dict) -> dict | None:
+    """Troca só o tempo, NA MESMA MESA, se ela comporta. None = não coube (quem não sentou ainda pode realocar).
+
+    🔑 (11/12/2026, pedido do dono) "Permitir alterar o tempo de permanência nas reservas já realizadas" — inclusive
+    de quem JÁ SENTOU (`CHEGOU`): é o grupo que resolve ficar mais. ⚠️ Esse não troca de mesa (está sentado nela):
+    se a próxima reserva da mesa esbarra no tempo novo, a recusa diz qual é, para a casa decidir.
+    """
+    if atual["status"] not in REMARCAVEIS + ("CHEGOU",):
+        raise HTTPException(status_code=409,
+                            detail=f"A reserva de {atual['nome']} está {atual['status']} e não se altera mais.")
+    _travar_o_dia(cur, id_unidade, atual["data"])
+    cur.execute("SELECT folga_min FROM reserva_config WHERE id_unidade = %s", (id_unidade,))
+    cfg = cur.fetchone()
+    folga = int(cfg["folga_min"]) if cfg else 0
+    cur.execute("SELECT id_mesa FROM reserva_mesas WHERE id_reserva = %s", (id_reserva,))
+    proprias = {r["id_mesa"] for r in cur.fetchall()}
+    faixas = _faixas(cur, id_unidade)
+    outras = _reservas_do_dia(cur, id_unidade, atual["data"], ignorar=id_reserva)
+    inicio = _min(atual["hora"])
+    novo_min, novo_nome = tempo
+    fim = inicio + (novo_min or permanencia(faixas, inicio)) + folga
+    esbarra = []
+    for r in outras:
+        r_ini = _min(r["hora"])
+        r_fim = r_ini + (r.get("permanencia_min") or permanencia(faixas, r_ini)) + folga
+        if r_ini < fim and inicio < r_fim and proprias & set(r["mesas"] or []):
+            esbarra.append(r)
+    if esbarra:
+        if atual["status"] != "CHEGOU":
+            return None
+        primeira = min(esbarra, key=lambda r: _min(r["hora"]))
+        cur.execute("SELECT nome FROM reservas WHERE id = %s", (primeira["id"],))
+        quem = cur.fetchone()["nome"]
+        raise HTTPException(
+            status_code=409,
+            detail=(f"A mesa tem a reserva de {quem} às {_hm(primeira['hora'])}: com esse tempo, não dá. "
+                    "Escolha um tempo menor ou mude a outra reserva de mesa."))
+    cur.execute("UPDATE reservas SET permanencia_min = %s, duracao = %s WHERE id = %s",
+                (novo_min, novo_nome, id_reserva))
+    if textos:
+        _gravar_textos(cur, id_reserva, textos)
+    cur.execute("""SELECT string_agg(m.nome, '+' ORDER BY m.nome) AS mesas FROM reserva_mesas rm
+                     JOIN mesas m ON m.id = rm.id_mesa WHERE rm.id_reserva = %s""", (id_reserva,))
+    mesas = (cur.fetchone()["mesas"] or "").split("+")
+    base = {"data": str(atual["data"]), "hora": _hm(atual["hora"]), "pessoas": atual["pessoas"]}
+    return {"id": id_reserva,
+            "antes": base | {"duracao": atual["duracao"], "permanencia_min": atual["permanencia_min"]}
+            | {k: atual[k] for k in textos},
+            "depois": base | {"duracao": novo_nome, "permanencia_min": novo_min} | textos,
+            "mesas": [m for m in mesas if m], "mudou_mesa": False,
+            "sai_por_volta": _hm(_hora(inicio + (novo_min or permanencia(faixas, inicio))))}
 
 
 _TEXTOS = ("nome", "telefone", "objetivo", "observacao_cliente", "observacao_interna")

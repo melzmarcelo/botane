@@ -1851,3 +1851,11 @@ protótipo "Visita 2h / Evento especial até 4h").
   folha do dia: o tempo FIXO entra na observação.
 - ⚠️ O MCP (`criar_reserva`, `disponibilidade_de_reserva`) ainda não recebe a opção: sem ela, vale a padrão.
 - Cobertura: `smoke_reserva_duracoes` (18, em processo, desfeito).
+- 🔑 **Trocar o tempo de reserva já feita** (11/12/2026, 1.3.102, dono: *"permitir alterar o tempo de permanência nas
+  reservas já realizadas"*): `PUT /reservas/{id}` aceita `id_duracao` (opção) OU `permanencia_min` (minutos
+  digitados → `duracao = "Tempo ajustado"`). `mexe_no_tempo()` é separado de `mexe_na_mesa()`. Só o tempo:
+  `_so_o_tempo` tenta a MESMA mesa (vale também para `CHEGOU`, o grupo que resolve ficar mais); esbarrando na
+  próxima reserva da mesa, quem sentou leva 409 dizendo quem e a que horas, e quem não sentou realoca pela regra de
+  sempre. Tela: bloco "Tempo de permanência" no Alterar (`agenda/trocar-tempo.tsx`, opções de
+  `GET /reservas/duracoes` com `reservas.ver` + "Outro tempo"); a disponibilidade do balcão aceita `&minutos=`.
+  `smoke_reserva_duracoes` seção 8 (23 no total).

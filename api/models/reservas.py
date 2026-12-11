@@ -111,8 +111,11 @@ class ReservaRemarcar(BaseModel):
     objetivo: str | None = Field(default=None, max_length=40)
     observacao_cliente: str | None = Field(default=None, max_length=2000)
     observacao_interna: str | None = Field(default=None, max_length=2000)
-    # 🔑 (210) Trocar o tempo de permanência — realoca a mesa, como dia, hora e pessoas.
+    # 🔑 (210) Trocar o tempo de permanência: uma das opções da casa (`id_duracao`) ou um tempo qualquer em
+    # minutos (`permanencia_min`, 11/12/2026, pedido do dono: "permitir alterar o tempo de permanência nas reservas
+    # já realizadas"). Um ou outro, nunca os dois.
     id_duracao: int | None = None
+    permanencia_min: int | None = Field(default=None, ge=5, le=720)
 
     @model_validator(mode="after")
     def _algo_mudou(self):
@@ -120,13 +123,18 @@ class ReservaRemarcar(BaseModel):
             raise ValueError("Diga o que muda: dia, hora, pessoas, contato ou observações.")
         if "nome" in self.model_fields_set and not (self.nome or "").strip():
             raise ValueError("O nome de quem reserva não pode ficar em branco.")
+        if self.id_duracao is not None and self.permanencia_min is not None:
+            raise ValueError("Escolha uma opção de tempo OU digite os minutos, não os dois.")
         return self
 
     def mexe_na_mesa(self) -> bool:
         """Dia, hora ou pessoas: só esses realocam a mesa."""
-        return (any(c in self.model_fields_set and getattr(self, c) is not None
-                    for c in ("data", "hora", "pessoas"))
-                or "id_duracao" in self.model_fields_set)
+        return any(c in self.model_fields_set and getattr(self, c) is not None
+                   for c in ("data", "hora", "pessoas"))
+
+    def mexe_no_tempo(self) -> bool:
+        """O tempo de permanência: muda até quando a mesa fica presa."""
+        return "id_duracao" in self.model_fields_set or "permanencia_min" in self.model_fields_set
 
 
 ReservaAlterar = ReservaRemarcar

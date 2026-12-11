@@ -146,6 +146,36 @@ try:
         linha = next(x for x in ag["reservas"] if x["id"] == feita["id"])
         checar("sai_por_volta 16:30 e o nome Evento especial", linha["sai_por_volta"] == "16:30"
                and linha["duracao"] == "Evento especial", {k: linha.get(k) for k in ("hora", "sai_por_volta", "duracao")})
+
+        print("8. alterar o tempo de reserva já feita, inclusive de quem já sentou (11/12/2026)")
+        cur.execute("UPDATE reservas SET status = 'CHEGOU' WHERE id = %s", (feita["id"],))
+        try:
+            agenda.remarcar(cur, U, feita["id"], ReservaRemarcar(permanencia_min=300))
+            checar("sentado: 12:30 + 5h esbarra na reserva das 17:00 e é recusado", False)
+        except HTTPException as e:
+            checar("sentado: 12:30 + 5h esbarra na reserva das 17:00 e é recusado, dizendo qual",
+                   e.status_code == 409 and "17:00" in e.detail and "Teste Padrão" in e.detail, e.detail)
+        r = agenda.remarcar(cur, U, feita["id"], ReservaRemarcar(permanencia_min=270))
+        cur.execute("SELECT permanencia_min, duracao, status FROM reservas WHERE id = %s", (feita["id"],))
+        g = cur.fetchone()
+        checar("sentado: 4h30 cabe (sai 17:00), fica 'Tempo ajustado' e continua CHEGOU",
+               g["permanencia_min"] == 270 and g["duracao"] == "Tempo ajustado" and g["status"] == "CHEGOU"
+               and r.get("sai_por_volta") == "17:00" and not r["mudou_mesa"], (dict(g), r.get("sai_por_volta")))
+        try:
+            ReservaRemarcar(permanencia_min=60, id_duracao=evento["id"])
+            checar("opção e minutos juntos são recusados", False)
+        except Exception:
+            checar("opção e minutos juntos são recusados", True)
+        # Quem ainda não sentou e não cabe na mesma mesa troca de mesa.
+        cur.execute("""INSERT INTO mesas (id_unidade, id_salao, nome, lugares, capacidade_max, ativo)
+                       VALUES (%s, %s, 'D2', 6, 6, true) RETURNING id""", (U, salao))
+        d2 = cur.fetchone()["id"]
+        feita3 = agenda.criar(cur, U, ReservaCreate(data=DIA, hora=time(19, 30), pessoas=2, nome="Teste Depois"), None)
+        checar("a das 19:30 fica na D1 (a menor que serve)", feita3["mesas"] == ["D1"], feita3)
+        r = agenda.remarcar(cur, U, feita2["id"], ReservaRemarcar(permanencia_min=180))
+        cur.execute("SELECT array_agg(id_mesa) AS m FROM reserva_mesas WHERE id_reserva = %s", (feita2["id"],))
+        checar("a das 17:00 com 3h esbarra na D1 e, sem ter sentado, passa para a D2",
+               r["mudou_mesa"] and cur.fetchone()["m"] == [d2], r.get("mesas"))
         raise Desfazer
 except Desfazer:
     pass

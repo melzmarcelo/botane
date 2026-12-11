@@ -69,6 +69,7 @@ export default function EscolherHorario({
   ignorar,
   duracao,
   aoMudarDuracao,
+  minutos,
 }: {
   dia: string;
   pessoas: number;
@@ -80,6 +81,8 @@ export default function EscolherHorario({
   /** 🔑 (210) A opção de tempo escolhida; sem escolha, a padrão (ou, remarcando, a que a reserva já tem). */
   duracao?: number;
   aoMudarDuracao?: (id: number) => void;
+  /** Um tempo digitado no balcão (alterar a reserva), no lugar da opção. */
+  minutos?: number;
 }) {
   const [disp, setDisp] = useState<Disponibilidade | null>(null);
 
@@ -89,7 +92,8 @@ export default function EscolherHorario({
     const alvo =
       `/reservas/disponibilidade?data=${dia}&pessoas=${pessoas}` +
       (ignorar ? `&ignorar=${ignorar}` : "") +
-      (duracao ? `&duracao=${duracao}` : "");
+      (duracao ? `&duracao=${duracao}` : "") +
+      (minutos ? `&minutos=${minutos}` : "");
     api
       .get<Disponibilidade>(alvo)
       .then((d) => vivo && setDisp(d))
@@ -97,7 +101,7 @@ export default function EscolherHorario({
     return () => {
       vivo = false;
     };
-  }, [dia, pessoas, ignorar, duracao]);
+  }, [dia, pessoas, ignorar, duracao, minutos]);
   const opcoes = disp?.duracoes ?? [];
   const marcada = duracao ?? disp?.duracao?.id;
 
