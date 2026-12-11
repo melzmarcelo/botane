@@ -393,7 +393,7 @@ export const api = {
    * Baixa um arquivo da API. Não dá para usar um link simples: o endpoint exige
    * o token no cabeçalho, e o navegador não manda cabeçalho em navegação.
    */
-  async baixar(caminho: string): Promise<void> {
+  async baixar(caminho: string, opcoes: { compartilhar?: boolean } = {}): Promise<void> {
     const pegar = async () =>
       fetch(BASE + caminho, {
         headers: { Authorization: `Bearer ${lerSessao(CHAVE_ACCESS)}` },
@@ -416,15 +416,25 @@ export const api = {
     const cabecalho = r.headers.get("Content-Disposition") ?? "";
     const nome = /filename="?([^"]+)"?/.exec(cabecalho)?.[1] ?? "botane.csv";
     const blob = await r.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = nome;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    // Revogar na hora cancela o download em alguns navegadores.
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    const salvar = () => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nome;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      // Revogar na hora cancela o download em alguns navegadores.
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    };
+    // 🔑 (11/12/2026) No celular, o PDF vai pela folha de compartilhar: baixado e mandado pelos downloads do
+    // Chrome, o WhatsApp recebia junto um "blob:https://…" que não abre nada. Ver lib/compartilhar.ts.
+    if (opcoes.compartilhar) {
+      const { entregarArquivo } = await import("./compartilhar");
+      await entregarArquivo(new File([blob], nome, { type: blob.type || "application/pdf" }), salvar);
+      return;
+    }
+    salvar();
   },
 
   /**

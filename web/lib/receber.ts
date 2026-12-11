@@ -131,7 +131,8 @@ export const tirarDocumento = (id: number, idVenda: number) =>
 /** O documento do lote, para mandar à pessoa (PDF ou planilha). */
 /** 11/12/2026 (pedido do dono): o PDF também sai como ARQUIVO com nome, como a planilha — numa aba ele
  *  parecia link ("blob:…") ao ser mandado para a pessoa. */
-export const baixarLote = (id: number, formato: "pdf" | "csv") => api.baixar(`/exportar/lote-consumo/${id}.${formato}`);
+export const baixarLote = (id: number, formato: "pdf" | "csv") =>
+  api.baixar(`/exportar/lote-consumo/${id}.${formato}`, { compartilhar: formato === "pdf" });
 
 /** Todos os lotes em cobrança num PDF só — cada lote na sua página, por nome. */
 export const baixarLotesAbertos = () => api.baixar("/exportar/lotes-consumo-abertos.pdf");

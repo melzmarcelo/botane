@@ -480,9 +480,10 @@ function Dialogo({
       // A extensão vai no CAMINHO: é ela que decide o formato, e assim a URL
       // que gerou o arquivo nunca discorda do arquivo.
       const caminho = `/exportar/${rel.chave}.${qual}${query}`;
-      await api.baixar(caminho);
+      // No celular o PDF abre a folha de compartilhar (só o arquivo, sem o link "blob:" que o WhatsApp levava).
+      await api.baixar(caminho, { compartilhar: qual === "pdf" });
       aviso.sucesso(
-        qual === "pdf" ? "PDF gerado: está nos downloads." : "Planilha gerada.",
+        qual === "pdf" ? "PDF gerado." : "Planilha gerada.",
       );
       // Na prévia a janela fica aberta: a pessoa pode querer o outro formato do mesmo recorte.
       if (!emPrevia) aoFechar();

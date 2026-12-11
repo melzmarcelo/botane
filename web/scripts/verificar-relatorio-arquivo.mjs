@@ -61,6 +61,61 @@ try {
   checar("o PDF sai como arquivo, com o nome do relatório", !!pdf && /^(botane-)?ordem-de-compra-simples.*[.]pdf$/.test(pdf), arquivos);
   checar("e é um PDF de verdade", !!pdf && fs.readFileSync(path.join(pasta, pdf)).subarray(0, 5).toString() === "%PDF-");
   checar("nenhuma aba nova abriu", (await navegador.pages()).length === abas, (await navegador.pages()).length);
+
+  // 🔑 (11/12/2026) No celular: a folha de compartilhar leva SÓ o arquivo (o download levava "blob:https://…"
+  // junto para o WhatsApp). A folha é de mentira — registra o que recebeu; `primeira` decide se ela recusa
+  // o primeiro pedido por falta de toque recente, como o Chrome faz depois de esperar o servidor.
+  const celular = async (recusaPrimeiro) => {
+    const m = await navegador.newPage();
+    m.on("pageerror", (e) => erros.push(String(e)));
+    await m.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await m.evaluateOnNewDocument((recusa) => {
+      const mm = window.matchMedia.bind(window);
+      window.matchMedia = (q) => (q.includes("pointer: coarse") ? { matches: true, media: q,
+        addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q));
+      window.__folha = [];
+      let vez = 0;
+      navigator.canShare = (d) => !!d?.files?.length;
+      navigator.share = async (d) => {
+        vez += 1;
+        if (recusa && vez === 1) throw new DOMException("sem toque", "NotAllowedError");
+        window.__folha.push({ nome: d.files[0].name, tipo: d.files[0].type, tam: d.files[0].size,
+                              url: d.url ?? null, texto: d.text ?? null });
+      };
+    }, recusaPrimeiro);
+    await m.goto(`${WEB}/login`, { waitUntil: "networkidle2", timeout: 90000 });
+    await m.evaluate((a, rf) => {
+      localStorage.setItem("botane.access", a); localStorage.setItem("botane.refresh", rf);
+      localStorage.setItem("botane.unidade", "1");
+    }, login.access_token, login.refresh_token);
+    await m.goto(`${WEB}/compras/ordens`, { waitUntil: "networkidle2", timeout: 180000 });
+    await m.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Lista simples"),
+      { timeout: 60000 });
+    await m.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Lista simples").click());
+    await m.waitForSelector('[role="dialog"] [data-formato="pdf"]', { timeout: 30000 });
+    await m.evaluate(() => document.querySelector('[role="dialog"] [data-formato="pdf"]').click());
+    await espera(800);
+    await m.evaluate(() => [...document.querySelectorAll('[role="dialog"] button')]
+      .find((b) => /^Imprimir PDF/.test(b.textContent.trim())).click());
+    return m;
+  };
+  let m = await celular(false);
+  await m.waitForFunction(() => window.__folha.length > 0, { timeout: 30000 }).catch(() => {});
+  let folha = await m.evaluate(() => window.__folha);
+  checar("no celular, a folha de compartilhar recebe o PDF com o nome do relatório",
+    folha.length === 1 && /ordem-de-compra-simples.*[.]pdf$/.test(folha[0].nome) && folha[0].tipo === "application/pdf"
+    && folha[0].tam > 500, folha);
+  checar("e só o arquivo: nenhum link nem texto junto", folha.length === 1 && !folha[0].url && !folha[0].texto, folha);
+  await m.close();
+  m = await celular(true);
+  await m.waitForSelector("#botane-compartilhar [data-compartilhar]", { timeout: 30000 }).catch(() => {});
+  checar("sem toque recente, aparece o botão Compartilhar PDF", !!(await m.$("#botane-compartilhar [data-compartilhar]")));
+  await m.evaluate(() => document.querySelector("#botane-compartilhar [data-compartilhar]")?.click());
+  await m.waitForFunction(() => window.__folha.length > 0, { timeout: 10000 }).catch(() => {});
+  folha = await m.evaluate(() => window.__folha);
+  checar("e o toque nele abre a folha com o PDF", folha.length === 1 && /[.]pdf$/.test(folha[0].nome), folha);
+  checar("e o botão some", !(await m.$("#botane-compartilhar")));
+  await m.close();
   checar("nenhum erro de JavaScript", erros.length === 0, erros);
 } finally {
   await navegador.close();

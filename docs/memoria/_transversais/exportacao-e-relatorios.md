@@ -370,3 +370,13 @@ cobrança usam `api.baixar` (nome do Content-Disposition, ex. `botane-ordem-de-c
 continua "Imprimir"/"Imprimir PDF"; o aviso diz "PDF gerado: está nos downloads". ⚠️ Documentos (pedido, vale,
 comprovante, remessa, folha de inventário, reposição, QR) seguem abrindo na aba. Cobertura:
 `verificar-relatorio-arquivo.mjs` (arquivo com nome, nenhuma aba nova).
+
+## No celular, o PDF vai pela folha de compartilhar (11/12/2026, 1.3.97)
+🔑 Relatado pelo dono (print do WhatsApp): o PDF baixado no celular e mandado pelos downloads do Chrome chegava
+com uma 2ª mensagem `blob:https://sistema…/<uuid>` — o endereço interno do arquivo; quem recebe clica e nada abre.
+O nome do arquivo estava certo. Agora `api.baixar(caminho, { compartilhar: true })` (BotaoExportar, tela
+Relatórios, lote de cobrança) usa `lib/compartilhar.ts`: em tela de toque com `navigator.canShare({files})`, abre
+a folha do aparelho com SÓ o arquivo (WhatsApp aparece lá). ⚠️ A folha pede toque recente; esperando o PDF o
+Chrome pode recusar (NotAllowedError) — aí surge no rodapé "Compartilhar PDF / Salvar no aparelho / Fechar"
+(também se a pessoa fechar a folha). No computador, download como antes. Cobertura:
+`verificar-relatorio-arquivo.mjs` (folha simulada: arquivo com nome, sem url/texto; botão de reserva).

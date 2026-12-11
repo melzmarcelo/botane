@@ -151,7 +151,7 @@ function RelatorioPadrao({ rel, aviso }: { rel: RelatorioDoServidor; aviso: Avis
   const arquivo = async (ext: "pdf" | "csv") => {
     try {
       // 🔑 (11/12/2026, pedido do dono) O PDF sai como ARQUIVO com o nome do relatório, não numa aba "blob:…".
-      await api.baixar(`/exportar/${rel.chave}.${ext}${query}`);
+      await api.baixar(`/exportar/${rel.chave}.${ext}${query}`, { compartilhar: ext === "pdf" });
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Falha ao gerar o arquivo");
     }
@@ -199,7 +199,7 @@ function RelatorioPersonalizado({ rel, aviso }: { rel: RelatorioBI; aviso: Aviso
     try {
       const url = `/bi/relatorios/${rel.id}/exportar?formato=${formato}${periodo ? `&${periodo}` : ""}`;
       // 🔑 (11/12/2026) O PDF também sai como arquivo, como os outros relatórios.
-      await api.baixar(url);
+      await api.baixar(url, { compartilhar: formato === "pdf" });
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Falha ao gerar o arquivo");
     }
