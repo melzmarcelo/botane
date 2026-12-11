@@ -111,7 +111,9 @@ try {
   const linhaB = await p.evaluateHandle((t) => [...document.querySelectorAll("[data-remessa-item]")].find((l) => l.innerText.includes(t)),
     `SOLIC B ${marca}`);
   const qtdB = await linhaB.$("[data-remessa-qtd]");
-  await qtdB.click({ clickCount: 3 });
+  // ⚠️ Limpar pelo próprio campo: o clique triplo nem sempre seleciona, e o "5" entrava no meio do "8,0000".
+  await qtdB.evaluate((el) => { el.focus(); el.select(); });
+  await p.keyboard.press("Backspace");
   await qtdB.type("5");
   await p.waitForSelector("[data-remessa-restante]", { timeout: 5000 });
   checar("a menos, pergunta o que fazer com o restante (comprar por padrão)",
@@ -130,7 +132,12 @@ try {
   const aguardando = await p.$eval("#solic-lista", (l) => l.innerText).catch(() => "");
   checar("3 KG de B aguardando compra, com a anotação", /3 KG · SOLIC B/.test(aguardando) && /Aguardando compra/.test(aguardando),
     aguardando.slice(0, 300));
-  const [, ordem] = await api("GET", `/ordens-compra?status=A_COMPRAR&status=AGUARDANDO&limite=200&busca=SOLIC B ${marca}`, null, M);
+  // ⚠️ A lista da ordem aceita UM status por vez.
+  const ordem = [];
+  for (const st of ["A_COMPRAR", "AGUARDANDO"]) {
+    const [, r] = await api("GET", `/ordens-compra?status=${st}&limite=200&busca=${encodeURIComponent(`SOLIC B ${marca}`)}`, null, M);
+    if (Array.isArray(r)) ordem.push(...r);
+  }
   checar("e a linha na ordem de compra da matriz", Array.isArray(ordem) && ordem.some((o) => /Para Filial solic/.test(o.observacao ?? "")),
     ordem);
 
