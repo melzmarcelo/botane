@@ -176,6 +176,44 @@ try:
         cur.execute("SELECT array_agg(id_mesa) AS m FROM reserva_mesas WHERE id_reserva = %s", (feita2["id"],))
         checar("a das 17:00 com 3h esbarra na D1 e, sem ter sentado, passa para a D2",
                r["mudou_mesa"] and cur.fetchone()["m"] == [d2], r.get("mesas"))
+
+        print("9. preferência de salão (211)")
+        cur.execute("""INSERT INTO saloes (id_unidade, nome, ativo, ordem, dias_semana, aceita_site, observacao)
+                       VALUES (%s, 'Varanda teste', true, 1, '{1,2,3,4,5,6,7}', true, 'Ao ar livre, aceita pet')
+                       RETURNING id""", (U,))
+        varanda = cur.fetchone()["id"]
+        cur.execute("""INSERT INTO mesas (id_unidade, id_salao, nome, lugares, capacidade_max, ativo)
+                       VALUES (%s, %s, 'V1', 4, 4, true) RETURNING id""", (U, varanda))
+        v1 = cur.fetchone()["id"]
+        _, r = livres(cur)
+        sal = {s["id"]: s for s in r["saloes"]}
+        checar("os dois salões aparecem, com a observação e os horários de cada um",
+               varanda in sal and salao in sal and sal[varanda]["observacao"] == "Ao ar livre, aceita pet"
+               and "09:00" in sal[varanda]["horarios_livres"], r["saloes"])
+        _, so_v = livres(cur) if False else (None, agenda.disponibilidade(cur, U, DIA, 2, id_salao=varanda))
+        checar("filtrando a Varanda, os horários são só os dela", [h["hora"] for h in so_v["horarios"] if h["livre"]]
+               == sal[varanda]["horarios_livres"])
+        pref = agenda.criar(cur, U, ReservaCreate(data=DIA, hora=time(9, 0), pessoas=2, nome="Teste Varanda",
+                                                  id_salao=varanda, id_duracao=None), None)
+        cur.execute("SELECT id_salao_preferido FROM reservas WHERE id = %s", (pref["id"],))
+        checar("com preferência, a mesa sai da Varanda e a reserva guarda o salão",
+               pref["mesas"] == ["V1"] and cur.fetchone()["id_salao_preferido"] == varanda, pref)
+        # Lotar a Varanda o dia inteiro: a reserva das 09:00 segura a V1 por 12h.
+        cur.execute("UPDATE reservas SET permanencia_min = 720 WHERE id = %s", (pref["id"],))
+        _, r = livres(cur)
+        # ⚠️ O cálculo devolve o salão com a lista vazia; quem o tira da lista do site é `/publico/.../horarios`.
+        checar("lotada, a Varanda fica sem horário nenhum (o site não a lista)",
+               next(s["horarios_livres"] for s in r["saloes"] if s["id"] == varanda) == [], r["saloes"])
+        try:
+            agenda.criar(cur, U, ReservaCreate(data=DIA, hora=time(15, 0), pessoas=2, nome="Teste Lotado",
+                                               id_salao=varanda), None)
+            checar("e marcar nela é recusado", False)
+        except HTTPException as e:
+            checar("e marcar nela é recusado, dizendo 'neste salão'", e.status_code == 409 and "neste salão" in e.detail,
+                   e.detail)
+        ag = agenda.agenda(cur, U, DIA)
+        linha = next(x for x in ag["reservas"] if x["id"] == pref["id"])
+        checar("a agenda mostra o salão preferido", linha.get("salao_preferido") == "Varanda teste", linha.get("salao_preferido"))
         raise Desfazer
 except Desfazer:
     pass

@@ -137,7 +137,7 @@ def _mesas_vivas(cur, id_unidade: int, dia: date | None = None,
     disponibilidade, marcar, remarcar — passa o dia, sempre.
     """
     cur.execute(
-        """SELECT m.id, m.nome, m.lugares, m.capacidade_max
+        """SELECT m.id, m.nome, m.lugares, m.capacidade_max, m.id_salao
              FROM mesas m JOIN saloes s ON s.id = m.id_salao
             WHERE m.id_unidade = %(u)s AND m.ativo AND s.ativo
               AND (%(dow)s::int IS NULL OR %(dow)s::int = ANY(s.dias_semana))
@@ -258,7 +258,7 @@ def criar_conjunto(cur, id_unidade: int, ids_mesas: list[int],
 def salao(cur, id_unidade: int) -> dict:
     """Os salões desta loja, com as mesas de cada um e os totais."""
     cur.execute(
-        """SELECT id, nome, ativo, ordem, dias_semana, aceita_site
+        """SELECT id, nome, ativo, ordem, dias_semana, aceita_site, observacao
              FROM saloes WHERE id_unidade = %s ORDER BY ordem, nome""",
         (id_unidade,),
     )

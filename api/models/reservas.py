@@ -83,6 +83,8 @@ class ReservaCreate(BaseModel):
     confirmacao_da_loja: Literal["AUTOMATICA", "MANUAL"] = "AUTOMATICA"
     # 🔑 (210) A opção de tempo escolhida; sem ela, vale a padrão da loja (se houver opções).
     id_duracao: int | None = None
+    # 🔑 (211) O salão que o cliente prefere: a mesa sai SÓ dele. Nulo = sem preferência.
+    id_salao: int | None = None
 
     def status_inicial(self) -> str:
         if self.origem == "SITE" and self.confirmacao_da_loja == "MANUAL":
@@ -191,6 +193,8 @@ class SalaoCreate(BaseModel):
     nome: str = Field(min_length=1, max_length=60)
     ativo: bool = True
     ordem: int = Field(default=0, ge=0, le=999)
+    # 🔑 (211) O que o cliente lê ao escolher o salão no app ("ao ar livre, aceita pet").
+    observacao: str | None = Field(default=None, max_length=160)
 
 
 class SalaoUpdate(BaseModel):
@@ -202,6 +206,7 @@ class SalaoUpdate(BaseModel):
     # DESLIGADO, e para isso existe o `ativo`.
     dias_semana: list[int] | None = Field(default=None, min_length=1, max_length=7)
     aceita_site: bool | None = None
+    observacao: str | None = Field(default=None, max_length=160)
 
     @model_validator(mode="after")
     def _dias(self):
@@ -484,6 +489,8 @@ class ReservaDoSite(BaseModel):
     observacao_cliente: str | None = Field(default=None, max_length=500)
     # 🔑 (210) "Quanto tempo vocês vão ficar" — opcional: sem ela, a padrão.
     id_duracao: int | None = None
+    # 🔑 (211) Preferência de salão — opcional.
+    id_salao: int | None = None
 
 
 class AppDeReservas(BaseModel):

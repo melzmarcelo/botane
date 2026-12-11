@@ -232,9 +232,9 @@ def criar_salao(body: SalaoCreate, ctx: Contexto = Depends(_CONFIGURAR)) -> dict
         id_unidade = _unidade(cur, ctx)
         _recusar_nome_repetido(cur, "saloes", id_unidade, body.nome)
         cur.execute(
-            """INSERT INTO saloes (id_unidade, nome, ativo, ordem)
-               VALUES (%s, %s, %s, %s) RETURNING id""",
-            (id_unidade, body.nome.strip(), body.ativo, body.ordem),
+            """INSERT INTO saloes (id_unidade, nome, ativo, ordem, observacao)
+               VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+            (id_unidade, body.nome.strip(), body.ativo, body.ordem, (body.observacao or "").strip() or None),
         )
         id_salao = cur.fetchone()["id"]
         auditoria.registrar(cur, ctx.id_usuario, "salao", id_salao, "criar",
@@ -260,6 +260,8 @@ def atualizar_salao(id_salao: int, body: SalaoUpdate,
         if "nome" in dados:
             _recusar_nome_repetido(cur, "saloes", id_unidade, dados["nome"], id_salao)
             dados["nome"] = dados["nome"].strip()
+        if "observacao" in dados:
+            dados["observacao"] = (dados["observacao"] or "").strip() or None
         sets = ", ".join(f"{c} = %s" for c in dados)
         cur.execute(f"UPDATE saloes SET {sets} WHERE id = %s AND id_unidade = %s",
                     (*dados.values(), id_salao, id_unidade))

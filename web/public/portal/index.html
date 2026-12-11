@@ -803,6 +803,8 @@ html { scroll-padding-bottom: 126px; }
 .duracao b { font-size: 24px; font-weight: 800; line-height: 1.1; }
 .duracao small { font-size: 12.5px; opacity: .8; }
 .duracao:active { transform: scale(.97); }
+/* 211: a preferência de salão usa o mesmo quadrado; o nome menor, a observação embaixo. */
+.duracao.salao strong { font-size: 15px; }
 .duracao[aria-pressed="true"] {
   background: var(--erva); border-color: var(--erva); color: #fff;
   box-shadow: 0 6px 16px color-mix(in srgb, var(--erva) 30%, transparent);
@@ -1431,6 +1433,10 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
       <div id="bloco-duracao" hidden>
         <span class="rot">Quanto tempo vocês vão ficar</span>
         <div class="duracoes" id="duracoes" role="group" aria-label="Quanto tempo vocês vão ficar"></div>
+      </div>
+      <div id="bloco-salao" hidden>
+        <span class="rot">Preferência de salão (opcional)</span>
+        <div class="duracoes" id="saloes-pref" role="group" aria-label="Preferência de salão"></div>
       </div>
       <div>
         <span class="rot">Horários com mesa</span>
@@ -2147,6 +2153,9 @@ const TRADUCOES = {
   "Que dia": ["Which day", "Welcher Tag"],
   "Horários com mesa": ["Times with a free table", "Zeiten mit freiem Tisch"],
   "Quanto tempo vocês vão ficar": ["How long will you stay", "Wie lange bleiben Sie"],
+  "Preferência de salão (opcional)": ["Preferred area (optional)", "Bevorzugter Bereich (optional)"],
+  "Sem preferência": ["No preference", "Keine Präferenz"],
+  "A casa escolhe a mesa": ["We pick the table", "Wir wählen den Tisch"],
   "horários disponíveis": ["available times", "verfügbare Zeiten"],
   "Escolha o dia e quantas pessoas.": ["Choose the day and how many people.", "Wählen Sie den Tag und die Personenzahl."],
   "Alguma observação? (opcional)": ["Anything we should know? (optional)", "Noch etwas, das wir wissen sollten? (optional)"],
@@ -5381,6 +5390,12 @@ async function buscarHorarios() {
     return;
   }
   if (buscando !== minha) return;
+  // ⚠️ O salão escolhido lotou (outro dia, mais gente): volta para "sem preferência" e busca de novo.
+  if (salaoEscolhido && !(r.saloes || []).some((s) => s.id === salaoEscolhido)) {
+    salaoEscolhido = null;
+    return buscarHorarios();
+  }
+  montarSaloes(r.saloes);
 
   if (!r.horarios.length) {
     caixa.innerHTML = `<span class="vazio">Nenhum horário livre.</span>`;
@@ -5459,6 +5474,7 @@ $("#confirmar").addEventListener("click", async () => {
       // de recado sem recado nenhum.
       observacao_cliente: $("#observacao").value.trim() || null,
       id_duracao: duracaoEscolhida,
+      id_salao: salaoEscolhido,
     });
   } catch (e) {
     $("#confirmar").disabled = false;
@@ -5566,7 +5582,35 @@ function montarDuracoes() {
     buscarHorarios();
   };
 }
-const comDuracao = () => (duracaoEscolhida ? `&duracao=${duracaoEscolhida}` : "");
+const comDuracao = () => (duracaoEscolhida ? `&duracao=${duracaoEscolhida}` : "")
+  + (salaoEscolhido ? `&salao=${salaoEscolhido}` : "");
+
+/**
+ * 🔑 211 (11/12/2026, pedido do dono): "no app de reserva, ter a opção de preferência de salão, que lista o salão e
+ * sua observação. não sendo obrigatório. quando lotado em reservas, não lista para seleção." Quem diz quais estão
+ * livres é a rota de horários (para o grupo e o dia escolhidos); escolher um salão deixa só os horários dele.
+ * Com menos de dois salões livres não há o que preferir, e o bloco some.
+ */
+let salaoEscolhido = null;
+function montarSaloes(saloes) {
+  const bloco = $("#bloco-salao");
+  const lista = saloes || [];
+  bloco.hidden = lista.length < 2 && !salaoEscolhido;
+  if (bloco.hidden) return;
+  const caixa = $("#saloes-pref");
+  const quadrado = (id, nome, obs) => `<button type="button" class="duracao salao" data-salao="${id || ""}"
+      aria-pressed="${(id || null) === salaoEscolhido}"><strong>${esc(nome)}</strong>${obs ? `<small>${esc(obs)}</small>` : ""}</button>`;
+  caixa.innerHTML = quadrado(null, t("Sem preferência"), t("A casa escolhe a mesa"))
+    + lista.map((s) => quadrado(s.id, s.nome, s.observacao)).join("");
+  caixa.onclick = (e) => {
+    const b = e.target.closest(".salao");
+    if (!b) return;
+    salaoEscolhido = b.dataset.salao ? Number(b.dataset.salao) : null;
+    horaEscolhida = null;
+    $("#confirmar").hidden = true;
+    buscarHorarios();
+  };
+}
 
 async function abrirReserva() {
   ir("reserva");

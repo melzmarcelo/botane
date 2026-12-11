@@ -788,8 +788,10 @@ def horarios(
     dia: date,
     pessoas: int = Query(ge=1, le=50),
     duracao: int | None = None,
+    salao: int | None = None,
 ) -> dict:
-    """Os horários que aceitam um grupo neste dia. `duracao`: a opção de tempo que o cliente tocou (210).
+    """Os horários que aceitam um grupo neste dia. `duracao`: a opção de tempo que o cliente tocou (210);
+    `salao`: o salão preferido (211) — os horários passam a ser só os dele.
 
     🔑 **É a MESMA regra que a agenda do balcão usa** (`reservas_agenda`), e isso
     é o ponto: uma segunda regra para o público divergiria da primeira, e a
@@ -806,7 +808,8 @@ def horarios(
     with get_cursor() as cur:
         _casa_aberta(cur, id_unidade)
         # 🔑 `origem="SITE"`: só os salões que aceitam reserva pelo site (109).
-        r = agenda.disponibilidade(cur, id_unidade, dia, pessoas, origem="SITE", id_duracao=duracao)
+        r = agenda.disponibilidade(cur, id_unidade, dia, pessoas, origem="SITE", id_duracao=duracao,
+                                   id_salao=salao)
         livres = [h["hora"] for h in (r.get("horarios") or []) if h["livre"]]
         motivo = r.get("motivo")
 
@@ -860,6 +863,13 @@ def horarios(
             # 🔑 O motivo do dia especial (089), para o cliente saber por que a
             # segunda está aberta — "Feriado: abrimos em horário de sábado".
             "aviso": r.get("aviso"),
+            # 🔑 (211) A preferência de salão: só os que ainda têm horário marcável para o grupo neste dia
+            # ("quando lotado em reservas, não lista"), com a observação. ⚠️ O mesmo corte de antecedência dos
+            # horários: salão que só tem horário cedo demais está lotado para quem marca agora.
+            "saloes": [{"id": s["id"], "nome": s["nome"], "observacao": s["observacao"]}
+                       for s in (r.get("saloes") or [])
+                       if any(datetime.combine(dia, time.fromisoformat(h)) >= limite
+                              for h in s["horarios_livres"])],
         }
 
 
@@ -995,7 +1005,7 @@ def marcar_reserva(id_unidade: int, corpo: ReservaDoSite, pedido: Request) -> di
             data=corpo.data, hora=corpo.hora, pessoas=corpo.pessoas,
             nome=cliente["nome"], telefone=cliente["telefone"],
             origem="SITE", observacao_cliente=corpo.observacao_cliente,
-            confirmacao_da_loja=cfg["confirmacao"], id_duracao=corpo.id_duracao,
+            confirmacao_da_loja=cfg["confirmacao"], id_duracao=corpo.id_duracao, id_salao=corpo.id_salao,
         )
         feita = agenda.criar(cur, id_unidade, pedido_de_reserva, None)
         cur.execute("UPDATE reservas SET id_cliente = %s WHERE id = %s",

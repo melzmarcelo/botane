@@ -97,6 +97,16 @@ def resolver_duracao(cur, id_unidade: int, id_duracao: int | None) -> dict | Non
     return escolhida
 
 
+def _saloes_do_dia(cur, por_salao: dict) -> list[dict]:
+    """Nome, observação e os horários com mesa de cada salão (211), na ordem do cadastro."""
+    if not por_salao:
+        return []
+    cur.execute("SELECT id, nome, observacao FROM saloes WHERE id = ANY(%s) ORDER BY ordem, nome",
+                (list(por_salao),))
+    return [{"id": r["id"], "nome": r["nome"], "observacao": r["observacao"],
+             "horarios_livres": por_salao[r["id"]]["livres"]} for r in cur.fetchall()]
+
+
 def _faixas(cur, id_unidade: int) -> list[dict]:
     cur.execute(
         "SELECT de, ate, minutos FROM reserva_permanencias WHERE id_unidade = %s ORDER BY de",
@@ -355,7 +365,8 @@ def alocar(mesas: list[dict], presas: set[int], pessoas: int,
 
 def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
                     ignorar: int | None = None, origem: str | None = None,
-                    id_duracao: int | None = None, minutos: int | None = None) -> dict:
+                    id_duracao: int | None = None, minutos: int | None = None,
+                    id_salao: int | None = None) -> dict:
     """Os horários que aceitam um grupo de `pessoas` neste dia.
 
     `origem="SITE"` é a pergunta do site do cliente: só entram os salões que
@@ -414,6 +425,14 @@ def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
                   if cadastro._mesas_vivas(cur, id_unidade)
                   else "Nenhuma mesa ativa cadastrada.")
         return {"data": dia.isoformat(), "pessoas": pessoas, "horarios": [], "motivo": motivo}
+    # 🔑 (211) Os salões do dia, cada um com os horários em que ELE tem mesa para o grupo — o site só lista os
+    # que não estão lotados. Calculado sobre todas as mesas, antes do filtro do salão escolhido.
+    todas = mesas
+    if id_salao:
+        mesas = [m for m in mesas if m["id_salao"] == id_salao]
+        if not mesas:
+            return {"data": dia.isoformat(), "pessoas": pessoas, "horarios": [], "saloes": [],
+                    "motivo": "Esse salão não recebe neste dia. Escolha outro ou fique sem preferência."}
     conjuntos = cadastro.conjuntos_vivos(cur, id_unidade, mesas)
 
     faixas = _faixas(cur, id_unidade)
@@ -421,12 +440,22 @@ def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
     folga = int(cfg["folga_min"])
     passo = int(cfg["passo_min"])
 
+    por_salao: dict[int, dict] = {}
+    for m in todas:
+        por_salao.setdefault(m["id_salao"], {"mesas": []})["mesas"].append(m)
+    for sid, s in por_salao.items():
+        s["conjuntos"] = cadastro.conjuntos_vivos(cur, id_unidade, s["mesas"])
+        s["livres"] = []
+
     horarios = []
     minuto = _min(janela["abre"])
     ultimo = _min(janela["ultima_reserva"])
     while minuto <= ultimo:
         presas = _presas(reservas, faixas, minuto, folga, minutos_pedidos)
         onde = alocar(mesas, presas, pessoas, conjuntos)
+        for s in por_salao.values():
+            if alocar(s["mesas"], presas, pessoas, s["conjuntos"]) is not None:
+                s["livres"].append(_hm(_hora(minuto)))
         horarios.append({
             "hora": _hm(_hora(minuto)),
             "livre": onde is not None,
@@ -454,6 +483,7 @@ def disponibilidade(cur, id_unidade: int, dia: date, pessoas: int,
         "teto_online": int(cfg["teto_online"]),
         "maior_grupo": cadastro.maior_grupo(cur, id_unidade, dia, origem),
         "horarios": horarios,
+        "saloes": _saloes_do_dia(cur, por_salao),
         "motivo": None if any(h["livre"] for h in horarios) else
                   f"Não há mesa para {pessoas} pessoa(s) neste dia.",
     }
@@ -551,6 +581,12 @@ def criar(cur, id_unidade: int, corpo, id_usuario: int | None) -> dict:
     # de semana não recebe a reserva de terça, e o salão fora do site não recebe
     # a que veio do site — a MESMA lista que a disponibilidade mostrou.
     mesas = cadastro._mesas_vivas(cur, id_unidade, corpo.data, corpo.origem)
+    # 🔑 (211) Preferência de salão: a mesa sai SÓ dele — preferência que a casa ignorasse seria promessa vazia.
+    if corpo.id_salao:
+        mesas = [m for m in mesas if m["id_salao"] == corpo.id_salao]
+        if not mesas:
+            raise HTTPException(status_code=409,
+                                detail="Esse salão não recebe neste dia. Escolha outro ou fique sem preferência.")
     faixas = _faixas(cur, id_unidade)
     # 🔑 (210) O tempo que o cliente escolheu (ou a padrão) — é ele que segura a mesa, e fica gravado.
     escolhida = resolver_duracao(cur, id_unidade, corpo.id_duracao)
@@ -563,19 +599,20 @@ def criar(cur, id_unidade: int, corpo, id_usuario: int | None) -> dict:
         raise HTTPException(
             status_code=409,
             detail=(f"Não há mesa livre para {corpo.pessoas} pessoa(s) às "
-                    f"{_hm(corpo.hora)}. Veja os horários disponíveis."),
+                    f"{_hm(corpo.hora)}{' neste salão' if corpo.id_salao else ''}. Veja os horários disponíveis."),
         )
 
     cur.execute(
         """INSERT INTO reservas (id_unidade, data, hora, pessoas, status, origem,
                                  id_pessoa, nome, telefone, objetivo,
                                  observacao_cliente, observacao_interna, criado_por,
-                                 permanencia_min, duracao)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                 permanencia_min, duracao, id_salao_preferido)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (id_unidade, corpo.data, corpo.hora, corpo.pessoas, corpo.status_inicial(),
          corpo.origem, corpo.id_pessoa, corpo.nome.strip(), corpo.telefone,
          corpo.objetivo, corpo.observacao_cliente, corpo.observacao_interna, id_usuario,
-         escolhida["minutos"] if escolhida else None, escolhida["nome"] if escolhida else None),
+         escolhida["minutos"] if escolhida else None, escolhida["nome"] if escolhida else None,
+         corpo.id_salao),
     )
     id_reserva = cur.fetchone()["id"]
     for id_mesa in onde:
@@ -820,6 +857,7 @@ def agenda(cur, id_unidade: int, dia: date) -> dict:
         """SELECT r.id, r.hora, r.pessoas, r.status, r.origem, r.nome, r.telefone,
                   r.objetivo, r.observacao_cliente, r.observacao_interna, r.id_pessoa,
                   r.permanencia_min, r.duracao,
+                  (SELECT nome FROM saloes WHERE id = r.id_salao_preferido) AS salao_preferido,
                   -- 🔑 O que o cliente respondeu ao lembrete do WhatsApp (099).
                   r.presenca, r.presenca_em,
                   coalesce(

@@ -50,6 +50,8 @@ export type Salao = {
   dias_semana: number[];
   /** Falso = a recepção usa, mas o site não oferece as mesas deste salão. */
   aceita_site: boolean;
+  /** 211: o que o cliente lê ao escolher o salão no app ("ao ar livre, aceita pet"). */
+  observacao?: string | null;
   mesas: number;
   lugares: number;
 };
@@ -119,7 +121,7 @@ export const criarSalao = (nome: string, ordem: number) =>
 
 export const mudarSalao = (
   id: number,
-  corpo: { nome?: string; ativo?: boolean; dias_semana?: number[]; aceita_site?: boolean },
+  corpo: { nome?: string; ativo?: boolean; dias_semana?: number[]; aceita_site?: boolean; observacao?: string | null },
 ) =>
   api.put<Recado>(`/reservas/saloes/${id}`, corpo);
 

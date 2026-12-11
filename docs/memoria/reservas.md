@@ -1859,3 +1859,22 @@ protótipo "Visita 2h / Evento especial até 4h").
   sempre. Tela: bloco "Tempo de permanência" no Alterar (`agenda/trocar-tempo.tsx`, opções de
   `GET /reservas/duracoes` com `reservas.ver` + "Outro tempo"); a disponibilidade do balcão aceita `&minutos=`.
   `smoke_reserva_duracoes` seção 8 (23 no total).
+
+## Preferência de salão no app (migração 211, 11/12/2026, 1.3.103)
+
+🔑 Pedido do dono: *"no cadastro de salão, além do nome, tem uma observação no salão. no app de reserva, ter a opção
+de preferência de salão, que lista o salão e sua observação. não sendo obrigatório. quando lotado em reservas, não
+lista para seleção."*
+
+- `saloes.observacao` (160, editada em Salão ▸ dados do salão, `#salao-observacao`) e `reservas.id_salao_preferido`
+  (FK, ON DELETE SET NULL).
+- 🔑 **Preferência é restrição**: com `id_salao`, a mesa sai SÓ daquele salão (`criar` filtra `_mesas_vivas`, que
+  agora traz `id_salao`) — preferência que a casa ignorasse seria promessa vazia. Sem ela, tudo como antes.
+- `disponibilidade(..., id_salao=)` devolve `saloes` (todos do dia, cada um com `horarios_livres`, calculado sobre
+  TODAS as mesas antes do filtro) e, filtrando, os horários só do salão. ⚠️ O cálculo devolve o salão lotado com a
+  lista vazia; quem o tira é `/publico/{loja}/horarios`, que também aplica o corte de antecedência do site.
+- Site: `#bloco-salao` (`montarSaloes`, "Sem preferência" + os salões, só com 2+ livres); `&salao=` nos horários e
+  `id_salao` no POST; o salão escolhido que lotou (outro dia, mais gente) volta para "sem preferência" sozinho.
+- ⚠️ Remarcar (balcão) NÃO respeita a preferência: realoca em todos os salões — a casa decide. A agenda mostra
+  "Preferiu: salão X" no detalhe.
+- Cobertura: `smoke_reserva_duracoes` seção 9 (29 no total).

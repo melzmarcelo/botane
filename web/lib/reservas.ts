@@ -14,6 +14,8 @@ export type Reserva = {
   sai_por_volta: string | null;
   /** 210: a opção de tempo escolhida ("Evento especial"); nula nas reservas antigas. */
   duracao?: string | null;
+  /** 211: o salão que o cliente pediu no app. */
+  salao_preferido?: string | null;
   pessoas: number;
   status: string;
   origem: string;

@@ -362,8 +362,9 @@ export default function SalaoDaCasa() {
         >
           {podeEditar && (
             <DadosDoSalaoAberto
-              key={`salao-${aberto.id}-${aberto.nome}-${aberto.dias_semana.join("")}-${aberto.aceita_site}`}
+              key={`salao-${aberto.id}-${aberto.nome}-${aberto.dias_semana.join("")}-${aberto.aceita_site}-${aberto.observacao ?? ""}`}
               nome={aberto.nome}
+              observacao={aberto.observacao ?? ""}
               ativo={aberto.ativo}
               dias={aberto.dias_semana}
               aceitaSite={aberto.aceita_site}
@@ -622,6 +623,7 @@ export default function SalaoDaCasa() {
  */
 function DadosDoSalaoAberto({
   nome,
+  observacao,
   ativo,
   dias,
   aceitaSite,
@@ -632,22 +634,25 @@ function DadosDoSalaoAberto({
   aoExcluir,
 }: {
   nome: string;
+  observacao: string;
   ativo: boolean;
   dias: number[];
   aceitaSite: boolean;
   temMesas: boolean;
   ocupado: boolean;
-  aoSalvar: (corpo: { nome?: string; dias_semana?: number[]; aceita_site?: boolean }) => void;
+  aoSalvar: (corpo: { nome?: string; dias_semana?: number[]; aceita_site?: boolean; observacao?: string | null }) => void;
   aoLigar: (ativo: boolean) => void;
   aoExcluir: () => void;
 }) {
   const [texto, setTexto] = useState(nome);
   const [marcados, setMarcados] = useState<number[]>(dias);
   const [site, setSite] = useState(aceitaSite);
+  const [obs, setObs] = useState(observacao);
   const nomeMudou = texto.trim() !== nome && texto.trim().length > 0;
   const diasMudaram = [...marcados].sort().join() !== [...dias].sort().join();
   const siteMudou = site !== aceitaSite;
-  const mudou = nomeMudou || diasMudaram || siteMudou;
+  const obsMudou = obs.trim() !== observacao.trim();
+  const mudou = nomeMudou || diasMudaram || siteMudou || obsMudou;
 
   function salvar() {
     if (!mudou || !texto.trim()) return;
@@ -655,6 +660,7 @@ function DadosDoSalaoAberto({
       ...(nomeMudou ? { nome: texto.trim() } : {}),
       ...(diasMudaram ? { dias_semana: [...marcados].sort() } : {}),
       ...(siteMudou ? { aceita_site: site } : {}),
+      ...(obsMudou ? { observacao: obs.trim() || null } : {}),
     });
   }
 
@@ -668,6 +674,21 @@ function DadosDoSalaoAberto({
             value={texto}
             maxLength={60}
             onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") salvar();
+            }}
+          />
+        </Campo>
+        {/* 🔑 (11/12/2026, pedido do dono) A observação aparece para o cliente na preferência de salão do app. */}
+        <Campo rotulo="Observação (o cliente vê no app)" className="min-w-[260px] flex-[2]">
+          <input
+            className="campo"
+            id="salao-observacao"
+            aria-label={`observação do salão ${nome}`}
+            placeholder="Ex.: ao ar livre, aceita pet"
+            value={obs}
+            maxLength={160}
+            onChange={(e) => setObs(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") salvar();
             }}
@@ -735,7 +756,7 @@ function DadosDoSalaoAberto({
               Salvar salão
             </button>
             <button className="link-acao"
-                    onClick={() => { setTexto(nome); setMarcados(dias); setSite(aceitaSite); }}>
+                    onClick={() => { setTexto(nome); setMarcados(dias); setSite(aceitaSite); setObs(observacao); }}>
               desfazer
             </button>
             <span className="text-[12.5px] text-alerta">alterações não salvas</span>

@@ -83,6 +83,7 @@ export default function DetalheDaReserva({
         ))}
         {linha("Pessoas", <span className="mono">{r.pessoas}</span>)}
         {linha("Mesa", r.mesas ? <span className="mono">{r.mesas}</span> : "—")}
+        {r.salao_preferido && linha("Preferiu", `salão ${r.salao_preferido}`)}
         {linha("Telefone", r.telefone && <span className="mono">{r.telefone}</span>)}
         {linha("Ocasião", r.objetivo)}
         {linha("Do cliente", r.observacao_cliente)}
