@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAviso } from "@/components/aviso-flutuante";
 import Icone from "@/components/icone";
 import { api } from "@/lib/api";
-import { gravarAtalhos, MAX_ATALHOS, useAtalhos } from "@/lib/atalhos-inicio";
+import { gravarAtalhos, MAX_ATALHOS, nomeCompletoDaTela, useAtalhos } from "@/lib/atalhos-inicio";
 import { abrirBuscaDeTelas } from "@/lib/eventos";
 import { useSessao } from "@/lib/sessao";
 
@@ -293,7 +293,7 @@ function EstrelaDaTela({ caminho }: { caminho: string }) {
     setGravando(true);
     try {
       await gravarAtalhos(favorita ? visiveis.filter((h) => h !== tela.href) : [...visiveis, tela.href]);
-      aviso.sucesso(favorita ? `"${tela.nome}" saiu dos atalhos do Início.` : `"${tela.nome}" está nos atalhos do Início.`);
+      aviso.sucesso(favorita ? `"${nomeCompletoDaTela(tela)}" saiu dos atalhos do Início.` : `"${nomeCompletoDaTela(tela)}" está nos atalhos do Início.`);
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Falha ao gravar o atalho");
     } finally {

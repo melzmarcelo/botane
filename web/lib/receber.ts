@@ -27,6 +27,8 @@ export type LinhaEmAberto = {
   id_pessoa: number;
   pessoa: string;
   cupom_base: string | null;
+  /** 212: a chave Pix do cadastro — preenche o lote gerado com forma Pix. */
+  chave_pix: string | null;
   cupons: number;
   itens: number;
   total_cheio: number;
@@ -65,6 +67,9 @@ export type Lote = {
   observacao: string | null;
   recebido_em: string | null;
   forma_pagamento: FormaPagamento | null;
+  /** 212: a forma combinada na geração (sugere a da baixa) e, com Pix, a chave. */
+  forma_prevista: FormaPagamento | null;
+  chave_pix: string | null;
   baixado_em: string | null;
   baixou: string | null;
   observacao_baixa: string | null;
@@ -111,6 +116,8 @@ export const gerarLotes = (corpo: {
   ids_pessoa?: number[] | null;
   ids_venda?: number[] | null;
   observacao?: string | null;
+  forma_prevista?: FormaPagamento | null;
+  chave_pix?: string | null;
 }) => api.post<Gerados>("/receber/lotes", corpo);
 
 export const receberLote = (id: number, corpo: {

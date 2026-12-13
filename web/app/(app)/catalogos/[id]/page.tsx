@@ -80,7 +80,7 @@ export default function EditorDoCatalogo() {
     <div className="flex flex-col gap-5">
       {/* 🔑 05/12/2026 (dono): o voltar fica à ESQUERDA, como nas outras telas (era um botão à direita). */}
       {/* ⚠️ Link direto, e não o `Voltar` (history.back): as abas vão na URL, e o voltar andaria de aba em aba. */}
-      <Link href="/catalogos" className="link-voltar self-start" id="catalogo-voltar">Catálogos</Link>
+      <Link href="/catalogos" className="link-voltar self-start" id="catalogo-voltar">Volta para Catálogos</Link>
       <CabecalhoTela
         caminho="Catálogos"
         titulo={capa.nome}

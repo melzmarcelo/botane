@@ -627,8 +627,20 @@ protótipo navegável (artifact `https://claude.ai/artifact/Jvq2Pku1vEjUVy8DQxeQ
   `lib/atalhos-inicio.ts` (estado único: estrela e quadro mudam juntos; preso ao id do usuário).
   Sem escolha salva valem os 4 primeiros de `PADRAO_ATALHOS` que a pessoa pode abrir.
   ⚠️ **Não voltou ao MENU** — a seção abaixo continua valendo. O quadro aparece mesmo vazio (é onde
-  fica o "Personalizar"). Nome repetido ("Painel" de Vendas e de Estoque) leva o grupo embaixo.
-  Cobertura: `verificar-atalhos-inicio.mjs` (16).
+  fica o "Personalizar").
+  🔑 **Nome completo** (13/12/2026, dono: *"No atalho fica Emissão, emissão de que?"*): TODO atalho leva o
+  subgrupo (ou o grupo) numa linha pequena em cima — "Vales ›" / "Emissão" — por `contextoDaTela` /
+  `nomeCompletoDaTela` (`lib/atalhos-inicio.ts`); a ordem na janela e o aviso da estrela usam o nome inteiro.
+  Antes só o nome repetido levava o grupo. ⚠️ Numa linha só, "Compras › Notas de entrada" quebrava no "›".
+  Cobertura: `verificar-atalhos-inicio.mjs` (18).
+
+- 🔑 **Voltar verde, "← Volta para (tela)"** (13/12/2026, dono: *"Os botões de Voltar estão pouco nítidos para
+  quem não conhece de primeira, podemos colocar eles verdes no padrão escrito <-- Volta para (Tela anterior)"*).
+  `.link-voltar` (globals.css): borda e texto da erva sobre o verde-claro, cheio só no hover — ⚠️ verde CHEIO é
+  do botão principal. `components/voltar.tsx` escreve o "Volta para" sozinho: as telas passam só o NOME da tela
+  de destino (ele tira a seta e põe maiúscula — havia "pessoas", "← Inventário"). O link direto do catálogo e o
+  voltar das Tarefas (alvo de 44px) seguem o mesmo padrão. ⚠️ O nome é o do `href` de reserva; quem veio por
+  outro caminho volta pelo histórico, para onde veio.
 
 - 🔑 **Os atalhos fixados SAÍRAM do menu** (05/10/2026, pedido do dono: *"retira os meus
   atalhos do menu"* — confirmado: o recurso inteiro, para todos). Foram embora a seção "Seus

@@ -18,17 +18,19 @@ export function TelaTarefa({ titulo, voltar = "/tarefas", aoVoltar, rodape, chil
   rodape?: ReactNode;
   children: ReactNode;
 }) {
-  const classe = "btn btn-terciario -ml-3 self-start";
+  // 🔑 13/12/2026 (pedido do dono): o voltar verde, "← Volta para (tela)", como no resto do sistema.
+  // ⚠️ Mais alto que o das outras telas: aqui é dedo no celular, alvo de 44px.
+  const classe = "link-voltar mb-2 min-h-[44px] self-start";
   return (
     // ⚠️ A folga de baixo é a do rodapé fixo: sem ela, o último item fica atrás do botão.
     <div className={`mx-auto flex w-full max-w-[640px] flex-col gap-4 ${rodape ? "pb-32" : ""}`}>
       <header className="flex flex-col">
         {aoVoltar ? (
-          <button type="button" className={classe} id="tarefa-voltar" onClick={aoVoltar}>← Voltar</button>
+          <button type="button" className={classe} id="tarefa-voltar" onClick={aoVoltar}>Volta para a tela anterior</button>
         ) : (
           <Link href={voltar} className={classe} id="tarefa-voltar">
             {/* ⚠️ Diz para onde vai de verdade: na contagem, volta para a lista de contagens. */}
-            ← {voltar === "/tarefas" ? "Tarefas" : "Voltar"}
+            Volta para {voltar === "/tarefas" ? "Tarefas" : voltar === "/tarefas/contar" ? "Contagens" : "a tela anterior"}
           </Link>
         )}
         <h1 className="text-[26px] font-extrabold first-letter:uppercase leading-tight tracking-[-0.02em]">{titulo}</h1>

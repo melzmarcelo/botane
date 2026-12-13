@@ -10,10 +10,11 @@ import ExplicaTela from "@/components/explica-tela";
 import { Aviso, Campo, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import { reais } from "@/lib/cadastros";
 import { hoje } from "@/lib/datas";
-import { emAberto, gerarLotes, type EmAberto } from "@/lib/receber";
+import { emAberto, gerarLotes, type EmAberto, type FormaPagamento } from "@/lib/receber";
 import { useSessao } from "@/lib/sessao";
 import { dataBr } from "../vendas/tipos";
 import DocumentosDaPessoa from "./documentos";
+import FormaPrevista from "./forma-prevista";
 import ListaDeLotes from "./lotes";
 import { plural } from "@/lib/numeros";
 
@@ -39,7 +40,10 @@ export default function PaginaContasAReceber() {
   const [marcadas, setMarcadas] = useState<Set<number>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const [aberta, setAberta] = useState<{ id: number; nome: string } | null>(null);
+  const [aberta, setAberta] = useState<{ id: number; nome: string; chave_pix: string | null } | null>(null);
+  // 🔑 212: a forma combinada e, com Pix, a chave (a do cadastro, quando é UMA pessoa).
+  const [forma, setForma] = useState<FormaPagamento | "">("");
+  const [chavePix, setChavePix] = useState("");
   // Muda a cada lote gerado, para a lista de lotes recarregar.
   const [versao, setVersao] = useState(0);
   const [busca, setBusca] = useState("");
@@ -86,6 +90,8 @@ export default function PaginaContasAReceber() {
         ate: corte,
         de: de || null,
         ids_pessoa: alvo.map((l) => l.id_pessoa),
+        forma_prevista: forma || null,
+        chave_pix: forma === "PIX" && alvo.length === 1 ? chavePix.trim() || null : null,
       });
       aviso.sucesso(r.message);
       setConfirmando(false);
@@ -181,7 +187,10 @@ export default function PaginaContasAReceber() {
                   id="receber-gerar"
                   className="btn btn-primario"
                   disabled={!alvo.length || ocupado}
-                  onClick={() => setConfirmando(true)}
+                  onClick={() => {
+                    setChavePix(alvo.length === 1 ? alvo[0].chave_pix ?? "" : "");
+                    setConfirmando(true);
+                  }}
                 >
                   {marcadas.size ? `Gerar ${plural(alvo.length, "lote", "lotes")}`
                     : termo ? `Gerar lotes dos ${alvo.length} da busca` : "Gerar lotes de todos"}
@@ -250,7 +259,7 @@ export default function PaginaContasAReceber() {
                         <button
                           className="link-acao"
                           data-documentos={l.id_pessoa}
-                          onClick={() => setAberta({ id: l.id_pessoa, nome: l.pessoa })}
+                          onClick={() => setAberta({ id: l.id_pessoa, nome: l.pessoa, chave_pix: l.chave_pix })}
                         >
                           documentos
                         </button>
@@ -267,6 +276,7 @@ export default function PaginaContasAReceber() {
       {aberta && (
         <DocumentosDaPessoa
           pessoa={aberta}
+          formas={dados?.formas}
           de={de}
           ate={corte}
           gerir={gerir}
@@ -300,6 +310,10 @@ export default function PaginaContasAReceber() {
             estar <b>em cobrança</b> e não aceitam mais itens nem cancelamento até a baixa (ou
             até saírem do lote).
           </p>
+          <div className="mt-4">
+            <FormaPrevista formas={dados?.formas} forma={forma} chave={chavePix} umaPessoa={alvo.length === 1}
+                           aoMudarForma={setForma} aoMudarChave={setChavePix} />
+          </div>
         </Confirmacao>
       )}
     </div>

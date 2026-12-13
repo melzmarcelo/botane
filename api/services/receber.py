@@ -72,6 +72,7 @@ def em_aberto(cur, id_unidade: int, de: date | None = None, ate: date | None = N
                  GROUP BY v.id)
             SELECT f.id AS id_pessoa, f.nome AS pessoa,
                    f.cupom_base, f.cupom_desconto_pct,
+                   nullif(trim(f.chave_pix), '') AS chave_pix,  -- 212: preenche o lote com Pix
                    count(*) AS cupons,
                    sum(c.itens) AS itens,
                    sum(c.cheio) AS total_cheio,
@@ -80,7 +81,7 @@ def em_aberto(cur, id_unidade: int, de: date | None = None, ate: date | None = N
                    min(c.data) AS desde, max(c.data) AS ate
               FROM cupom c
               JOIN fornecedores f ON f.id = c.id_pessoa
-             GROUP BY f.id, f.nome, f.cupom_base, f.cupom_desconto_pct
+             GROUP BY f.id, f.nome, f.cupom_base, f.cupom_desconto_pct, f.chave_pix
              ORDER BY sum(c.itens_total - c.desconto) DESC, f.nome""",
         (id_unidade, *ps, ids, ids),
     )
@@ -132,7 +133,8 @@ def _recalcular(cur, id_lote: int) -> dict:
 
 def gerar(cur, id_unidade: int, id_usuario: int | None, ate: date,
           ids_pessoa: list[int] | None = None, de: date | None = None,
-          ids_venda: list[int] | None = None, observacao: str | None = None) -> list[dict]:
+          ids_venda: list[int] | None = None, observacao: str | None = None,
+          forma_prevista: str | None = None, chave_pix: str | None = None) -> list[dict]:
     """Gera os lotes: um por pessoa, com o que ela tem em aberto até `ate`.
 
     🔑 **Sem pessoas, são TODAS as que têm algo em aberto** no recorte — é o
@@ -143,15 +145,22 @@ def gerar(cur, id_unidade: int, id_usuario: int | None, ate: date,
     só pega linha com `id_consumo_lote IS NULL`, e dois cliques simultâneos
     disputam a mesma linha — o segundo, depois do primeiro, não acha nada. Lote
     que ficou sem documento é apagado antes de sair daqui.
+    🔑 212: `forma_prevista` vale para todos os lotes; com Pix e sem `chave_pix` digitada, cada
+    lote leva a chave do cadastro da sua pessoa (a digitada só faz sentido com UMA pessoa).
     """
     pessoas = [l["id_pessoa"] for l in em_aberto(cur, id_unidade, de, ate, ids_pessoa)]
     criados: list[dict] = []
     for id_pessoa in pessoas:
         cur.execute(
             """INSERT INTO consumo_lotes (id_unidade, id_pessoa, ate, id_usuario_criou,
-                                          observacao)
-               VALUES (%s, %s, %s, %s, %s) RETURNING id""",
-            (id_unidade, id_pessoa, ate, id_usuario, observacao),
+                                          observacao, forma_prevista, chave_pix)
+               VALUES (%s, %s, %s, %s, %s, %s,
+                       CASE WHEN %s::text = 'PIX'
+                            THEN coalesce(%s, (SELECT nullif(trim(chave_pix), '')
+                                                 FROM fornecedores WHERE id = %s)) END)
+               RETURNING id""",
+            (id_unidade, id_pessoa, ate, id_usuario, observacao, forma_prevista,
+             forma_prevista, chave_pix, id_pessoa),
         )
         id_lote = cur.fetchone()["id"]
         cur.execute(
@@ -279,7 +288,7 @@ _LOTE = """
     SELECT l.id, l.id_pessoa, f.nome AS pessoa, l.ate, l.desde, l.status,
            l.cupons, l.itens, l.total_cheio, l.desconto, l.total,
            l.criado_em, uc.nome AS criou, l.observacao,
-           l.recebido_em, l.forma_pagamento, l.baixado_em, ub.nome AS baixou,
+           l.recebido_em, l.forma_pagamento, l.forma_prevista, l.chave_pix, l.baixado_em, ub.nome AS baixou,
            l.observacao_baixa, l.cancelado_em, l.id_consumo_periodo,
            (SELECT count(*) FROM financeiro_anexos fa
              WHERE fa.origem = 'RECEBER' AND fa.id_registro = l.id) AS anexos

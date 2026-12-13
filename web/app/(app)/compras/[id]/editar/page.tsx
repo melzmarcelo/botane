@@ -89,7 +89,7 @@ export default function PaginaCorrigirNota() {
     <div className="flex flex-col gap-6">
       <header>
         <Voltar href={`/compras/${id}`}>
-          NF
+          a nota {editando?.numero ?? ""}
         </Voltar>
         <h1 className="mt-1 text-[24px] font-bold tracking-tight sm:text-[30px]">
           Corrigir a nota {editando?.numero ?? ""}

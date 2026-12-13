@@ -1362,3 +1362,6 @@ Exemplo: Ter - Sáb, das 9 às 18."*
 - ⚠️ A venda depois da última hora só entra na primeira busca do próximo dia marcado: quem quer o fechamento
   no mesmo dia põe o "até" uma hora depois de fechar.
 - Cobertura: `smoke_agenda_janela.py` (20) e `verificar-sino-e-janela.mjs` seção 2.
+
+- ➡️ **Contas a receber: forma combinada e chave Pix na geração do lote** (1.3.105, migração 212, 13/12/2026) —
+  regra em `financeiro.md`. `consumo_lotes.forma_prevista` é separada de `forma_pagamento` (a da baixa).

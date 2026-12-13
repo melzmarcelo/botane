@@ -77,6 +77,11 @@ try {
   checar("o quadro mostra as 10 escolhidas, na ordem", JSON.stringify(salvos) === JSON.stringify(esperado), { salvos, esperado });
   const { dados: noServidor } = await api("GET", `/preferencias/${CHAVE}`, undefined, token);
   checar("a escolha fica no servidor", JSON.stringify(noServidor.valor?.telas) === JSON.stringify(esperado));
+  // 🔑 13/12/2026 (dono): "No atalho fica Emissão, emissão de que?" — o atalho leva o nome completo.
+  const textos = await p.$$eval("#inicio-atalhos [data-atalho]", (l) => l.map((a) => a.textContent.replace(/\s+/g, " ").trim()));
+  checar("nenhum atalho com o nome sozinho (Painel, Cadastro, Configuração…)",
+    !textos.some((t) => ["Painel", "Cadastro", "Configuração", "Emissão", "Solicitação"].includes(t)), textos);
+  checar("o atalho leva o grupo na frente (ex.: Compras › Painel)", textos.some((t) => t.includes("›")), textos);
 
   console.log("\n3. a estrela no topo de cada tela");
   await p.goto(WEB + padrao[0], { waitUntil: "networkidle2", timeout: 120000 });

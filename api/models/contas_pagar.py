@@ -38,6 +38,16 @@ class _ContaBase(_Quem):
     vencimento: date
     valor: Decimal = Valor
     observacao: str | None = Field(default=None, max_length=300)
+    # 🔑 212 (13/12/2026): a forma já no lançamento; com Pix, a chave DESTA conta (começa com a do
+    # cadastro da pessoa e pode ser trocada sem mexer nele). Fora do Pix, a chave é descartada.
+    forma: Forma | None = None
+    chave_pix: str | None = Field(default=None, max_length=140)
+
+    @model_validator(mode="after")
+    def _chave_so_no_pix(self):
+        chave = (self.chave_pix or "").strip()
+        self.chave_pix = chave if self.forma == "PIX" and chave else None
+        return self
 
 
 class ContaCreate(_ContaBase):

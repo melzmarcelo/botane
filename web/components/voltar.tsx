@@ -29,12 +29,15 @@ export default function Voltar({
   href,
   children,
   className = "",
+  id,
 }: {
   /** Para onde ir quando não há histórico desta sessão. */
   href: string;
+  /** O NOME da tela de destino ("Pessoas"); o "Volta para" o componente põe. */
   children: React.ReactNode;
   /** Classes de LAYOUT do lugar onde ele está (`self-start`, por exemplo). */
   className?: string;
+  id?: string;
 }) {
   const router = useRouter();
   // ⚠️ Decidido num efeito, não no render: `history.length` só existe no
@@ -48,6 +51,7 @@ export default function Voltar({
   return (
     <Link
       href={href}
+      id={id}
       className={`link-voltar ${className}`.trim()}
       onClick={(e) => {
         // Ctrl/Cmd/meio: quem pede uma aba nova quer o ENDEREÇO, não o
@@ -58,7 +62,19 @@ export default function Voltar({
         router.back();
       }}
     >
-      {children}
+      {/* 🔑 13/12/2026 (pedido do dono): "← Volta para (tela anterior)" — só o nome da tela,
+          cinza, não dizia a quem não conhece que aquilo era o caminho de volta. */}
+      Volta para {nomeDaTela(children)}
     </Link>
   );
+}
+
+/**
+ * O nome como as telas o passam ("pessoas", "← Inventário") vira o da tela: sem a seta (o CSS
+ * já põe uma) e com a primeira letra maiúscula, como no menu.
+ */
+function nomeDaTela(n: React.ReactNode): React.ReactNode {
+  if (typeof n !== "string") return n;
+  const t = n.replace(/^\s*←\s*/, "").trim();
+  return t.charAt(0).toLocaleUpperCase("pt-BR") + t.slice(1);
 }

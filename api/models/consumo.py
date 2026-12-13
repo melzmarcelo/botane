@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 FormaPagamento = Literal["PIX", "DINHEIRO", "CARTAO", "TRANSFERENCIA", "FOLHA", "PERMUTA",
                          "OUTRO"]
@@ -21,6 +21,16 @@ class LotesGerar(BaseModel):
     ids_pessoa: list[int] | None = Field(default=None, max_length=500)
     ids_venda: list[int] | None = Field(default=None, max_length=2000)
     observacao: str | None = Field(default=None, max_length=500)
+    # 🔑 212 (13/12/2026): a forma combinada já na geração; com Pix, a chave (começa com a do
+    # cadastro da pessoa e pode ser trocada). Fora do Pix, a chave é descartada.
+    forma_prevista: FormaPagamento | None = None
+    chave_pix: str | None = Field(default=None, max_length=140)
+
+    @model_validator(mode="after")
+    def _chave_so_no_pix(self):
+        chave = (self.chave_pix or "").strip()
+        self.chave_pix = chave if self.forma_prevista == "PIX" and chave else None
+        return self
 
 
 class LoteReceber(BaseModel):

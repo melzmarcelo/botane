@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useAviso } from "@/components/aviso-flutuante";
 import Icone from "@/components/icone";
 import { Modal } from "@/components/ui";
-import { gravarAtalhos, MAX_ATALHOS, type Tela, useAtalhos } from "@/lib/atalhos-inicio";
+import { contextoDaTela, gravarAtalhos, MAX_ATALHOS, nomeCompletoDaTela, type Tela, useAtalhos } from "@/lib/atalhos-inicio";
 
 /**
  * 🔑 **O quadro "Atalhos" do Início = as telas favoritas de quem está usando** (pedido do dono,
@@ -32,12 +32,14 @@ export function Atalhos() {
             <Link key={t.href} href={t.href} data-atalho={t.href}
                   className="btn btn-secundario min-h-[52px] justify-start text-left leading-tight">
               <span className="shrink-0 text-erva"><Icone nome={t.icone} tamanho={18} /></span>
+              {/* 🔑 13/12/2026: o nome completo ("Vales › Emissão"); "Emissão" sozinho não dizia de quê. */}
+              {/* ⚠️ O grupo numa linha pequena em cima: "Compras › Notas de entrada" numa linha só
+                  quebrava no meio do "›" no quadro de duas colunas. */}
               <span className="flex min-w-0 flex-col">
-                <span>{t.nome}</span>
-                {/* "Painel" existe em Vendas e em Estoque: o nome repetido leva o grupo. */}
-                {disponiveis.some((o) => o.nome === t.nome && o.href !== t.href) && (
-                  <span className="text-[12px] font-normal text-suave">{t.grupo}</span>
+                {contextoDaTela(t) && (
+                  <span className="text-[12px] font-normal text-suave">{contextoDaTela(t)} ›</span>
                 )}
+                <span>{t.nome}</span>
               </span>
             </Link>
           ))}
@@ -166,7 +168,7 @@ function JanelaDeAtalhos({ inicial, disponiveis, aoFechar }: {
                 <li key={h} data-atalho-escolhido={h}
                     className="flex items-center gap-2 rounded-lg border border-linha px-2.5 py-1.5 text-[13.5px]">
                   <span className="shrink-0 text-erva"><Icone nome={t.icone} tamanho={15} /></span>
-                  <span className="min-w-0 flex-1 truncate">{t.nome}</span>
+                  <span className="min-w-0 flex-1 truncate">{nomeCompletoDaTela(t)}</span>
                   <button type="button" className="px-1 text-suave hover:text-tinta disabled:opacity-30"
                           aria-label={`Subir ${t.nome}`} disabled={i === 0} onClick={() => mover(i, -1)}>↑</button>
                   <button type="button" className="px-1 text-suave hover:text-tinta disabled:opacity-30"

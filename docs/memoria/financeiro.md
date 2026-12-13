@@ -163,3 +163,22 @@ fluxo; integrar com o financeiro do Omie, se a casa usar.
     arquivo (seria o mesmo arquivo em cada pessoa).
   - Listas trazem `anexos` (contagem): `contas_pagar._COLUNAS` e `receber._LOTE`.
   - Cobertura: `smoke_financeiro_anexos.py`.
+
+- 🔑 **Forma e chave Pix já no lançamento** (1.3.105, migração 212, 13/12/2026, pedido do dono: *"No contas a pagar
+  e receber, adicionar a Forma de pagamento, e qual for pix, habilita um campo para informar a chave, caso a pessoa
+  tenha, preencha deixando alterar."*).
+  - **Pagar**: `contas_pagar.forma` (já existia, gravada no agendar/pagar) agora vem do lançamento/correção;
+    `contas_pagar.chave_pix` é a chave DESTA conta. Leitura: `coalesce(c.chave_pix, f.chave_pix) AS chave_pix`
+    (nula = a do cadastro; as contas antigas seguem assim). O cadastro da pessoa NÃO muda.
+  - O modelo descarta a chave fora do Pix. ⚠️ **Corrigir sem `forma` no corpo mantém forma e chave**
+    (`coalesce`): o conector (`corrigir_conta_a_pagar`) manda a conta sem forma e apagaria a do agendamento.
+    Consequência: pela tela não dá para voltar a "Não informada" depois de escolher uma forma.
+  - `GET /contas-pagar/pessoa/{id}/ultimo` traz `chave_pix` do cadastro (mesmo sem lançamento anterior) — é o
+    que preenche o campo ao escolher a pessoa. Agendar abre com a forma da conta (antes, sempre Pix).
+  - **Receber**: `consumo_lotes.forma_prevista` e `chave_pix`. ⚠️ **Coluna própria, não `forma_pagamento`**:
+    esta é a da BAIXA — o estorno a apaga e o fluxo de caixa filtra PERMUTA/FOLHA por ela. Com várias pessoas,
+    a chave digitada não vale: cada lote copia a do cadastro da sua pessoa (no INSERT). `em_aberto` traz
+    `chave_pix` por pessoa; a baixa já abre com a forma prevista; o documento do lote em cobrança mostra
+    "Forma de pagamento" e "Chave Pix" no quadro de cima. Componente `app/(app)/receber/forma-prevista.tsx`.
+  - Conector: `lancar_conta_a_pagar`/`corrigir_conta_a_pagar` ganharam `forma` e `chave_pix`.
+  - Cobertura: `smoke_contas_pagar.py` seção 1c (71 no total) e `smoke_receber.py` seção 10b (79).

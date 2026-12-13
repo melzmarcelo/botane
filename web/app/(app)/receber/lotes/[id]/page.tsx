@@ -118,7 +118,11 @@ export default function PaginaLote() {
           )}
           {gerir && emCobranca && (
             <>
-              <button id="lote-dar-baixa" className="btn btn-primario" onClick={() => setBaixando(true)}>
+              <button id="lote-dar-baixa" className="btn btn-primario" onClick={() => {
+                // 212: a forma combinada na geração já vem marcada na baixa.
+                if (lote.forma_prevista) setForma(lote.forma_prevista);
+                setBaixando(true);
+              }}>
                 Dar baixa
               </button>
               <button className="btn btn-secundario" onClick={() => setPergunta("cancelar")}>
@@ -161,11 +165,19 @@ export default function PaginaLote() {
               </p>
             </>
           ) : (
-            <p className="text-suave">
-              {lote.status === "CANCELADO"
-                ? "Lote cancelado — os documentos voltaram para em aberto."
-                : "Aguardando o pagamento."}
-            </p>
+            <>
+              <p className="text-suave">
+                {lote.status === "CANCELADO"
+                  ? "Lote cancelado — os documentos voltaram para em aberto."
+                  : "Aguardando o pagamento."}
+              </p>
+              {lote.status === "ABERTO" && lote.forma_prevista && (
+                <p id="lote-forma-prevista" className="mt-1 text-[13px]">
+                  Combinado: <b>{formas[lote.forma_prevista]}</b>
+                  {lote.chave_pix ? <> · chave <span className="mono">{lote.chave_pix}</span></> : null}
+                </p>
+              )}
+            </>
           )}
         </Cartao>
       </div>

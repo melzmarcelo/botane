@@ -474,7 +474,11 @@ FERRAMENTAS: list[Ferramenta] = [
          "funcao": Param("string", "Função (garçom, cozinha), para freelancer.", no_corpo=True),
          "observacao": Param("string", "Observação.", no_corpo=True),
          "parcelas": Param("integer", "Em quantas vezes (1 = à vista).", no_corpo=True,
-                           minimo=1, maximo=60)},
+                           minimo=1, maximo=60),
+         "forma": Param("string", "Forma de pagamento prevista.", no_corpo=True,
+                        enum=["PIX", "TRANSFERENCIA", "BOLETO", "DINHEIRO", "CARTAO", "OUTRO"]),
+         "chave_pix": Param("string", "Chave Pix desta conta (só com forma PIX; sem ela, vale a do "
+                            "cadastro da pessoa).", no_corpo=True)},
         metodo="POST"),
     Ferramenta(
         "corrigir_conta_a_pagar", "Corrigir uma conta a pagar",
@@ -490,7 +494,10 @@ FERRAMENTAS: list[Ferramenta] = [
          "competencia": Param("string", _DATA, obrigatorio=True, no_corpo=True),
          "id_categoria": Param("integer", "Categoria.", no_corpo=True),
          "funcao": Param("string", "Função.", no_corpo=True),
-         "observacao": Param("string", "Observação.", no_corpo=True)},
+         "observacao": Param("string", "Observação.", no_corpo=True),
+         "forma": Param("string", "Forma de pagamento (sem ela, fica a que já estava).", no_corpo=True,
+                        enum=["PIX", "TRANSFERENCIA", "BOLETO", "DINHEIRO", "CARTAO", "OUTRO"]),
+         "chave_pix": Param("string", "Chave Pix desta conta (só com forma PIX).", no_corpo=True)},
         metodo="PUT"),
     Ferramenta(
         "agendar_contas_a_pagar", "Agendar o pagamento de contas",

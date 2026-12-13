@@ -1469,7 +1469,11 @@ def _consumo_pessoa(cur, id_unidade: int, f: dict) -> Saida:
         + ([("Situação", receber_motor.SITUACOES.get(lote["status"], lote["status"]))]
            + ([("Recebido em", lote["recebido_em"].strftime("%d/%m/%Y")),
                ("Forma", receber_motor.FORMAS.get(lote["forma_pagamento"] or "", "—"))]
-              if lote["status"] == "RECEBIDO" else [])
+              if lote["status"] == "RECEBIDO"
+              # 🔑 212: em cobrança, o documento diz como pagar (a forma combinada e a chave Pix).
+              else ([("Forma de pagamento", receber_motor.FORMAS.get(lote["forma_prevista"], lote["forma_prevista"]))]
+                    + ([("Chave Pix", lote["chave_pix"])] if lote.get("chave_pix") else [])
+                    if lote.get("forma_prevista") and lote["status"] == "ABERTO" else []))
            if lote else []),
     )
 

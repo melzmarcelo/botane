@@ -56,6 +56,23 @@ export async function gravarAtalhos(hrefs: string[]) {
 
 export type Tela = ItemMenu & { grupo: string };
 
+/**
+ * 🔑 **O nome COMPLETO da tela, como se chega a ela pelo menu** (pedido do dono, 13/12/2026: *"temos
+ * no menu, Vales > Emissão. No atalho fica Emissão, emissão de que?"*). Fora do menu o nome sozinho
+ * não diz nada — "Painel", "Cadastro", "Configuração" existem em vários grupos. Vai o subgrupo (ou o
+ * grupo) na frente: "Vales › Emissão", "Financeiro › Contas a pagar".
+ * ⚠️ Quando o nome É o do grupo ("CMV" no grupo CMV), não repete.
+ */
+export function contextoDaTela(t: Pick<Tela, "nome" | "grupo" | "subgrupo">): string | null {
+  const contexto = t.subgrupo || t.grupo;
+  return !contexto || contexto === t.nome || contexto === "Início" ? null : contexto;
+}
+
+export function nomeCompletoDaTela(t: Pick<Tela, "nome" | "grupo" | "subgrupo">): string {
+  const contexto = contextoDaTela(t);
+  return contexto ? `${contexto} › ${t.nome}` : t.nome;
+}
+
 /** As telas que esta pessoa pode abrir (sem o Início, que já é onde o quadro mora). */
 export function useTelasDisponiveis(): Tela[] {
   const { eu, pode } = useSessao();

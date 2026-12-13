@@ -34,7 +34,7 @@ _COLUNAS = """
     c.pago_em, c.valor_pago, c.baixado_automaticamente, (c.comprovante IS NOT NULL) AS tem_comprovante,
     (SELECT count(*) FROM financeiro_anexos fa WHERE fa.origem = 'PAGAR' AND fa.id_registro = c.id) AS anexos,
     c.lote, c.criado_em, c.id_conta_fixa, c.parcela, c.parcelas, c.pessoa_nome,
-    coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, f.chave_pix, f.cnpj AS documento,
+    coalesce(f.nome_fantasia, f.nome, c.pessoa_nome) AS pessoa, coalesce(c.chave_pix, f.chave_pix) AS chave_pix, f.cnpj AS documento,
     cat.nome AS categoria, uc.nome AS criado_por_nome, up.nome AS pago_por_nome,
     (c.status IN ('A_PAGAR', 'AGENDADO') AND c.vencimento < %(hoje)s) AS atrasada"""
 
@@ -246,11 +246,12 @@ def lancar(cur, id_unidade: int, id_usuario: int, dados: dict, lote: str | None 
     cur.execute(
         """INSERT INTO contas_pagar (id_unidade, id_pessoa, pessoa_nome, id_categoria, descricao,
                                      funcao, competencia, vencimento, valor, observacao, lote,
-                                     criado_por)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                     criado_por, forma, chave_pix)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (id_unidade, p["id"], p["pessoa_nome"], dados.get("id_categoria"), dados["descricao"].strip(),
          (dados.get("funcao") or "").strip() or None, dados["competencia"], dados["vencimento"],
-         dados["valor"], (dados.get("observacao") or "").strip() or None, lote, id_usuario))
+         dados["valor"], (dados.get("observacao") or "").strip() or None, lote, id_usuario,
+         dados.get("forma"), dados.get("chave_pix")))
     return {"id": cur.fetchone()["id"], "pessoa": p["nome"]}
 
 
@@ -309,7 +310,14 @@ def ultimo_da_pessoa(cur, id_unidade: int, id_pessoa: int) -> dict | None:
                     WHERE id_unidade = %s AND id_pessoa = %s AND status <> 'CANCELADO'
                     ORDER BY competencia DESC, id DESC LIMIT 1""", (id_unidade, id_pessoa))
     r = cur.fetchone()
-    return {"valor": float(r["valor"]), "funcao": r["funcao"], "id_categoria": r["id_categoria"]} if r else None
+    # 🔑 212: a chave Pix do cadastro vem junto (preenche o campo ao lançar), mesmo sem lançamento antes.
+    cur.execute("SELECT chave_pix FROM fornecedores WHERE id = %s", (id_pessoa,))
+    f = cur.fetchone()
+    chave = (f["chave_pix"] if f else None) or None
+    if not r:
+        return {"chave_pix": chave} if chave else None
+    return {"valor": float(r["valor"]), "funcao": r["funcao"], "id_categoria": r["id_categoria"],
+            "chave_pix": chave}
 
 
 def _travar(cur, id_unidade: int, ids: list[int]) -> dict[int, dict]:
@@ -339,10 +347,15 @@ def corrigir(cur, id_unidade: int, id_conta: int, dados: dict) -> dict:
     cur.execute(
         """UPDATE contas_pagar SET id_pessoa = %s, pessoa_nome = %s, id_categoria = %s,
                   descricao = %s, funcao = %s, competencia = %s, vencimento = %s, valor = %s,
-                  observacao = %s WHERE id = %s""",
+                  observacao = %s,
+                  -- 212: sem forma no corpo (o conector), ficam a forma e a chave que já estavam.
+                  forma = coalesce(%s, forma),
+                  chave_pix = CASE WHEN %s::text IS NULL THEN chave_pix ELSE %s END
+            WHERE id = %s""",
         (p["id"], p["pessoa_nome"], dados.get("id_categoria"), dados["descricao"].strip(),
          (dados.get("funcao") or "").strip() or None, dados["competencia"], dados["vencimento"],
-         dados["valor"], (dados.get("observacao") or "").strip() or None, id_conta))
+         dados["valor"], (dados.get("observacao") or "").strip() or None,
+         dados.get("forma"), dados.get("forma"), dados.get("chave_pix"), id_conta))
     return {"antes": {k: str(c[k]) for k in ("id_pessoa", "pessoa_nome", "valor", "vencimento",
                                              "descricao")}}
 

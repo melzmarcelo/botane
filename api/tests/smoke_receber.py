@@ -344,6 +344,28 @@ for l in g.get("lotes") or []:
     chamar("POST", f"/receber/lotes/{l['id']}/cancelar", None, token=token)
 
 
+print("\n10b. forma combinada e chave Pix ja na geracao (212)")
+st, g = _gerar({"ate": "2026-09-30", "ids_pessoa": [EU], "ids_venda": [EU3],
+                "forma_prevista": "PIX", "chave_pix": " cobra@casa.pix "})
+checar("gera com Pix e chave", st == 201, (st, g))
+id_fp = (g.get("lotes") or [{}])[0].get("id")
+st, det = chamar("GET", f"/receber/lotes/{id_fp}", token=token)
+checar("o lote guarda a forma prevista e a chave, sem tocar na forma da BAIXA",
+       det["lote"]["forma_prevista"] == "PIX" and det["lote"]["chave_pix"] == "cobra@casa.pix"
+       and det["lote"]["forma_pagamento"] is None, det.get("lote"))
+chamar("POST", f"/receber/lotes/{id_fp}/cancelar", None, token=token)
+st, g = _gerar({"ate": "2026-09-30", "ids_pessoa": [EU], "ids_venda": [EU3],
+                "forma_prevista": "DINHEIRO", "chave_pix": "nao@vale.pix"})
+id_fd = (g.get("lotes") or [{}])[0].get("id")
+st, det = chamar("GET", f"/receber/lotes/{id_fd}", token=token)
+checar("fora do Pix a chave e descartada",
+       det["lote"]["forma_prevista"] == "DINHEIRO" and det["lote"]["chave_pix"] is None, det.get("lote"))
+chamar("POST", f"/receber/lotes/{id_fd}/cancelar", None, token=token)
+st, ab = chamar("GET", "/receber/em-aberto", token=token)
+checar("o em aberto traz a chave_pix de cada pessoa (preenche o campo)",
+       st == 200 and all("chave_pix" in l for l in ab.get("linhas") or []), (st, ab.get("linhas", [])[:1]))
+
+
 print("\n11. dois cliques ao MESMO tempo nao cobram o mesmo documento duas vezes")
 # 🔑 Quem garante e o UPDATE (`id_consumo_lote IS NULL`), nao uma checagem antes.
 respostas: list = []

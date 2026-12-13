@@ -122,7 +122,8 @@ def gerar_lotes(body: LotesGerar, ctx: Contexto = Depends(_gerir)) -> dict:
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
         criados = motor.gerar(cur, id_unidade, ctx.id_usuario, body.ate, body.ids_pessoa,
-                              body.de, body.ids_venda, body.observacao)
+                              body.de, body.ids_venda, body.observacao,
+                              body.forma_prevista, body.chave_pix)
         if not criados:
             raise HTTPException(status_code=409,
                                 detail="Não há documento em aberto nesse recorte — nenhum "

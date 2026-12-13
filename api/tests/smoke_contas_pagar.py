@@ -188,6 +188,38 @@ _do_1b = [x for x in criadas if x != a["id"]]
 s, r = chamar("POST", "/contas-pagar/cancelar", {"ids": _do_1b}, token=token)
 checar("(as contas do 1b saem do caminho: canceladas)", s == 200, (s, r))
 
+print("1c. forma e chave Pix já no lançamento (212)")
+s, u0 = chamar("GET", f"/contas-pagar/pessoa/{pessoas[0]}/ultimo", token=token)
+checar("o último da pessoa traz a chave Pix do cadastro (preenche o campo)",
+       u0.get("chave_pix") == f"freela0@{marca}.pix", u0)
+s, fp = chamar("POST", "/contas-pagar", {**base, "forma": "PIX", "chave_pix": "  outra@chave.pix "},
+               token=token)
+checar("lança com Pix e uma chave trocada", s == 201, (s, fp))
+criadas.append(fp["id"])
+c_fp = conta(fp["id"])
+checar("grava a forma e a chave DESTA conta, sem espaços",
+       c_fp["forma"] == "PIX" and c_fp["chave_pix"] == "outra@chave.pix", c_fp)
+s, f_cad = chamar("GET", f"/fornecedores/{pessoas[0]}", token=token)
+checar("o cadastro da pessoa NÃO muda", f_cad.get("chave_pix") == f"freela0@{marca}.pix", f_cad)
+s, lst = chamar("GET", f"/contas-pagar?busca={marca}", token=token)
+na_lista = next((x for x in lst.get("itens", []) if x["id"] == fp["id"]), {})
+checar("a lista mostra a chave da conta (é a que vai para o Pagar)",
+       na_lista.get("chave_pix") == "outra@chave.pix" and na_lista.get("forma") == "PIX", na_lista)
+s, fb = chamar("POST", "/contas-pagar", {**base, "forma": "BOLETO", "chave_pix": "nao@vale.pix"}, token=token)
+criadas.append(fb["id"])
+checar("fora do Pix a chave é descartada", s == 201 and conta(fb["id"])["chave_pix"] is None
+       and conta(fb["id"])["forma"] == "BOLETO", conta(fb["id"]))
+s, r = chamar("PUT", f"/contas-pagar/{fp['id']}", {**base, "valor": 151}, token=token)
+checar("corrigir sem forma (o conector) mantém a forma e a chave",
+       s == 200 and conta(fp["id"])["forma"] == "PIX" and conta(fp["id"])["chave_pix"] == "outra@chave.pix",
+       conta(fp["id"]))
+s, r = chamar("PUT", f"/contas-pagar/{fp['id']}", {**base, "forma": "DINHEIRO"}, token=token)
+checar("corrigir para dinheiro limpa a chave",
+       s == 200 and conta(fp["id"])["forma"] == "DINHEIRO" and conta(fp["id"])["chave_pix"] is None,
+       conta(fp["id"]))
+s, r = chamar("POST", "/contas-pagar/cancelar", {"ids": [fp["id"], fb["id"]]}, token=token)
+checar("(as contas do 1c saem do caminho: canceladas)", s == 200, (s, r))
+
 print("2. a equipe do dia")
 s, eq = chamar("POST", "/contas-pagar/equipe", {
     "data": str(hoje), "vencimento": str(hoje + timedelta(days=2)), "id_categoria": freela,

@@ -8,7 +8,8 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
 import { reais } from "@/lib/cadastros";
 import { enviarAnexos } from "@/lib/financeiro-anexos";
-import { documentosEmAberto, gerarLotes } from "@/lib/receber";
+import { documentosEmAberto, gerarLotes, type FormaPagamento, type Formas } from "@/lib/receber";
+import FormaPrevista from "./forma-prevista";
 import type { LinhaDocumento } from "../vendas/por-pessoa/tabelas-documento";
 import { dataBr } from "../vendas/tipos";
 
@@ -22,13 +23,15 @@ import { plural } from "@/lib/numeros";
  */
 export default function DocumentosDaPessoa({
   pessoa,
+  formas,
   de,
   ate,
   gerir,
   aoFechar,
   aoGerar,
 }: {
-  pessoa: { id: number; nome: string };
+  pessoa: { id: number; nome: string; chave_pix: string | null };
+  formas: Formas | undefined;
   de: string;
   ate: string;
   gerir: boolean;
@@ -41,6 +44,9 @@ export default function DocumentosDaPessoa({
   const [marcados, setMarcados] = useState<Set<number>>(new Set());
   const [ocupado, setOcupado] = useState(false);
   const [anexos, setAnexos] = useState<File[]>([]);
+  // 🔑 212: a forma combinada; com Pix, a chave começa com a do cadastro e pode ser trocada.
+  const [forma, setForma] = useState<FormaPagamento | "">("");
+  const [chavePix, setChavePix] = useState(pessoa.chave_pix ?? "");
 
   useEffect(() => {
     let vivo = true;
@@ -77,6 +83,8 @@ export default function DocumentosDaPessoa({
         de: de || null,
         ids_pessoa: [pessoa.id],
         ids_venda: escolhidos.map((d) => d.id_venda),
+        forma_prevista: forma || null,
+        chave_pix: forma === "PIX" ? chavePix.trim() || null : null,
       });
       // 🔑 11/12/2026 (205): os arquivos escolhidos vão para o lote recém-criado.
       if (anexos.length) {
@@ -154,6 +162,10 @@ export default function DocumentosDaPessoa({
               </tbody>
             </table>
           </div>
+          {gerir && (
+            <FormaPrevista formas={formas} forma={forma} chave={chavePix} umaPessoa
+                           aoMudarForma={setForma} aoMudarChave={setChavePix} />
+          )}
           {gerir && (
             <div className="flex flex-col gap-1">
               <span className="text-[13px] font-semibold">Arquivos <span className="font-normal text-suave">(opcional — dá para anexar mais depois, no lote)</span></span>

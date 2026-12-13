@@ -83,6 +83,9 @@ export type NovaConta = {
   competencia: string; vencimento: string; valor: number; observacao: string | null;
   /** Com 2 ou mais, `valor` é o TOTAL e `vencimento` o da primeira parcela (167). */
   parcelas?: number;
+  /** 212: a forma já no lançamento; com Pix, a chave desta conta (fora do Pix a API descarta). */
+  forma?: Forma | null;
+  chave_pix?: string | null;
 };
 
 /** A conta fixa (167): o molde que gera a conta de cada mês. */
@@ -151,7 +154,7 @@ export const criarCategoria = (nome: string) => api.post<Msg>("/contas-pagar/cat
 export const alterarCategoria = (id: number, nome: string, ativo: boolean) =>
   api.put<Msg>(`/contas-pagar/categorias/${id}`, { nome, ativo });
 export const ultimoDaPessoa = (id: number) =>
-  api.get<{ valor?: number; funcao?: string | null; id_categoria?: number | null }>(
+  api.get<{ valor?: number; funcao?: string | null; id_categoria?: number | null; chave_pix?: string | null }>(
     `/contas-pagar/pessoa/${id}/ultimo`);
 /** Uma conta devolve `id`; parcelada devolve `ids` (uma por parcela). */
 export const lancarConta = (c: NovaConta) => api.post<Msg & { id?: number; ids?: number[] }>("/contas-pagar", c);

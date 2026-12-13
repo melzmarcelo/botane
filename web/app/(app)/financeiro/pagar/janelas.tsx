@@ -79,6 +79,10 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
   const [vencimento, setVencimento] = useState(conta?.vencimento ?? hojeIso());
   const [valor, setValor] = useState(paraCampo(conta?.valor));
   const [obs, setObs] = useState(conta?.observacao ?? "");
+  // 🔑 212 (13/12/2026): a forma já no lançamento; com Pix, a chave começa com a do cadastro da
+  // pessoa e pode ser trocada (vale só para esta conta, o cadastro não muda).
+  const [forma, setForma] = useState<Forma | "">((conta?.forma as Forma) ?? "");
+  const [chavePix, setChavePix] = useState(conta?.chave_pix ?? "");
   // 🔑 Parcelar (etapa 3, 167): só ao lançar. Com 2 ou mais, o valor é o TOTAL da compra.
   const [parcelas, setParcelas] = useState("1");
   // 🔑 11/12/2026 (205): arquivos já na criação; vão depois que a conta (ou as parcelas) tiver id.
@@ -95,9 +99,11 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
 
   async function escolherPessoa(id: number, rotulo: string) {
     setPessoa({ id, rotulo });
-    if (conta) return;
     // O último lançamento da pessoa preenche valor, função e categoria — a diária de sempre.
     const u = await ultimoDaPessoa(id).catch(() => ({} as Awaited<ReturnType<typeof ultimoDaPessoa>>));
+    // Trocou a pessoa: a chave passa a ser a do cadastro dela (vazia se ela não tem).
+    setChavePix(u?.chave_pix ?? "");
+    if (conta) return;
     if (u.valor && !valor) setValor(paraCampo(u.valor));
     if (u.funcao && !funcao) setFuncao(u.funcao);
     if (u.id_categoria) setCategoria(u.id_categoria);
@@ -116,7 +122,8 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
                                : { id_pessoa: pessoa!.id, pessoa_nome: null };
       const corpo = { ...quem, id_categoria: categoria, descricao: descricao.trim(),
                       funcao: funcao.trim() || null, competencia, vencimento, valor: n,
-                      observacao: obs.trim() || null };
+                      observacao: obs.trim() || null, forma: forma || null,
+                      chave_pix: forma === "PIX" ? chavePix.trim() || null : null };
       const r = conta ? await corrigirConta(conta.id, corpo)
         : await lancarConta(parcelado ? { ...corpo, parcelas: nParcelas } : corpo);
       if (!conta && anexos.length) {
@@ -187,7 +194,22 @@ export function JanelaConta({ conta, categorias, aoFechar, aoSalvar }: {
           <input className="campo text-right" id="conta-valor" inputMode="decimal" placeholder="0,00"
                  value={valor} onFocus={(e) => e.target.select()} onChange={(e) => setValor(e.target.value)} />
         </Campo>
-        <Campo rotulo="Observação" opcional className={conta ? "" : "sm:col-span-2"}>
+        <Campo rotulo="Forma de pagamento" opcional>
+          <select className="campo" id="conta-forma" value={forma}
+                  onChange={(e) => setForma(e.target.value as Forma | "")}>
+            <option value="">Não informada</option>
+            {(Object.keys(FORMAS) as Forma[]).map((f) => <option key={f} value={f}>{FORMAS[f]}</option>)}
+          </select>
+        </Campo>
+        {forma === "PIX" ? (
+          <Campo rotulo="Chave Pix" opcional
+                 dica={pessoa && !semCadastro ? "vem do cadastro da pessoa; trocar aqui vale só para esta conta" : undefined}>
+            <input className="campo" id="conta-chave-pix" maxLength={140}
+                   placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+                   value={chavePix} onChange={(e) => setChavePix(e.target.value)} />
+          </Campo>
+        ) : null}
+        <Campo rotulo="Observação" opcional className="sm:col-span-2">
           <input className="campo" maxLength={300} value={obs} onChange={(e) => setObs(e.target.value)} />
         </Campo>
         {!conta && (
@@ -311,7 +333,7 @@ export function JanelaAgendar({ contas, aoFechar, aoSalvar }: {
   contas: Conta[]; aoFechar: () => void; aoSalvar: (m: string) => void;
 }) {
   const [data, setData] = useState(contas[0]?.vencimento ?? hojeIso());
-  const [forma, setForma] = useState<Forma>("PIX");
+  const [forma, setForma] = useState<Forma>((contas[0]?.forma as Forma) ?? "PIX");
   const [automatica, setAutomatica] = useState(true);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
