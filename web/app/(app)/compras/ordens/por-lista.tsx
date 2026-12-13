@@ -3,6 +3,7 @@
 import { KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
+import BotaoDitado, { juntarFala } from "@/components/ditado";
 import BuscaCadastro from "@/components/busca-cadastro";
 import { Aviso } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
@@ -131,6 +132,13 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
     setTexto(t);
     try { if (t) localStorage.setItem(RASCUNHO, t); else localStorage.removeItem(RASCUNHO); } catch { /* idem */ }
   };
+
+  // 🔑 13/12/2026: o ditado acrescenta ao que já está escrito (atualização em função: os pedaços chegam seguidos).
+  const acrescentarFala = (pedaco: string) => setTexto((atual) => {
+    const t = juntarFala(atual, pedaco);
+    try { localStorage.setItem(RASCUNHO, t); } catch { /* idem */ }
+    return t;
+  });
 
   const carregarApelidos = useCallback(() => {
     meusApelidos().then(setApelidos).catch(() => setApelidos([]));
@@ -274,9 +282,11 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
                     spellCheck={false} maxLength={20000} value={texto}
                     placeholder={"Um item por linha, do seu jeito:\nbatatinha 10kg lavada\n2 cx de leite integral\novos 3 dz urgente"}
                     onChange={(e) => mudarTexto(e.target.value)} onKeyDown={tecla} />
+          <BotaoDitado id="ordem-lista-falar" aoFalar={acrescentarFala} />
           <p className="text-[13px] leading-snug text-suave">
             Produto, quantidade e, se quiser, uma observação, em qualquer ordem. Pode colar do
             WhatsApp: o nome e a hora da mensagem são ignorados. &quot;Urgente&quot; ou &quot;hoje&quot; marca para hoje.
+            Falando, diga &quot;próximo&quot; entre um item e outro.
           </p>
           {textoMudou && (
             <p className="rounded-md bg-alerta-claro px-3 py-2 text-[13px] text-alerta" id="ordem-lista-mudou">

@@ -71,7 +71,10 @@ _CABECALHO = (
     re.compile(r"^\[[^\]]{1,40}\]\s*[^:]{1,40}:\s*"),
     re.compile(r"^\d{1,2}/\d{1,2}(?:/\d{2,4})?,?\s*\d{1,2}:\d{2}\s*-\s*[^:]{1,40}:\s*"),
 )
-_NUMERO = re.compile(r"(?<![\w,.])(\d+(?:[.,]\d+)?)(?:\s*([a-zA-Zçã]+\.?))?")
+# 🔴 (13/12/2026, relatado pelo dono) A palavra depois do número era `[a-zA-Zçã]+`: "1 MAÇO" em MAIÚSCULAS
+# parava no "Ç" — "MA" não é unidade, o "MAÇO" inteiro ficava no nome e a raiz dele casava com MAÇÃ.
+# Qualquer letra, com ou sem acento, de qualquer caixa (`[^\W\d_]`).
+_NUMERO = re.compile(r"(?<![\w,.])(\d+(?:[.,]\d+)?)(?:\s*([^\W\d_]+\.?))?")
 
 
 def normalizar(texto: str | None) -> str:
@@ -103,6 +106,26 @@ def _unidade_pelo_nome(cur, palavra: str) -> str | None:
     return None
 
 
+# 🔑 (13/12/2026) Número por extenso no COMEÇO do item: o ditado (microfone da lista) escreve "dois maços de
+# salsinha", e há quem digite assim. ⚠️ Só a primeira palavra e só sem algarismo na linha: "um" no meio é artigo.
+_POR_EXTENSO = {
+    "um": "1", "uma": "1", "dois": "2", "duas": "2", "tres": "3", "quatro": "4", "cinco": "5", "seis": "6",
+    "sete": "7", "oito": "8", "nove": "9", "dez": "10", "onze": "11", "doze": "12", "treze": "13",
+    "quatorze": "14", "catorze": "14", "quinze": "15", "dezesseis": "16", "dezessete": "17", "dezoito": "18",
+    "dezenove": "19", "vinte": "20", "trinta": "30", "quarenta": "40", "cinquenta": "50", "cem": "100",
+    "meio": "0,5", "meia": "0,5",
+}
+
+
+def _extenso_na_frente(t: str) -> str:
+    if re.search(r"\d", t):
+        return t
+    m = re.match(r"\s*([^\W\d_]+)(?=\s)", t)
+    if m and (n := _POR_EXTENSO.get(normalizar(m.group(1)))):
+        return n + t[m.end(1):]
+    return t
+
+
 def _quantidade(texto: str) -> Decimal | None:
     try:
         v = Decimal(texto.replace(",", "."))
@@ -121,6 +144,7 @@ def ler_linha(cur, bruta: str) -> dict | None:
         return None
     linha = {"original": t[:300], "quantidade": None, "um_escrita": None, "um_sigla": None,
              "urgencia": "SEMANA"}
+    t = _extenso_na_frente(t)  # depois do "original": a linha mostra o que a pessoa escreveu
     resto = t
     for m in _NUMERO.finditer(t):
         q = _quantidade(m.group(1))
@@ -151,6 +175,16 @@ def ler_linha(cur, bruta: str) -> dict | None:
     palavras = [p for p in re.split(r"\s+", resto.strip(" ,;:-")) if p]
     while palavras and normalizar(palavras[0]) in _LIGA:
         palavras.pop(0)
+    # 🔑 (13/12/2026) Sem número, a unidade pode vir na frente: "maço de salsinha", "caixa de leite". Só a
+    # palavra INTEIRA (3+ letras, do mapa ou o nome no cadastro) e com produto depois — senão "maço" fica no
+    # nome e casa com MAÇÃ. A sigla curta ("l", "kg") não vale aqui: "l" na frente não é litro.
+    if not linha["um_sigla"] and len(palavras) >= 2 and len(normalizar(palavras[0])) >= 3:
+        primeira = normalizar(palavras[0]).rstrip(".")
+        sigla = _PALAVRA_UNIDADE.get(primeira) or _unidade_pelo_nome(cur, primeira)
+        if sigla:
+            linha["um_escrita"], linha["um_sigla"] = palavras.pop(0), sigla
+            while palavras and normalizar(palavras[0]) in _LIGA:
+                palavras.pop(0)
     linha["palavras"] = palavras
     return linha
 

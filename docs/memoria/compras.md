@@ -901,6 +901,24 @@ ordem de compra, colocar o filtro de solicitante"*.
 - Lista simples ganhou o filtro `pedido_ordem`, rotulado agora "Solicitante (pedido por)" nos dois; a tela passa o
   solicitante filtrado para os dois botões.
 - Cobertura: `smoke_ordem_lista` seção 6, `smoke_ordens_compra` (solicitante e unidade na simples).
+- 🔴 **(13/12/2026, de novo, relatado pelo dono)** *"ao digitar MAÇO, unidade, está encontrando MAÇA, produto"* —
+  na lista da ordem de compra E da nova solicitação (o mesmo leitor). Causa: a palavra depois do número era
+  `[a-zA-Zçã]+`, sem o **Ç maiúsculo**: "1 MAÇO" parava em "MA", e o "MAÇO" inteiro ia para o nome. Agora
+  `[^\W\d_]+` (qualquer letra, acento e caixa). E **sem número**, a unidade na FRENTE vale ("maço de salsinha",
+  "caixa de leite"): só palavra inteira (3+ letras) e com produto depois — a sigla curta não ("l" na frente não é
+  litro). ⚠️ "2 MAÇÃ" e "pão de queijo" continuam produto (teste).
+- 🔑 **Falar a lista** (13/12/2026, pedido do dono: *"opção de microfone? onde o usuario pode falar e o sistema vai
+  preenchendo … separar os itens, pode ser a palavra, proximo"*). `components/ditado.tsx` (`BotaoDitado`, botão
+  "Falar a lista" sob o campo de `por-lista.tsx` — vale para a ordem de compra e para a solicitação). Web Speech API
+  do NAVEGADOR (`webkitSpeechRecognition`, pt-BR, contínuo): nenhum áudio passa pela API, custo zero. **"próximo"/
+  "próxima" vira linha nova**; pausa NÃO separa (o navegador fecha frase a cada respiro). O Chrome para sozinho no
+  silêncio — o componente religa até a pessoa clicar em Parar. Firefox não tem: o botão não aparece. Precisa de
+  HTTPS (no ar tem) e permissão do microfone (a frase de erro diz onde liberar).
+  - Junto, `ler_linha` entende **número por extenso no começo** ("dois maços de salsinha", "meia dúzia de ovos" =
+    0,5 DZ), que é como o ditado costuma escrever. Só a 1ª palavra e só sem algarismo na linha ("um" no meio é
+    artigo); o `original` da linha continua o que foi escrito.
+  - ⚠️ O ditado não tem teste de navegador (headless não fala); `falaParaTexto`/`juntarFala` foram conferidas à
+    parte. Cobertura do leitor: `smoke_ordem_lista` seção 6 (49).
 
 ## A ordem de compra recebe itens da solicitação entre lojas (11/12/2026, 1.3.98)
 Ver `estoque.md` ("Solicitação POR ITEM"). A loja que atende manda itens solicitados para a ordem de compra DELA

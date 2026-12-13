@@ -267,6 +267,28 @@ with get_cursor() as cur:
     checar("o NOME da unidade no cadastro vale (quilogramas = KG)", m["um_sigla"] == "KG", m)
     m = lista.ler_linha(cur, "2 molho de tomate")
     checar("'molho de tomate' continua produto", m["um_sigla"] is None and "molho" in m["palavras"], m)
+    # 🔴 (13/12/2026, relatado pelo dono) "MAÇO" em maiúsculas parava no Ç e achava MAÇÃ.
+    m = lista.ler_linha(cur, "1 MAÇO SALSINHA")
+    checar("'1 MAÇO SALSINHA' (maiúsculas, com Ç) = 1 MC",
+           m["quantidade"] == 1 and m["um_sigla"] == "MC" and m["palavras"] == ["SALSINHA"], m)
+    m = lista.ler_linha(cur, "3 MAÇOS DE CEBOLINHA")
+    checar("'3 MAÇOS DE' também", m["um_sigla"] == "MC" and m["palavras"] == ["CEBOLINHA"], m)
+    m = lista.ler_linha(cur, "maço de salsinha")
+    checar("sem número, a unidade na frente vale ('maço de salsinha')",
+           m["quantidade"] is None and m["um_sigla"] == "MC" and m["palavras"] == ["salsinha"], m)
+    m = lista.ler_linha(cur, "2 MAÇÃ")
+    checar("'2 MAÇÃ' continua produto", m["um_sigla"] is None and m["palavras"] == ["MAÇÃ"], m)
+    m = lista.ler_linha(cur, "pão de queijo")
+    checar("'pão de queijo' continua produto", m["um_sigla"] is None and len(m["palavras"]) == 3, m)
+    # 🔑 (13/12/2026) O ditado escreve o número por extenso.
+    m = lista.ler_linha(cur, "dois maços de salsinha")
+    checar("'dois maços de salsinha' = 2 MC (e o original fica como foi escrito)",
+           m["quantidade"] == 2 and m["um_sigla"] == "MC" and m["palavras"] == ["salsinha"]
+           and m["original"] == "dois maços de salsinha", m)
+    m = lista.ler_linha(cur, "meia dúzia de ovos")
+    checar("'meia dúzia de ovos' = 0,5 DZ", float(m["quantidade"]) == 0.5 and m["um_sigla"] == "DZ", m)
+    m = lista.ler_linha(cur, "pão de um tipo")
+    checar("'um' no meio é artigo, não quantidade", m["quantidade"] is None, m)
 
 print(f"\n{ok} ok, {len(falhas)} falha(s)")
 if falhas:
