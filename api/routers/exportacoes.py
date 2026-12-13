@@ -224,6 +224,10 @@ class _Filtros:
         busca_entrada: str | None = Query(default=None, max_length=80),
         # 🔑 (173) Vales emitidos e usados.
         situacao_vale: list[str] | None = Query(default=None),
+        # 🔴 (13/12/2026) Os dois do relatório "Produtos solicitados entre lojas" (1.3.98) não estavam aqui:
+        # a janela mandava e a rota descartava. Achado pelo `smoke_exportacao_filtros`.
+        situacao_solicitado: list[str] | None = Query(default=None),
+        outra_loja: str | None = Query(default=None, max_length=12),
     ):
         self.como_dict = {
             "situacao_ordem": situacao_ordem, "busca_ordem": busca_ordem,
@@ -233,6 +237,7 @@ class _Filtros:
             "pdv_produto": pdv_produto, "lojas": lojas,
             "situacao_entrada": situacao_entrada, "busca_entrada": busca_entrada,
             "situacao_vale": situacao_vale,
+            "situacao_solicitado": situacao_solicitado, "outra_loja": outra_loja,
             "inicio": inicio, "fim": fim, "data": data, "aba": aba,
             "locais": locais, "setores": setores,
             "categorias": categorias, "tipos_produto": tipos_produto,

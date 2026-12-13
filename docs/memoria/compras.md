@@ -924,3 +924,8 @@ ordem de compra, colocar o filtro de solicitante"*.
 Ver `estoque.md` ("Solicitação POR ITEM"). A loja que atende manda itens solicitados para a ordem de compra DELA
 (observação "Para <loja> (solicitação N)"). `comprar`, `voltar`, `cancelar` e `recusar` chamam
 `solicitacoes_loja.sincronizar_ordem`: comprado, o item volta para Solicitados, pronto para a remessa.
+- 🔴 **(13/12/2026) Dois defeitos da 1.3.98 achados pela bateria** (as suítes não tinham rodado na promoção dela):
+  o relatório "Produtos solicitados entre lojas" declarava os filtros `situacao_solicitado` e `outra_loja`, mas
+  `routers/exportacoes.py` não os recebia — a janela mandava e a rota descartava (`smoke_exportacao_filtros`). E
+  `POST /solicitados` não devolvia a `chave`: o conector a gera e, sem saber qual foi, não conseguia repetir a
+  tentativa sem duplicar o pedido (`smoke_mcp_remessas`). Os dois corrigidos.

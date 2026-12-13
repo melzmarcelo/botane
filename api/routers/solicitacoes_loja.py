@@ -64,7 +64,9 @@ def pedir(body: ItemPedir, ctx: Contexto = Depends(_pedir)) -> dict:
             auditoria.registrar(cur, ctx.id_usuario, "solicitacao_item", item["id"], "pedir",
                                 depois={"produto": item["id_produto"], "quantidade": str(item["quantidade"]),
                                         "para": item["id_unidade_fornecedora"]}, id_unidade=u)
-    return {**item, "repetido": not novo,
+    # 🔴 (13/12/2026) A `chave` volta na resposta: o conector a gera e só consegue repetir a tentativa (sem
+    # duplicar o pedido) se souber qual foi. Achado pelo `smoke_mcp_remessas`, que não tinha rodado desde a 1.3.98.
+    return {**item, "chave": str(body.chave) if body.chave else None, "repetido": not novo,
             "message": f"{item['item']} solicitado a {item['loja_fornecedora']}."}
 
 
