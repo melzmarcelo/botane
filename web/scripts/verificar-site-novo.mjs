@@ -61,7 +61,10 @@ try {
 
   console.log("\n2. as abas");
   const abas = await p.$$eval("#abas button:not([hidden])", (bs) => bs.map((b) => b.dataset.aba));
-  checar("as abas aparecem: Início sempre, Cardápio com catálogo", abas[0] === "inicio" && abas.includes("cardapio"), abas);
+  // ⚠️ (13/12/2026) A base local limpa (08/12) pode não ter catálogo publicado: a regra é "Cardápio COM catálogo",
+  // então sem catálogo a aba NÃO aparece — e as duas pontas são cobradas, em vez de supor o dado.
+  checar("as abas aparecem: Início sempre, Cardápio com catálogo (e sem catálogo, não)",
+    abas[0] === "inicio" && abas.includes("cardapio") === catalogos.length > 0, { abas, catalogos: catalogos.length });
   checar("o Início começa aceso", await p.$eval('#abas [data-aba="inicio"]', (b) => b.getAttribute("aria-current")) === "page");
   if (catalogos.length > 1) {
     await p.$eval('#abas [data-aba="cardapio"]', (b) => b.click());

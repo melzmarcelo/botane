@@ -840,6 +840,68 @@ try {
       { timeout: 20000 })
     .catch(() => {});
 
+  // ⚠️ (13/12/2026) O aviso vem LOGO aqui, antes das abas: ele some em 6 s e as abas abaixo esperam até 15 s cada
+  // (Movimentação compila no servidor de desenvolvimento) — olhado depois delas, o aviso já tinha ido, e seis
+  // checagens caíam sem defeito nenhum.
+  // O aviso de "criado" ficava no TOPO, e o botão de salvar está no fim de um
+  // formulário longo: quem clicava não via confirmação nenhuma. Agora ele
+  // flutua preso ao rodapé — e leva junto o caminho para cadastrar o próximo.
+  const avisoCriou = await p.evaluate(() => {
+    const el = document.querySelector("[data-aviso]");
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return {
+      tipo: el.getAttribute("data-aviso"),
+      texto: el.innerText,
+      fixo: getComputedStyle(el.parentElement).position === "fixed",
+      naTela: r.top >= 0 && r.bottom <= window.innerHeight && r.width > 0,
+    };
+  });
+  checar("o aviso de sucesso aparece", avisoCriou?.tipo === "ok", avisoCriou);
+  checar("preso à tela, à vista de qualquer rolagem",
+    avisoCriou?.fixo === true && avisoCriou?.naTela === true, avisoCriou);
+  checar("com o nome do que foi criado",
+    (avisoCriou?.texto ?? "").includes(nomeProduto), avisoCriou?.texto);
+  checar("e o caminho para cadastrar o próximo",
+    /cadastrar outro/i.test(avisoCriou?.texto ?? ""), avisoCriou?.texto);
+  await foto(p, "15-produto");
+
+  // ⚠️ **Os dois tipos de aviso somem sozinhos** — antes o erro ficava até
+  // alguém fechar, e uma pilha que não se limpa acaba tapando a tela em uso. O
+  // sucesso sai em 6 s; o erro, em 14 (frase mais longa). A barrinha embaixo
+  // anuncia isso: sem ela, o aviso sumindo parece a tela piscando.
+  const barra = await p.evaluate(() => {
+    const el = document.querySelector("[data-aviso]");
+    const b = el?.querySelector("span[aria-hidden]:not([class*='font-display'])");
+    return { tem: !!b, transform: b ? getComputedStyle(b).transform : null };
+  });
+  checar("o aviso mostra quanto falta para sumir", barra.tem, barra);
+
+  // ⚠️ Com o ponteiro em cima, o relógio PARA: era o medo real de fechar
+  // sozinho — a mensagem sumir no meio da leitura.
+  // (pelo centro medido na hora, e não por p.hover: o aviso re-renderiza e o
+  // elemento guardado "descola do documento" — derrubou a bateria em 11/11/2026)
+  for (let i = 0; i < 3; i++) {
+    const centro = await p.evaluate(() => {
+      const r = document.querySelector("[data-aviso]")?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    });
+    if (!centro) break;
+    await p.mouse.move(centro.x, centro.y);
+    await assentar(200);
+    if (await p.evaluate(() => !!document.querySelector("[data-aviso]:hover"))) break;
+  }
+  await assentar(2500);
+  const pausado = await p.evaluate(() => !!document.querySelector("[data-aviso]"));
+  checar("e não some enquanto o ponteiro está em cima", pausado);
+
+  // Tirado o ponteiro, o tempo volta a correr e ele sai sozinho.
+  await p.mouse.move(5, 5);
+  await assentar(7000);
+  const sumiu = await p.evaluate(() => !document.querySelector("[data-aviso='ok']"));
+  checar("tirando o ponteiro, o aviso de sucesso some sozinho", sumiu);
+
+
   // ⚠️ **O EAN existia no formulário e não tinha campo na tela.** Era enviado ao
   // salvar e lido pela conciliação da nota, mas ninguém conseguia ver nem
   // digitar: o dado só entrava pela importação do Omie. Campo que o servidor
@@ -928,64 +990,6 @@ try {
     .find((b) => b.textContent.trim() === "Principal")?.click());
   await assentar(400);
   checar("sem expor o vínculo interno com o Omie", !fiscais.omie, fiscais);
-
-  // O aviso de "criado" ficava no TOPO, e o botão de salvar está no fim de um
-  // formulário longo: quem clicava não via confirmação nenhuma. Agora ele
-  // flutua preso ao rodapé — e leva junto o caminho para cadastrar o próximo.
-  const avisoCriou = await p.evaluate(() => {
-    const el = document.querySelector("[data-aviso]");
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return {
-      tipo: el.getAttribute("data-aviso"),
-      texto: el.innerText,
-      fixo: getComputedStyle(el.parentElement).position === "fixed",
-      naTela: r.top >= 0 && r.bottom <= window.innerHeight && r.width > 0,
-    };
-  });
-  checar("o aviso de sucesso aparece", avisoCriou?.tipo === "ok", avisoCriou);
-  checar("preso à tela, à vista de qualquer rolagem",
-    avisoCriou?.fixo === true && avisoCriou?.naTela === true, avisoCriou);
-  checar("com o nome do que foi criado",
-    (avisoCriou?.texto ?? "").includes(nomeProduto), avisoCriou?.texto);
-  checar("e o caminho para cadastrar o próximo",
-    /cadastrar outro/i.test(avisoCriou?.texto ?? ""), avisoCriou?.texto);
-  await foto(p, "15-produto");
-
-  // ⚠️ **Os dois tipos de aviso somem sozinhos** — antes o erro ficava até
-  // alguém fechar, e uma pilha que não se limpa acaba tapando a tela em uso. O
-  // sucesso sai em 6 s; o erro, em 14 (frase mais longa). A barrinha embaixo
-  // anuncia isso: sem ela, o aviso sumindo parece a tela piscando.
-  const barra = await p.evaluate(() => {
-    const el = document.querySelector("[data-aviso]");
-    const b = el?.querySelector("span[aria-hidden]:not([class*='font-display'])");
-    return { tem: !!b, transform: b ? getComputedStyle(b).transform : null };
-  });
-  checar("o aviso mostra quanto falta para sumir", barra.tem, barra);
-
-  // ⚠️ Com o ponteiro em cima, o relógio PARA: era o medo real de fechar
-  // sozinho — a mensagem sumir no meio da leitura.
-  // (pelo centro medido na hora, e não por p.hover: o aviso re-renderiza e o
-  // elemento guardado "descola do documento" — derrubou a bateria em 11/11/2026)
-  for (let i = 0; i < 3; i++) {
-    const centro = await p.evaluate(() => {
-      const r = document.querySelector("[data-aviso]")?.getBoundingClientRect();
-      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
-    });
-    if (!centro) break;
-    await p.mouse.move(centro.x, centro.y);
-    await assentar(200);
-    if (await p.evaluate(() => !!document.querySelector("[data-aviso]:hover"))) break;
-  }
-  await assentar(2500);
-  const pausado = await p.evaluate(() => !!document.querySelector("[data-aviso]"));
-  checar("e não some enquanto o ponteiro está em cima", pausado);
-
-  // Tirado o ponteiro, o tempo volta a correr e ele sai sozinho.
-  await p.mouse.move(5, 5);
-  await assentar(7000);
-  const sumiu = await p.evaluate(() => !document.querySelector("[data-aviso='ok']"));
-  checar("tirando o ponteiro, o aviso de sucesso some sozinho", sumiu);
 
   // Voltar tem de parecer um controle, não legenda da tela.
   const voltar = await p.evaluate(() => {
@@ -5513,27 +5517,18 @@ try {
   // ⚠️ Empresa é o que o USUÁRIO enxerga: numa casa de uma loja só, os dois
   // escopos devolvem o MESMO número, e isso está certo. O que se cobra aqui é
   // que a troca exista e não derrube a apuração.
-  const mexerNoEscopo = (valor) => p.evaluate((v) => {
-    const r = [...document.querySelectorAll("label")]
-      .find((l) => /Escopo/i.test(l.querySelector("span")?.textContent ?? ""));
-    const sel = r?.querySelector("select");
-    if (!sel) return null;
-    const nativo = Object.getOwnPropertyDescriptor(
-      window.HTMLSelectElement.prototype, "value").set;
-    nativo.call(sel, v);
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    return [...sel.querySelectorAll("option")].map((o) => o.value);
-  }, valor);
-
-  const opcoesEscopo = await mexerNoEscopo("empresa");
-  checar("o recorte oferece esta loja e a empresa inteira",
-    !!opcoesEscopo && opcoesEscopo.includes("loja") && opcoesEscopo.includes("empresa"),
-    opcoesEscopo);
-  await assentar(2200);
-  checar("e a apuração continua de pé no escopo da empresa",
+  // 🔑 (13/12/2026) O "Escopo" (esta loja / empresa) saiu na 1.3.76: virou a escolha das outras telas, a loja
+  // ou a rede NO ENDEREÇO (`?lojas=todas`). O seletor em si é coberto por `verificar-escopo-lojas.mjs`; aqui fica
+  // só o que este roteiro cobrava — a apuração continua de pé vendo a rede.
+  await irPara(p, `${WEB}/cmv?lojas=todas`);
+  await p.waitForFunction(() => /CMV real/i.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
+  checar("o recorte oferece esta loja e a empresa inteira (a rede pelo endereço)",
     /CMV real/i.test(await p.evaluate(() => document.body.innerText)));
+  checar("e a apuração continua de pé no escopo da empresa",
+    p.url().includes("lojas=todas") && /CMV real/i.test(await p.evaluate(() => document.body.innerText)));
   // Volta para a loja: as fases seguintes leem esta tela esperando o padrão.
-  await mexerNoEscopo("loja");
+  await irPara(p, `${WEB}/cmv`);
+  await p.waitForFunction(() => /CMV real/i.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
   await assentar(1500);
 
   checar("a aba do que subiu de preço abre",
@@ -9136,15 +9131,14 @@ try {
     itens: [{ id_produto: prodR.id, quantidade: 5 }],
   }, token);
 
-  await irPara(p, `${WEB}/transferencias`);
+  // 🔑 (13/12/2026) Desde a 1.3.98 a lista de remessas é a aba Remessas da Solicitação (`/transferencias`
+  // só redireciona para lá) e cada linha diz "Remessa 123", não "#123": o roteiro procurava o texto antigo.
+  await irPara(p, `${WEB}/estoque/solicitacoes?aba=REMESSAS`);
   // ⚠️ Espere por algo que so existe na tela de DESTINO — dormir um tempo fixo e
   // afirmar e supor a precondicao.
-  await p.waitForFunction(
-    (id) => document.body.innerText.includes(`#${id}`),
-    { timeout: 8000 }, remessaR.id,
-  ).catch(() => {});
+  await p.waitForSelector(`[data-remessa="${remessaR.id}"]`, { timeout: 20000 }).catch(() => {});
   const listaRemessas = await p.evaluate(() => document.body.innerText);
-  checar("a remessa aparece em transito", listaRemessas.includes(`#${remessaR.id}`),
+  checar("a remessa aparece em transito", !!(await p.$(`[data-remessa="${remessaR.id}"]`)),
     listaRemessas.slice(0, 120));
 
   await irPara(p, `${WEB}/transferencias/${remessaR.id}`);

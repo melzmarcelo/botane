@@ -61,8 +61,12 @@ try {
   await esperar(300);
   const aberto = await p.evaluate(() => getComputedStyle(document.querySelector("main .menu-mais")).visibility);
   checar("clicado, ele abre", aberto === "visible", aberto);
-  await p.evaluate(() => [...document.querySelectorAll("main .menu-mais > button")]
-    .find((b) => b.textContent?.trim() === "Relatório de compras")?.click());
+  // 🔑 (13/12/2026) Desde a 1.3.89 o "Relatório de compras" fica À VISTA (no Mais ficaram importar, digitar e o
+  // lote). Com o Mais aberto, clicar nele tem de abrir a janela por cima e fechar o menu.
+  // ⚠️ Clique de verdade (mouse): o Mais fecha no `mousedown` fora dele, que o `.click()` não dispara.
+  const relatorio = await p.evaluateHandle(() => [...document.querySelectorAll("main button")]
+    .find((b) => b.textContent?.trim() === "Relatório de compras" && !b.closest(".menu-mais")));
+  await relatorio.asElement()?.click();
   await p.waitForSelector('[role="dialog"]', { timeout: 15000 }).catch(() => {});
   await esperar(500);
   const janela = await p.evaluate(() => {
