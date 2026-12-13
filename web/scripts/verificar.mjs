@@ -819,26 +819,16 @@ try {
   const selects = await p.$$("main select");
   // ordem dos selects: tipo, categoria, setor, um_estoque, um_compra
   await selects[3].select("KG");
+  // ⚠️ (13/12/2026) Espera o AVISO e o endereço novo, não a rede ociosa: o aviso de "criado" sai na hora e dura 6 s,
+  // e o `networkidle2` esperava o servidor de desenvolvimento compilar a tela do produto — passava disso, e as
+  // seis checagens do aviso caíam sem defeito nenhum.
   await Promise.all([
-    p.waitForNavigation({ waitUntil: "networkidle2" }).catch(() => {}),
+    p.waitForSelector("[data-aviso='ok']", { timeout: 30000 }).catch(() => {}),
     p.click('button[type="submit"]'),
   ]);
-  await assentar(1500);
+  await p.waitForFunction(() => /\/produtos\/\d+/.test(location.pathname), { timeout: 30000 }).catch(() => {});
   const criou = /\/produtos\/\d+/.test(p.url());
   checar("cadastra produto pela tela", criou, p.url());
-  // ⚠️ A tela do produto carrega em várias chamadas; sob carga ela ainda não
-  // pintou depois de 1,5 s, e as checagens dos campos fiscais viravam
-  // "nenhum rótulo existe" — que se lê como campo REMOVIDO.
-  // ⚠️ E esperar por `span.rotulo` não esperava nada: esse seletor existe
-  // igual no formulário de cadastro, a tela de onde se acabou de sair. A
-  // espera casava com a página velha e devolvia na hora. **Espere por algo que
-  // só existe na tela de DESTINO** — aqui, o rótulo "NCM".
-  await p
-    .waitForFunction(
-      () => [...document.querySelectorAll("span.rotulo, span.rotulo-campo")].some(
-        (r) => r.textContent?.trim() === "NCM"),
-      { timeout: 20000 })
-    .catch(() => {});
 
   // ⚠️ (13/12/2026) O aviso vem LOGO aqui, antes das abas: ele some em 6 s e as abas abaixo esperam até 15 s cada
   // (Movimentação compila no servidor de desenvolvimento) — olhado depois delas, o aviso já tinha ido, e seis
@@ -900,6 +890,20 @@ try {
   await assentar(7000);
   const sumiu = await p.evaluate(() => !document.querySelector("[data-aviso='ok']"));
   checar("tirando o ponteiro, o aviso de sucesso some sozinho", sumiu);
+
+  // ⚠️ A tela do produto carrega em várias chamadas; sob carga ela ainda não
+  // pintou depois de 1,5 s, e as checagens dos campos fiscais viravam
+  // "nenhum rótulo existe" — que se lê como campo REMOVIDO.
+  // ⚠️ E esperar por `span.rotulo` não esperava nada: esse seletor existe
+  // igual no formulário de cadastro, a tela de onde se acabou de sair. A
+  // espera casava com a página velha e devolvia na hora. **Espere por algo que
+  // só existe na tela de DESTINO** — aqui, o rótulo "NCM".
+  await p
+    .waitForFunction(
+      () => [...document.querySelectorAll("span.rotulo, span.rotulo-campo")].some(
+        (r) => r.textContent?.trim() === "NCM"),
+      { timeout: 20000 })
+    .catch(() => {});
 
 
   // ⚠️ **O EAN existia no formulário e não tinha campo na tela.** Era enviado ao
