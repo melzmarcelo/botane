@@ -84,10 +84,16 @@ try {
   console.log("\n3. o contato e as observações mudam sem escolher horário de novo");
   const digitar = async (rotulo, texto) => {
     const el = await p.$(`#alterar-reserva input[aria-label="${rotulo}"]`);
-    // ⚠️ Clique triplo não seleciona tudo num campo controlado: Ctrl+A.
+    // ⚠️ Clique triplo não seleciona tudo num campo controlado; e o Ctrl+A às vezes chega antes do foco (13/12/2026:
+    // o nome gravou "Teste alterar XTeste alterado X" e derrubou a promoção). Esvazia pelo setter nativo + `input`,
+    // que é o que o React escuta, e confere que ficou vazio antes de digitar.
     await el.click();
-    await p.keyboard.down("Control"); await p.keyboard.press("a"); await p.keyboard.up("Control");
-    await p.keyboard.press("Backspace");
+    await el.evaluate((e) => {
+      const nativo = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      nativo.call(e, "");
+      e.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await p.waitForFunction((e) => e.value === "", { timeout: 3000 }, el).catch(() => {});
     if (texto) await el.type(texto);
   };
   await digitar("nome de quem reserva", `Teste alterado ${marca}`);
