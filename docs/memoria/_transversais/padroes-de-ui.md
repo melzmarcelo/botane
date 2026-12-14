@@ -1079,3 +1079,40 @@ escolher datas"*, e (confirmado) **também nas telas** com filtro de data/perío
   a escolha do tipo" (novo catálogo) — `link-voltar`. ⚠️ FICAM de fora, de propósito: o "Voltar" das janelas de
   confirmação (quer dizer "não fazer", ao lado do botão da ação), "Voltar à lista"/"Voltar ao padrão" (são AÇÕES) e as
   setas ‹ › de data e de página.
+
+## Celular e tablet — etapa 1: as peças comuns (14/12/2026, 1.3.120)
+
+🔑 **Pedido do dono:** *"campos, botão e grid não estão sendo bem compreendidos"* no celular e no
+tablet. Análise com medição de 16 telas (390 e 820 px) e protótipo navegável no canvas
+`https://claude.ai/artifact/GxPKJcQQWpVXygrX9PbQkm` (fonte e fotos em `.analise/mobile/`, fora do git).
+O dono aprovou as 8 regras e mandou começar pela etapa 1 (peças comuns). Etapa 2 = telas do balcão
+e da cozinha; etapa 3 = escritório + barra de baixo por papel.
+
+Tudo no FIM de `globals.css` (bloco "Celular e tablet — etapa 1"), valendo só abaixo de `lg` ou com
+`pointer: coarse` — **o computador não muda, e os ids não mudam** (os roteiros seguem achando tudo):
+- **Toque**: `.btn-pequeno` 44 px, `.link-acao` 40 px, caixa de marcar/rádio 22 px com o dedo.
+- **Cabeçalho** (`CabecalhoTela` ganhou a classe `acoes-tela`): sem o caminho abaixo de `sm`, título
+  23 px, "saber mais" na linha do título, e os botões numa fileira que ROLA de lado.
+- 🔑 **A ação principal desce**: o `btn-primario` dentro de `.acoes-tela` fica FIXO embaixo, na largura
+  toda, acima da barra de navegação (`--base-acao`). É CSS no MESMO botão. ⚠️ Por isso: um só
+  `btn-primario` por cabeçalho; e `main` ganha `padding-bottom: 12rem` com ele (`:has`).
+  ⚠️ Cabeçalho escrito à mão (sem `CabecalhoTela`) não ganha nada disso — converter na etapa 2/3.
+- **"Mais" vira folha de baixo** (`.menu-mais` fixo, itens de 52 px) com o fundo `.menu-mais-fundo`
+  (elemento real no `MenuMais`, fecha no toque). ⚠️ Fixo de propósito: absoluto dentro da fileira
+  que rola seria cortado pelo `overflow`.
+- **Janela (`Modal`, classes `janela-fundo`/`janela`) e `Gaveta` (`gaveta-fundo`/`gaveta`) viram folha
+  de baixo** abaixo de `sm`, botões de 48 px.
+- **Etiqueta sem borda** (fundo claro, 12 px): borda + pílula é de botão (`.link-acao`). Era a raiz do
+  "etiqueta parece botão e botão parece etiqueta".
+- **`FaixaDeFiltros`** (`components/faixa-de-filtros.tsx`): tablist que no celular é UMA fileira com as
+  `principais` (5) + "Mais situações" (folha com todas); a escolhida aparece sempre. ⚠️ A ORDEM das
+  opções decide quais ficam à vista. Em Pedidos ▸ Lista.
+- **`FiltrosRecolhidos`** (`components/filtros-recolhidos.tsx`): os filtros que não são do dia atrás de
+  "Filtros · N" no celular; no computador o invólucro é `display: contents` (nada muda). Campos ficam
+  montados (só escondidos). Em Produtos, Estoque ▸ Saldos e Pedidos ▸ Lista.
+- **Lista em cartões** (`tabela-cartoes` + `grid-cartoes`): no celular cada linha vira cartão; `td
+  data-titulo` (abre o item; o link se estica sobre o cartão), `td data-destaque` (o número grande à
+  direita), `data-rotulo`, `data-largo`, `data-sem-pilula`. ⚠️ OPCIONAL por tabela: tabela de
+  COMPARAR continua rolando (`.grid-rolante`). Em Pedidos ▸ Lista.
+- **Painel de pedidos**: ações viraram botões com verbo ("Lançar no PDV", não "lançado no PDV"); o
+  nome é link de texto; o som virou interruptor.

@@ -44,6 +44,8 @@ export default function MenuMais({ children, rotulo = "Mais" }: { children: Reac
       >
         {rotulo} <span aria-hidden>▾</span>
       </button>
+      {/* No celular o menu é uma folha de baixo (globals.css, etapa 1): o fundo escurece e fecha no toque. */}
+      {aberto && <div className="menu-mais-fundo" aria-hidden onMouseDown={() => setAberto(false)} />}
       <div
         role="menu"
         className={`menu-mais ${aberto ? "" : "invisible"}`}

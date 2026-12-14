@@ -245,14 +245,17 @@ export function Carregando({ children = "Carregando…" }: { children?: ReactNod
 }
 
 export function Etiqueta({ cor = "neutro", children }: { cor?: "neutro" | "erva" | "alerta"; children: ReactNode }) {
+  // 🔑 (14/12/2026, etapa 1 do celular) A etiqueta é FUNDO CLARO SEM BORDA: borda e forma de pílula são
+  // do botão (`.link-acao`), e as duas iguais faziam a situação parecer tocável e o botão parecer
+  // situação. Contraste: tinta da cor sobre o fundo dela, ≥ 4,5:1 nas três.
   const estilo =
     cor === "erva"
-      ? "border-erva/40 bg-erva-claro text-erva"
+      ? "bg-erva-claro text-erva"
       : cor === "alerta"
-        ? "border-alerta/40 text-alerta"
-        : "border-linha2 text-suave";
+        ? "bg-alerta-claro text-alerta"
+        : "bg-[#eef0ec] text-suave";
   return (
-    <span className={`mono inline-block rounded-full border px-2.5 py-[3px] text-[11px] ${estilo}`}>
+    <span className={`mono inline-block rounded-full px-2.5 py-[3px] text-[12px] font-semibold ${estilo}`}>
       {children}
     </span>
   );
@@ -350,7 +353,7 @@ export function Modal({
     <div
       // `visible`: a janela aberta de dentro do menu "Mais" fechado continua aparecendo
       // (ver `components/menu-mais.tsx`).
-      className="visible fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-tinta/45 p-4 sm:p-8"
+      className="janela-fundo visible fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-tinta/45 p-4 sm:p-8"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) aoFechar();
       }}
@@ -368,7 +371,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={titulo}
-        className="cartao flex max-h-[calc(100dvh-2rem)] w-full flex-col shadow-[0_16px_48px_rgba(20,32,26,0.28)] sm:max-h-[calc(100dvh-4rem)]"
+        className="janela cartao flex max-h-[calc(100dvh-2rem)] w-full flex-col shadow-[0_16px_48px_rgba(20,32,26,0.28)] sm:max-h-[calc(100dvh-4rem)]"
         style={{ maxWidth: largura }}
       >
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-linha px-5 py-4">
@@ -616,7 +619,7 @@ export function Gaveta({
   usePilhaDeJanelas(aoFechar);
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-tinta/30"
+      className="gaveta-fundo fixed inset-0 z-40 flex justify-end bg-tinta/30"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) aoFechar();
       }}
@@ -625,7 +628,7 @@ export function Gaveta({
         role="dialog"
         aria-modal="true"
         aria-label={titulo}
-        className="flex h-[100dvh] w-full flex-col border-l border-linha bg-superficie shadow-[0_0_48px_rgba(20,32,26,0.28)]"
+        className="gaveta flex h-[100dvh] w-full flex-col border-l border-linha bg-superficie shadow-[0_0_48px_rgba(20,32,26,0.28)]"
         style={{ maxWidth: largura }}
       >
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-linha px-5 py-4">

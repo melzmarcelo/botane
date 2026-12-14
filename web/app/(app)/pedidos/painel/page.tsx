@@ -52,7 +52,8 @@ function Cartaozinho({ p, agora, children }: { p: PedidoResumo; agora: number; c
   return (
     <div className="cartao flex flex-col gap-1.5 px-3 py-2.5">
       <div className="flex items-baseline justify-between gap-2">
-        <Link href={`/pedidos/${p.id}`} className="link-acao font-semibold">Nº {p.numero} · {p.nome}</Link>
+        {/* Etapa 1 do celular: o nome é LINK de texto (abre o pedido), não pílula — pílula é botão. */}
+        <Link href={`/pedidos/${p.id}`} className="font-semibold underline decoration-sublinhado underline-offset-4 hover:text-erva">Nº {p.numero} · {p.nome}</Link>
         <span className="mono text-[13px]">{reais(p.total)}</span>
       </div>
       <span className="text-[12.5px] text-suave">
@@ -122,18 +123,18 @@ export default function PainelDePedidos() {
   const colunas = dados ? [
     { t: "Novos — confirmar", l: dados.novos, vazio: "Nenhum pedido esperando.",
       acao: (p: PedidoResumo) => operar && (
-        <div className="flex gap-3 text-[13px]">
-          <button className="link-acao" onClick={() => void confirmarRapido(p)}>confirmar</button>
-          <Link className="link-acao" href={`/pedidos/${p.id}`}>trocar / recusar</Link>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-primario btn-pequeno" onClick={() => void confirmarRapido(p)}>confirmar</button>
+          <Link className="btn btn-secundario btn-pequeno" href={`/pedidos/${p.id}`}>trocar / recusar</Link>
         </div>) },
     { t: "Confirmados — lançar no PDV", l: dados.sem_pdv, vazio: "Tudo lançado no PDV.",
       acao: (p: PedidoResumo) => operar && (
-        <button className="link-acao self-start text-[13px]" onClick={() => setLancando(p)}>lançado no PDV</button>) },
+        <button className="btn btn-secundario btn-pequeno self-start" onClick={() => setLancando(p)}>Lançar no PDV</button>) },
     { t: "Mesas", l: dados.mesas, vazio: "Nenhum pedido de mesa em aberto.",
       acao: (p: PedidoResumo) => operar && (p.situacao === "NOVO" ? (
-        <div className="flex gap-3 text-[13px]">
-          <button className="link-acao" onClick={() => void confirmarRapido(p)}>confirmar</button>
-          <Link className="link-acao" href={`/pedidos/${p.id}`}>trocar / recusar</Link>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-primario btn-pequeno" onClick={() => void confirmarRapido(p)}>confirmar</button>
+          <Link className="btn btn-secundario btn-pequeno" href={`/pedidos/${p.id}`}>trocar / recusar</Link>
         </div>) : (
         <span className="text-[12px] text-suave">confirmado{p.lancado_pdv_em ? " · no PDV" : " · falta lançar no PDV"}</span>)) },
     { t: "Para quando", l: dados.confirmados, vazio: "Nenhum pedido confirmado em aberto.",
@@ -147,8 +148,8 @@ export default function PainelDePedidos() {
         titulo="Painel de pedidos"
         explica="Os pedidos do site e das mesas: o que confirmar, o que falta lançar no PDV, as mesas e o que é para quando. Os chamados das mesas aparecem no topo. Atualiza sozinho."
         acoes={<>
-          <label className="flex items-center gap-2 text-[13px]">
-            <input type="checkbox" checked={som} onChange={(e) => setSom(e.target.checked)} /> som de pedido e chamado
+          <label className="linha-interruptor text-[14px]">
+            <input type="checkbox" className="interruptor" checked={som} onChange={(e) => setSom(e.target.checked)} /> Som de pedido e chamado
           </label>
           <Link href="/pedidos" className="btn btn-secundario">Lista</Link>
         </>}

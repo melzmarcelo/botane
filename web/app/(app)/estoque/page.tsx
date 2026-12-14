@@ -12,6 +12,7 @@ import { Local, ProdutoResumo, reais } from "@/lib/cadastros";
 import { FiltroCadastro } from "@/components/busca-cadastro";
 import { fonteProdutos } from "@/lib/busca-cadastro";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
+import FiltrosRecolhidos from "@/components/filtros-recolhidos";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import BotaoExportar from "@/components/exportar";
 import LotesEmEstoque from "./lotes";
@@ -417,6 +418,8 @@ export default function PaginaEstoque() {
                   />
                 </div>
               </div>
+              {/* 🔑 Etapa 1 do celular: o resto atrás de "Filtros · N". */}
+              <FiltrosRecolhidos ativos={[visao === "prateleira" && idLocal, situacao, !comSaldo, rede && inativos].filter(Boolean).length}>
               {/* ⚠️ O filtro de local SOME na visão de empresa: ali a linha é o
                   produto, e um seletor que não corta nada é promessa falsa. */}
               {visao === "prateleira" && (
@@ -492,6 +495,7 @@ export default function PaginaEstoque() {
                   <span className="text-[14px]">incluir inativos</span>
                 </label>
               )}
+              </FiltrosRecolhidos>
             </div>
             {visao === "produto" && (
               <p className="mt-3 text-[12.5px] text-suave">

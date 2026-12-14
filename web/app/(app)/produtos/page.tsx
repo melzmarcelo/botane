@@ -18,6 +18,7 @@ import {
 } from "@/lib/cadastros";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
+import FiltrosRecolhidos from "@/components/filtros-recolhidos";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { plural, concorda } from "@/lib/numeros";
@@ -337,6 +338,8 @@ export default function PaginaProdutos() {
               onChange={(e) => setBusca(e.target.value)}
             />
           </label>
+          {/* 🔑 Etapa 1 do celular: no celular, os outros filtros atrás de "Filtros · N". */}
+          <FiltrosRecolhidos ativos={[tipo, idCategoria, ativacao, pdv, situacao].filter(Boolean).length}>
           <label className="sm:w-[170px]">
             <span className="rotulo-campo">Tipo</span>
             <select className="campo mt-1.5" value={tipo} onChange={(e) => setTipo(e.target.value)}>
@@ -404,6 +407,7 @@ export default function PaginaProdutos() {
               <option value="ARQUIVADO">Arquivado</option>
             </select>
           </label>
+          </FiltrosRecolhidos>
         </div>
       </Cartao>
 

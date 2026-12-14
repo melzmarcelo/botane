@@ -1084,3 +1084,165 @@ input.interruptor:disabled { cursor: not-allowed; opacity: 0.55; }
   input.interruptor { border: 1px solid CanvasText; }
   input.interruptor::after { background: CanvasText; }
 }
+
+/* =====================================================================================
+   🔑 **Celular e tablet — etapa 1: as peças comuns** (14/12/2026, pedido do dono: *"campos,
+   botão e grid não estão sendo bem compreendidos"* no celular e no tablet). Análise e protótipo
+   no canvas `https://claude.ai/artifact/GxPKJcQQWpVXygrX9PbQkm`; memória em
+   `docs/memoria/_transversais/padroes-de-ui.md` ("Celular e tablet").
+   Tudo aqui vale SÓ abaixo de `lg` (ou só com dedo): o computador não muda.
+   ===================================================================================== */
+
+/* 1. Toque de 44 px com o dedo (`pointer: coarse` = tela de toque, de qualquer largura —
+   o tablet deitado passa de `lg` e continua sendo dedo). */
+@media (pointer: coarse) {
+  .btn-pequeno { min-height: 44px; padding-inline: 16px; font-size: 14px; }
+  .link-acao { min-height: 40px; padding: 9px 14px; font-size: 14px; }
+  .visao-grade { min-height: 44px; }
+  .seta-coluna { width: 40px; height: 40px; }
+  input[type="checkbox"]:not(.interruptor), input[type="radio"] { width: 22px; height: 22px; flex: none; }
+}
+
+/* 2. O cabeçalho da tela cabe numa faixa: sem o caminho (o menu e o título já dizem onde se
+   está), título menor e os botões numa fileira só, que rola de lado, em vez de três linhas. */
+@media (max-width: 639.98px) {
+  header p.rotulo:has(+ h1) { display: none; }
+  .titulo { font-size: 23px; }
+}
+@media (max-width: 1023.98px) {
+  .acoes-tela {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    width: calc(100% + 2rem); margin-inline: -1rem; padding: 2px 1rem;
+  }
+  .acoes-tela::-webkit-scrollbar { display: none; }
+  .acoes-tela > *, .acoes-tela > div > * { flex: none; }
+  .acoes-tela > div { flex-wrap: nowrap; }
+  .acoes-tela .btn { white-space: nowrap; }
+
+  /* 3. A AÇÃO PRINCIPAL desce para baixo, ao alcance do polegar: o botão cheio (`btn-primario`)
+     do cabeçalho flutua na largura toda, acima da barra de navegação. É CSS sobre o mesmo botão
+     — nenhum id muda, nenhum clique muda; no computador ele continua no cabeçalho.
+     ⚠️ `--base-acao`: a barra de navegação (49 px) fica acima do rodapé da versão (32 px). */
+  :root { --base-acao: calc(32px + 12px + env(safe-area-inset-bottom)); }
+  body:has(#barra-navegacao) { --base-acao: calc(32px + 49px + 12px + env(safe-area-inset-bottom)); }
+  .acoes-tela .btn-primario:not(:disabled) {
+    position: fixed; z-index: 29; left: 16px; right: 16px; bottom: var(--base-acao);
+    min-height: 52px; justify-content: center; border-radius: 14px; font-size: 16px;
+    box-shadow: 0 8px 24px -6px rgba(20, 40, 30, 0.45);
+  }
+  main:has(.acoes-tela .btn-primario:not(:disabled)) { padding-bottom: 12rem; }
+
+  /* 4. O menu "Mais" vira uma folha que sobe de baixo, com itens de 52 px. Fixo, ele escapa da
+     fileira que rola (um menu absoluto ali dentro seria cortado). O fundo é o
+     `.menu-mais-fundo` do componente, que fecha no toque. */
+  .menu-mais {
+    position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 46 !important;
+    min-width: 0; padding: 10px 12px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0; max-height: 80dvh; overflow-y: auto;
+  }
+  .menu-mais::before {
+    content: ""; display: block; width: 40px; height: 4px; margin: 0 auto 8px;
+    border-radius: 2px; background: #c7cdc5;
+  }
+  .menu-mais > .btn, .menu-mais > a { min-height: 52px; font-size: 16px; }
+  .menu-mais-fundo { position: fixed; inset: 0; z-index: 45; background: rgba(28, 36, 32, 0.45); }
+}
+@media (min-width: 1024px) { .menu-mais-fundo { display: none; } }
+
+/* 5. Janela e gaveta viram FOLHA DE BAIXO no celular: o polegar alcança os botões do rodapé,
+   e a tela de trás continua aparecendo em cima. */
+@media (max-width: 639.98px) {
+  .janela-fundo { align-items: flex-end !important; padding: 0 !important; }
+  .janela {
+    max-width: none !important; max-height: calc(100dvh - 1.5rem) !important;
+    border-radius: 20px 20px 0 0 !important; border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .gaveta-fundo { align-items: flex-end; }
+  .gaveta {
+    max-width: none !important; height: auto !important; max-height: calc(100dvh - 1.5rem);
+    border-left: 0 !important; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom);
+  }
+  .janela .btn, .gaveta .btn { min-height: 48px; }
+}
+
+/* 6. A FAIXA DE FILTROS (`components/faixa-de-filtros.tsx`): no celular, uma fileira que rola,
+   só com as situações do dia; as outras ficam na folha de "Mais". */
+.faixa-filtros { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 1023.98px) {
+  .faixa-filtros {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    width: calc(100% + 2.5rem); margin-inline: -1.25rem; padding: 2px 1.25rem;
+  }
+  .faixa-filtros::-webkit-scrollbar { display: none; }
+  .faixa-filtros > * { flex: none; white-space: nowrap; }
+  .faixa-filtros > .faixa-extra:not([aria-selected="true"]) { display: none; }
+}
+@media (min-width: 1024px) { .faixa-filtros > .faixa-mais { display: none; } }
+.faixa-filtro {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--color-linha2); border-radius: 999px; background: var(--color-superficie);
+  font-family: var(--font-display); font-size: 14px; font-weight: 600; color: var(--color-tinta);
+  cursor: pointer;
+}
+.faixa-filtro:hover { border-color: var(--color-erva); }
+.faixa-filtro[aria-selected="true"] { border-color: var(--color-erva); background: var(--color-erva); color: #fff; }
+.faixa-filtro:focus-visible { outline: 2px solid var(--color-erva); outline-offset: 2px; }
+.faixa-filtro .faixa-n { font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .faixa-filtro { min-height: 44px; } }
+
+/* 7. LISTA EM CARTÕES: a tabela de LER que, no celular, vira um cartão por linha — a primeira
+   célula é o título, as outras vão duas a duas com o rótulo de `data-rotulo`; a célula
+   `data-destaque` (o número que decide: total, saldo) vai à direita do título, grande.
+   ⚠️ Opcional, por tabela (`tabela-cartoes` + `grid-cartoes` no invólucro): tabela de
+   COMPARAR linhas continua rolando de lado (`.grid-rolante`, nota da `.tabela-empilha`). */
+@media (max-width: 639.98px) {
+  .grid-cartoes { overflow: visible !important; max-height: none !important; }
+  .tabela-cartoes thead { display: none; }
+  .tabela-cartoes, .tabela-cartoes tbody { display: block; }
+  .tabela-cartoes tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px;
+    padding: 14px 0; border-top: 1px solid var(--color-linha);
+  }
+  .tabela-cartoes tr:first-child { border-top: 0; padding-top: 4px; }
+  .tabela.tabela-cartoes td { display: block; padding: 0; border: 0; min-width: 0; text-align: left; font-size: 14px; }
+  .tabela.tabela-cartoes tbody tr:hover td { background: none; }
+  .tabela-cartoes td[data-titulo] { grid-column: 1 / 2; grid-row: 1; font-size: 16px; }
+  .tabela-cartoes td[data-destaque] { grid-column: 2 / 3; grid-row: 1; text-align: right; font-size: 17px; font-weight: 800; }
+  .tabela-cartoes td[data-largo] { grid-column: 1 / -1; }
+  .tabela-cartoes td[data-rotulo]::before {
+    content: attr(data-rotulo); display: block; margin-bottom: 3px;
+    font-size: 12px; font-weight: 700; color: var(--color-suave);
+  }
+  .tabela-cartoes td:empty { display: none; }
+}
+
+/* 2b. "saber mais" na MESMA linha do título, no celular (ele ocupava uma linha inteira só para si).
+   Vale para o `CabecalhoTela` e para os cabeçalhos escritos à mão que usam `ExplicaTela`. */
+@media (max-width: 639.98px) {
+  header div:has(> h1 + button[aria-controls="explica-tela"]) {
+    display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px;
+  }
+  header div:has(> h1 + button[aria-controls="explica-tela"]) > * { flex-basis: 100%; }
+  header div:has(> h1 + button[aria-controls="explica-tela"]) > h1 { flex-basis: auto; }
+  header h1 + button[aria-controls="explica-tela"] { flex-basis: auto !important; margin-top: 0; }
+}
+
+/* 7b. No cartão, o TÍTULO abre o item e o cartão inteiro é o alvo do toque (o link se estica
+   sobre a linha); o que mais for tocável na linha fica por cima. Sem pílula: pílula é botão. */
+@media (max-width: 639.98px) {
+  .tabela-cartoes tr { position: relative; }
+  .tabela-cartoes td[data-titulo] > a:first-child::after { content: ""; position: absolute; inset: 0; }
+  .tabela-cartoes td :is(a, button, input, select):not(td[data-titulo] > a:first-child) { position: relative; z-index: 1; }
+  .tabela-cartoes td[data-titulo] > .link-acao:first-child {
+    padding: 0; border: 0; background: none; min-height: 0; white-space: normal;
+    font-size: 17px; font-weight: 700; color: var(--color-tinta); text-align: left; line-height: 1.3;
+  }
+  .tabela-cartoes td[data-sem-pilula] .link-acao { padding: 0; border: 0; background: none; min-height: 0; font-weight: 600; color: var(--color-tinta); }
+}
+
+/* 8. FILTROS RECOLHIDOS (`components/filtros-recolhidos.tsx`): abaixo de `lg`, os filtros que não
+   são do dia moram atrás de "Filtros · N"; no computador o invólucro some (`display: contents`). */
+.filtros-mais { display: contents; }
+@media (min-width: 1024px) { .filtros-botao { display: none !important; } }
+@media (max-width: 1023.98px) { .filtros-mais:not(.aberto) { display: none; } }

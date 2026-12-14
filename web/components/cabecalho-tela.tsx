@@ -60,7 +60,9 @@ export default function CabecalhoTela({
         {children}
       </div>
 
-      {acoes && <div className="flex min-w-0 flex-wrap items-center gap-2">{acoes}</div>}
+      {/* 🔑 `acoes-tela` (14/12/2026, etapa 1 do celular): abaixo de `lg`, uma fileira só que rola de lado, e o
+          `btn-primario` desce para baixo da tela, ao alcance do polegar — ver o fim de `globals.css`. */}
+      {acoes && <div className="acoes-tela flex min-w-0 flex-wrap items-center gap-2">{acoes}</div>}
     </header>
   );
 }

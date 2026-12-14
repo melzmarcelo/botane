@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import FiltrosRecolhidos from "@/components/filtros-recolhidos";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import EscolhaDeLojas from "@/components/escolha-de-lojas";
+import FaixaDeFiltros from "@/components/faixa-de-filtros";
 import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
@@ -97,26 +99,25 @@ export default function ListaDePedidos() {
             <input className="campo mt-1.5" placeholder="número, nome ou telefone" value={busca}
                    onChange={(e) => setBusca(e.target.value)} />
           </label>
+          <FiltrosRecolhidos ativos={dia ? 1 : 0}>
           <label>
             <span className="rotulo-campo">Para o dia</span>
             <input className="campo mono mt-1.5" type="date" value={dia} onChange={(e) => setDia(e.target.value)} />
           </label>
+          </FiltrosRecolhidos>
         </div>
-        <div className="mt-3 flex flex-wrap gap-1" role="tablist" aria-label="situação">
-          {SITUACOES.map((x) => (
-            <button key={x.v} type="button" role="tab" aria-selected={situacao === x.v}
-                    className={`btn px-3 py-1.5 text-[13px] ${situacao === x.v ? "btn-primario" : "btn-secundario"}`}
-                    onClick={() => setSituacao(x.v)}>
-              {x.r}
-            </button>
-          ))}
+        {/* 🔑 Etapa 1 do celular (14/12/2026): no celular, as cinco primeiras numa fileira que rola e as outras em
+            "Mais situações" — a lista começa na primeira tela. ⚠️ A ORDEM de SITUACOES decide quais ficam à vista. */}
+        <div className="mt-3">
+          <FaixaDeFiltros rotulo="situação" opcoes={SITUACOES} valor={situacao} aoEscolher={setSituacao} />
         </div>
       </Cartao>
 
       <Cartao>
         {!lista ? <Carregando /> : !lista.length ? <Vazio>Nenhum pedido aqui.</Vazio> : (
-          <div className="grid-rolante">
-            <table className="tabela">
+          // 🔑 Etapa 1 do celular: no celular cada pedido vira um cartão (cliente e total no alto).
+          <div className="grid-rolante grid-cartoes">
+            <table className="tabela tabela-cartoes">
               <thead>
                 <tr>
                   {lojas && <th>Loja</th>}
@@ -132,27 +133,27 @@ export default function ListaDePedidos() {
                 {lista.map((p) => (
                   <tr key={p.id} data-pedido-loja={p.id_unidade}>
                     {lojas && (
-                      <td className="text-[13px]">
+                      <td className="text-[13px]" data-rotulo="Loja" data-largo>
                         <span aria-hidden style={{ color: corDaLoja(p.id_unidade, eu?.unidades ?? []).forte }}>●</span> {p.loja}
                       </td>
                     )}
-                    <td className="mono"><Link className="link-acao" href={href(p)}>{p.numero}</Link></td>
-                    <td>
+                    <td className="mono" data-rotulo="Nº" data-sem-pilula><Link className="link-acao" href={href(p)}>{p.numero}</Link></td>
+                    <td data-titulo>
                       <Link className="link-acao" href={href(p)}>{p.nome}</Link>
                       <span className="mono block text-[12px] text-suave">{fone(p.telefone)}</span>
                       {(p.origem === "CASA" || p.origem === "ORCAMENTO") && (
                         <span className="block text-[12px] text-suave">{ORIGEM[p.origem].replace("Pedido ", "")}</span>
                       )}
                     </td>
-                    <td className="mono text-[13px]">{quando(p.para_quando)}</td>
-                    <td className="text-[13px]">
+                    <td className="mono text-[13px]" data-rotulo="Para quando">{quando(p.para_quando)}</td>
+                    <td className="text-[13px]" data-rotulo="Como">
                       {p.modo_rotulo}
                       <span className="block text-[12px] text-suave">{p.pagamento_rotulo}</span>
                     </td>
-                    <td className="num">{reais(p.total)}
+                    <td className="num" data-destaque>{reais(p.total)}
                       {(p.a_receber ?? 0) > 0 && p.situacao !== "CANCELADO" && p.situacao !== "RECUSADO" && (
                         <span className="block text-[12px] text-alerta" data-a-receber>a receber {reais(p.a_receber ?? 0)}</span>)}</td>
-                    <td>
+                    <td data-rotulo="Situação">
                       {p.fase && FASE[p.fase]
               ? <Etiqueta cor={FASE[p.fase]!.cor}>{FASE[p.fase]!.r}</Etiqueta>
               : <Etiqueta cor={COR[p.situacao]}>{ROTULO[p.situacao]}</Etiqueta>}
