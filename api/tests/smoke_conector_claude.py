@@ -638,7 +638,11 @@ checar("e o do portal de clientes",
         "previa_fotos_em_lote", "importar_fotos_em_lote",
         # 03/12/2026: contas a pagar
         "lancar_conta_a_pagar", "corrigir_conta_a_pagar", "agendar_contas_a_pagar",
-        "cancelar_contas_a_pagar"} <= nomes_gravam,
+        "cancelar_contas_a_pagar",
+        # 14/12/2026: pagamento, OS e entrega dos pedidos; títulos a receber
+        "receber_do_pedido", "liberar_pedido", "pedido_saiu_para_entrega", "desfazer_saida_do_pedido",
+        "gerar_ordem_de_servico", "marcar_ordem_de_servico", "alterar_ordem_de_servico",
+        "definir_capacidade_de_producao", "lancar_titulo_a_receber", "receber_titulos"} <= nomes_gravam,
        sorted(nomes_gravam))
 # ⚠️ O que fica FORA, e a ausência é decisão: quem abre acesso, guarda credencial ou
 # fala com sistema de fora não se opera por conversa.
@@ -663,6 +667,77 @@ for _nome, _args in (("configuracao_de_precificacao", {}),
                      ("catalogos", {}), ("produtos_para_o_catalogo", {"busca": "cafe"})):
     erro, r = chamar_ferramenta(_nome, **_args)
     checar(f"{_nome} responde", not erro, r if erro else "")
+
+# 🔑 14/12/2026: o contas a receber geral pelo conector — lança, acha, recebe (e a limpeza apaga).
+for _nome, _args in (("titulos_a_receber", {"limite": 3}), ("resumo_titulos_a_receber", {}),
+                     ("pedidos", {"situacao": "em_producao", "limite": 3})):
+    erro, r = chamar_ferramenta(_nome, **_args)
+    checar(f"{_nome} responde", not erro, r if erro else "")
+for _nome, _args in (("ordens_de_servico", {}), ("producao_dos_pedidos_por_produto", {}),
+                     ("capacidade_de_producao", {})):
+    erro, r = chamar_ferramenta(_nome, **_args)
+    # 409 = Portal desligado na loja (as rotas de pedidos dependem dele): é resposta, não defeito.
+    checar(f"{_nome} responde", not erro or str(r).startswith("{'recusa': '409"), r if erro else "")
+erro, r = chamar_ferramenta("lancar_titulo_a_receber", cliente=f"Empresa Claude {marca_p}", descricao="Evento",
+                            valor=150.5, vencimento=time.strftime("%Y-%m-%d"), forma_prevista="BOLETO")
+checar("lancar_titulo_a_receber lança", not erro and r.get("id"), r)
+_id_tit = r.get("id")
+try:
+    erro, r = chamar_ferramenta("titulos_a_receber", busca=f"Empresa Claude {marca_p}")
+    checar("titulos_a_receber acha o lançado, com o total do recorte",
+           not erro and len(r.get("itens", [])) == 1 and abs(r["totais"]["valor"] - 150.5) < 0.01, r)
+    erro, r = chamar_ferramenta("receber_titulos", ids=[_id_tit], forma="PIX")
+    checar("receber_titulos recebe", not erro, r)
+    erro, r = chamar_ferramenta("titulos_a_receber", situacao="recebidos", busca=f"Empresa Claude {marca_p}")
+    checar("e ele aparece entre os recebidos", not erro and len(r.get("itens", [])) == 1, r)
+finally:
+    if _id_tit:
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM contas_receber WHERE id = %s", (_id_tit,))
+
+# 🔑 14/12/2026: o pedido de ponta a ponta pelo conector — o sinal recebido faz nascer a OS, o checklist a deixa
+# pronta, e a saída para entrega vai e volta. O pedido nasce pela API (o conector não cria pedido).
+_U = {"X-Unidade": "1"}
+_st, _, _par = pedir("GET", "/unidades/1/parametros", token=admin, cabecalhos=_U)
+_portal_antes = _par.get("reservas_ligado")
+pedir("PUT", "/unidades/1/parametros", {**_par, "reservas_ligado": True}, token=admin, cabecalhos=_U)
+_id_ped = None
+try:
+    _dia = time.strftime("%Y-%m-%d", time.localtime(time.time() + 2 * 86400))
+    _st, _, _ped = pedir("POST", "/pedidos", {
+        "chave": f"smoke-conector-{marca_p}", "nome": f"Cliente Conector {marca_p}", "telefone": "(47) 99120-5584",
+        "canal": "WHATSAPP", "modo": "ENTREGA", "para_quando": f"{_dia}T15:00:00",
+        "endereco": "Rua das Flores, 10", "condicao_pagamento": "SINAL", "sinal_valor": 50, "meio_pagamento": "PIX",
+        "itens": [{"nome": f"Bolo conector {marca_p}", "quantidade": 1, "preco_unitario": 120}]},
+        token=admin, cabecalhos=_U)
+    checar("o pedido de teste nasce (aguardando o sinal)", _st == 200, (_st, str(_ped)[:300]))
+    _id_ped = _ped.get("id") if isinstance(_ped, dict) else None
+    erro, r = chamar_ferramenta("gerar_ordem_de_servico", id_pedido=_id_ped)
+    checar("gerar_ordem_de_servico recusa o pedido que aguarda o sinal", erro, r)
+    erro, r = chamar_ferramenta("receber_do_pedido", id_pedido=_id_ped, forma="PIX")
+    checar("receber_do_pedido recebe o sinal e a OS nasce", not erro and (r.get("os") or {}).get("id"), r)
+    _id_os = (r.get("os") or {}).get("id")
+    erro, r = chamar_ferramenta("ordens_de_servico", busca=f"Conector {marca_p}")
+    checar("ordens_de_servico acha a OS", not erro and any(o["id"] == _id_os for o in r), r)
+    erro, r = chamar_ferramenta("alterar_ordem_de_servico", id_os=_id_os, produzir_em=_dia, observacao="sem glúten")
+    checar("alterar_ordem_de_servico muda o dia e a observação", not erro, r)
+    erro, os_ = chamar_ferramenta("ordem_de_servico", id_os=_id_os)
+    _linhas = [i["id"] for i in os_.get("itens", [])]
+    checar("ordem_de_servico traz o checklist (item + separação)", not erro and len(_linhas) >= 2, os_)
+    erro, r = chamar_ferramenta("marcar_ordem_de_servico", ids=_linhas)
+    erro2, os_ = chamar_ferramenta("ordem_de_servico", id_os=_id_os)
+    checar("marcar tudo deixa a OS pronta", not erro and os_.get("situacao") == "PRONTA", (r, os_.get("situacao")))
+    erro, r = chamar_ferramenta("pedido_saiu_para_entrega", id_pedido=_id_ped, entregador="Moto")
+    checar("pedido_saiu_para_entrega marca a saída", not erro and r.get("fase") == "SAIU_PARA_ENTREGA", r)
+    erro, r = chamar_ferramenta("desfazer_saida_do_pedido", id_pedido=_id_ped)
+    checar("desfazer_saida_do_pedido volta", not erro and r.get("fase") == "AGUARDANDO_ENTREGA", r)
+finally:
+    with get_cursor() as cur:
+        if _id_ped:
+            cur.execute("DELETE FROM ordens_servico WHERE id_pedido = %s", (_id_ped,))
+            cur.execute("DELETE FROM pedidos WHERE id = %s", (_id_ped,))
+    _st, _, _par = pedir("GET", "/unidades/1/parametros", token=admin, cabecalhos=_U)
+    pedir("PUT", "/unidades/1/parametros", {**_par, "reservas_ligado": _portal_antes}, token=admin, cabecalhos=_U)
 
 # A venda pelo conector: lança, baixa o estoque, e o cancelamento devolve.
 _doc = f"CLAUDE-{marca_p}"

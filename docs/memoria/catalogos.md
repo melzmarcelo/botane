@@ -1354,4 +1354,16 @@ Etapa 4 do estudo (`docs/pedidos-os-estudo.md`). Suítes `smoke_pedidos_etapa4.p
   `pedido_pagamento_recebido`, `pedido_pronto_retirar`, `pedido_saiu_entrega`. Por e-mail os da equipe já funcionam.
 - `smoke_whatsapp` conta 12 avisos; `smoke_notificacoes_loja` espera `resumo_receber` no grupo "no horário".
 - ⚠️ Não feito (fica para quando o dono pedir): OS "revisada" (hoje os itens só mudam antes de confirmar, então a OS
-  não muda depois de nascer), cancelamento com sinal → conta a pagar ou crédito, e as ferramentas do conector.
+  não muda depois de nascer) e cancelamento com sinal → conta a pagar ou crédito.
+
+## Pedidos, OS e títulos pelo conector (1.3.118, 14/12/2026, sem migração)
+
+O dono mandou seguir depois das 4 etapas. Ferramentas novas em `services/mcp_ferramentas.py` (mesmas rotas e
+permissões da tela): `receber_do_pedido`, `liberar_pedido`, `pedido_saiu_para_entrega`, `desfazer_saida_do_pedido`,
+`gerar_ordem_de_servico`, `ordens_de_servico`, `ordem_de_servico`, `producao_dos_pedidos_por_produto`,
+`marcar_ordem_de_servico`, `alterar_ordem_de_servico`, `capacidade_de_producao`, `definir_capacidade_de_producao`,
+`titulos_a_receber`, `resumo_titulos_a_receber`, `lancar_titulo_a_receber`, `receber_titulos`. ⚠️ `titulos_a_receber`
+é o contas a receber GERAL; o antigo `contas_a_receber` do conector continua sendo o consumo da equipe (nome mantido
+para não quebrar conversa de ninguém). `pedidos` ganhou o enum das fases (em_producao, aguardando_entrega, saiu…).
+O conector NÃO cria pedido nem orçamento (fica na tela). Cobertura: `smoke_conector_claude.py` (294), com o pedido de
+ponta a ponta (sinal → OS → checklist → pronta → saiu → volta).

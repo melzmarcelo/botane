@@ -1302,10 +1302,13 @@ FERRAMENTAS: list[Ferramenta] = [
         "Quantos pedidos estão esperando resposta, confirmados e para hoje.",
         "/pedidos/painel"),
     Ferramenta(
-        "pedidos", "Pedidos do cardápio",
-        "Os pedidos feitos pelo cardápio do site.",
+        "pedidos", "Pedidos",
+        "Os pedidos (do site, do WhatsApp, digitados na tela e os orçamentos aprovados), com a fase de cada um.",
         "/pedidos",
-        {"situacao": Param("string", "Situação do pedido."),
+        {"situacao": Param("string", "Situação ou fase do pedido.", padrao="abertos",
+                           enum=["abertos", "novos", "confirmados", "aguardando_pagamento", "em_producao",
+                                 "aguardando_entrega", "saiu", "a_receber", "sem_pdv", "entregues", "recusados",
+                                 "todos"]),
          "dia": Param("string", "Dia de entrega/retirada, AAAA-MM-DD."),
          "busca": Param("string", "Nome ou telefone do cliente."),
          "limite": _lim(50, 200), "offset": _OFFSET}),
@@ -1358,6 +1361,134 @@ FERRAMENTAS: list[Ferramenta] = [
         {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True),
          "forma": Param("string", "Forma do pagamento do restante, quando falta receber.", no_corpo=True,
                         enum=["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO", "OUTRO"])},
+        metodo="POST"),
+
+    # 🔑 **Pedidos → pagamento → OS → entrega pelo conector** (14/12/2026, o que ficou de fora das etapas 2 a 4 do
+    # estudo `docs/pedidos-os-estudo.md`; o dono mandou seguir). As mesmas rotas e permissões da tela.
+    Ferramenta(
+        "receber_do_pedido", "Receber um pagamento do pedido",
+        "Dá como recebida uma parte do pedido (sem `id_titulo`, a próxima em aberto: o sinal antes do restante). "
+        "Recebido o sinal, a ordem de serviço nasce sozinha.",
+        "/pedidos/{id_pedido}/receber",
+        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True),
+         "forma": Param("string", "Forma do pagamento.", obrigatorio=True, no_corpo=True, enum=["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO", "OUTRO"]),
+         "id_titulo": Param("integer", "A parte (de `pedido`, em `titulos`). Vazio = a próxima.", no_corpo=True),
+         "data": Param("string", _DATA + " Dia em que se recebeu (sem ele, hoje; nunca no futuro).", no_corpo=True),
+         "observacao": Param("string", "Observação.", no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "liberar_pedido", "Liberar o pedido sem pagamento",
+        "Deixa o pedido seguir para a produção sem o sinal, com a justificativa (só gerente). O que falta continua "
+        "a receber.",
+        "/pedidos/{id_pedido}/liberar",
+        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True),
+         "motivo": Param("string", "Por quê.", obrigatorio=True, no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "pedido_saiu_para_entrega", "Marcar que o pedido saiu para entrega",
+        "Registra a saída do pedido de entrega (hora e quem leva). O Entregue continua cobrando o que faltar.",
+        "/pedidos/{id_pedido}/saiu",
+        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True),
+         "entregador": Param("string", "Quem leva.", no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "desfazer_saida_do_pedido", "Desfazer a saída para entrega",
+        "Volta o pedido de \"saiu para entrega\" (marcado por engano, ou a entrega voltou).",
+        "/pedidos/{id_pedido}/voltou",
+        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True)},
+        metodo="POST"),
+    Ferramenta(
+        "gerar_ordem_de_servico", "Gerar a ordem de serviço do pedido",
+        "Gera a OS do pedido que ficou sem (o normal é ela nascer sozinha com o pagamento). Recusa o pedido que "
+        "ainda aguarda pagamento.",
+        "/pedidos/{id_pedido}/os",
+        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True)},
+        metodo="POST"),
+    Ferramenta(
+        "ordens_de_servico", "Ordens de serviço",
+        "As OS dos pedidos pelo dia de produzir, com o checklist de cada uma (itens por setor e a separação).",
+        "/ordens-servico",
+        {"de": Param("string", _DATA + " Dia de produzir, a partir de."),
+         "ate": Param("string", _DATA + " Dia de produzir, até."),
+         "situacao": Param("string", "Quais.", padrao="ativas", enum=["ativas", "abertas", "prontas", "todas"]),
+         "busca": Param("string", "Número do pedido ou nome do cliente.")}),
+    Ferramenta(
+        "ordem_de_servico", "Uma ordem de serviço",
+        "Uma OS inteira: o pedido, os itens por setor com o que já foi feito, a separação e a situação do "
+        "pagamento (sem valores).",
+        "/ordens-servico/{id_os}",
+        {"id_os": Param("integer", "Id da OS (de `ordens_de_servico`).", obrigatorio=True)}),
+    Ferramenta(
+        "producao_dos_pedidos_por_produto", "Produção dos pedidos por produto",
+        "O mesmo produto de várias OS numa linha só (produz uma vez), com a capacidade do dia quando cadastrada.",
+        "/ordens-servico/por-produto",
+        {"de": Param("string", _DATA + " Dia de produzir, a partir de."),
+         "ate": Param("string", _DATA + " Dia de produzir, até."),
+         "id_setor": Param("integer", "Só este setor (de `setores`).")}),
+    Ferramenta(
+        "marcar_ordem_de_servico", "Marcar linhas do checklist da OS",
+        "Marca (ou desmarca) linhas do checklist. Com tudo marcado a OS fica pronta e o pedido passa a aguardar a "
+        "entrega. Os ids são das linhas (em `ordem_de_servico`, ou os `ids` de uma linha de "
+        "`producao_dos_pedidos_por_produto`, que marcam todas as OS daquele produto).",
+        "/ordens-servico/marcar",
+        {"ids": Param("array", "As linhas.", obrigatorio=True, no_corpo=True, itens={"type": "integer"}),
+         "feito": Param("boolean", "true marca, false desmarca.", padrao=True, no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "alterar_ordem_de_servico", "Mudar o dia de produzir da OS",
+        "Troca o dia de produzir e a observação da OS.",
+        "/ordens-servico/{id_os}",
+        {"id_os": Param("integer", "Id da OS.", obrigatorio=True),
+         "produzir_em": Param("string", _DATA + " Dia de produzir.", obrigatorio=True, no_corpo=True),
+         "observacao": Param("string", "Observação da OS.", no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "capacidade_de_producao", "Capacidade de produção por dia",
+        "Quanto a casa dá conta de produzir por dia de cada produto, para os pedidos (só avisa, não trava).",
+        "/ordens-servico/capacidade"),
+    Ferramenta(
+        "definir_capacidade_de_producao", "Definir a capacidade de um produto",
+        "Grava quanto a casa dá conta de produzir por dia deste produto. Sem quantidade, tira o limite.",
+        "/ordens-servico/capacidade",
+        {"id_produto": Param("integer", "O produto.", obrigatorio=True, no_corpo=True),
+         "quantidade": Param("number", "Quanto por dia, na unidade do produto. Vazio = sem limite.", no_corpo=True)},
+        metodo="PUT"),
+    Ferramenta(
+        "titulos_a_receber", "Títulos a receber",
+        "O contas a receber geral: as partes dos pedidos (sinal, restante, total, faturado) e os lançados à mão. "
+        "⚠️ Não é o consumo da equipe (esse é `contas_a_receber`).",
+        "/contas-receber",
+        {"situacao": Param("string", "Quais.", padrao="abertos",
+                           enum=["abertos", "vencidos", "hoje", "recebidos", "cancelados", "todos"]),
+         "de": Param("string", _DATA + " Vencimento (em recebidos, o dia do recebimento) a partir de."),
+         "ate": Param("string", _DATA + " Até."),
+         "busca": Param("string", "Descrição, cliente, telefone ou número do pedido."),
+         "origem": Param("string", "Só os de pedido ou só os lançados à mão.", enum=["PEDIDO", "MANUAL"]),
+         "limite": _lim(50, 500), "offset": _OFFSET}),
+    Ferramenta(
+        "resumo_titulos_a_receber", "Resumo dos títulos a receber",
+        "Quanto há a receber: vencido, vencendo hoje, nos próximos 7 dias, tudo em aberto e o recebido no mês.",
+        "/contas-receber/resumo"),
+    Ferramenta(
+        "lancar_titulo_a_receber", "Lançar um título a receber",
+        "Lança à mão um valor a receber (fora de pedido): aluguel do salão, evento, empresa que paga depois.",
+        "/contas-receber",
+        {"cliente": Param("string", "Quem paga.", no_corpo=True),
+         "descricao": Param("string", "O que é.", obrigatorio=True, no_corpo=True),
+         "valor": Param("number", "Valor, em reais.", obrigatorio=True, no_corpo=True),
+         "vencimento": Param("string", _DATA, obrigatorio=True, no_corpo=True),
+         "forma_prevista": Param("string", "Como deve pagar.", no_corpo=True, enum=["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO", "OUTRO"]),
+         "observacao": Param("string", "Observação.", no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "receber_titulos", "Receber títulos",
+        "Dá títulos como recebidos (forma e dia). Título de pedido recebido conta no pedido (e pode fazer nascer "
+        "a OS).",
+        "/contas-receber/receber",
+        {"ids": Param("array", "Os títulos.", obrigatorio=True, no_corpo=True, itens={"type": "integer"}),
+         "forma": Param("string", "Forma do pagamento.", obrigatorio=True, no_corpo=True, enum=["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO", "OUTRO"]),
+         "data": Param("string", _DATA + " Sem ele, hoje; nunca no futuro.", no_corpo=True),
+         "observacao": Param("string", "Observação.", no_corpo=True)},
         metodo="POST"),
 
     Ferramenta(
