@@ -2590,6 +2590,7 @@ def _fluxo_caixa(cur, id_unidade: int, f: dict) -> Saida:
     linhas = [{"data": x["data"],
                "tipo": "hoje" if x["hoje"] else ("realizado" if x["passado"] else "previsto"),
                "vendas": cem(x["vendas"] + x["vendas_previstas"]), "receber": cem(x["receber"]),
+               "titulos": cem(x["titulos"]),
                "pago": cem(x["pago"]), "a_pagar": cem(x["a_pagar"] + x["fixas"]),
                "taxas": cem(x["taxas"]), "saldo": cem(x["saldo"]), "acumulado": cem(x["acumulado"])}
               for x in d["dias"]
@@ -2597,6 +2598,7 @@ def _fluxo_caixa(cur, id_unidade: int, f: dict) -> Saida:
     return Saida(
         linhas,
         [("data", "Dia"), ("tipo", "Situação"), ("vendas", "Vendas"), ("receber", "Recebido"),
+         ("titulos", "Títulos a receber"),
          ("pago", "Pago"), ("a_pagar", "A pagar"), ("taxas", "Taxas de cartão"),
          ("saldo", "Saldo do dia"), ("acumulado", "Acumulado")],
         "Fluxo de caixa",
@@ -2605,6 +2607,8 @@ def _fluxo_caixa(cur, id_unidade: int, f: dict) -> Saida:
          ("Saldo do período", cem(t["saldo"])),
          ("Vendas previstas (média das últimas semanas)", cem(t["vendas_previstas"])),
          ("Atrasado (contado em hoje)", cem(d["atrasado"]["valor"])),
+         ("Títulos a receber (em aberto; o de pedido até ir para o PDV)", cem(t["titulos"])),
+         ("Títulos a receber atrasados (contados em hoje)", cem(d["titulos_atrasados"]["valor"])),
          ("Vendas sem forma de pagamento", cem(d["sem_forma"]["valor"])),
          ("A receber sem data (em cobrança + consumo sem lote)",
           cem(d["a_receber_sem_data"]["em_cobranca"] + d["a_receber_sem_data"]["sem_lote"]))],

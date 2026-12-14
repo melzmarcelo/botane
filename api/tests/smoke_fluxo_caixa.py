@@ -11,6 +11,8 @@ O que este arquivo cobra:
 4. taxas de cartão estimadas pela taxa da loja; saldo do dia, acumulado e saldo inicial
 5. previsão de vendas: média do mesmo dia da semana nas quatro semanas antes de hoje
 6. validação, permissão (a cozinha não vê) e o relatório
+7. títulos a receber (217, pedido do dono de 14/12/2026): o em aberto entra no vencimento, o atrasado em hoje; o do
+   pedido sai quando o pedido é lançado no PDV; o lançado à mão entra também recebido; o de pedido recebido não
 
 🔑 Tudo é medido como DIFERENÇA contra o fluxo antes do teste, numa janela de 2032: a base pode
 ter contas fixas de verdade que projetam meses lá na frente.
@@ -80,6 +82,9 @@ contas: list[int] = []
 fixas: list[int] = []
 lotes: list[int] = []
 pessoas: list[int] = []
+pedidos_criados: list[int] = []
+titulos_manuais: list[int] = []
+portal_antes: list = []
 taxas_antes: list[dict] = []
 email = f"fluxo{marca}@teste.botane"
 
@@ -99,12 +104,20 @@ def _limpar():
                 cur.execute("DELETE FROM contas_pagar WHERE id = ANY(%s)", (contas,))
             if fixas:
                 cur.execute("DELETE FROM contas_fixas WHERE id = ANY(%s)", (fixas,))
+            if titulos_manuais:
+                cur.execute("DELETE FROM contas_receber WHERE id = ANY(%s)", (titulos_manuais,))
+            if pedidos_criados:
+                cur.execute("DELETE FROM ordens_servico WHERE id_pedido = ANY(%s)", (pedidos_criados,))
+                cur.execute("DELETE FROM pedidos WHERE id = ANY(%s)", (pedidos_criados,))
             cur.execute("DELETE FROM forma_pagamento_taxas WHERE id_unidade = 1")
             for t in taxas_antes:
                 cur.execute("""INSERT INTO forma_pagamento_taxas (id_unidade, grupo, taxa_pct)
                                VALUES (1, %s, %s)""", (t["grupo"], t["taxa_pct"]))
             for p in pessoas:
                 cur.execute("UPDATE fornecedores SET ativo = false WHERE id = %s", (p,))
+        if portal_antes:
+            _s, par = chamar("GET", "/unidades/1/parametros", token=token)
+            chamar("PUT", "/unidades/1/parametros", {**par, "reservas_ligado": portal_antes[0]}, token)
     except Exception as e:  # noqa: BLE001
         print("limpeza falhou:", e)
 
@@ -321,6 +334,58 @@ checar("o relatório responde, com o dia 05/03 e o aluguel previsto",
 s, cat = chamar("GET", "/exportar/catalogo", token=token)
 checar("o relatório está no catálogo, no Financeiro",
        "fluxo-caixa" in json.dumps(cat, ensure_ascii=False), str(cat)[:200])
+
+print("7. títulos a receber")
+_s, par = chamar("GET", "/unidades/1/parametros", token=token)
+portal_antes.append(par.get("reservas_ligado"))
+chamar("PUT", "/unidades/1/parametros", {**par, "reservas_ligado": True}, token)
+H0, H2, H3 = str(hoje), str(hoje + timedelta(days=2)), str(hoje + timedelta(days=3))
+s, t_antes = fluxo(H0, H3)
+s, ped = chamar("POST", "/pedidos", {
+    "chave": f"smoke-fluxo-{marca}", "nome": f"Cliente Fluxo {marca}", "telefone": "(47) 99120-5584",
+    "canal": "WHATSAPP", "modo": "RETIRADA", "para_quando": f"{H2}T15:00:00",
+    "condicao_pagamento": "SINAL", "sinal_valor": 80, "meio_pagamento": "PIX",
+    "itens": [{"nome": f"Torta fluxo {marca}", "quantidade": 1, "preco_unitario": 200}]}, token)
+checar("o pedido com sinal nasce (sinal 80 hoje, restante 120 no dia 2)", s == 200 and len(ped.get("titulos", [])) == 2,
+       (s, str(ped)[:300]))
+if s == 200:
+    pedidos_criados.append(ped["id"])
+s, cm = chamar("POST", "/contas-receber", {"cliente": f"Empresa Fluxo {marca}", "descricao": "Evento",
+               "valor": "300", "vencimento": H3}, token)
+checar("um título lançado à mão para o dia 3", s == 201, (s, cm))
+titulos_manuais.append(cm["id"])
+s, cv = chamar("POST", "/contas-receber", {"cliente": f"Empresa Fluxo {marca}", "descricao": "Atrasado",
+               "valor": "55", "vencimento": str(hoje - timedelta(days=4))}, token)
+titulos_manuais.append(cv["id"])
+s, t_dep = fluxo(H0, H3)
+dif = lambda d, k: dia(t_dep, d)[k] - dia(t_antes, d)[k]  # noqa: E731
+checar("hoje: o sinal (80) + o atrasado de 4 dias atrás (55)", igual(dif(H0, "titulos"), 135), dia(t_dep, H0))
+checar("o atrasado é mostrado em hoje", igual(dif(H0, "titulos_atrasado"), 55)
+       and t_dep["titulos_atrasados"]["titulos"] - t_antes["titulos_atrasados"]["titulos"] == 1,
+       t_dep["titulos_atrasados"])
+checar("o restante (120) no dia da entrega", igual(dif(H2, "titulos"), 120) and dif(H2, "n_titulos") == 1)
+checar("o lançado à mão (300) no vencimento", igual(dif(H3, "titulos"), 300))
+checar("os títulos entram nas entradas e no total",
+       igual(t_dep["totais"]["entradas"] - t_antes["totais"]["entradas"], 555)
+       and igual(t_dep["totais"]["titulos"] - t_antes["totais"]["titulos"], 555), t_dep["totais"])
+s, r = chamar("POST", "/contas-receber/receber", {"ids": [cv["id"]], "forma": "PIX", "data": H0}, token)
+checar("recebe o lançado à mão atrasado hoje", s == 200, (s, r))
+sinal = next(t for t in ped["titulos"] if t["parcela"] == "SINAL")
+s, r = chamar("POST", "/contas-receber/receber", {"ids": [sinal["id"]], "forma": "PIX", "data": H0}, token)
+checar("recebe o sinal do pedido hoje", s == 200, (s, r))
+s, t_rec = fluxo(H0, H3)
+dif = lambda d, k: dia(t_rec, d)[k] - dia(t_antes, d)[k]  # noqa: E731
+checar("o recebido à mão passa a RECEBIDO do dia (55); o sinal recebido não entra (vem pelo PDV)",
+       igual(dif(H0, "receber"), 55) and igual(dif(H0, "titulos"), 0), dia(t_rec, H0))
+s, r = chamar("POST", f"/pedidos/{ped['id']}/lancado-pdv", {"cupom": "123"}, token)
+checar("o pedido é lançado no PDV", s == 200, (s, r))
+s, t_pdv = fluxo(H0, H3)
+checar("lançado no PDV, o restante sai do fluxo (a venda do PDV já conta)",
+       igual(dia(t_pdv, H2)["titulos"], dia(t_antes, H2)["titulos"]), dia(t_pdv, H2))
+checar("e o lançado à mão continua", igual(dia(t_pdv, H3)["titulos"] - dia(t_antes, H3)["titulos"], 300))
+s, d = chamar("GET", f"/exportar/fluxo-caixa/dados?inicio={H0}&fim={H3}", token=token)
+checar("o relatório traz a coluna dos títulos", s == 200 and "Títulos a receber" in json.dumps(d, ensure_ascii=False),
+       (s, str(d)[:200]))
 
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 if falhas:

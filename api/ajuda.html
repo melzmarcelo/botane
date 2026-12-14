@@ -4362,8 +4362,10 @@
         <em>receber</em> (que lança, recebe, estorna e cancela).
       </p>
       <p>
-        ⚠️ Os títulos dos pedidos <strong>ainda não entram no Fluxo de caixa</strong>: o pedido é lançado no PDV, e a
-        venda do PDV já entra lá — contar os dois dobraria a entrada.
+        <strong>No Fluxo de caixa</strong> (desde 14/12), o título <strong>em aberto</strong> entra como previsão no dia do
+        vencimento (o vencido conta como entrada de hoje). O de um pedido só conta <strong>até o pedido ser lançado no
+        PDV</strong>: dali em diante a venda do PDV já entra no fluxo, e contar os dois dobraria. Pelo mesmo motivo o
+        título de pedido já recebido não entra. O lançado à mão, que não passa pelo PDV, entra também quando recebido.
       </p>
       <h3>Contas a pagar</h3>
       <p>
@@ -4912,6 +4914,7 @@
         <table>
           <thead><tr><th>Quando</th><th>O que entrou</th><th>Onde ler</th></tr></thead>
           <tbody>
+<tr><td class="mono">14/12</td><td><strong>Fluxo de caixa</strong>: os títulos a receber em aberto entram como previsão no vencimento (o de pedido, até ser lançado no PDV)</td><td><a href="#financeiro-receber">23</a></td></tr>
 <tr><td class="mono">14/12</td><td><strong>Pedidos</strong>: <em>Saiu para entrega</em> (quem leva e a hora), <em>Repetir pedido</em>, capacidade do dia por produto e os avisos de OS nova, pedido pronto, OS atrasada e a receber hoje</td><td><a href="#portal">16</a></td></tr>
 <tr><td class="mono">14/12</td><td><strong>Ordens de serviço</strong> (Pedidos ▸ Produção), novo: a OS nasce com o pagamento, em blocos por setor, com checklist, calendário e visão por produto; impressa sem valores. O pedido ganha as fases <em>em produção</em> e <em>aguardando entrega</em></td><td><a href="#portal">16</a></td></tr>
 <tr><td class="mono">14/12</td><td><strong>Contas a receber</strong> (Financeiro), novo: as partes de cada pedido — sinal, restante, faturado — e os lançados à mão. No pedido, o quadro <strong>Pagamento</strong>, a fase <em>aguardando pagamento</em> e o <strong>Entregue</strong> que só passa recebendo o restante (o gerente pode liberar). O antigo “Contas a receber” agora se chama <strong>Consumo da equipe</strong></td><td><a href="#financeiro-receber">23</a></td></tr>

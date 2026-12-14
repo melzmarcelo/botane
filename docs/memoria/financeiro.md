@@ -200,8 +200,14 @@ Tela `financeiro/receber/` (page + `janelas.tsx`), `routers/contas_receber.py` (
   muda vencimento, forma prevista e observação.
 - 🔑 Cada recebimento/estorno escreve no HISTÓRICO do pedido e recalcula `pedidos.pago_em`/`pago_como` (pago = nada
   em aberto e algo recebido): o "pago" de antes continua valendo para quem lê o pedido.
-- ⚠️ **Fora do fluxo de caixa de propósito** (ainda): o pedido é lançado no PDV e a venda já entra pelo PDV — somar
-  os títulos dobraria. Decisão pendente com o dono: mostrar só os EM ABERTO como previsão?
+- 🔑 **No fluxo de caixa desde 1.3.117** (14/12/2026, pedido do dono: *"pode seguir com os títulos no fluxo de
+  caixa"*, sem migração). `fluxo_caixa.fluxo`: o título ABERTO entra como previsão em `greatest(vencimento, hoje)`
+  (campos `titulos`, `n_titulos`, `titulos_atrasado` no dia; `totais.titulos`; `titulos_atrasados`). ⚠️ O de
+  PEDIDO só enquanto `pedidos.lancado_pdv_em IS NULL` — lançado, a venda do PDV já conta. ⚠️ Título de pedido
+  RECEBIDO não entra (o dinheiro vem pela venda do PDV); o MANUAL recebido entra em `receber` na data do
+  recebimento. Sobreposição aceita: a previsão de vendas (média das 4 semanas) inclui pedidos já lançados no PDV
+  no passado. Tela: "a receber" na linha do dia com link para o contas a receber, aviso dos vencidos; relatório
+  `fluxo-caixa` com a coluna "Títulos a receber". Cobertura: `smoke_fluxo_caixa.py` seção 7 (56 no total).
 - FK `id_pedido` com ON DELETE CASCADE: pedido não se apaga no uso; só a limpeza das suítes apaga.
 - O antigo "Contas a receber" (`/receber`, consumo da equipe) virou **"Consumo da equipe"** no menu e no título.
 - Suítes: `smoke_contas_receber.py` (34) e `verificar-pedido-pagamento.mjs` (11).

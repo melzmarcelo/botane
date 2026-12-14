@@ -122,6 +122,8 @@ export const painelFinanceiro = (de: string, ate: string, lojas = "") => {
 export type DiaFluxo = {
   data: string; passado: boolean; hoje: boolean;
   vendas: number; formas: Record<string, number>; vendas_previstas: number; receber: number;
+  /** 🔑 (14/12/2026) Títulos a receber em aberto (o de pedido só até ir para o PDV); o atrasado, em hoje. */
+  titulos: number; n_titulos: number; titulos_atrasado: number;
   pago: number; n_pago: number; a_pagar: number; n_a_pagar: number; atrasado: number;
   fixas: number; fixas_previstas: { descricao: string; valor: number }[]; taxas: number;
   entradas: number; saidas: number; saldo: number; acumulado: number;
@@ -129,10 +131,11 @@ export type DiaFluxo = {
 export type Fluxo = {
   hoje: string; de: string; ate: string; previsao: boolean; saldo_inicial: number;
   dias: DiaFluxo[];
-  totais: { vendas: number; vendas_previstas: number; receber: number; pago: number; a_pagar: number;
+  totais: { vendas: number; vendas_previstas: number; receber: number; titulos: number; pago: number; a_pagar: number;
             fixas: number; taxas: number; entradas: number; saidas: number; saldo: number; saldo_final: number };
   por_forma: { forma: string; rotulo: string; valor: number }[];
   atrasado: { valor: number; contas: number };
+  titulos_atrasados: { valor: number; titulos: number };
   sem_forma: { cupons: number; valor: number };
   a_receber_sem_data: { em_cobranca: number; lotes: number; sem_lote: number; pessoas: number };
   taxas_configuradas: boolean; semanas_da_previsao: number;

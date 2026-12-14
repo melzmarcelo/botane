@@ -8,7 +8,12 @@ O que entra, por dia:
 - **vendas**: as finalizadoras do cupom (160), com o dinheiro LÍQUIDO (dinheiro − troco). A venda
   sem forma de pagamento entra como "não informado" pelo total: esconder seria um caixa menor que
   o real.
-- **contas a receber**: os lotes de cobrança RECEBIDOS, na data da baixa (`recebido_em`).
+- **contas a receber**: os lotes de cobrança RECEBIDOS, na data da baixa (`recebido_em`), e os títulos LANÇADOS À
+  MÃO (217) recebidos, na data do recebimento;
+- 🔑 **títulos a receber em aberto** (contas a receber geral, 217 — pedido do dono, 14/12/2026: *"pode seguir com os
+  títulos no fluxo de caixa"*): previsão, no vencimento (o atrasado cai em hoje). ⚠️ O título de PEDIDO só conta
+  enquanto o pedido NÃO foi lançado no PDV: lançado, a venda já entra pelo PDV, e contar os dois dobraria. Pelo
+  mesmo motivo o título de pedido RECEBIDO não entra (o dinheiro aparece pela venda do PDV).
 
 O que sai, por dia:
 - **contas pagas**, pela data do pagamento e pelo valor pago;
@@ -132,6 +137,31 @@ def fluxo(cur, id_unidade: int, inicio: date, fim: date, previsao: bool = True,
             GROUP BY recebido_em""", p)
     receber = {r["data"]: Decimal(r["valor"]) for r in cur.fetchall()}
 
+    # Título lançado à mão e recebido: dinheiro que não passa pelo PDV.
+    cur.execute(
+        """SELECT recebido_em AS data, sum(valor) AS valor FROM contas_receber
+            WHERE id_unidade = %(u)s AND situacao = 'RECEBIDO' AND origem = 'MANUAL'
+              AND recebido_em BETWEEN %(de)s AND %(ate)s
+            GROUP BY recebido_em""", p)
+    for r in cur.fetchall():
+        receber[r["data"]] = receber.get(r["data"], _ZERO) + Decimal(r["valor"])
+
+    # 🔑 Títulos em aberto: previsão no vencimento; o atrasado cai em hoje. O de pedido só até ir para o PDV.
+    cur.execute(
+        """SELECT greatest(t.vencimento, %(h)s) AS data, sum(t.valor) AS valor, count(*) AS titulos,
+                  coalesce(sum(t.valor) FILTER (WHERE t.vencimento < %(h)s), 0) AS atrasado,
+                  count(*) FILTER (WHERE t.vencimento < %(h)s) AS n_atrasado
+             FROM contas_receber t LEFT JOIN pedidos pe ON pe.id = t.id_pedido
+            WHERE t.id_unidade = %(u)s AND t.situacao = 'ABERTO'
+              AND (t.origem = 'MANUAL' OR pe.lancado_pdv_em IS NULL)
+              AND greatest(t.vencimento, %(h)s) BETWEEN %(de)s AND %(ate)s
+            GROUP BY 1""", p)
+    titulos, tit_atrasado, n_tit_atrasado = {}, _ZERO, 0
+    for r in cur.fetchall():
+        titulos[r["data"]] = (Decimal(r["valor"]), r["titulos"])
+        tit_atrasado += Decimal(r["atrasado"])
+        n_tit_atrasado += r["n_atrasado"]
+
     cur.execute(
         """SELECT pago_em AS data, sum(valor_pago) AS valor, count(*) AS contas FROM contas_pagar
             WHERE id_unidade = %(u)s AND status = 'PAGO' AND pago_em BETWEEN %(de)s AND %(ate)s
@@ -172,7 +202,7 @@ def fluxo(cur, id_unidade: int, inicio: date, fim: date, previsao: bool = True,
         taxa_media = Decimal(str(t)) if t is not None else None
 
     dias, acumulado = [], Decimal(saldo_inicial)
-    tot = {k: _ZERO for k in ("vendas", "vendas_previstas", "receber", "pago", "a_pagar",
+    tot = {k: _ZERO for k in ("vendas", "vendas_previstas", "receber", "titulos", "pago", "a_pagar",
                               "fixas", "taxas")}
     por_forma = {g: _ZERO for g in FORMAS_CAIXA}
     d = inicio
@@ -189,13 +219,14 @@ def fluxo(cur, id_unidade: int, inicio: date, fim: date, previsao: bool = True,
                 taxa += prevista * taxa_media / 100
         taxa = taxa.quantize(_CENT)
         rec = receber.get(d, _ZERO)
+        tit, n_tit = titulos.get(d, (_ZERO, 0))
         pg, n_pg = pago.get(d, (_ZERO, 0))
         ab, n_ab = a_pagar.get(d, (_ZERO, 0))
         fx = sum((x["valor"] for x in fixas.get(d, [])), _ZERO)
-        entradas = v + prevista + rec
+        entradas = v + prevista + rec + tit
         saidas = pg + ab + fx + taxa
         acumulado += entradas - saidas
-        for k, val in (("vendas", v), ("vendas_previstas", prevista), ("receber", rec),
+        for k, val in (("vendas", v), ("vendas_previstas", prevista), ("receber", rec), ("titulos", tit),
                        ("pago", pg), ("a_pagar", ab), ("fixas", fx), ("taxas", taxa)):
             tot[k] += val
         dias.append({
@@ -203,6 +234,8 @@ def fluxo(cur, id_unidade: int, inicio: date, fim: date, previsao: bool = True,
             "vendas": float(_cem(v)),
             "formas": {g: float(_cem(val)) for g, val in formas.items() if val},
             "vendas_previstas": float(prevista), "receber": float(_cem(rec)),
+            "titulos": float(_cem(tit)), "n_titulos": n_tit,
+            "titulos_atrasado": float(_cem(tit_atrasado)) if d == hoje else 0.0,
             "pago": float(_cem(pg)), "n_pago": n_pg,
             "a_pagar": float(_cem(ab)), "n_a_pagar": n_ab,
             "atrasado": float(_cem(atrasado)) if d == hoje else 0.0,
@@ -230,7 +263,7 @@ def fluxo(cur, id_unidade: int, inicio: date, fim: date, previsao: bool = True,
     sem_lote = {"pessoas": len(abertos),
                 "valor": sum((Decimal(x["total"] or 0) for x in abertos), _ZERO)}
 
-    entradas_tot = tot["vendas"] + tot["vendas_previstas"] + tot["receber"]
+    entradas_tot = tot["vendas"] + tot["vendas_previstas"] + tot["receber"] + tot["titulos"]
     saidas_tot = tot["pago"] + tot["a_pagar"] + tot["fixas"] + tot["taxas"]
     return {
         "hoje": hoje, "de": inicio, "ate": fim, "previsao": previsao,
@@ -245,6 +278,7 @@ def fluxo(cur, id_unidade: int, inicio: date, fim: date, previsao: bool = True,
         "por_forma": [{"forma": g, "rotulo": ROTULOS[g], "valor": float(_cem(v))}
                       for g, v in por_forma.items() if v],
         "atrasado": {"valor": float(_cem(atrasado)), "contas": n_atrasado},
+        "titulos_atrasados": {"valor": float(_cem(tit_atrasado)), "titulos": n_tit_atrasado},
         "sem_forma": {"cupons": sem_forma["cupons"], "valor": float(_cem(sem_forma["valor"]))},
         "a_receber_sem_data": {
             "em_cobranca": float(_cem(em_cobranca["valor"])), "lotes": em_cobranca["lotes"],
@@ -266,7 +300,7 @@ def fluxo_das_lojas(cur, lojas: list[int], inicio: date, fim: date, previsao: bo
         return {**fluxo(cur, lojas[0], inicio, fim, previsao, saldo_inicial, hoje), "lojas": lojas, "por_loja": []}
     partes = [(u, fluxo(cur, u, inicio, fim, previsao, _ZERO, hoje)) for u in lojas]
     base = partes[0][1]
-    somaveis = ("vendas", "vendas_previstas", "receber", "pago", "n_pago", "a_pagar", "n_a_pagar", "atrasado",
+    somaveis = ("vendas", "vendas_previstas", "receber", "titulos", "n_titulos", "titulos_atrasado", "pago", "n_pago", "a_pagar", "n_a_pagar", "atrasado",
                 "fixas", "taxas", "entradas", "saidas", "saldo")
     dias, acumulado = [], Decimal(saldo_inicial)
     for i, dia in enumerate(base["dias"]):
@@ -299,6 +333,8 @@ def fluxo_das_lojas(cur, lojas: list[int], inicio: date, fim: date, previsao: bo
         "por_forma": [{"forma": g, "rotulo": ROTULOS[g], "valor": float(_cem(v))} for g, v in por_forma.items() if v],
         "atrasado": {"valor": float(_cem(somar("atrasado", "valor"))),
                      "contas": int(somar("atrasado", "contas"))},
+        "titulos_atrasados": {"valor": float(_cem(somar("titulos_atrasados", "valor"))),
+                              "titulos": int(somar("titulos_atrasados", "titulos"))},
         "sem_forma": {"cupons": int(somar("sem_forma", "cupons")), "valor": float(_cem(somar("sem_forma", "valor")))},
         "a_receber_sem_data": {"em_cobranca": float(_cem(somar("a_receber_sem_data", "em_cobranca"))),
                                "lotes": int(somar("a_receber_sem_data", "lotes")),

@@ -4,8 +4,9 @@
 parte: o sinal (ou o "tudo no pedido") vence hoje e tem de ser pago ANTES da produção; o restante vence no dia da
 entrega e é baixado ao entregar; o faturado vence depois e não trava o entregue.
 ⚠️ **Não é o `/receber` do consumo da equipe** (`services/receber.py`, lotes por pessoa): esse continua igual.
-⚠️ **O pedido não vira venda** (é lançado no PDV): o título controla o RECEBIMENTO. Por isso ele ainda NÃO entra no
-fluxo de caixa — o PDV já conta a venda no dia do lançamento, e somar os dois dobraria a entrada.
+⚠️ **O pedido não vira venda** (é lançado no PDV): o título controla o RECEBIMENTO. 🔑 No fluxo de caixa (pedido do
+dono, 14/12/2026) o título EM ABERTO entra como previsão no vencimento — o de pedido só enquanto o pedido não foi
+lançado no PDV (lançado, o PDV já conta a venda; somar os dois dobraria). O lançado à mão entra também recebido.
 ⚠️ Toda mudança de situação trava os títulos em ordem de id (`FOR UPDATE`), tudo ou nada.
 """
 from __future__ import annotations

@@ -38,7 +38,7 @@ observações, responsável / conferido por / hora de saída).
 **Etapa 2 construída em 14/12/2026** (migração 217, 1.3.114): contas a receber geral, título por parcela, fase
 "aguardando pagamento", entregue só recebendo o restante (o faturado não trava), liberar sem pagamento só gerente
 (ver `docs/memoria/financeiro.md` e `catalogos.md`). ⚠️ As situações "em produção" e "aguardando entrega" ficam para a
-etapa 3 (dependem da OS). ⚠️ Pendente com o dono: os títulos no fluxo de caixa (hoje fora, para não dobrar com o PDV).
+etapa 3 (dependem da OS). Títulos no fluxo de caixa: feito na 1.3.117 (14/12) — em aberto como previsão; o de pedido só até ir para o PDV.
 
 **Etapa 3 construída em 14/12/2026** (migração 218, 1.3.115): a OS nasce com o pagamento (ou na confirmação, quando
 nada se paga antes; ou quando o gerente libera), uma por pedido com blocos por setor, checklist que não mexe no

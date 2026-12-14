@@ -50,6 +50,7 @@ function Partes({ itens }: { itens: [string, number][] }) {
 }
 
 function LinhaDia({ d }: { d: DiaFluxo }) {
+  // ⚠️ Em hoje caem os atrasados: o link de hoje vai até hoje, sem início (senão o atrasado some da lista).
   const aPagar = `/financeiro/pagar?${new URLSearchParams({ aba: "A_PAGAR", de: d.data, ate: d.data })}`;
   return (
     <tr className={`align-top ${d.hoje ? "bg-alerta-claro/50" : d.passado ? "" : ""}`} data-dia-fluxo={d.data}>
@@ -60,7 +61,14 @@ function LinhaDia({ d }: { d: DiaFluxo }) {
       </td>
       <td className="py-2 pr-3 text-right">
         <span className="mono font-semibold text-erva-escuro">{d.entradas ? reais(d.entradas) : "—"}</span>
-        <Partes itens={[["vendas", d.vendas], ["previsão", d.vendas_previstas], ["recebido", d.receber]]} />
+        <Partes itens={[["vendas", d.vendas], ["previsão", d.vendas_previstas], ["recebido", d.receber],
+                        ["a receber", d.titulos]]} />
+        {d.titulos > 0 && (
+          <Link href={`/financeiro/receber?${new URLSearchParams(d.hoje ? { ate: d.data } : { de: d.data, ate: d.data })}`}
+                className="text-[11.5px] text-erva-escuro underline" data-titulos-dia={d.data}>
+            {d.n_titulos} título(s){d.titulos_atrasado > 0 && <> · {reais(d.titulos_atrasado)} atrasado</>}
+          </Link>
+        )}
       </td>
       <td className="py-2 pr-3 text-right">
         <span className="mono font-semibold text-erro">{d.saidas ? reais(d.saidas) : "—"}</span>
@@ -124,7 +132,7 @@ export default function PaginaFluxoDeCaixa() {
   return (
     <div className="flex flex-col gap-6">
       <CabecalhoTela caminho="Financeiro" titulo="Fluxo de caixa"
-                     explica={<>O que entra (vendas por forma de pagamento e contas a receber) e o que sai
+                     explica={<>O que entra (vendas por forma de pagamento, contas a receber e títulos a receber) e o que sai
                        (contas pagas, a pagar, contas fixas e taxas de cartão), dia a dia, com o saldo
                        acumulado. Do dia de hoje em diante é previsão.</>}
                      acoes={<BotaoExportar relatorio="fluxo-caixa" iniciais={{ inicio: de, fim: ate, lojas }} />} />
@@ -174,7 +182,9 @@ export default function PaginaFluxoDeCaixa() {
           <Cartao>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4" id="fluxo-totais">
               <Numero rotulo="Entradas" valor={reais(t.entradas)}
-                      sub={t.vendas_previstas ? `${reais(t.vendas_previstas)} de previsão` : undefined} tom="bom" />
+                      sub={[t.vendas_previstas ? `${reais(t.vendas_previstas)} de previsão` : "",
+                            t.titulos ? `${reais(t.titulos)} de títulos a receber` : ""].filter(Boolean).join(" · ") || undefined}
+                      tom="bom" />
               <Numero rotulo="Saídas" valor={reais(t.saidas)}
                       sub={t.a_pagar + t.fixas ? `${reais(t.a_pagar + t.fixas)} ainda a pagar` : undefined} />
               <Numero rotulo="Saldo do período" valor={reais(t.saldo)} tom={t.saldo < 0 ? "erro" : undefined} />
@@ -188,6 +198,11 @@ export default function PaginaFluxoDeCaixa() {
               {dados.atrasado.contas > 0 && (
                 <Aviso tipo="erro"><span id="fluxo-atrasado">{dados.atrasado.contas} conta(s) atrasada(s), {reais(dados.atrasado.valor)}:
                   entram como saída de hoje.</span></Aviso>
+              )}
+              {dados.titulos_atrasados.titulos > 0 && (
+                <Aviso tipo="info"><span id="fluxo-titulos-atrasados">{dados.titulos_atrasados.titulos} título(s) a
+                  receber vencido(s), {reais(dados.titulos_atrasados.valor)}: entram como entrada de hoje.</span>{" "}
+                  <Link href="/financeiro/receber" className="text-erva-escuro underline">Contas a receber</Link></Aviso>
               )}
               {dados.sem_forma.cupons > 0 && (
                 <Aviso tipo="info"><span id="fluxo-sem-forma">{dados.sem_forma.cupons} venda(s) sem forma de pagamento
@@ -206,7 +221,9 @@ export default function PaginaFluxoDeCaixa() {
                 </p>
               )}
               <p className="text-[12px] text-suave">O cartão conta no dia da venda, não no dia do depósito. Venda com pessoa
-                entra quando o lote é recebido; vale-presente, permuta e desconto em folha não entram.</p>
+                entra quando o lote é recebido; vale-presente, permuta e desconto em folha não entram. O título a
+                receber em aberto entra no vencimento; o de pedido, só até o pedido ser lançado no PDV (dali em diante
+                a venda do PDV já o conta).</p>
             </div>
 
             {dados.por_forma.length > 0 && (
