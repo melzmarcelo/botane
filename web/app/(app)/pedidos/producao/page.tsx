@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import AtalhosDeData from "@/components/atalhos-de-data";
 import { useAviso } from "@/components/aviso-flutuante";
+import FiltrosRecolhidos from "@/components/filtros-recolhidos";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
@@ -104,6 +105,8 @@ export default function ProducaoDosPedidos() {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px]">
           <AtalhosDeData prefixo="os-data" de={de} ate={ate} aoMudar={(d, a) => { setDe(d); setAte(a); }} />
+          {/* 🔑 Etapa 2 do celular: as datas e a situação atrás de "Filtros"; os atalhos e a busca ficam à vista. */}
+          <FiltrosRecolhidos ativos={vista !== "produto" && situacao !== "ativas" ? 1 : 0}>
           <span className="text-suave">produzir de</span>
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="de" value={deEf}
                  onChange={(e) => setDe(e.target.value)} />
@@ -111,7 +114,6 @@ export default function ProducaoDosPedidos() {
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="até" value={ateEf}
                  onChange={(e) => setAte(e.target.value)} />
           {vista !== "produto" && (
-            <>
               <select className="campo py-1.5" style={{ width: "auto" }} aria-label="situação" id="os-situacao"
                       value={situacao} onChange={(e) => setSituacao(e.target.value)}>
                 <option value="ativas">em produção e prontas</option>
@@ -119,6 +121,10 @@ export default function ProducaoDosPedidos() {
                 <option value="prontas">só prontas</option>
                 <option value="todas">todas (com canceladas)</option>
               </select>
+              )}
+          </FiltrosRecolhidos>
+          {vista !== "produto" && (
+            <>
               <div className="w-full sm:w-56">
                 <input className="campo py-1.5" id="os-busca" placeholder="cliente ou nº do pedido" aria-label="buscar"
                        value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -191,10 +197,10 @@ export default function ProducaoDosPedidos() {
                     descricao={`${lista.length} OS · ${lista.filter((o) => o.situacao === "PRONTA").length} pronta(s)`}>
               <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-dia-os={dia}>
                 {lista.map((o) => (
-                  <li key={o.id} className="rounded-lg border border-linha p-3" data-os={o.numero}>
+                  <li key={o.id} className="relative rounded-lg border border-linha p-3" data-os={o.numero}>
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <Link className="link-acao font-semibold" href={`/pedidos/producao/${o.id}`}>OS {o.numero}</Link>
+                        <Link className="link-acao link-estica font-semibold" href={`/pedidos/producao/${o.id}`}>OS {o.numero}</Link>
                         {lojas && <span className="ml-1 text-[12px] text-suave">· {o.loja}</span>}
                         <p className="text-[12.5px] text-suave">{o.cliente} · {o.modo === "ENTREGA" ? "entrega" : "retirada"} {quando(o.para_quando)}</p>
                       </div>
@@ -211,7 +217,7 @@ export default function ProducaoDosPedidos() {
                     </ul>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <Etiqueta cor={o.pagamento.receber ? "alerta" : "neutro"}>{o.pagamento.titulo.toLowerCase()}</Etiqueta>
-                      <button type="button" className="btn btn-terciario btn-pequeno" data-acao="imprimir"
+                      <button type="button" className="btn btn-terciario btn-pequeno relative z-[1]" data-acao="imprimir"
                               onClick={() => void imprimirOs(o.id).catch(
                                 (e) => aviso.erro(e instanceof Error ? e.message : "Falha ao imprimir"))}>Imprimir</button>
                     </div>

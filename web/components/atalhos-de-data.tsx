@@ -104,7 +104,7 @@ export default function AtalhosDeData({
       {opcoes.map((o) => (
         <button key={o.k} type="button" id={`${prefixo}-${o.k}`} data-atalho-data={o.k}
                 aria-pressed={atual === o.k}
-                className={`rounded-full border px-2.5 py-1 text-[12.5px] leading-none transition-colors ${
+                className={`atalho-data rounded-full border px-2.5 py-1 text-[12.5px] leading-none transition-colors ${
                   atual === o.k
                     ? "border-erva bg-erva text-white"
                     : "border-linha bg-transparent text-suave hover:border-erva hover:text-tinta"}`}

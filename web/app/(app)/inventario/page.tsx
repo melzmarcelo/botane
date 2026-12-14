@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { useSessao } from "@/lib/sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
-import ExplicaTela from "@/components/explica-tela";
+import CabecalhoTela from "@/components/cabecalho-tela";
 
 
 import { plural } from "@/lib/numeros";
@@ -60,25 +60,16 @@ export default function PaginaInventario() {
           quatro filtros e a prévia ele não caberia de jeito nenhum. Aqui se
           consulta; em `/inventario/novo` se monta. É a mesma separação de
           Compras. */}
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="rotulo">Estoque</p>
-          <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[30px]">
-            Inventário
-          </h1>
-          <ExplicaTela>
-            Contar o que existe e acertar o razão pela diferença. A contagem não mexe em nada
-            até você fechar — e o acerto entra como movimento, com nome e rastro.
-          </ExplicaTela>
-        </div>
-        {/* ⚠️ Montar a contagem é outra permissão. Quem só conta não vê o botão —
-            e o servidor barra de qualquer jeito: aqui é dica de interface. */}
-        {pode("estoque.inventario_criar") && (
-          <Link href="/inventario/novo" className="btn btn-primario">
-            Nova contagem
-          </Link>
-        )}
-      </header>
+      {/* 🔑 Etapa 2 do celular: o cabeçalho comum — "Nova contagem" desce para o pé da tela no celular. */}
+      <CabecalhoTela
+        caminho="Estoque"
+        titulo="Inventário"
+        explica="Contar o que existe e acertar o razão pela diferença. A contagem não mexe em nada até você fechar — e o acerto entra como movimento, com nome e rastro."
+        acoes={pode("estoque.inventario_criar") ? (
+          // ⚠️ Montar a contagem é outra permissão. Quem só conta não vê o botão — e o servidor barra de qualquer jeito.
+          <Link href="/inventario/novo" className="btn btn-primario">Nova contagem</Link>
+        ) : undefined}
+      />
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 

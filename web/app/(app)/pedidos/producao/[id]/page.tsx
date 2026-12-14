@@ -57,8 +57,11 @@ export default function OrdemDeServico() {
   }
 
   const Linha = ({ i }: { i: LinhaOs }) => (
-    <li className="flex items-center gap-3 py-2.5" data-linha-os={i.id}>
-      <input type="checkbox" className="h-6 w-6" aria-label={`marcar ${i.nome}`} checked={!!i.feito_em}
+    // 🔑 Etapa 2 do celular: a LINHA inteira marca (`label` + `linha-marcavel`), com 56–64 px — na cozinha, de luva
+    // e com pressa, mirar num quadrado de 24 px não dá.
+    <li className="py-1" data-linha-os={i.id}>
+     <label className="linha-marcavel">
+      <input type="checkbox" aria-label={`marcar ${i.nome}`} checked={!!i.feito_em}
              disabled={!podeMarcar || ocupado} onChange={() => void marcar([i.id], !i.feito_em)} />
       {i.tipo === "ITEM" && <span className="mono w-14 text-right text-[20px] font-bold">{qtd(i.quantidade)}</span>}
       <div className="min-w-0 flex-1">
@@ -66,6 +69,7 @@ export default function OrdemDeServico() {
         {i.observacao && <p className="text-[12.5px] text-suave">obs.: {i.observacao}</p>}
         {i.feito_em && <p className="text-[12px] text-suave">feito {quando(i.feito_em)}{i.feito_por_nome ? ` · ${i.feito_por_nome}` : ""}</p>}
       </div>
+     </label>
     </li>
   );
 
@@ -82,9 +86,9 @@ export default function OrdemDeServico() {
             <span className="text-[13.5px] text-suave">{o.feitas} de {o.linhas} marcada(s)</span>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="acoes-tela flex flex-wrap gap-2">
           {podeMarcar && <button className="btn btn-secundario" id="os-alterar" onClick={() => setEditando(true)}>Dia e observação</button>}
-          <button className="btn btn-primario" id="os-imprimir" onClick={() => imprimir()}>Imprimir</button>
+          <button className="btn btn-primario nao-desce" id="os-imprimir" onClick={() => imprimir()}>Imprimir</button>
         </div>
       </div>
       {o.situacao === "CANCELADA" && <Aviso tipo="info">O pedido foi cancelado: esta OS não vai mais à produção.</Aviso>}

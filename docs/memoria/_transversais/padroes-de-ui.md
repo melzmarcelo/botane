@@ -1116,3 +1116,24 @@ Tudo no FIM de `globals.css` (bloco "Celular e tablet — etapa 1"), valendo só
   COMPARAR continua rolando (`.grid-rolante`). Em Pedidos ▸ Lista.
 - **Painel de pedidos**: ações viraram botões com verbo ("Lançar no PDV", não "lançado no PDV"); o
   nome é link de texto; o som virou interruptor.
+
+## Celular e tablet — etapa 2: balcão e cozinha (14/12/2026, 1.3.121)
+
+O dono mandou seguir ("pode seguir, promover e seguir novamente sem questionar"). Peças novas no fim de
+`globals.css` (bloco "etapa 2"):
+- **`barra-acao`**: o botão que CONCLUI um formulário gruda no pé da tela abaixo de `lg` (sticky acima da
+  barra de navegação). ⚠️ O fundo vai às bordas pela SOMBRA + `clip-path`, não por margem negativa
+  (margem negativa fora de cartão criava rolagem de lado). Em Etiquetas (Imprimir) e Novo pedido (Salvar).
+- **`linha-marcavel`**: a linha de checklist inteira é um `label` de 56 px (64 com o dedo), caixa de
+  26–30 px. Na OS (`pedidos/producao/[id]`).
+- **`link-estica`**: o link se estica sobre o pai `relative` — o cartão abre inteiro; o resto tocável
+  do cartão leva `relative z-[1]`. No calendário da Produção.
+- **`nao-desce`**: segura um `btn-primario` no cabeçalho (o Imprimir da OS — o trabalho ali é marcar).
+  E só o PRIMEIRO primário de `.acoes-tela` desce (dois fixos se cobririam): no pedido, o Confirmar /
+  Lançado no PDV.
+- `.atalho-data` (Hoje, Na semana…) com 40 px no dedo.
+Telas: detalhe do pedido (ações em `acoes-tela`, itens e títulos em cartões, botão "ligar" `tel:`),
+OS (linha marcável), Produção (datas e situação em `FiltrosRecolhidos`, cartão que abre inteiro),
+Etiquetas (`barra-acao`, nome do evento com hífen em vez de quebrar no meio), Inventário ▸ lista
+(virou `CabecalhoTela`: "Nova contagem" desce), Inventário ▸ contagem (**Enter/"próximo" do teclado
+grava e pula para o próximo produto**, `enterKeyHint="next"`; só nos campos da 1ª parcela).

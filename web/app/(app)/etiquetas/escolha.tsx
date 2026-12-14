@@ -29,7 +29,7 @@ export default function EscolhaDoEvento({
     return `${r.prazo} ${r.unidade === "HORAS" ? (r.prazo > 1 ? "horas" : "hora") : (r.prazo > 1 ? "dias" : "dia")}`;
   };
   const botao = (ativo: boolean) =>
-    `rounded-[10px] border px-3 py-3 text-left ${ativo
+    `min-w-0 rounded-[10px] border px-2 py-3 text-left sm:px-3 ${ativo
       ? "border-[var(--color-erva)] bg-[var(--color-erva-claro)]"
       : "border-[var(--color-linha)] hover:border-[var(--color-erva)]"}`;
 
@@ -41,8 +41,8 @@ export default function EscolhaDoEvento({
           {EVENTOS.map((e) => (
             <button key={e.v} type="button" role="radio" aria-checked={evento === e.v}
                     className={botao(evento === e.v)} onClick={() => aoEvento(e.v)}>
-              <b className="block text-[15px]">{e.verbo}</b>
-              <span className="text-[12px] text-suave">{e.r}</span>
+              <b className="block text-[14px] [hyphens:auto] sm:text-[15px]" lang="pt-BR">{e.verbo}</b>
+              <span className="block text-[12px] leading-tight text-suave [hyphens:auto]">{e.r}</span>
             </button>
           ))}
         </div>
@@ -53,7 +53,7 @@ export default function EscolhaDoEvento({
           {CONSERVACOES.map((c) => (
             <button key={c.v} type="button" role="radio" aria-checked={conservacao === c.v}
                     className={botao(conservacao === c.v)} onClick={() => aoConservacao(c.v)}>
-              <b className="block text-[15px]">{c.r}</b>
+              <b className="block text-[14px] [hyphens:auto] sm:text-[15px]" lang="pt-BR">{c.r}</b>
               <span className="text-[12px] text-suave">{prazo(c.v)}</span>
             </button>
           ))}

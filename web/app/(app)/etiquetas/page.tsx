@@ -202,7 +202,8 @@ export default function ImprimirEtiquetas() {
               <input className="campo mono" type="datetime-local" value={venceManual}
                      onChange={(e) => setVenceManual(e.target.value)} />
             </Campo>
-            <div className="flex justify-end">
+            {/* 🔑 Etapa 2 do celular: `barra-acao` — o Imprimir gruda no pé enquanto se preenche. */}
+            <div className="barra-acao flex justify-end">
               <button className="btn btn-primario" disabled={!produto || ocupado || precisaData}
                       aria-busy={ocupado} onClick={() => void imprimirAgora()}>
                 {ocupado ? "…" : `Imprimir ${copias} etiqueta${copias > 1 ? "s" : ""}`}

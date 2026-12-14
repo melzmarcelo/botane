@@ -807,10 +807,18 @@ function LinhaContagem({
                   value={x.qtd}
                   onChange={(e) => aoDigitar(trocar(n, { qtd: e.target.value }))}
                   onBlur={(e) => aoGravar(trocar(n, { qtd: e.target.value }))}
+                  enterKeyHint="next"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      (e.target as HTMLInputElement).blur();
+                      // 🔑 Etapa 2 do celular: Enter grava (o blur) e já leva ao PRÓXIMO produto da folha — contar
+                      // vira digitar e tocar "próximo" no teclado, sem caçar o campo seguinte com o dedo.
+                      const atual = e.target as HTMLInputElement;
+                      const todos = [...document.querySelectorAll<HTMLInputElement>('input[data-parcela="0"]:not(:disabled)')];
+                      const k = todos.indexOf(atual);
+                      const prox = k >= 0 ? todos[k + 1] : undefined;
+                      atual.blur();
+                      if (prox) { prox.focus(); prox.scrollIntoView({ block: "center", behavior: "smooth" }); }
                     }
                   }}
                 />

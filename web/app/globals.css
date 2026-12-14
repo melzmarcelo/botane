@@ -1125,12 +1125,14 @@ input.interruptor:disabled { cursor: not-allowed; opacity: 0.55; }
      ⚠️ `--base-acao`: a barra de navegação (49 px) fica acima do rodapé da versão (32 px). */
   :root { --base-acao: calc(32px + 12px + env(safe-area-inset-bottom)); }
   body:has(#barra-navegacao) { --base-acao: calc(32px + 49px + 12px + env(safe-area-inset-bottom)); }
-  .acoes-tela .btn-primario:not(:disabled) {
+  /* ⚠️ Só o PRIMEIRO primário desce (dois fixos se cobririam), e `nao-desce` o segura no alto —
+     na OS, por exemplo, imprimir não é o trabalho da cozinha (marcar é). */
+  .acoes-tela .btn-primario:not(:disabled):not(.nao-desce):not(.btn-primario ~ .btn-primario) {
     position: fixed; z-index: 29; left: 16px; right: 16px; bottom: var(--base-acao);
     min-height: 52px; justify-content: center; border-radius: 14px; font-size: 16px;
     box-shadow: 0 8px 24px -6px rgba(20, 40, 30, 0.45);
   }
-  main:has(.acoes-tela .btn-primario:not(:disabled)) { padding-bottom: 12rem; }
+  main:has(.acoes-tela .btn-primario:not(:disabled):not(.nao-desce)) { padding-bottom: 12rem; }
 
   /* 4. O menu "Mais" vira uma folha que sobe de baixo, com itens de 52 px. Fixo, ele escapa da
      fileira que rola (um menu absoluto ali dentro seria cortado). O fundo é o
@@ -1246,3 +1248,30 @@ input.interruptor:disabled { cursor: not-allowed; opacity: 0.55; }
 .filtros-mais { display: contents; }
 @media (min-width: 1024px) { .filtros-botao { display: none !important; } }
 @media (max-width: 1023.98px) { .filtros-mais:not(.aberto) { display: none; } }
+
+/* =====================================================================================
+   🔑 **Celular e tablet — etapa 2: balcão e cozinha** (14/12/2026). Ver padroes-de-ui.md.
+   ===================================================================================== */
+/* 9. BARRA DE AÇÃO de formulário: o botão que conclui (Imprimir etiquetas, Salvar pedido) gruda no
+   pé da tela enquanto se preenche — no celular o fim do formulário fica duas telas abaixo. */
+@media (max-width: 1023.98px) {
+  .barra-acao {
+    position: sticky; z-index: 20; bottom: calc(var(--base-acao) - 12px);
+    padding: 12px 0; background: var(--color-superficie);
+    /* O fundo se estende às bordas pela SOMBRA (sombra não cria rolagem de lado; margem negativa criava). */
+    box-shadow: -1.25rem 0 0 var(--color-superficie), 1.25rem 0 0 var(--color-superficie),
+                0 -1px 0 1.25rem var(--color-linha);
+    clip-path: inset(-1px -1.25rem 0 -1.25rem);
+  }
+  .barra-acao .btn { min-height: 52px; flex: 1; justify-content: center; font-size: 16px; }
+}
+/* 10. Linha de checklist (OS): a LINHA inteira marca, com altura de dedo. */
+.linha-marcavel { display: flex; align-items: center; gap: 12px; min-height: 56px; cursor: pointer; }
+.linha-marcavel input[type="checkbox"] { width: 26px; height: 26px; flex: none; accent-color: var(--color-erva); }
+@media (pointer: coarse) { .linha-marcavel { min-height: 64px; } .linha-marcavel input[type="checkbox"] { width: 30px; height: 30px; } }
+
+/* 11. O cartão que ABRE inteiro: `link-estica` estica o link sobre o pai `relative` (o que mais for
+   tocável no cartão leva `relative z-[1]`). */
+.link-estica::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+/* 12. Atalhos de data (Hoje, Na semana…) com altura de dedo. */
+@media (pointer: coarse) { .atalho-data { min-height: 40px; padding-inline: 14px; font-size: 14px; } }

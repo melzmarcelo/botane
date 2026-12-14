@@ -85,7 +85,9 @@ export default function DetalheDoPedido() {
             {p.pago_em && <Etiqueta cor="erva">pago · {p.pago_como?.toLowerCase()}</Etiqueta>}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {/* 🔑 Etapa 2 do celular: `acoes-tela` — fileira que rola e o primeiro primário (Confirmar, Lançado no PDV,
+            Entregue) desce para o pé da tela. */}
+        <div className="acoes-tela flex flex-wrap gap-2">
           <button className="btn btn-secundario" onClick={() => void imprimir(p.id).catch(
             (e) => aviso.erro(e instanceof Error ? e.message : "Falha ao imprimir"))}>PDF</button>
           {/* 🔑 219: repetir o pedido (o recorrente da empresa) — abre o Novo pedido preenchido. */}
@@ -145,21 +147,21 @@ export default function DetalheDoPedido() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Cartao titulo="Itens">
-          <div className="grid-rolante">
-            <table className="tabela">
+          <div className="grid-rolante grid-cartoes">
+            <table className="tabela tabela-cartoes">
               <thead><tr><th>Produto</th><th className="text-right">Qtd</th><th className="text-right">Preço</th><th className="text-right">Total</th></tr></thead>
               <tbody>
                 {p.itens.map((i) => (
                   <tr key={i.id}>
-                    <td>{i.nome}
+                    <td data-titulo>{i.nome}
                       {/* Os adicionais (mesa desde a 115, site desde a 142), já somados no preço; "2×" quando repete. */}
                       {i.adicionais?.some((a) => !a.interno) ? <span className="block text-[12.5px] text-suave">{i.adicionais.filter((a) => !a.interno).map((a) => ((a.quantidade ?? 1) > 1 ? `${a.quantidade}× ${a.nome}` : a.nome)).join(" · ")}</span> : null}
                       {/* 🔑 188: o que vai junto e o cliente não vê (a palha, o papel, o laço) — para montar e lançar no PDV. */}
                       {i.adicionais?.some((a) => a.interno) ? <span className="block text-[12.5px] italic text-suave" data-vai-junto>vai junto: {i.adicionais.filter((a) => a.interno).map((a) => a.nome).join(" · ")}</span> : null}
                       {i.observacao && <span className="block text-[12.5px] text-suave">obs.: {i.observacao}</span>}</td>
-                    <td className="num">{i.quantidade.toLocaleString("pt-BR")}</td>
-                    <td className="num">{reais(i.preco_unitario)}</td>
-                    <td className="num">{reais(i.total)}</td>
+                    <td className="num" data-rotulo="Quantidade">{i.quantidade.toLocaleString("pt-BR")}</td>
+                    <td className="num" data-rotulo="Preço">{reais(i.preco_unitario)}</td>
+                    <td className="num" data-destaque>{reais(i.total)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -177,7 +179,9 @@ export default function DetalheDoPedido() {
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[14px]">
             <dt className="text-suave">Cliente</dt><dd>{p.nome}</dd>
             {p.telefone && <><dt className="text-suave">Telefone</dt>
-            <dd className="mono"><a className="link-acao" href={`https://wa.me/55${p.telefone}`} target="_blank" rel="noreferrer">{fone(p.telefone)}</a></dd></>}
+            <dd className="mono flex flex-wrap gap-2"><a className="link-acao" href={`https://wa.me/55${p.telefone}`} target="_blank" rel="noreferrer">{fone(p.telefone)}</a>
+              {/* Etapa 2 do celular: ligar direto, no balcão. */}
+              <a className="link-acao" href={`tel:${p.telefone}`}>ligar</a></dd></>}
             <dt className="text-suave">Como</dt><dd>{p.modo_rotulo}</dd>
             <dt className="text-suave">Para</dt><dd className="mono">{quando(p.para_quando)}</dd>
             {p.endereco && <><dt className="text-suave">Endereço</dt><dd>{p.endereco}</dd></>}
@@ -219,18 +223,18 @@ export default function DetalheDoPedido() {
             <Aviso tipo="info">Liberado sem pagamento por {p.liberado_por_nome ?? "—"} em {quando(p.liberado_em)}
               {p.liberado_motivo ? <> — “{p.liberado_motivo}”</> : null}. O que falta segue no contas a receber.</Aviso>
           )}
-          <div className="grid-rolante">
-            <table className="tabela">
+          <div className="grid-rolante grid-cartoes">
+            <table className="tabela tabela-cartoes">
               <thead><tr><th>Parte</th><th>Vence</th><th className="text-right">Valor</th><th>Situação</th><th /></tr></thead>
               <tbody>
                 {titulos.map((t) => (
                   <tr key={t.id} data-titulo={t.parcela} className={t.situacao === "CANCELADO" ? "opacity-60" : ""}>
-                    <td>{t.parcela_rotulo}
+                    <td data-titulo>{t.parcela_rotulo}
                       {t.pagar_antes && <span className="block text-[12px] text-suave">antes da produção</span>}
                       {!t.trava_entrega && t.situacao === "ABERTO" && <span className="block text-[12px] text-suave">não trava a entrega</span>}</td>
-                    <td className="mono">{t.vencimento.split("-").reverse().join("/")}</td>
-                    <td className="num">{reais(t.valor)}</td>
-                    <td>
+                    <td className="mono" data-rotulo="Vence">{t.vencimento.split("-").reverse().join("/")}</td>
+                    <td className="num" data-destaque>{reais(t.valor)}</td>
+                    <td data-rotulo="Situação">
                       {t.situacao === "RECEBIDO" ? (
                         <span className="text-[13px]"><Etiqueta cor="erva">recebido</Etiqueta>
                           <span className="block text-[12px] text-suave">{t.forma_rotulo} · {t.recebido_em?.split("-").reverse().join("/")}
@@ -238,7 +242,7 @@ export default function DetalheDoPedido() {
                       ) : t.situacao === "CANCELADO" ? <Etiqueta cor="neutro">cancelado</Etiqueta>
                         : <Etiqueta cor={t.vencido ? "alerta" : "neutro"}>{t.vencido ? "vencido" : "a receber"}</Etiqueta>}
                     </td>
-                    <td className="text-right">
+                    <td className="text-right" data-largo>
                       {podeOperar && t.situacao === "ABERTO" && p.situacao !== "CANCELADO" && p.situacao !== "RECUSADO" && (
                         <button className="btn btn-secundario btn-pequeno" data-acao="receber"
                                 onClick={() => setRecebendo(t)}>Receber</button>
