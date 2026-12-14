@@ -1352,9 +1352,12 @@ FERRAMENTAS: list[Ferramenta] = [
         metodo="POST"),
     Ferramenta(
         "entregar_pedido", "Marcar o pedido como entregue",
-        "Registra que o pedido foi entregue ou retirado.",
+        "Registra que o pedido foi entregue ou retirado. Com saldo em aberto (fora o faturado e o liberado pelo "
+        "gerente), só entrega RECEBENDO: informe a forma, e o restante é dado como recebido hoje.",
         "/pedidos/{id_pedido}/entregar",
-        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True)},
+        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True),
+         "forma": Param("string", "Forma do pagamento do restante, quando falta receber.", no_corpo=True,
+                        enum=["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO", "OUTRO"])},
         metodo="POST"),
 
     Ferramenta(

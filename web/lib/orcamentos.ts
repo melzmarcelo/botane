@@ -138,8 +138,11 @@ export const criar = (chave: string, c: Cabecalho, v: VersaoEditada) =>
 export const alterar = (id: number, c: Cabecalho, v: VersaoEditada) =>
   api.put<Orcamento>(`/orcamentos/${id}`, { ...corpoDoCabecalho(c), versao: corpoDaVersao(v) });
 export const marcarEnviado = (id: number) => api.post<Orcamento>(`/orcamentos/${id}/enviado`);
-export const aprovar = (id: number, observacao: string) =>
-  api.post<Orcamento>(`/orcamentos/${id}/aprovar`, { observacao: observacao || null });
+/** 217: `recebido` = o sinal (ou o tudo-no-pedido) já foi pago — o título nasce baixado nessa forma. */
+export const aprovar = (id: number, observacao: string, recebido?: { forma: string } | null) =>
+  api.post<Orcamento>(`/orcamentos/${id}/aprovar`, {
+    observacao: observacao || null, recebido_agora: !!recebido, forma: recebido?.forma ?? null,
+  });
 export const recusar = (id: number, motivo: string) => api.post<Orcamento>(`/orcamentos/${id}/recusar`, { motivo });
 export const reabrir = (id: number) => api.post<Orcamento>(`/orcamentos/${id}/reabrir`);
 /** O PDF da proposta como ARQUIVO com nome (no celular, pela folha de compartilhar — para mandar no WhatsApp). */
@@ -147,9 +150,12 @@ export const pdf = (id: number, versao?: number) =>
   api.baixar(`/orcamentos/${id}/pdf${versao ? `?versao=${versao}` : ""}`, { compartilhar: true });
 
 /** 🔑 O pedido digitado na tela (nasce CONFIRMADO). */
-export const digitarPedido = (chave: string, c: Cliente & { para_quando: string }, v: Valores) =>
+export const digitarPedido = (chave: string, c: Cliente & { para_quando: string }, v: Valores,
+                              recebidoAgora = false) =>
   api.post<PedidoCompleto & { message: string }>("/pedidos", {
     chave, ...corpoDoCabecalho({ ...c, ocasiao: "" }), para_quando: c.para_quando, ...corpoDosValores(v),
+    // 🔑 217: o sinal (ou o tudo-no-pedido) já foi recebido — o título do contas a receber nasce baixado.
+    recebido_agora: recebidoAgora,
   });
 
 export const novaChave = () =>

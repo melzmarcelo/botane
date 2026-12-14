@@ -93,7 +93,8 @@ def enviado(id_orc: int, ctx: Contexto = Depends(_ORC)) -> dict:
 @router.post("/{id_orc}/aprovar")
 def aprovar(id_orc: int, body: Aprovacao, ctx: Contexto = Depends(_ORC)) -> dict:
     return _acao(ctx, id_orc, "aprovar",
-                 lambda cur, u: servico.aprovar(cur, u, id_orc, ctx.id_usuario, body.observacao))
+                 lambda cur, u: servico.aprovar(cur, u, id_orc, ctx.id_usuario, body.observacao,
+                                                 body.recebido_agora, body.forma))
 
 
 @router.post("/{id_orc}/recusar")

@@ -259,7 +259,8 @@ def enviado(cur, id_unidade: int, id_orc: int, id_usuario: int) -> dict:
     return obter(cur, id_unidade, id_orc)
 
 
-def aprovar(cur, id_unidade: int, id_orc: int, id_usuario: int, observacao: str | None = None) -> dict:
+def aprovar(cur, id_unidade: int, id_orc: int, id_usuario: int, observacao: str | None = None,
+            recebido_agora: bool = False, forma: str | None = None) -> dict:
     """🔑 Decisão 9 do dono: o cliente aprova pela conversa e o USUÁRIO aponta. A versão atual vira o pedido,
     com os mesmos itens, preços, data e condição — e o pedido entra no fluxo (CONFIRMADO).
 
@@ -289,6 +290,9 @@ def aprovar(cur, id_unidade: int, id_orc: int, id_usuario: int, observacao: str 
         {"nome": o["nome"], "telefone": o["telefone"], "id_cliente": o["id_cliente"], "modo": o["modo"],
          "endereco": o["endereco"], "para_quando": o["para_quando"], "canal": o["canal"]},
         linhas, tot, cond, "ORCAMENTO", f"orcamento-{id_orc}", obs, id_orc, v["versao"])
+    if recebido_agora:
+        casa.receber_na_hora(cur, id_unidade, id_pedido, id_usuario,
+                             cond | ({"meio_pagamento": forma} if forma else {}))
     cur.execute("""UPDATE orcamentos SET situacao = 'APROVADO', id_pedido = %s, aprovado_em = now(),
                           aprovado_por = %s, atualizado_em = now() WHERE id = %s""", (id_pedido, id_usuario, id_orc))
     cur.execute("SELECT numero FROM pedidos WHERE id = %s", (id_pedido,))

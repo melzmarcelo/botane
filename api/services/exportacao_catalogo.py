@@ -2416,6 +2416,36 @@ def _contas_pagar(cur, id_unidade: int, f: dict) -> Saida:
     )
 
 
+def _contas_receber(cur, id_unidade: int, f: dict) -> Saida:
+    """217 (etapa 2 do estudo de pedidos): o contas a receber geral pelo VENCIMENTO no período — os títulos dos
+    pedidos e os lançados à mão, em aberto e recebidos (o cancelado fica de fora). A mesma consulta da tela."""
+    from services import contas_receber as cr
+    inicio, fim = _periodo(f)
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    sql, p = cr.consulta(lojas, "todos", inicio, fim)
+    cur.execute(sql, p)
+    cem = lambda v: None if v is None else Decimal(v).quantize(Decimal("0.01"))
+    linhas = [dict(r) | {"valor": cem(r["valor"]),
+                         "situacao": cr.SITUACOES[r["situacao"]] + (" (vencido)" if r["vencido"] else ""),
+                         "pedido": f"Pedido {r['pedido_numero']}" if r["pedido_numero"] else "lançado à mão",
+                         "parcela": cr.PARCELAS.get(r["parcela"] or "", ""),
+                         "forma_rotulo": cr.FORMAS.get(r["forma"] or r["forma_prevista"] or "", ""),
+                         "recebido_por": r["recebido_por_nome"] or ""}
+              for r in cur.fetchall() if r["situacao"] != "CANCELADO"]
+    aberto = sum((l["valor"] for l in linhas if l["situacao"].startswith("A receber")), Decimal(0))
+    recebido = sum((l["valor"] for l in linhas if l["situacao"] == "Recebido"), Decimal(0))
+    return Saida(
+        linhas,
+        [*([("loja", "Loja")] if len(lojas) > 1 else []),
+         ("vencimento", "Vencimento"), ("cliente", "Cliente"), ("descricao", "Descrição"), ("pedido", "Origem"),
+         ("parcela", "Parcela"), ("valor", "Valor"), ("situacao", "Situação"), ("recebido_em", "Recebido em"),
+         ("forma_rotulo", "Forma"), ("recebido_por", "Recebido por"), ("observacao", "Observação")],
+        "Contas a receber",
+        [linha_loja, ("Período", _intervalo(inicio, fim)), ("Títulos", len(linhas)), ("A receber", aberto),
+         ("Recebido", recebido)],
+        inicio, fim)
+
+
 def _contas_fixas(cur, id_unidade: int, f: dict) -> Saida:
     """167 — as contas fixas (aluguel, internet, luz): quanto, que dia vence e o próximo mês.
     ⚠️ A lista da tela (`contas_fixas.listar`), para o papel não mostrar outra."""
@@ -4309,6 +4339,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "As contas do período por situação — a pagar (pelo vencimento), agendadas e pagas (pela "
         "data do pagamento) —, com a chave Pix e o total por categoria.",
         "financeiro.pagar_ver", "contas-a-pagar", ("periodo", "situacao_pagar"), _contas_pagar),
+    # 🔑 217 (14/12/2026): o contas a receber GERAL (pedidos por parcela e lançados à mão).
+    "contas-receber": Relatorio(
+        "Contas a receber",
+        "Os títulos que vencem no período — dos pedidos (sinal, restante, faturado) e os lançados à mão —, "
+        "em aberto e recebidos, com a forma e quem recebeu.",
+        "financeiro.receber_ver", "contas-a-receber", ("periodo",), _contas_receber),
     "contas-fixas": Relatorio(
         "Contas fixas",
         "O aluguel, a internet, a luz: cada conta fixa com o valor, o dia do vencimento e o próximo "
@@ -4465,7 +4501,7 @@ GRUPOS = {
     "entradas-por-nota": "Estoque", "gondolas": "Estoque",
     "vendas": "Vendas", "vendas-documentos": "Vendas", "vendas-motivos": "Vendas",
     "vendas-pagamentos": "Vendas", "caixa": "Vendas", "recebimento-notas": "Compras",
-    "contas-pagar": "Financeiro", "contas-fixas": "Financeiro", "pagamentos-pessoa": "Financeiro", "painel-financeiro": "Financeiro", "fluxo-caixa": "Financeiro",
+    "contas-pagar": "Financeiro", "contas-receber": "Financeiro", "contas-fixas": "Financeiro", "pagamentos-pessoa": "Financeiro", "painel-financeiro": "Financeiro", "fluxo-caixa": "Financeiro",
     "consumo-pessoa": "Vendas", "recebimentos": "Vendas", "precos-pdv": "Vendas", "conferencia-pdv": "Vendas",
     "cmv": "Custos e CMV", "abc": "Custos e CMV", "memoria-cmv": "Custos e CMV",
     "memoria-produto": "Custos e CMV", "precos": "Custos e CMV", "margem": "Custos e CMV",

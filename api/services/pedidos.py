@@ -658,6 +658,14 @@ _LISTA = """
            p.cupom_pdv, p.id_venda, p.pago_em, p.pago_como, p.entregue_em, p.criado_em,
            p.origem, coalesce(m.nome, p.mesa_nome) AS mesa, s.nome AS salao,
            p.canal, p.condicao_pagamento, p.sinal_valor, p.id_orcamento,
+           -- 🔑 217: o dinheiro do pedido pelos títulos do contas a receber.
+           p.liberado_em,
+           (SELECT coalesce(sum(t.valor), 0) FROM contas_receber t
+             WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO') AS a_receber,
+           (SELECT coalesce(sum(t.valor), 0) FROM contas_receber t
+             WHERE t.id_pedido = p.id AND t.situacao = 'RECEBIDO') AS recebido,
+           EXISTS (SELECT 1 FROM contas_receber t WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO'
+                      AND t.pagar_antes) AS falta_pagar_antes,
            c.nome AS catalogo,
            (SELECT count(*) FROM pedido_itens i WHERE i.id_pedido = p.id) AS itens
       FROM pedidos p
@@ -666,19 +674,40 @@ _LISTA = """
       LEFT JOIN saloes s ON s.id = m.id_salao
 """
 
+_AGUARDANDO = """p.situacao = 'CONFIRMADO' AND p.liberado_em IS NULL AND EXISTS (
+        SELECT 1 FROM contas_receber t WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO' AND t.pagar_antes)"""
+
 _FILTROS = {
     "abertos": "p.situacao IN ('NOVO', 'CONFIRMADO')",
     "novos": "p.situacao = 'NOVO'",
     "sem_pdv": "p.situacao IN ('CONFIRMADO', 'ENTREGUE') AND p.lancado_pdv_em IS NULL",
     "confirmados": "p.situacao = 'CONFIRMADO'",
+    # 🔑 217: a fase "aguardando pagamento" — confirmado, com o sinal (ou o tudo-no-pedido) em aberto, sem liberação.
+    "aguardando_pagamento": _AGUARDANDO,
+    "a_receber": """p.situacao NOT IN ('RECUSADO', 'CANCELADO') AND EXISTS (
+        SELECT 1 FROM contas_receber t WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO')""",
     "entregues": "p.situacao = 'ENTREGUE'",
     "recusados": "p.situacao IN ('RECUSADO', 'CANCELADO')",
     "todos": "true",
 }
 
 
+FASES = {"NOVO": "Novo", "AGUARDANDO_PAGAMENTO": "Aguardando pagamento", "CONFIRMADO": "Confirmado",
+         "ENTREGUE": "Entregue", "RECUSADO": "Recusado", "CANCELADO": "Cancelado"}
+
+
+def _fase(r: dict) -> str:
+    """🔑 217: a fase que a tela mostra. ⚠️ Não é coluna: a situação gravada continua NOVO/CONFIRMADO/ENTREGUE (o
+    site, a mesa e os avisos dependem dela) — "aguardando pagamento" é o confirmado com o sinal em aberto."""
+    if r["situacao"] == "CONFIRMADO" and r.get("falta_pagar_antes") and not r.get("liberado_em"):
+        return "AGUARDANDO_PAGAMENTO"
+    return r["situacao"]
+
+
 def _linha(r: dict) -> dict:
-    return {**r, "total": _num(r["total"]),
+    fase = _fase(r)
+    return {**r, "total": _num(r["total"]), "fase": fase, "fase_rotulo": FASES[fase],
+            "a_receber": _num(r.get("a_receber") or 0), "recebido": _num(r.get("recebido") or 0),
             "modo_rotulo": (f"Mesa {r['mesa']}" if r.get("modo") == "MESA" and r.get("mesa")
                             else MODOS[r["modo"]]),
             # 🔑 215: o pedido da casa tem a CONDIÇÃO combinada no lugar da forma do site.
@@ -696,7 +725,8 @@ def listar(cur, lojas: int | list[int], situacao: str, dia: date | None, busca: 
         raise HTTPException(status_code=400, detail="Situação inválida")
     termo = f"%{busca.strip()}%" if busca and busca.strip() else None
     numero = int(busca) if busca and busca.strip().isdigit() else None
-    ordem = ("p.para_quando, p.numero" if situacao in ("abertos", "novos", "confirmados", "sem_pdv")
+    ordem = ("p.para_quando, p.numero" if situacao in ("abertos", "novos", "confirmados", "sem_pdv",
+                                                       "aguardando_pagamento", "a_receber")
              else "p.criado_em DESC")
     linhas = pagina(
         cur,
@@ -719,7 +749,19 @@ def obter(cur, id_unidade: int, id_pedido: int) -> dict:
     historico = [dict(r) for r in cur.fetchall()]
     cur.execute("SELECT nome FROM catalogos WHERE id = %s", (p["id_catalogo"],))
     cat = cur.fetchone()
+    from services import contas_receber
+    titulos = contas_receber.do_pedido(cur, id_pedido)
+    vivos = [t for t in titulos if t["situacao"] != "CANCELADO"]
+    cur.execute("SELECT nome FROM usuarios WHERE id = %s", (p.get("liberado_por"),))
+    lib = cur.fetchone()
+    p = p | {"a_receber": sum(t["valor"] for t in vivos if t["situacao"] == "ABERTO"),
+             "recebido": sum(t["valor"] for t in vivos if t["situacao"] == "RECEBIDO"),
+             "falta_pagar_antes": any(t["situacao"] == "ABERTO" and t["pagar_antes"] for t in vivos)}
     return _linha(p | {"catalogo": cat["nome"] if cat else None}) | {
+        "titulos": titulos, "liberado_por_nome": lib["nome"] if lib else None,
+        # Falta receber para ENTREGAR (o faturado não trava; liberado também não).
+        "trava_entrega": (0.0 if p.get("liberado_em") else
+                          sum(t["valor"] for t in vivos if t["situacao"] == "ABERTO" and t["trava_entrega"])),
         "subtotal": _num(p["subtotal"]), "taxa_entrega": _num(p["taxa_entrega"]),
         "desconto": _num(p.get("desconto") or 0),
         "itens": _itens(cur, id_pedido), "historico": historico,
@@ -778,9 +820,17 @@ def confirmar(cur, id_unidade: int, id_pedido: int, id_usuario: int, dados: dict
     cur.execute(
         """UPDATE pedidos SET situacao = 'CONFIRMADO', confirmado_em = now(), confirmado_por = %s,
                   atualizado_em = now() WHERE id = %s""", (id_usuario, id_pedido))
+    # 🔑 217: os títulos do contas a receber nascem na confirmação (com o total já trocado, se mudou).
+    from services import contas_receber
+    novo = _pedido(cur, id_unidade, id_pedido)
+    ids = contas_receber.gerar_do_pedido(cur, novo, id_usuario)
     # 🔑 188: o Pix pelo app com comprovante — a casa confirma "com base nisto", e o pedido fica PAGO (Pix).
     if p.get("forma_pagamento") == "PIX" and p.get("comprovante_url") and not p.get("pago_em"):
-        cur.execute("UPDATE pedidos SET pago_em = now(), pago_como = 'PIX' WHERE id = %s", (id_pedido,))
+        if ids:
+            contas_receber.receber(cur, id_unidade, id_usuario, ids, "PIX",
+                                   comprovante_url=p["comprovante_url"])
+        else:
+            cur.execute("UPDATE pedidos SET pago_em = now(), pago_como = 'PIX' WHERE id = %s", (id_pedido,))
         _historico(cur, id_pedido, "PAGO", None, None, {"como": "PIX", "pelo_comprovante": True}, id_usuario)
     _historico(cur, id_pedido, "CONFIRMADO", "NOVO", "CONFIRMADO",
                {"trocado": True, "pedido_pelo_cliente": antes,
@@ -812,11 +862,67 @@ def recusar(cur, id_unidade, id_pedido, id_usuario, motivo) -> dict:
 
 
 def cancelar(cur, id_unidade, id_pedido, id_usuario, motivo) -> dict:
-    return _mudar(cur, id_unidade, id_pedido, id_usuario, ("NOVO", "CONFIRMADO"), "CANCELADO", motivo)
+    """🔑 217: os títulos em aberto saem junto; o que já foi RECEBIDO fica (devolver ou virar crédito é com a casa),
+    e a resposta traz quanto em `recebido_fica`."""
+    from services import contas_receber
+    p = _mudar(cur, id_unidade, id_pedido, id_usuario, ("NOVO", "CONFIRMADO"), "CANCELADO", motivo)
+    r = contas_receber.cancelar_do_pedido(cur, id_pedido, id_usuario, f"Pedido cancelado: {motivo}")
+    return obter(cur, id_unidade, id_pedido) | {"recebido_fica": r["recebido"]}
 
 
-def entregar(cur, id_unidade, id_pedido, id_usuario) -> dict:
+def entregar(cur, id_unidade, id_pedido, id_usuario, forma: str | None = None,
+             data: date | None = None) -> dict:
+    """🔑 217 (pedido do dono: "o entregue condicionado ao restante"): com saldo em aberto (fora o faturado), só
+    entrega RECEBENDO — `forma` dá a baixa nos títulos que travam e entrega no mesmo gesto. Liberado pelo gerente
+    (decisão 7), entrega e o título segue em aberto no contas a receber."""
+    from services import contas_receber
+    p = _pedido(cur, id_unidade, id_pedido, travar=True)
+    if p["situacao"] == "CONFIRMADO" and not p.get("liberado_em"):
+        cur.execute("""SELECT id, valor FROM contas_receber WHERE id_pedido = %s AND situacao = 'ABERTO'
+                          AND trava_entrega ORDER BY id""", (id_pedido,))
+        abertos = cur.fetchall()
+        if abertos:
+            if not forma:
+                falta = sum(r["valor"] for r in abertos)
+                raise HTTPException(status_code=409,
+                                    detail=f"Falta receber R$ {contas_receber._brl(falta)} para entregar: "
+                                           "informe a forma do pagamento (ou peça ao gerente para liberar).")
+            contas_receber.receber(cur, id_unidade, id_usuario, [r["id"] for r in abertos], forma, data)
     return _mudar(cur, id_unidade, id_pedido, id_usuario, ("CONFIRMADO",), "ENTREGUE")
+
+
+def liberar(cur, id_unidade: int, id_pedido: int, id_usuario: int, motivo: str) -> dict:
+    """🔑 Decisão 7 do dono: só o GERENTE libera sem pagamento — com a justificativa no histórico. O título não some:
+    segue em aberto no contas a receber, e o pedido pode ir à produção e ser entregue."""
+    p = _pedido(cur, id_unidade, id_pedido, travar=True)
+    if p["situacao"] != "CONFIRMADO":
+        raise HTTPException(status_code=409, detail="Só pedido confirmado se libera.")
+    if p.get("liberado_em"):
+        raise HTTPException(status_code=409, detail="Este pedido já foi liberado.")
+    cur.execute("SELECT 1 FROM contas_receber WHERE id_pedido = %s AND situacao = 'ABERTO'", (id_pedido,))
+    if not cur.fetchone():
+        raise HTTPException(status_code=409, detail="Não há nada a receber neste pedido: não precisa liberar.")
+    cur.execute("""UPDATE pedidos SET liberado_em = now(), liberado_por = %s, liberado_motivo = %s,
+                          atualizado_em = now() WHERE id = %s""", (id_usuario, motivo.strip()[:300], id_pedido))
+    _historico(cur, id_pedido, "LIBERADO", None, None, {"motivo": motivo.strip()}, id_usuario)
+    return obter(cur, id_unidade, id_pedido)
+
+
+def receber(cur, id_unidade: int, id_pedido: int, id_usuario: int, forma: str, id_titulo: int | None = None,
+            data: date | None = None, observacao: str | None = None) -> dict:
+    """Registrar um pagamento no pedido: dá baixa no título escolhido, ou no próximo (o sinal antes do restante)."""
+    from services import contas_receber
+    p = _pedido(cur, id_unidade, id_pedido, travar=True)
+    if p["situacao"] in ("RECUSADO", "CANCELADO"):
+        raise HTTPException(status_code=409, detail="Pedido recusado ou cancelado não recebe pagamento.")
+    cur.execute("""SELECT id FROM contas_receber WHERE id_pedido = %s AND situacao = 'ABERTO'
+                      AND (%s::int IS NULL OR id = %s)
+                    ORDER BY pagar_antes DESC, vencimento, id LIMIT 1""", (id_pedido, id_titulo, id_titulo))
+    t = cur.fetchone()
+    if not t:
+        raise HTTPException(status_code=409, detail="Não há nada em aberto para receber neste pedido.")
+    contas_receber.receber(cur, id_unidade, id_usuario, [t["id"]], forma, data, observacao)
+    return obter(cur, id_unidade, id_pedido)
 
 
 def lancado_no_pdv(cur, id_unidade: int, id_pedido: int, id_usuario: int, cupom: str | None) -> dict:
@@ -840,6 +946,14 @@ def pago(cur, id_unidade: int, id_pedido: int, id_usuario: int, como: str) -> di
     p = _pedido(cur, id_unidade, id_pedido, travar=True)
     if p["situacao"] in ("RECUSADO", "CANCELADO"):
         raise HTTPException(status_code=409, detail="Pedido recusado ou cancelado não recebe pagamento.")
+    # 🔑 217: com títulos, "pago" é receber TUDO o que está em aberto (e o `pago_em` vem dos títulos).
+    cur.execute("SELECT id FROM contas_receber WHERE id_pedido = %s AND situacao = 'ABERTO' ORDER BY id",
+                (id_pedido,))
+    abertos = [r["id"] for r in cur.fetchall()]
+    if abertos:
+        from services import contas_receber
+        contas_receber.receber(cur, id_unidade, id_usuario, abertos, como)
+        return obter(cur, id_unidade, id_pedido)
     cur.execute("UPDATE pedidos SET pago_em = now(), pago_como = %s, atualizado_em = now() WHERE id = %s",
                 (como, id_pedido))
     _historico(cur, id_pedido, "PAGO", None, None, {"como": como}, id_usuario)

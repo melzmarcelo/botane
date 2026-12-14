@@ -4,7 +4,9 @@ import { useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import { Campo, Modal } from "@/components/ui";
-import { cancelar, lancadoNoPdv, pago, recusar, type PedidoCompleto } from "@/lib/pedidos";
+import {
+  FORMAS_RECEBIDAS, cancelar, entregar, lancadoNoPdv, liberar, pago, reais, receber, recusar, type PedidoCompleto, type Titulo,
+} from "@/lib/pedidos";
 
 /**
  * As janelas pequenas do pedido: motivo (recusar/cancelar), cupom do PDV e pagamento.
@@ -92,6 +94,87 @@ export function JanelaDePagamento({ pedido, aoFechar, aoFeito }: Props) {
           <option value="DINHEIRO">Dinheiro</option>
           <option value="OUTRO">Outro</option>
         </select>
+      </Campo>
+    </Modal>
+  );
+}
+
+/** 217: a forma escolhida — a prevista no título, se houver. */
+function CampoForma({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+  return (
+    <Campo rotulo="Forma do pagamento">
+      <select className="campo" id="pedido-forma" value={valor} onChange={(e) => aoMudar(e.target.value)}>
+        {FORMAS_RECEBIDAS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+      </select>
+    </Campo>
+  );
+}
+
+const hojeIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/**
+ * 🔑 217: receber uma parte do pedido — o sinal, o restante, o total. Dá baixa no título do contas a receber.
+ */
+export function JanelaDeRecebimento({ pedido, titulo, aoFechar, aoFeito }: Props & { titulo: Titulo }) {
+  const [forma, setForma] = useState(titulo.forma_prevista ?? "PIX");
+  const [data, setData] = useState(hojeIso());
+  const [observacao, setObservacao] = useState("");
+  const { ocupado, rodar } = useAcao(aoFeito);
+  return (
+    <Modal titulo={`Receber: ${titulo.parcela_rotulo.toLowerCase()} do pedido ${pedido.numero}`}
+           descricao={`${reais(titulo.valor)} — dá baixa no contas a receber. O sistema não cobra: só registra que a casa recebeu.`}
+           aoFechar={aoFechar} largura="440px"
+           rodape={<Rodape aoFechar={aoFechar} ocupado={ocupado} rotulo={`Receber ${reais(titulo.valor)}`}
+                           aoConfirmar={() => void rodar(() => receber(pedido.id, {
+                             forma, id_titulo: titulo.id, data, observacao: observacao.trim() || undefined }))} />}>
+      <div className="flex flex-col gap-3">
+        <CampoForma valor={forma} aoMudar={setForma} />
+        <Campo rotulo="Recebido em">
+          <input className="campo" type="date" max={hojeIso()} value={data} onChange={(e) => setData(e.target.value)} />
+        </Campo>
+        <Campo rotulo="Observação" opcional>
+          <input className="campo" maxLength={300} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+        </Campo>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * 🔑 217 (pedido do dono: "o entregue condicionado ao restante"): com saldo em aberto, entregar é RECEBER e entregar
+ * no mesmo gesto.
+ */
+export function JanelaDeEntrega({ pedido, falta, aoFechar, aoFeito }: Props & { falta: number }) {
+  const [forma, setForma] = useState("PIX");
+  const { ocupado, rodar } = useAcao(aoFeito);
+  return (
+    <Modal titulo={`Entregar o pedido ${pedido.numero}`}
+           descricao={`Falta receber ${reais(falta)}. Ao entregar, o restante é dado como recebido hoje, na forma escolhida.`}
+           aoFechar={aoFechar} largura="440px"
+           rodape={<Rodape aoFechar={aoFechar} ocupado={ocupado} rotulo={`Receber ${reais(falta)} e entregar`}
+                           aoConfirmar={() => void rodar(() => entregar(pedido.id, forma))} />}>
+      <CampoForma valor={forma} aoMudar={setForma} />
+    </Modal>
+  );
+}
+
+/** 🔑 217, decisão 7 do dono: só o gerente libera sem pagamento — com a justificativa, que fica no histórico. */
+export function JanelaDeLiberar({ pedido, aoFechar, aoFeito }: Props) {
+  const [motivo, setMotivo] = useState("");
+  const { ocupado, rodar } = useAcao(aoFeito);
+  return (
+    <Modal titulo={`Liberar o pedido ${pedido.numero} sem pagamento`}
+           descricao="O pedido segue (produção e entrega) sem o pagamento; o que falta continua no contas a receber."
+           aoFechar={aoFechar} largura="480px"
+           rodape={<Rodape aoFechar={aoFechar} ocupado={ocupado} rotulo="Liberar"
+                           desabilitado={motivo.trim().length < 3}
+                           aoConfirmar={() => void rodar(() => liberar(pedido.id, motivo.trim()))} />}>
+      <Campo rotulo="Justificativa">
+        <input className="campo" id="pedido-liberar-motivo" autoFocus maxLength={300} value={motivo}
+               onChange={(e) => setMotivo(e.target.value)} placeholder="ex.: cliente de confiança, paga na entrega" />
       </Campo>
     </Modal>
   );

@@ -254,7 +254,7 @@ export default function PaginaConsumoPorPessoa() {
           }}
         />
         <Link href="/receber" className="btn btn-secundario">
-          Contas a receber
+          Consumo da equipe
         </Link>
       </div>
 

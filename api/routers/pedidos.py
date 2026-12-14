@@ -13,7 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 import auditoria
 from database import get_cursor
 from models.orcamentos import PedidoDigitado
-from models.pedidos import Confirmacao, ConfigPedidos, LancadoNoPdv, Motivo, PagamentoFeito
+from models.pedidos import (Confirmacao, ConfigPedidos, Entrega, LancadoNoPdv, Motivo, PagamentoFeito,
+                            RecebimentoDoPedido)
 from routers.reservas import _unidade
 from seguranca import Contexto, lojas_da_consulta, requer_permissao
 from services import pedidos as servico
@@ -23,6 +24,8 @@ router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
 _VER = requer_permissao("pedidos.ver", "pedidos.operar")
 _OPERAR = requer_permissao("pedidos.operar")
+# 🔑 217, decisão 7 do dono: liberar sem pagamento é só do gerente.
+_LIBERAR = requer_permissao("pedidos.liberar")
 # 🔑 215: digitar o pedido na tela (e montar orçamentos).
 _DIGITAR = requer_permissao("pedidos.orcamentos")
 # A configuração é do CATÁLOGO: quem edita o catálogo decide se ele aceita pedido.
@@ -198,10 +201,28 @@ def pago(id_pedido: int, body: PagamentoFeito, ctx: Contexto = Depends(_OPERAR))
     return p | {"message": f"Pagamento do pedido {p['numero']} registrado."}
 
 
+@router.post("/{id_pedido}/receber")
+def receber(id_pedido: int, body: RecebimentoDoPedido, ctx: Contexto = Depends(_OPERAR)) -> dict:
+    p = _acao(ctx, id_pedido, "receber",
+              lambda cur, u: servico.receber(cur, u, id_pedido, ctx.id_usuario, body.forma, body.id_titulo,
+                                             body.data, body.observacao), {"forma": body.forma})
+    return p | {"message": f"Pagamento do pedido {p['numero']} registrado."}
+
+
+@router.post("/{id_pedido}/liberar")
+def liberar(id_pedido: int, body: Motivo, ctx: Contexto = Depends(_LIBERAR)) -> dict:
+    p = _acao(ctx, id_pedido, "liberar",
+              lambda cur, u: servico.liberar(cur, u, id_pedido, ctx.id_usuario, body.motivo),
+              {"motivo": body.motivo})
+    return p | {"message": f"Pedido {p['numero']} liberado sem pagamento."}
+
+
 @router.post("/{id_pedido}/entregar")
-def entregar(id_pedido: int, ctx: Contexto = Depends(_OPERAR)) -> dict:
+def entregar(id_pedido: int, body: Entrega | None = None, ctx: Contexto = Depends(_OPERAR)) -> dict:
+    body = body or Entrega()
     p = _acao(ctx, id_pedido, "entregar",
-              lambda cur, u: servico.entregar(cur, u, id_pedido, ctx.id_usuario))
+              lambda cur, u: servico.entregar(cur, u, id_pedido, ctx.id_usuario, body.forma, body.data),
+              {"forma": body.forma} if body.forma else None)
     if not p["lancado_pdv_em"]:
         return p | {"message": f"Pedido {p['numero']} entregue — falta marcar o lançamento no PDV."}
     return p | {"message": f"Pedido {p['numero']} entregue."}

@@ -1,6 +1,6 @@
 """Modelos dos pedidos pelo catálogo do site (migração 101)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -187,3 +187,21 @@ class LancadoNoPdv(BaseModel):
 
 class PagamentoFeito(BaseModel):
     como: Literal["DINHEIRO", "CARTAO", "PIX", "OUTRO"]
+
+
+# 🔑 217: o pagamento do pedido pelos títulos do contas a receber.
+FormaRecebida = Literal["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO", "OUTRO"]
+
+
+class RecebimentoDoPedido(BaseModel):
+    forma: FormaRecebida
+    # Vazio = o próximo em aberto (o sinal antes do restante).
+    id_titulo: int | None = None
+    data: date | None = None
+    observacao: str | None = Field(default=None, max_length=300)
+
+
+class Entrega(BaseModel):
+    # Com saldo em aberto, a forma dá a baixa e entrega no mesmo gesto.
+    forma: FormaRecebida | None = None
+    data: date | None = None

@@ -27,15 +27,20 @@ export default function NovoPedido() {
   });
   const [chave] = useState(novaChave);
   const [ocupado, setOcupado] = useState(false);
+  // 🔑 217: o sinal (ou o tudo-no-pedido) já foi pago — só nessas duas condições faz sentido.
+  const [recebido, setRecebido] = useState(false);
+  const pagaAntes = v.condicao_pagamento === "TUDO_NO_PEDIDO" || v.condicao_pagamento === "SINAL";
 
   async function salvar() {
     if (!c.nome.trim()) return aviso.erro("Informe o nome do cliente.");
     if (!c.dia) return aviso.erro("Informe o dia da entrega ou retirada.");
     if (!v.itens.length) return aviso.erro("Inclua pelo menos um item.");
+    if (recebido && pagaAntes && !v.meio_pagamento) return aviso.erro("Escolha o meio de pagamento do que já foi recebido.");
     setOcupado(true);
     try {
       const p = await digitarPedido(chave, { ...c, para_quando: paraQuando(c)! },
-                                    { ...v, taxa_entrega: c.modo === "ENTREGA" ? v.taxa_entrega : 0 });
+                                    { ...v, taxa_entrega: c.modo === "ENTREGA" ? v.taxa_entrega : 0 },
+                                    recebido && pagaAntes);
       aviso.sucesso(p.message);
       router.replace(`/pedidos/${p.id}`);
     } catch (e) {
@@ -57,6 +62,14 @@ export default function NovoPedido() {
       </Cartao>
       <Cartao titulo="Valores e pagamento">
         <EditorDePagamento v={v} entrega={c.modo === "ENTREGA"} aoMudar={(p) => setV((x) => ({ ...x, ...p }))} />
+        {pagaAntes && (
+          <label className="mt-4 flex items-start gap-2 text-[14px]">
+            <input type="checkbox" id="pedido-recebido-agora" className="mt-1" checked={recebido}
+                   onChange={(e) => setRecebido(e.target.checked)} />
+            <span>{v.condicao_pagamento === "SINAL" ? "O sinal já foi recebido" : "O pagamento já foi recebido"}
+              <span className="block text-[12.5px] text-suave">Dá baixa no contas a receber agora, no meio de pagamento escolhido. Sem marcar, o pedido fica “aguardando pagamento”.</span></span>
+          </label>
+        )}
       </Cartao>
       <div className="flex justify-end">
         <button type="button" id="pedido-salvar" className="btn btn-primario" disabled={ocupado} onClick={() => void salvar()}>

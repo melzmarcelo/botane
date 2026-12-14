@@ -76,8 +76,11 @@ try {
     grupo: [...document.querySelectorAll("aside .menu-grupo")].some((g) => /^financeiro/i.test(g.innerText.trim())),
     pagar: !!document.querySelector('aside a[href="/financeiro/pagar"]'),
     receber: !!document.querySelector('aside a[href="/receber"]'),
+    // 217: o contas a receber geral, ao lado do consumo da equipe.
+    geral: !!document.querySelector('aside a[href="/financeiro/receber"]'),
   }));
-  checar("o grupo Financeiro tem Contas a receber e Contas a pagar", menu.grupo && menu.pagar && menu.receber, menu);
+  checar("o grupo Financeiro tem Contas a receber, Consumo da equipe e Contas a pagar",
+    menu.grupo && menu.pagar && menu.receber && menu.geral, menu);
   checar("a tela abre com o resumo", !!(await p.$("#pagar-resumo")));
 
   console.log("2. nova conta");

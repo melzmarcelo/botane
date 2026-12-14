@@ -194,9 +194,14 @@ export const MENU: GrupoMenu[] = [
         chave: ["financeiro.pagar_ver", "financeiro.pagar_lancar", "financeiro.pagar_baixar"] },
       // ⚠️ **Não entra com `cmv.painel`.** Esta tela mostra o que cada PESSOA deve — dívida
       // individual, não número de negócio — e a chave do painel é a mais larga da casa.
+      // 🔑 217 (14/12/2026, etapa 2 dos pedidos): o contas a receber GERAL — pedidos por parcela e lançados à mão.
+      { href: "/financeiro/receber", nome: "Contas a receber", icone: "calendario",
+        chave: ["financeiro.receber_ver", "financeiro.receber_baixar"] },
+      // O antigo "Contas a receber" é o CONSUMO DA EQUIPE (lotes por pessoa): ganhou o nome do que é quando nasceu o
+      // geral, ao lado. O endereço não mudou.
       {
         href: "/receber",
-        nome: "Contas a receber",
+        nome: "Consumo da equipe",
         icone: "calendario",
         chave: ["consumo.periodos", "cmv.relatorios"],
       },

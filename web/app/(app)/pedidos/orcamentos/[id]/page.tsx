@@ -8,7 +8,7 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Carregando, Cartao, Etiqueta, Modal } from "@/components/ui";
 import Voltar from "@/components/voltar";
 import {
-  COR_ORC, aprovar, marcarEnviado, obter, pdf, reabrir, recusar, type Orcamento, type Versao,
+  COR_ORC, MEIOS, aprovar, marcarEnviado, obter, pdf, reabrir, recusar, type Orcamento, type Versao,
 } from "@/lib/orcamentos";
 import { fone, quando, reais } from "@/lib/pedidos";
 
@@ -32,6 +32,9 @@ export default function DetalheDoOrcamento() {
   const [editando, setEditando] = useState(false);
   const [janela, setJanela] = useState<"" | "aprovar" | "recusar">("");
   const [texto, setTexto] = useState("");
+  // 🔑 217: na aprovação, o sinal (ou o tudo-no-pedido) já pode ter sido pago.
+  const [recebido, setRecebido] = useState(false);
+  const [formaRecebida, setFormaRecebida] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(() => {
@@ -67,6 +70,7 @@ export default function DetalheDoOrcamento() {
     );
   }
   const a = o.atual;
+  const pagaAntes = a.condicao_pagamento === "TUDO_NO_PEDIDO" || a.condicao_pagamento === "SINAL";
   const enviada = !!a.enviada_em;
   const aberto = o.pode_editar;
   const gerarPdf = (v?: number) => void pdf(o.id, v).catch((e) => aviso.erro(e instanceof Error ? e.message : "Falha no PDF"));
@@ -156,13 +160,28 @@ export default function DetalheDoOrcamento() {
                rodape={<div className="flex justify-end gap-2">
                  <button className="btn btn-secundario" onClick={() => setJanela("")}>Voltar</button>
                  <button className="btn btn-primario" id="orc-aprovar-confirmar" disabled={ocupado}
-                         onClick={() => void agir(() => aprovar(o.id, texto), (r) => `Aprovado: pedido ${r.pedido?.numero} criado.`)
+                         onClick={() => void agir(() => aprovar(o.id, texto,
+                                 recebido && pagaAntes ? { forma: formaRecebida || a.meio_pagamento || "PIX" } : null), (r) => `Aprovado: pedido ${r.pedido?.numero} criado.`)
                            .then((r) => { if (r?.pedido) router.push(`/pedidos/${r.pedido.id}`); })}>
                    {ocupado ? "…" : "Aprovar e criar o pedido"}</button></div>}>
           {!o.para_quando && <Aviso tipo="erro">Falta o dia da entrega ou retirada: edite o orçamento antes de aprovar.</Aviso>}
           <label className="mt-3 block"><span className="rotulo-campo">Observação<span className="rotulo-opcional">opcional</span></span>
             <input className="campo mt-1.5" placeholder="ex.: aprovado pelo WhatsApp às 15h" maxLength={300}
                    value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
+          {pagaAntes && (
+            <div className="mt-3 flex flex-col gap-2">
+              <label className="flex items-center gap-2 text-[14px]">
+                <input type="checkbox" id="orc-recebido-agora" checked={recebido} onChange={(e) => setRecebido(e.target.checked)} />
+                {a.condicao_pagamento === "SINAL" ? "O sinal já foi recebido" : "O pagamento já foi recebido"}
+              </label>
+              {recebido && (
+                <select className="campo" value={formaRecebida || a.meio_pagamento || "PIX"}
+                        onChange={(e) => setFormaRecebida(e.target.value)}>
+                  {MEIOS.map((m) => <option key={m.v} value={m.v}>{m.r}</option>)}
+                </select>
+              )}
+            </div>
+          )}
         </Modal>
       )}
       {janela === "recusar" && (

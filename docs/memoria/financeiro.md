@@ -182,3 +182,26 @@ fluxo; integrar com o financeiro do Omie, se a casa usar.
     "Forma de pagamento" e "Chave Pix" no quadro de cima. Componente `app/(app)/receber/forma-prevista.tsx`.
   - Conector: `lancar_conta_a_pagar`/`corrigir_conta_a_pagar` ganharam `forma` e `chave_pix`.
   - Cobertura: `smoke_contas_pagar.py` seção 1c (71 no total) e `smoke_receber.py` seção 10b (79).
+
+## Contas a receber GERAL (migração 217, 1.3.114, 14/12/2026)
+
+Etapa 2 do estudo de pedidos (`docs/pedidos-os-estudo.md`, decisão 1 do dono: "caminho B", um título por parcela).
+Tela `financeiro/receber/` (page + `janelas.tsx`), `routers/contas_receber.py` (`/contas-receber`),
+`services/contas_receber.py`, tabela `contas_receber`, relatório `contas-receber`. Chaves `financeiro.receber_ver` e
+`financeiro.receber_baixar` (dadas a quem tinha `pagar_ver`/`pagar_baixar`).
+
+- 🔑 **Origem PEDIDO ou MANUAL.** O do pedido nasce na CONFIRMAÇÃO (`gerar_do_pedido`; o da casa nasce confirmado):
+  SINAL (vence hoje, `pagar_antes`) + SALDO (dia da entrega); TOTAL (no pedido = `pagar_antes`; na entrega); FATURADO
+  (no vencimento, `trava_entrega = false`). Site: Pix pelo app = pago antes; outras formas = na entrega. MESA não gera.
+  Idempotência do BANCO: `ux_contas_receber_parcela` (uma parcela viva por pedido).
+- ⚠️ **Sem carga retroativa**: pedido confirmado antes da 217 não tem título, e entregá-lo não pede pagamento.
+- Situações ABERTO → RECEBIDO (estorno volta), CANCELADO. Título de pedido NÃO se cancela aqui (409): sai com o pedido
+  (`cancelar_do_pedido`; o RECEBIDO fica — a resposta do cancelar traz `recebido_fica`). Corrigir o de pedido só
+  muda vencimento, forma prevista e observação.
+- 🔑 Cada recebimento/estorno escreve no HISTÓRICO do pedido e recalcula `pedidos.pago_em`/`pago_como` (pago = nada
+  em aberto e algo recebido): o "pago" de antes continua valendo para quem lê o pedido.
+- ⚠️ **Fora do fluxo de caixa de propósito** (ainda): o pedido é lançado no PDV e a venda já entra pelo PDV — somar
+  os títulos dobraria. Decisão pendente com o dono: mostrar só os EM ABERTO como previsão?
+- FK `id_pedido` com ON DELETE CASCADE: pedido não se apaga no uso; só a limpeza das suítes apaga.
+- O antigo "Contas a receber" (`/receber`, consumo da equipe) virou **"Consumo da equipe"** no menu e no título.
+- Suítes: `smoke_contas_receber.py` (34) e `verificar-pedido-pagamento.mjs` (11).

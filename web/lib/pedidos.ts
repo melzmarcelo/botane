@@ -72,7 +72,40 @@ export type PedidoResumo = {
   id_orcamento?: number | null;
   mesa?: string | null;
   salao?: string | null;
+  /** 🔑 217: a fase da tela ("aguardando pagamento" é o confirmado com o sinal em aberto) e o dinheiro pelos títulos. */
+  fase?: Fase;
+  fase_rotulo?: string;
+  a_receber?: number;
+  recebido?: number;
+  liberado_em?: string | null;
 };
+
+export type Fase = Situacao | "AGUARDANDO_PAGAMENTO";
+
+/** 217: um título do contas a receber — uma parte do pagamento do pedido (sinal, restante, total, faturado). */
+export type Titulo = {
+  id: number;
+  parcela: "TOTAL" | "SINAL" | "SALDO" | "FATURADO";
+  parcela_rotulo: string;
+  pagar_antes: boolean;
+  trava_entrega: boolean;
+  valor: number;
+  vencimento: string;
+  situacao: "ABERTO" | "RECEBIDO" | "CANCELADO";
+  situacao_rotulo: string;
+  recebido_em: string | null;
+  forma: string | null;
+  forma_rotulo: string | null;
+  forma_prevista: string | null;
+  recebido_por_nome: string | null;
+  motivo_cancelamento: string | null;
+  vencido: boolean;
+};
+
+export const FORMAS_RECEBIDAS: [string, string][] = [
+  ["PIX", "Pix"], ["CARTAO", "Cartão"], ["DINHEIRO", "Dinheiro"], ["TRANSFERENCIA", "Transferência"],
+  ["LINK", "Link de pagamento"], ["BOLETO", "Boleto"], ["OUTRO", "Outro"],
+];
 
 export type ItemDoPedido = {
   id: number;
@@ -98,6 +131,12 @@ export type PedidoCompleto = Omit<PedidoResumo, "itens"> & {
   meio_pagamento?: string | null;
   orcamento_versao?: number | null;
   itens: ItemDoPedido[];
+  /** 217 */
+  titulos?: Titulo[];
+  trava_entrega?: number;
+  liberado_por_nome?: string | null;
+  liberado_motivo?: string | null;
+  recebido_fica?: number;
   historico: { acao: string; de: string | null; para: string | null; detalhe: Record<string, unknown> | null; criado_em: string; quem: string | null }[];
 };
 
@@ -153,7 +192,14 @@ export const cancelar = (id: number, motivo: string) => api.post<Resposta>(`/ped
 export const lancadoNoPdv = (id: number, cupom: string) =>
   api.post<Resposta>(`/pedidos/${id}/lancado-pdv`, { cupom: cupom || null });
 export const pago = (id: number, como: string) => api.post<Resposta>(`/pedidos/${id}/pago`, { como });
-export const entregar = (id: number) => api.post<Resposta>(`/pedidos/${id}/entregar`);
+/** 217: com saldo em aberto, a `forma` recebe e entrega no mesmo gesto. */
+export const entregar = (id: number, forma?: string) =>
+  api.post<Resposta>(`/pedidos/${id}/entregar`, forma ? { forma } : {});
+/** 217: dar baixa num título do pedido (vazio = o próximo: o sinal antes do restante). */
+export const receber = (id: number, corpo: { forma: string; id_titulo?: number; data?: string; observacao?: string }) =>
+  api.post<Resposta>(`/pedidos/${id}/receber`, corpo);
+/** 217, decisão 7 do dono: liberar sem pagamento é só do gerente (`pedidos.liberar`). */
+export const liberar = (id: number, motivo: string) => api.post<Resposta>(`/pedidos/${id}/liberar`, { motivo });
 export const imprimir = (id: number) => api.abrir(`/pedidos/${id}/pdf`);
 /** 188: o comprovante do Pix que o cliente anexou pelo site (foto ou PDF), numa aba nova. */
 export const abrirComprovante = (id: number) => api.abrir(`/pedidos/${id}/comprovante`);

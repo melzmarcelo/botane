@@ -799,9 +799,10 @@
         <tbody>
           <tr><td><strong>Cadastros</strong></td><td>Produtos, fichas técnicas, pessoas, tabelas de apoio, exportação para o PDV</td></tr>
           <tr><td><strong>Notas de entrada</strong></td><td>Item direto: as notas de compra</td></tr>
-          <tr><td><strong>Vendas</strong></td><td><strong>Contas a receber</strong> (o consumo em aberto, os lotes de cobrança e a baixa), <strong>Painel</strong> e <strong>Documentos</strong> (os cupons do PDV e os lançados à mão, com Lançar, Consumo por pessoa e Sem vínculo)</td></tr>
+          <tr><td><strong>Vendas</strong></td><td><strong>Painel</strong> e <strong>Documentos</strong> (os cupons do PDV e os lançados à mão, com Lançar, Consumo por pessoa e Sem vínculo)</td></tr>
           <tr><td><strong>Estoque</strong></td><td>Saldos e movimentos, ajustes, remessas entre lojas, produção, inventário</td></tr>
           <tr><td><strong>CMV</strong></td><td>Item direto: o painel de CMV</td></tr>
+          <tr><td><strong>Financeiro</strong></td><td>Painel, Fluxo de caixa, <strong>Contas a receber</strong> (pedidos e lançados à mão), <strong>Consumo da equipe</strong> (o consumo em aberto, os lotes de cobrança e a baixa) e Contas a pagar</td></tr>
           <tr><td><strong>Precificação</strong></td><td>A análise e o aplicar dos preços, o preço × custo de um produto no tempo e a configuração da loja (impostos, taxas, custo operacional, margem)</td></tr>
           <tr><td><strong>Portal de Clientes</strong></td><td>Clientes e QR codes; <strong>Reservas</strong> (agenda, salão, configuração); <strong>Fidelidade</strong> (painel, códigos, prêmios, configuração); <strong>Catálogos</strong> (cadastro, Cardápio Vivo, anúncios, Atenção × Vendas, testes A/B) — só aparece na loja que ligou o módulo. A busca de telas (Ctrl+K) mostra o subgrupo de cada uma</td></tr>
           <tr><td><strong>Pedidos</strong></td><td><strong>Orçamentos</strong>, <strong>Painel</strong> e <strong>Lista de pedidos</strong> (com o <em>+ Novo pedido</em>). Grupo próprio desde 14/12 (antes ficava dentro do Portal de Clientes); como antes, só aparece na loja com o Portal de Clientes ligado</td></tr>
@@ -3202,7 +3203,7 @@
       <p>
         O consumo de uma pessoa se lança na <strong>data em que aconteceu</strong> — não há período
         para abrir nem fechar. Ele fica <strong>em aberto</strong> até a casa cobrar. Em
-        <strong>Vendas ▸ Contas a receber</strong>:
+        <strong>Financeiro ▸ Consumo da equipe</strong> (até 14/12 se chamava “Contas a receber”):
       </p>
       <div class="fluxo">
         <span>Consumo lançado</span> <em>→</em> <span>em aberto</span> <em>→</em>
@@ -3651,9 +3652,10 @@
         <thead><tr><th>Tela</th><th>Para quê</th></tr></thead>
         <tbody>
           <tr><td><strong>Pedidos ▸ Painel</strong></td><td>A tela do balcão: três colunas — <em>confirmar</em>, <em>falta lançar no PDV</em>, <em>para quando</em> —, atualizando sozinha, com som de pedido novo</td></tr>
-          <tr><td><strong>Pedidos ▸ Lista de pedidos</strong></td><td>Todos, com filtros por situação, dia e busca; o detalhe tem confirmar, trocar produtos, recusar, cancelar, lançado no PDV, pago, entregue e o PDF do pedido</td></tr>
+          <tr><td><strong>Pedidos ▸ Lista de pedidos</strong></td><td>Todos, com filtros por situação (inclusive <em>Aguardando pagamento</em> e <em>A receber</em>), dia e busca; o detalhe tem confirmar, trocar produtos, recusar, cancelar, lançado no PDV, o quadro <strong>Pagamento</strong>, entregue e o PDF do pedido</td></tr>
           <tr><td><strong>Pedidos ▸ + Novo pedido</strong></td><td>O pedido combinado por WhatsApp, telefone ou balcão, digitado pela casa: cliente, retirada ou entrega com dia e hora, itens (do cadastro, pelo preço da loja, ou um <em>item livre</em> com nome e preço), taxa, desconto e a <strong>condição de pagamento</strong> — tudo no pedido, sinal + restante na entrega, tudo na entrega, ou <strong>faturado</strong> (a empresa paga no vencimento). Já entra confirmado</td></tr>
           <tr><td><strong>Pedidos ▸ Orçamentos</strong></td><td>A proposta antes do pedido. Monte, gere o <strong>PDF</strong> e mande ao cliente; marque <em>enviado</em>. Se o cliente pedir ajuste, <em>Ajustar</em> cria a <strong>versão seguinte</strong> (a enviada fica como estava, com o PDF dela). A validade é opcional; passou, o orçamento aparece <em>vencido</em>. Quando o cliente aprovar pela conversa, <strong>Aprovado → pedido</strong>: a versão atual vira o pedido, com os mesmos itens, preços, data e condição. Recusado pede o motivo, e pode ser reaberto</td></tr>
+          <tr><td><strong>Pagamento do pedido</strong></td><td>Cada pedido confirmado (desde 14/12) ganha as suas partes a receber, que aparecem também no <a href="#financeiro-receber">Contas a receber</a>: <strong>sinal</strong> (vence no dia, pago antes da produção) e <strong>restante</strong> (vence no dia da entrega); ou o <strong>total</strong> (no pedido ou na entrega); ou o <strong>faturado</strong> (no vencimento). Enquanto o sinal (ou o tudo-no-pedido) não é recebido, o pedido aparece <em>aguardando pagamento</em>. <strong>Receber</strong> em cada parte pede a forma e a data. <strong>Entregue</strong> com saldo em aberto pede a forma e recebe o restante no mesmo gesto; o faturado entrega sem receber. Ao digitar o pedido (ou aprovar o orçamento), marque <em>o sinal já foi recebido</em> para já nascer pago. <strong>Liberar sem pagamento</strong>, com justificativa, é só do gerente: o pedido segue e o que falta fica no contas a receber. Cancelar o pedido tira o que estava em aberto; o que já foi recebido fica (devolver ou deixar de crédito é com a casa). Os pedidos do site também: o Pix pelo app com comprovante fica recebido na confirmação; as outras formas, na entrega. O da mesa paga no caixa, como sempre</td></tr>
           <tr><td><strong>Início</strong></td><td>O cartão “Pedidos do site” e os alertas: pedido novo parado há 15 minutos, e confirmado sem lançar no PDV</td></tr>
         </tbody>
       </table>
@@ -4343,7 +4345,23 @@
       </p>
       <p>
         No menu <strong>Financeiro</strong>: <strong>Painel</strong>, <strong>Contas a pagar</strong>,
-        <strong>Fluxo de caixa</strong> e <strong>Contas a receber</strong> (o consumo da equipe, que morava em Vendas).
+        <strong>Fluxo de caixa</strong>, <strong>Contas a receber</strong> (o geral, desde 14/12) e <strong>Consumo da equipe</strong>
+        (os lotes de cobrança de cada pessoa, que se chamava “Contas a receber” e morava em Vendas).
+      </p>
+      <h3 id="financeiro-receber">Contas a receber</h3>
+      <p>
+        O que a casa tem a receber: as partes de cada <a href="#portal">pedido</a> (sinal, restante, total, faturado) e
+        os títulos <strong>lançados à mão</strong> (um evento, um aluguel de espaço, uma empresa). Abas <em>A receber</em>,
+        <em>Vencidos</em>, <em>Vence hoje</em>, <em>Recebidos</em>; no alto, vencido, hoje, os próximos 7 dias, tudo em
+        aberto e o recebido no mês. <strong>Receber</strong> (um ou vários marcados) pede a forma e a data; receber aqui
+        ou no próprio pedido dá no mesmo, e o pedido mostra. <strong>Estornar</strong> volta o título a receber. O título
+        de pedido só corrige vencimento, forma prevista e observação, e sai quando o pedido é cancelado; o lançado à mão
+        se corrige e se cancela aqui. <em>Imprimir</em> tira o relatório pelo vencimento. Chaves: <em>ver</em> e
+        <em>receber</em> (que lança, recebe, estorna e cancela).
+      </p>
+      <p>
+        ⚠️ Os títulos dos pedidos <strong>ainda não entram no Fluxo de caixa</strong>: o pedido é lançado no PDV, e a
+        venda do PDV já entra lá — contar os dois dobraria a entrada.
       </p>
       <h3>Contas a pagar</h3>
       <p>
@@ -4892,6 +4910,7 @@
         <table>
           <thead><tr><th>Quando</th><th>O que entrou</th><th>Onde ler</th></tr></thead>
           <tbody>
+<tr><td class="mono">14/12</td><td><strong>Contas a receber</strong> (Financeiro), novo: as partes de cada pedido — sinal, restante, faturado — e os lançados à mão. No pedido, o quadro <strong>Pagamento</strong>, a fase <em>aguardando pagamento</em> e o <strong>Entregue</strong> que só passa recebendo o restante (o gerente pode liberar). O antigo “Contas a receber” agora se chama <strong>Consumo da equipe</strong></td><td><a href="#financeiro-receber">23</a></td></tr>
 <tr><td class="mono">14/12</td><td><strong>Ordem de compra ▸ Corrigir</strong>: agora também troca o <strong>produto</strong> e o <strong>fornecedor</strong> do pedido, com o motivo obrigatório; a linha mostra quem alterou, quando e por quê</td><td><a href="#ordem-compra">24</a></td></tr>
 <tr><td class="mono">14/12</td><td><strong>Orçamentos</strong> (menu <strong>Pedidos</strong>, que saiu do Portal de Clientes e virou grupo próprio, com Orçamentos primeiro): a proposta em PDF, com versões a cada ajuste, que vira pedido quando o cliente aprova. E <strong>+ Novo pedido</strong> na lista de pedidos, para digitar o pedido combinado por WhatsApp, telefone ou balcão, com sinal, tudo na entrega ou faturado, e item livre</td><td><a href="#portal">portal de clientes</a></td></tr>
 <tr><td class="mono">14/12</td><td><strong>Contagem</strong> (no sistema e na tarefa Contar): a lista ganhou um título a cada grupo — local · setor · categoria —, na ordem em que os produtos aparecem</td><td><a href="#inventario">inventário</a></td></tr>

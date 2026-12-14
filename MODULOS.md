@@ -309,18 +309,21 @@ para um setor; a mais específica de mesmo nome substitui a geral.
 
 ## Financeiro
 
-Contas a pagar; no menu, também as contas a receber (cujo código e memória continuam em Vendas).
+Contas a pagar e o **contas a receber geral** (217: pedidos por parcela e lançados à mão); no menu, também o
+"Consumo da equipe" (o antigo contas a receber do consumo, cujo código e memória continuam em Vendas).
 Memória: [`docs/memoria/financeiro.md`](docs/memoria/financeiro.md).
 
-- **Rotas:** `contas_pagar.py`, `financeiro_anexos.py` (anexos das contas a pagar e dos lotes a receber, migração 205; serviço `financeiro_anexos.py`, suíte `smoke_financeiro_anexos.py`, componente `components/anexos-financeiro.tsx`)
+- **Rotas:** `contas_pagar.py`, `contas_receber.py` (217, `/contas-receber`), `financeiro_anexos.py` (anexos das contas a pagar e dos lotes a receber, migração 205; serviço `financeiro_anexos.py`, suíte `smoke_financeiro_anexos.py`, componente `components/anexos-financeiro.tsx`)
 - **Serviços:** `contas_pagar.py` (com o laço da baixa automática, em `main.py`, que também gera
   as contas fixas do mês), `contas_fixas.py` (etapa 3, migração 167) e `fluxo_caixa.py` (etapa 4,
-  sem migração: só calcula)
+  sem migração: só calcula), `contas_receber.py` (217: os títulos; o pedido chama `gerar_do_pedido`)
 - **Telas:** `financeiro/painel/`, `financeiro/fluxo/` e `financeiro/pagar/` (com a janela das contas fixas em
-  `fixas.tsx`; roteiro `verificar-contas-pagar.mjs`, que cobre as três); `receber/` mora em Vendas
-- **Relatórios:** `contas-pagar`, `contas-fixas`, `pagamentos-pessoa`, `painel-financeiro`, `fluxo-caixa`
-- **Permissões:** `financeiro.pagar_ver`, `financeiro.pagar_lancar`, `financeiro.pagar_baixar`
-- **Suítes:** `smoke_contas_pagar.py`, `smoke_contas_fixas.py` e `smoke_fluxo_caixa.py`
+  `fixas.tsx`; roteiro `verificar-contas-pagar.mjs`, que cobre as três), `financeiro/receber/` (217; roteiro
+  `verificar-pedido-pagamento.mjs`); `receber/` (Consumo da equipe) mora em Vendas
+- **Relatórios:** `contas-pagar`, `contas-receber`, `contas-fixas`, `pagamentos-pessoa`, `painel-financeiro`, `fluxo-caixa`
+- **Permissões:** `financeiro.pagar_ver`, `financeiro.pagar_lancar`, `financeiro.pagar_baixar`,
+  `financeiro.receber_ver`, `financeiro.receber_baixar`
+- **Suítes:** `smoke_contas_pagar.py`, `smoke_contas_fixas.py`, `smoke_fluxo_caixa.py` e `smoke_contas_receber.py`
 
 ⚠️ **Não entra no CMV nem no estoque.** A pessoa é do cadastro de Pessoas (que ganhou a chave Pix).
 

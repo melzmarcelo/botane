@@ -35,6 +35,11 @@ observações, responsável / conferido por / hora de saída).
 **Etapa 1 construída em 14/12/2026** (migração 215, 1.3.111): orçamentos com versões/PDF/aprovação e o pedido digitado
 (ver `docs/memoria/catalogos.md`). Filtros por canal/origem, detalhe ampliado e relatório individual entram com a etapa 2.
 
+**Etapa 2 construída em 14/12/2026** (migração 217, 1.3.114): contas a receber geral, título por parcela, fase
+"aguardando pagamento", entregue só recebendo o restante (o faturado não trava), liberar sem pagamento só gerente
+(ver `docs/memoria/financeiro.md` e `catalogos.md`). ⚠️ As situações "em produção" e "aguardando entrega" ficam para a
+etapa 3 (dependem da OS). ⚠️ Pendente com o dono: os títulos no fluxo de caixa (hoje fora, para não dobrar com o PDV).
+
 
 1. Tela de pedidos (filtros, detalhe completo, pedido digitado, relatórios) e **orçamentos** (versões, PDF,
    aprovado vira pedido).

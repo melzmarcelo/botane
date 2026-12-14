@@ -202,7 +202,7 @@ export default function PaginaFluxoDeCaixa() {
                 <p className="text-[12.5px] text-suave" id="fluxo-sem-data">
                   Fora do fluxo, por não ter data: {reais(semData)} a receber
                   ({reais(dados.a_receber_sem_data.em_cobranca)} em cobrança e {reais(dados.a_receber_sem_data.sem_lote)} de
-                  consumo ainda não cobrado). <Link href="/receber" className="text-erva-escuro underline">Contas a receber</Link>
+                  consumo ainda não cobrado). <Link href="/receber" className="text-erva-escuro underline">Consumo da equipe</Link>
                 </p>
               )}
               <p className="text-[12px] text-suave">O cartão conta no dia da venda, não no dia do depósito. Venda com pessoa

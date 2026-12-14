@@ -63,6 +63,10 @@ class OrcamentoAlterado(Cliente):
 
 class Aprovacao(BaseModel):
     observacao: str | None = Field(default=None, max_length=300)
+    # 🔑 217: o sinal (ou o tudo-no-pedido) já foi recebido — dá baixa no título ao virar pedido.
+    recebido_agora: bool = False
+    # A forma do que já foi recebido (vazio = a prevista na versão).
+    forma: Meio | None = None
 
 
 class Recusa(BaseModel):
@@ -72,3 +76,5 @@ class Recusa(BaseModel):
 class PedidoDigitado(Cliente, Valores):
     chave: str = Field(min_length=8, max_length=60)
     para_quando: datetime
+    # 🔑 217: o sinal (ou o tudo-no-pedido) já foi recebido — o título nasce baixado, com a forma escolhida.
+    recebido_agora: bool = False

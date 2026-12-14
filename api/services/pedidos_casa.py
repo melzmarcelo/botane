@@ -208,6 +208,9 @@ def criar_pedido(cur, id_unidade: int, id_usuario: int, cab: dict, linhas: list[
          id_orcamento, orcamento_versao, id_usuario, id_usuario))
     id_pedido = cur.fetchone()["id"]
     pedidos._gravar_itens(cur, id_pedido, linhas)
+    # 🔑 217: os títulos do contas a receber, pela condição (o pedido da casa já nasce confirmado).
+    from services import contas_receber
+    contas_receber.gerar_do_pedido(cur, pedidos._pedido(cur, id_unidade, id_pedido), id_usuario)
     pedidos._historico(cur, id_pedido, "CRIADO", None, "CONFIRMADO",
                        {"origem": origem, "canal": cab.get("canal"), "orcamento": id_orcamento,
                         "versao": orcamento_versao}, id_usuario)
@@ -220,5 +223,23 @@ def digitar(cur, id_unidade: int, id_usuario: int, dados: dict) -> int:
     linhas = montar_linhas(cur, id_unidade, dados["itens"])
     tot = totais(linhas, dados.get("taxa_entrega"), dados.get("desconto"))
     cond = conferir_condicao(dados, tot["total"], pedidos._agora(cur).astimezone(pedidos._fuso()).date())
-    return criar_pedido(cur, id_unidade, id_usuario, dados, linhas, tot, cond, "CASA", dados["chave"],
-                        dados.get("observacao"))
+    id_pedido = criar_pedido(cur, id_unidade, id_usuario, dados, linhas, tot, cond, "CASA", dados["chave"],
+                             dados.get("observacao"))
+    if dados.get("recebido_agora"):
+        receber_na_hora(cur, id_unidade, id_pedido, id_usuario, cond)
+    return id_pedido
+
+
+def receber_na_hora(cur, id_unidade: int, id_pedido: int, id_usuario: int, cond: dict) -> None:
+    """🔑 217: "o sinal (ou o pagamento) já foi recebido" — marcado ao digitar ou ao aprovar o orçamento. Dá baixa
+    no título que tinha de ser pago ANTES. Idempotente: repetido, não acha mais nada em aberto e não faz nada."""
+    if cond["condicao_pagamento"] not in ("TUDO_NO_PEDIDO", "SINAL"):
+        return
+    if not cond.get("meio_pagamento"):
+        raise HTTPException(status_code=400, detail="Para marcar como já recebido, escolha a forma de pagamento.")
+    cur.execute("""SELECT id FROM contas_receber WHERE id_pedido = %s AND situacao = 'ABERTO' AND pagar_antes
+                    ORDER BY id""", (id_pedido,))
+    ids = [r["id"] for r in cur.fetchall()]
+    if ids:
+        from services import contas_receber
+        contas_receber.receber(cur, id_unidade, id_usuario, ids, cond["meio_pagamento"])

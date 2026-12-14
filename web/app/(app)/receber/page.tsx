@@ -109,9 +109,10 @@ export default function PaginaContasAReceber() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="rotulo">Vendas</p>
+          <p className="rotulo">Financeiro</p>
+          {/* 🔑 217 (14/12/2026): "Consumo da equipe" desde que nasceu o contas a receber GERAL (/financeiro/receber). */}
           <h1 className="mt-1 text-[24px] font-bold tracking-tight sm:text-[30px]">
-            Contas a receber
+            Consumo da equipe
           </h1>
           <ExplicaTela>
             O consumo das pessoas que ainda não foi cobrado, os lotes de cobrança e a baixa

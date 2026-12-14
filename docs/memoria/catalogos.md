@@ -1292,3 +1292,19 @@ Pedido do dono: *"retirar o Pedidos de dentro do portal de cliente e colocar o o
 Grupo próprio **Pedidos** (seção Gestão, depois do Portal): Orçamentos, Painel, Lista de pedidos. ⚠️ Os itens
 seguem `soComReservas` — as rotas de pedidos exigem o Portal ligado na loja; sem ele o grupo some. Chaves e rotas
 não mudaram.
+
+## Pagamento do pedido por parcela (migração 217, 1.3.114, 14/12/2026)
+
+Etapa 2 do estudo (`docs/pedidos-os-estudo.md`). Os títulos moram no contas a receber geral (ver
+`docs/memoria/financeiro.md`); aqui, o que muda no PEDIDO:
+- 🔑 **Situações gravadas NÃO mudaram** (NOVO/CONFIRMADO/ENTREGUE…: site, mesa e avisos dependem delas). "Aguardando
+  pagamento" é FASE calculada (`_fase`): confirmado + título `pagar_antes` em aberto + sem liberação. Filtros novos
+  `aguardando_pagamento` e `a_receber`; a lista traz `fase`, `a_receber`, `recebido`.
+- 🔑 **Entregar** com título `trava_entrega` em aberto: 409 "Falta receber R$ X", a não ser com `forma` no corpo (recebe
+  e entrega no mesmo gesto) ou com o pedido LIBERADO. O faturado não trava.
+- **Liberar** (`POST /pedidos/{id}/liberar`, chave `pedidos.liberar` — Administrador e Gerente, decisão 7): justificativa
+  no histórico; o título segue aberto.
+- **Receber** (`POST /pedidos/{id}/receber`): o título escolhido ou o próximo (sinal antes do restante). O `pago`
+  antigo, com títulos, recebe todos os abertos.
+- `recebido_agora` no pedido digitado e na aprovação do orçamento (com `forma`): o título `pagar_antes` nasce baixado.
+- Conector: `entregar_pedido` ganhou `forma`.

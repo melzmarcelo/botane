@@ -23,7 +23,10 @@ const SITUACOES = [
   { v: "abertos", r: "Em aberto" },
   { v: "novos", r: "Novos" },
   { v: "sem_pdv", r: "Falta lançar no PDV" },
+  // 🔑 217: o confirmado com o sinal (ou o tudo-no-pedido) ainda em aberto, e tudo o que falta receber.
+  { v: "aguardando_pagamento", r: "Aguardando pagamento" },
   { v: "confirmados", r: "Confirmados" },
+  { v: "a_receber", r: "A receber" },
   { v: "entregues", r: "Entregues" },
   { v: "recusados", r: "Recusados e cancelados" },
   { v: "todos", r: "Todos" },
@@ -142,9 +145,13 @@ export default function ListaDePedidos() {
                       {p.modo_rotulo}
                       <span className="block text-[12px] text-suave">{p.pagamento_rotulo}</span>
                     </td>
-                    <td className="num">{reais(p.total)}</td>
+                    <td className="num">{reais(p.total)}
+                      {(p.a_receber ?? 0) > 0 && p.situacao !== "CANCELADO" && p.situacao !== "RECUSADO" && (
+                        <span className="block text-[12px] text-alerta" data-a-receber>a receber {reais(p.a_receber ?? 0)}</span>)}</td>
                     <td>
-                      <Etiqueta cor={COR[p.situacao]}>{ROTULO[p.situacao]}</Etiqueta>
+                      {p.fase === "AGUARDANDO_PAGAMENTO"
+                        ? <Etiqueta cor="alerta">aguardando pagamento</Etiqueta>
+                        : <Etiqueta cor={COR[p.situacao]}>{ROTULO[p.situacao]}</Etiqueta>}
                       {(p.situacao === "CONFIRMADO" || p.situacao === "ENTREGUE") && (
                         <span className="block text-[12px] text-suave">
                           {p.lancado_pdv_em ? `no PDV${p.cupom_pdv ? ` · cupom ${p.cupom_pdv}` : ""}` : "falta lançar no PDV"}

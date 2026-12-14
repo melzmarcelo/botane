@@ -4038,11 +4038,12 @@ try {
   // endereco antigo `/consumo` continua levando para la: estava no menu e nos
   // favoritos. O fluxo do lote pela tela e cobrado mais abaixo, com a venda da pessoa.
   await p.goto(`${WEB}/consumo`, { waitUntil: "networkidle2" });
-  await p.waitForFunction(() => /Contas a receber/i.test(document.body.innerText),
+  // ⚠️ 217 (14/12/2026): a tela se chama "Consumo da equipe" desde que nasceu o contas a receber geral.
+  await p.waitForFunction(() => /Consumo da equipe/i.test(document.body.innerText),
     { timeout: 20000, polling: 300 }).catch(() => {});
   const textoCiclos = await textoVisivel(p);
-  checar("o endereco antigo dos periodos leva a Contas a receber",
-    /\/receber$/.test(new URL(p.url()).pathname) && /Contas a receber/i.test(textoCiclos),
+  checar("o endereco antigo dos periodos leva ao Consumo da equipe",
+    /\/receber$/.test(new URL(p.url()).pathname) && /Consumo da equipe/i.test(textoCiclos),
     { url: p.url(), texto: textoCiclos.slice(0, 140) });
   checar("dizendo quanto esta em aberto e quanto esta em cobranca",
     /Em aberto/i.test(textoCiclos) && /Em cobran[cç]a/i.test(textoCiclos),
@@ -8677,9 +8678,9 @@ try {
   checar("os grupos do menu estao na ordem pedida pelo dono",
     ordemMenu.length >= 7 && ordemMenu.every(([, i], k) => k === 0 || i > ordemMenu[k - 1][1]),
     ordemMenu);
-  // 🔑 "Períodos" virou "Contas a receber" (22/10/2026).
-  checar("e Vendas e um grupo com Contas a receber e Documentos",
-    menuVendas.grupoVendas && /Contas a receber/.test(menuVendas.periodos ?? "")
+  // 🔑 "Períodos" virou "Contas a receber" (22/10/2026), e "Consumo da equipe" em 14/12/2026 (217: nasceu o geral).
+  checar("e Vendas e um grupo com Consumo da equipe e Documentos",
+    menuVendas.grupoVendas && /Consumo da equipe/.test(menuVendas.periodos ?? "")
       && /Documentos/.test(menuVendas.documentos ?? ""), menuVendas);
 
   // 🔑 **Nenhum nome de tela pode ser cortado** (15/09/2026, relatado pelo dono:
