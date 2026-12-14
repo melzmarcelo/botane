@@ -55,6 +55,7 @@ from routers import (
     cardapio_anuncios,
     contas_pagar,
     contas_receber,
+    ordens_servico,
     entrega,
     cardapio_vivo,
     catalogo_cartoes,
@@ -122,7 +123,7 @@ from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
 # constante compilada no front. Um número gravado no build diz o que foi
 # COMPILADO; este diz o que está NO AR, que é a pergunta que se faz quando algo
 # não bate. É a mesma razão da `impressao`.
-VERSAO = "1.3.114"
+VERSAO = "1.3.115"
 
 
 def conferir_segredo() -> None:
@@ -597,6 +598,7 @@ app.include_router(recebimentos.router)
 # 🔑 Módulo Financeiro, contas a pagar (163, 24/11/2026).
 app.include_router(contas_pagar.router)
 app.include_router(contas_receber.router)
+app.include_router(ordens_servico.router)
 # As tarefas da equipe, na tela simples (172).
 app.include_router(tarefas.router)
 # 🔑 Vales (170, 01/12/2026), no Portal de Clientes. Parte 1: o cadastro.

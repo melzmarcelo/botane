@@ -666,6 +666,8 @@ _LISTA = """
              WHERE t.id_pedido = p.id AND t.situacao = 'RECEBIDO') AS recebido,
            EXISTS (SELECT 1 FROM contas_receber t WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO'
                       AND t.pagar_antes) AS falta_pagar_antes,
+           -- 🔑 218: a OS do pedido (uma por pedido).
+           (SELECT os.situacao FROM ordens_servico os WHERE os.id_pedido = p.id) AS os_situacao,
            c.nome AS catalogo,
            (SELECT count(*) FROM pedido_itens i WHERE i.id_pedido = p.id) AS itens
       FROM pedidos p
@@ -684,6 +686,11 @@ _FILTROS = {
     "confirmados": "p.situacao = 'CONFIRMADO'",
     # 🔑 217: a fase "aguardando pagamento" — confirmado, com o sinal (ou o tudo-no-pedido) em aberto, sem liberação.
     "aguardando_pagamento": _AGUARDANDO,
+    # 🔑 218: as fases da OS.
+    "em_producao": """p.situacao = 'CONFIRMADO' AND EXISTS (
+        SELECT 1 FROM ordens_servico os WHERE os.id_pedido = p.id AND os.situacao = 'ABERTA')""",
+    "aguardando_entrega": """p.situacao = 'CONFIRMADO' AND EXISTS (
+        SELECT 1 FROM ordens_servico os WHERE os.id_pedido = p.id AND os.situacao = 'PRONTA')""",
     "a_receber": """p.situacao NOT IN ('RECUSADO', 'CANCELADO') AND EXISTS (
         SELECT 1 FROM contas_receber t WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO')""",
     "entregues": "p.situacao = 'ENTREGUE'",
@@ -693,6 +700,7 @@ _FILTROS = {
 
 
 FASES = {"NOVO": "Novo", "AGUARDANDO_PAGAMENTO": "Aguardando pagamento", "CONFIRMADO": "Confirmado",
+         "EM_PRODUCAO": "Em produção", "AGUARDANDO_ENTREGA": "Aguardando entrega",
          "ENTREGUE": "Entregue", "RECUSADO": "Recusado", "CANCELADO": "Cancelado"}
 
 
@@ -701,6 +709,11 @@ def _fase(r: dict) -> str:
     site, a mesa e os avisos dependem dela) — "aguardando pagamento" é o confirmado com o sinal em aberto."""
     if r["situacao"] == "CONFIRMADO" and r.get("falta_pagar_antes") and not r.get("liberado_em"):
         return "AGUARDANDO_PAGAMENTO"
+    # 🔑 218: com a OS, "em produção" (aberta) e "aguardando entrega" (pronta: tudo marcado).
+    if r["situacao"] == "CONFIRMADO" and r.get("os_situacao") == "ABERTA":
+        return "EM_PRODUCAO"
+    if r["situacao"] == "CONFIRMADO" and r.get("os_situacao") == "PRONTA":
+        return "AGUARDANDO_ENTREGA"
     return r["situacao"]
 
 
@@ -726,7 +739,8 @@ def listar(cur, lojas: int | list[int], situacao: str, dia: date | None, busca: 
     termo = f"%{busca.strip()}%" if busca and busca.strip() else None
     numero = int(busca) if busca and busca.strip().isdigit() else None
     ordem = ("p.para_quando, p.numero" if situacao in ("abertos", "novos", "confirmados", "sem_pdv",
-                                                       "aguardando_pagamento", "a_receber")
+                                                       "aguardando_pagamento", "a_receber", "em_producao",
+                                                       "aguardando_entrega")
              else "p.criado_em DESC")
     linhas = pagina(
         cur,
@@ -754,11 +768,14 @@ def obter(cur, id_unidade: int, id_pedido: int) -> dict:
     vivos = [t for t in titulos if t["situacao"] != "CANCELADO"]
     cur.execute("SELECT nome FROM usuarios WHERE id = %s", (p.get("liberado_por"),))
     lib = cur.fetchone()
-    p = p | {"a_receber": sum(t["valor"] for t in vivos if t["situacao"] == "ABERTO"),
+    from services import ordens_servico
+    os_ = ordens_servico.do_pedido(cur, id_pedido)
+    p = p | {"os_situacao": os_["situacao"] if os_ else None,
+             "a_receber": sum(t["valor"] for t in vivos if t["situacao"] == "ABERTO"),
              "recebido": sum(t["valor"] for t in vivos if t["situacao"] == "RECEBIDO"),
              "falta_pagar_antes": any(t["situacao"] == "ABERTO" and t["pagar_antes"] for t in vivos)}
     return _linha(p | {"catalogo": cat["nome"] if cat else None}) | {
-        "titulos": titulos, "liberado_por_nome": lib["nome"] if lib else None,
+        "titulos": titulos, "liberado_por_nome": lib["nome"] if lib else None, "os": os_,
         # Falta receber para ENTREGAR (o faturado não trava; liberado também não).
         "trava_entrega": (0.0 if p.get("liberado_em") else
                           sum(t["valor"] for t in vivos if t["situacao"] == "ABERTO" and t["trava_entrega"])),
@@ -837,6 +854,9 @@ def confirmar(cur, id_unidade: int, id_pedido: int, id_usuario: int, dados: dict
                 "observacao": dados.get("observacao")} if alterado
                else ({"observacao": dados.get("observacao")} if dados.get("observacao") else None),
                id_usuario)
+    # 🔑 218: sem nada a pagar antes (na entrega, faturado, Pix já recebido), a OS nasce aqui.
+    from services import ordens_servico
+    ordens_servico.gerar_se_pode(cur, id_pedido, id_usuario)
     from services import whatsapp
     whatsapp.pedido_confirmado(cur, id_unidade, id_pedido)
     return obter(cur, id_unidade, id_pedido)
@@ -867,6 +887,8 @@ def cancelar(cur, id_unidade, id_pedido, id_usuario, motivo) -> dict:
     from services import contas_receber
     p = _mudar(cur, id_unidade, id_pedido, id_usuario, ("NOVO", "CONFIRMADO"), "CANCELADO", motivo)
     r = contas_receber.cancelar_do_pedido(cur, id_pedido, id_usuario, f"Pedido cancelado: {motivo}")
+    from services import ordens_servico
+    ordens_servico.cancelar_do_pedido(cur, id_pedido)
     return obter(cur, id_unidade, id_pedido) | {"recebido_fica": r["recebido"]}
 
 
@@ -905,6 +927,8 @@ def liberar(cur, id_unidade: int, id_pedido: int, id_usuario: int, motivo: str) 
     cur.execute("""UPDATE pedidos SET liberado_em = now(), liberado_por = %s, liberado_motivo = %s,
                           atualizado_em = now() WHERE id = %s""", (id_usuario, motivo.strip()[:300], id_pedido))
     _historico(cur, id_pedido, "LIBERADO", None, None, {"motivo": motivo.strip()}, id_usuario)
+    from services import ordens_servico
+    ordens_servico.gerar_se_pode(cur, id_pedido, id_usuario)
     return obter(cur, id_unidade, id_pedido)
 
 

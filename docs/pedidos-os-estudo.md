@@ -40,6 +40,12 @@ observações, responsável / conferido por / hora de saída).
 (ver `docs/memoria/financeiro.md` e `catalogos.md`). ⚠️ As situações "em produção" e "aguardando entrega" ficam para a
 etapa 3 (dependem da OS). ⚠️ Pendente com o dono: os títulos no fluxo de caixa (hoje fora, para não dobrar com o PDV).
 
+**Etapa 3 construída em 14/12/2026** (migração 218, 1.3.115): a OS nasce com o pagamento (ou na confirmação, quando
+nada se paga antes; ou quando o gerente libera), uma por pedido com blocos por setor, checklist que não mexe no
+estoque, PDF no modelo do dono sem valores (inteiro ou por setor), cronograma por calendário e por produto, e as fases
+"em produção" / "aguardando entrega" (ver `docs/memoria/catalogos.md`). Próxima: etapa 4 (avisos, capacidade,
+recorrência, entrega).
+
 
 1. Tela de pedidos (filtros, detalhe completo, pedido digitado, relatórios) e **orçamentos** (versões, PDF,
    aprovado vira pedido).

@@ -217,6 +217,19 @@ def liberar(id_pedido: int, body: Motivo, ctx: Contexto = Depends(_LIBERAR)) -> 
     return p | {"message": f"Pedido {p['numero']} liberado sem pagamento."}
 
 
+@router.post("/{id_pedido}/os")
+def gerar_os(id_pedido: int, ctx: Contexto = Depends(requer_permissao("pedidos.operar", "pedidos.producao"))) -> dict:
+    """🔑 218: gerar a OS à mão — o pedido aberto de antes da migração, ou o que ficou sem (o normal é nascer sozinha
+    com o pagamento). Recusa o pedido aguardando pagamento."""
+    from services import ordens_servico
+    with get_cursor() as cur:
+        u = _loja_do_pedido(cur, ctx, id_pedido)
+        o = ordens_servico.gerar(cur, u, id_pedido, ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "pedido", id_pedido, "gerar_os", depois={"os": o["id"]},
+                            id_unidade=u)
+        return o | {"message": f"OS {o['numero']} gerada."}
+
+
 @router.post("/{id_pedido}/entregar")
 def entregar(id_pedido: int, body: Entrega | None = None, ctx: Contexto = Depends(_OPERAR)) -> dict:
     body = body or Entrega()

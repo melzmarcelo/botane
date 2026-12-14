@@ -168,7 +168,7 @@ try {
   pedidos.push(Number((await p.evaluate(() => location.pathname)).split("/").pop()));
   const t2 = await texto(p);
   checar("o pedido digitado abre confirmado e faturado", t2.includes("Faturado") && t2.includes("vence")
-         && t2.toLowerCase().includes("confirmado"));
+         && /confirmado|em produção/i.test(t2));  // 218: o faturado nasce com a OS (em produção)
 
   await p.goto(WEB + `/pedidos/orcamentos?busca=${MARCA}&situacao=todos`, { waitUntil: "networkidle2" });
   await p.waitForSelector("[data-orcamento]", { timeout: 10000 });

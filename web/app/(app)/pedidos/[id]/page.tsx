@@ -8,8 +8,9 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Carregando, Cartao, Etiqueta } from "@/components/ui";
 import Voltar from "@/components/voltar";
 import {
-  COR, ORIGEM, ROTULO, abrirComprovante, type Titulo, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
+  COR, FASE, ORIGEM, ROTULO, abrirComprovante, type Titulo, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
 } from "@/lib/pedidos";
+import { gerarOs, imprimirOs } from "@/lib/ordens-servico";
 import { useSessao } from "@/lib/sessao";
 
 import { JanelaDeCupom, JanelaDeEntrega, JanelaDeLiberar, JanelaDeMotivo, JanelaDePagamento, JanelaDeRecebimento } from "./janelas";
@@ -27,6 +28,7 @@ export default function DetalheDoPedido() {
   const { pode } = useSessao();
   const podeOperar = pode("pedidos.operar");
   const podeLiberar = pode("pedidos.liberar");
+  const podeOs = pode("pedidos.producao") || podeOperar;
   const [recebendo, setRecebendo] = useState<Titulo | null>(null);
   const [p, setP] = useState<PedidoCompleto | null>(null);
   const [erro, setErro] = useState("");
@@ -72,8 +74,8 @@ export default function DetalheDoPedido() {
               ver o orçamento{p.orcamento_versao ? ` (v${p.orcamento_versao})` : ""}</Link></>}</p>
           <h1 className="titulo mt-1">Pedido {p.numero}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            {p.fase === "AGUARDANDO_PAGAMENTO"
-              ? <Etiqueta cor="alerta">aguardando pagamento</Etiqueta>
+            {p.fase && FASE[p.fase]
+              ? <Etiqueta cor={FASE[p.fase]!.cor}>{FASE[p.fase]!.r}</Etiqueta>
               : <Etiqueta cor={COR[p.situacao]}>{ROTULO[p.situacao]}</Etiqueta>}
             {p.liberado_em && <Etiqueta cor="alerta">liberado sem pagamento</Etiqueta>}
             {p.alterado && <Etiqueta cor="alerta">produtos trocados</Etiqueta>}
@@ -227,6 +229,36 @@ export default function DetalheDoPedido() {
             {(p.recebido_fica ?? 0) > 0 && <span className="text-alerta"> · o pedido foi cancelado com {reais(p.recebido_fica ?? 0)} recebido: devolver ou deixar de crédito</span>}</p>
         </Cartao>
       )}
+
+      {/* 🔑 218: a OS do pedido — nasce com o pagamento (ou na confirmação, quando nada se paga antes). */}
+      {p.situacao === "CONFIRMADO" || p.os ? (
+        <Cartao titulo="Ordem de serviço"
+                acao={p.os && p.os.situacao !== "CANCELADA" ? (
+                  <button className="btn btn-secundario btn-pequeno" id="pedido-imprimir-os"
+                          onClick={() => void imprimirOs(p.os!.id).catch(
+                            (e) => aviso.erro(e instanceof Error ? e.message : "Falha ao imprimir"))}>Imprimir a OS</button>
+                ) : undefined}>
+          {p.os ? (
+            <p className="text-[14px]" id="pedido-os">
+              <Link className="link-acao font-semibold" href={`/pedidos/producao/${p.os.id}`}>OS {p.numero}</Link>
+              {" · "}<Etiqueta cor={p.os.situacao === "PRONTA" ? "erva" : p.os.situacao === "ABERTA" ? "alerta" : "neutro"}>
+                {p.os.situacao_rotulo.toLowerCase()}</Etiqueta>
+              {" · "}produzir em {p.os.produzir_em.split("-").reverse().join("/")}
+              {" · "}{p.os.feitas} de {p.os.linhas} marcada(s)
+            </p>
+          ) : p.fase === "AGUARDANDO_PAGAMENTO" ? (
+            <p className="text-[14px] text-suave">A OS nasce quando o que se paga antes for recebido
+              {podeLiberar ? " (ou quando o gerente liberar)" : ""}.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3 text-[14px]">
+              <span className="text-suave">Este pedido ainda não tem OS (é de antes das ordens de serviço).</span>
+              {podeOs && <button className="btn btn-primario btn-pequeno" id="pedido-gerar-os" disabled={ocupado}
+                                 onClick={() => void gerarOs(p.id).then((o) => { aviso.sucesso(o.message); carregar(); })
+                                   .catch((e) => aviso.erro(e instanceof Error ? e.message : "Não foi possível"))}>Gerar OS</button>}
+            </div>
+          )}
+        </Cartao>
+      ) : null}
 
       <Cartao titulo="Histórico">
         <ul className="flex flex-col gap-1.5 text-[13.5px]">

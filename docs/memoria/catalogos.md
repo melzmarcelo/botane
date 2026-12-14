@@ -1308,3 +1308,25 @@ Etapa 2 do estudo (`docs/pedidos-os-estudo.md`). Os títulos moram no contas a r
   antigo, com títulos, recebe todos os abertos.
 - `recebido_agora` no pedido digitado e na aprovação do orçamento (com `forma`): o título `pagar_antes` nasce baixado.
 - Conector: `entregar_pedido` ganhou `forma`.
+
+## Ordem de serviço do pedido (migração 218, 1.3.115, 14/12/2026)
+
+Etapa 3 do estudo (`docs/pedidos-os-estudo.md`). Serviço `services/ordens_servico.py`, rotas `/ordens-servico`
+(+ `POST /pedidos/{id}/os`), telas `pedidos/producao/` (lista e `[id]`), menu Pedidos ▸ Produção (OS).
+Permissão nova `pedidos.producao` (dada a quem tinha `pedidos.operar`, `producao.registrar` ou `producao.agenda`).
+- 🔑 **Nasce sozinha** por `gerar_se_pode`, chamada em: `pedidos.confirmar`, `pedidos_casa.criar_pedido`,
+  `contas_receber.receber` (ao receber) e `pedidos.liberar`. Só pedido CONFIRMADO, fora da MESA, sem título
+  `pagar_antes` aberto (ou liberado). UNIQUE por pedido; o número da OS é o do pedido. Não há carga retroativa:
+  pedido anterior à 218 mostra **Gerar OS** no quadro "Ordem de serviço" do detalhe.
+- Linhas congeladas na geração: setor = `coalesce(id_setor_producao, id_setor)` do produto; item livre = "Outros".
+  A última linha é a SEPARAÇÃO (conferido, embalado, etiquetado). ⚠️ Trocar produtos DEPOIS da OS não a refaz.
+- **Fases** (calculadas, a situação gravada não muda): OS ABERTA → `EM_PRODUCAO`; PRONTA → `AGUARDANDO_ENTREGA`.
+  Tudo marcado = PRONTA; desmarcar reabre. Cancelar o pedido cancela a OS. Filtros novos na lista: `em_producao`,
+  `aguardando_entrega`.
+- **Por produto**: soma as linhas de ITEM pelo `id_produto` (item livre pelo nome); marcar a linha marca todas.
+- 🔑 **PDF sem valores** (decisão 11): o quadro PAGAMENTO diz só PAGO / RECEBER "restante na entrega · sinal já
+  pago" / FATURADO / "a combinar". `?id_setor=` imprime só a parte de um setor. ⚠️ Helvetica do reportlab não tem
+  ☐ nem ✔ (saem como ■): a caixa é uma Table desenhada, com "X" quando marcada.
+- Relatório `producao-pedidos` (por produto, sem valores). Suítes `smoke_ordens_servico.py` (29) e
+  `web/scripts/verificar-os.mjs` (10). `smoke_contas_receber` e `verificar-orcamentos` passaram a esperar
+  `EM_PRODUCAO` onde antes era CONFIRMADO.

@@ -5,6 +5,7 @@ entregue só com o saldo recebido (o faturado não trava), liberar sem pagamento
 `services/contas_receber.py` e `services/pedidos.py`.
 
     python tests/smoke_contas_receber.py        (API de pé na 9200)
+218: sem nada a pagar antes, a OS nasce e a fase passa a EM_PRODUCAO (antes era CONFIRMADO).
 """
 
 import json
@@ -99,7 +100,7 @@ try:
     st, p = chamar("POST", f"/pedidos/{p['id']}/receber", {"forma": "PIX"}, T)
     checar("receber sem dizer qual dá baixa no SINAL", st == 200 and titulos(p)["SINAL"]["situacao"] == "RECEBIDO"
            and titulos(p)["SALDO"]["situacao"] == "ABERTO", (st, p.get("titulos")))
-    checar("pago o sinal, sai do aguardando pagamento", p["fase"] == "CONFIRMADO" and p["recebido"] == 80)
+    checar("pago o sinal, sai do aguardando pagamento", p["fase"] == "EM_PRODUCAO" and p["recebido"] == 80)
     checar("o histórico do pedido registra o recebimento", any(h["acao"] == "RECEBIDO" for h in p["historico"]))
     checar("ainda não está pago (pago_em só com tudo)", p["pago_em"] is None)
     st, r = chamar("GET", f"/contas-receber?situacao=abertos&busca=Receber {MARCA}", token=T)
@@ -125,7 +126,7 @@ try:
     # ------------------------------------------------------------ já recebido ao digitar
     st, p = pedido("pago", condicao_pagamento="TUDO_NO_PEDIDO", meio_pagamento="PIX", recebido_agora=True)
     checar("tudo no pedido, já recebido: título baixado na hora", st == 200
-           and titulos(p)["TOTAL"]["situacao"] == "RECEBIDO" and p["fase"] == "CONFIRMADO" and p["pago_em"], (st, p))
+           and titulos(p)["TOTAL"]["situacao"] == "RECEBIDO" and p["fase"] == "EM_PRODUCAO" and p["pago_em"], (st, p))
     st, _ = pedido("semforma", condicao_pagamento="TUDO_NO_PEDIDO", recebido_agora=True)
     checar("já recebido sem a forma é recusado", st == 400, st)
 
@@ -133,7 +134,7 @@ try:
     st, p = pedido("entrega", condicao_pagamento="NA_ENTREGA")
     checar("tudo na entrega: um título que trava, sem aguardar pagamento", st == 200
            and titulos(p)["TOTAL"]["trava_entrega"] and not titulos(p)["TOTAL"]["pagar_antes"]
-           and p["fase"] == "CONFIRMADO", (st, p))
+           and p["fase"] == "EM_PRODUCAO", (st, p))
     venc = HOJE + timedelta(days=30)
     st, p = pedido("fat", condicao_pagamento="FATURADO", faturado_vencimento=str(venc))
     checar("faturado: título no vencimento, sem trava", st == 200 and titulos(p)["FATURADO"]["vencimento"] == str(venc)
@@ -147,7 +148,7 @@ try:
     st, r = chamar("POST", f"/pedidos/{p['id']}/liberar", {"motivo": "x"}, T)
     checar("liberar exige justificativa", st == 422, st)
     st, p = chamar("POST", f"/pedidos/{p['id']}/liberar", {"motivo": "cliente de confiança"}, T)
-    checar("liberado: sai do aguardando e mostra quem liberou", st == 200 and p["fase"] == "CONFIRMADO"
+    checar("liberado: sai do aguardando e mostra quem liberou", st == 200 and p["fase"] == "EM_PRODUCAO"
            and p["liberado_por_nome"] and p["trava_entrega"] == 0, (st, p))
     st, p = chamar("POST", f"/pedidos/{p['id']}/entregar", None, T)
     checar("liberado entrega sem receber, e o título segue aberto", st == 200 and p["situacao"] == "ENTREGUE"

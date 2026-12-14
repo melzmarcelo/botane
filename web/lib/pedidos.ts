@@ -78,9 +78,18 @@ export type PedidoResumo = {
   a_receber?: number;
   recebido?: number;
   liberado_em?: string | null;
+  /** 218: a situação da OS do pedido (nula = sem OS). */
+  os_situacao?: "ABERTA" | "PRONTA" | "CANCELADA" | null;
 };
 
-export type Fase = Situacao | "AGUARDANDO_PAGAMENTO";
+export type Fase = Situacao | "AGUARDANDO_PAGAMENTO" | "EM_PRODUCAO" | "AGUARDANDO_ENTREGA";
+
+/** 🔑 217/218: a etiqueta da fase — o que a situação gravada não diz (pagamento, produção). */
+export const FASE: Partial<Record<Fase, { r: string; cor: "erva" | "alerta" | "neutro" }>> = {
+  AGUARDANDO_PAGAMENTO: { r: "aguardando pagamento", cor: "alerta" },
+  EM_PRODUCAO: { r: "em produção", cor: "alerta" },
+  AGUARDANDO_ENTREGA: { r: "aguardando entrega", cor: "erva" },
+};
 
 /** 217: um título do contas a receber — uma parte do pagamento do pedido (sinal, restante, total, faturado). */
 export type Titulo = {
@@ -135,6 +144,8 @@ export type PedidoCompleto = Omit<PedidoResumo, "itens"> & {
   titulos?: Titulo[];
   trava_entrega?: number;
   liberado_por_nome?: string | null;
+  /** 218: o resumo da OS (nulo = ainda sem OS). */
+  os?: { id: number; situacao: "ABERTA" | "PRONTA" | "CANCELADA"; situacao_rotulo: string; produzir_em: string; linhas: number; feitas: number } | null;
   liberado_motivo?: string | null;
   recebido_fica?: number;
   historico: { acao: string; de: string | null; para: string | null; detalhe: Record<string, unknown> | null; criado_em: string; quem: string | null }[];

@@ -497,6 +497,14 @@ export const MENU: GrupoMenu[] = [
         chave: ["pedidos.ver", "pedidos.operar"],
         soComReservas: true,
       },
+      {
+        // 🔑 218 (etapa 3): as ordens de serviço — cronograma por calendário e por produto, checklist e impressão.
+        href: "/pedidos/producao",
+        nome: "Produção (OS)",
+        icone: "ficha",
+        chave: ["pedidos.producao", "pedidos.operar"],
+        soComReservas: true,
+      },
     ],
   },
   {

@@ -242,6 +242,10 @@ def _depois_no_pedido(cur, id_pedidos: set[int], id_usuario: int | None, acao: s
                          FROM contas_receber WHERE id_pedido = %(p)s) x
                 WHERE p.id = %(p)s""", {"p": idp})
         _historico(cur, idp, acao, None, None, detalhe.get(idp), id_usuario)
+        if acao == "RECEBIDO":
+            # 🔑 218, decisão 2 do dono: "com o sinal" — pago o que era antes, a OS nasce.
+            from services import ordens_servico
+            ordens_servico.gerar_se_pode(cur, idp, id_usuario)
 
 
 def receber(cur, id_unidade: int, id_usuario: int, ids: list[int], forma: str, data: date | None = None,

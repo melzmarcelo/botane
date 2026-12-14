@@ -2446,6 +2446,28 @@ def _contas_receber(cur, id_unidade: int, f: dict) -> Saida:
         inicio, fim)
 
 
+def _producao_pedidos(cur, id_unidade: int, f: dict) -> Saida:
+    """218 (etapa 3 dos pedidos): o que produzir no período, por produto — as OS somadas (duas OS com o mesmo produto
+    = uma linha), com o que já foi marcado. ⚠️ Sem valores (decisão 11 do dono: a produção não vê preço)."""
+    from services import ordens_servico as osv
+    inicio, fim = _periodo(f)
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    grupos = osv.por_produto(cur, lojas, inicio, fim)
+    qtd = lambda v: Decimal(str(v)).quantize(Decimal("0.001")).normalize()
+    linhas = [{"setor": g["setor"], "produto": g["nome"], "total": qtd(g["total"]), "falta": qtd(g["pendente"]),
+               "pedidos": ", ".join(f"{l['numero']} ({qtd(l['quantidade'])}{'✓' if l['feito'] else ''})"
+                                    for l in g["linhas"]),
+               "dias": ", ".join(sorted({f"{l['produzir_em']:%d/%m}" for l in g["linhas"]}))}
+              for g in grupos]
+    return Saida(
+        linhas,
+        [("setor", "Setor"), ("produto", "Produto"), ("total", "Quantidade"), ("falta", "Falta fazer"),
+         ("dias", "Produzir em"), ("pedidos", "Pedidos (quantidade, ✓ feito)")],
+        "Produção dos pedidos por produto",
+        [linha_loja, ("Período", _intervalo(inicio, fim)), ("Produtos", len(linhas))],
+        inicio, fim)
+
+
 def _contas_fixas(cur, id_unidade: int, f: dict) -> Saida:
     """167 — as contas fixas (aluguel, internet, luz): quanto, que dia vence e o próximo mês.
     ⚠️ A lista da tela (`contas_fixas.listar`), para o papel não mostrar outra."""
@@ -4345,6 +4367,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "Os títulos que vencem no período — dos pedidos (sinal, restante, faturado) e os lançados à mão —, "
         "em aberto e recebidos, com a forma e quem recebeu.",
         "financeiro.receber_ver", "contas-a-receber", ("periodo",), _contas_receber),
+    # 🔑 218 (14/12/2026): as ordens de serviço somadas por produto — o cronograma para a parede.
+    "producao-pedidos": Relatorio(
+        "Produção dos pedidos por produto",
+        "O que produzir no período para os pedidos (pelas ordens de serviço), somado por produto, com o que já foi "
+        "feito e o número de cada pedido. Sem valores.",
+        "pedidos.producao", "producao-pedidos", ("periodo",), _producao_pedidos),
     "contas-fixas": Relatorio(
         "Contas fixas",
         "O aluguel, a internet, a luz: cada conta fixa com o valor, o dia do vencimento e o próximo "
@@ -4501,7 +4529,7 @@ GRUPOS = {
     "entradas-por-nota": "Estoque", "gondolas": "Estoque",
     "vendas": "Vendas", "vendas-documentos": "Vendas", "vendas-motivos": "Vendas",
     "vendas-pagamentos": "Vendas", "caixa": "Vendas", "recebimento-notas": "Compras",
-    "contas-pagar": "Financeiro", "contas-receber": "Financeiro", "contas-fixas": "Financeiro", "pagamentos-pessoa": "Financeiro", "painel-financeiro": "Financeiro", "fluxo-caixa": "Financeiro",
+    "contas-pagar": "Financeiro", "contas-receber": "Financeiro", "producao-pedidos": "Portal de Clientes", "contas-fixas": "Financeiro", "pagamentos-pessoa": "Financeiro", "painel-financeiro": "Financeiro", "fluxo-caixa": "Financeiro",
     "consumo-pessoa": "Vendas", "recebimentos": "Vendas", "precos-pdv": "Vendas", "conferencia-pdv": "Vendas",
     "cmv": "Custos e CMV", "abc": "Custos e CMV", "memoria-cmv": "Custos e CMV",
     "memoria-produto": "Custos e CMV", "precos": "Custos e CMV", "margem": "Custos e CMV",

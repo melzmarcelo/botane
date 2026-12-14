@@ -11,7 +11,7 @@ import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
 import { corDaLoja } from "@/lib/escopo";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { useSessao } from "@/lib/sessao";
-import { COR, ORIGEM, ROTULO, fone, listar, quando, reais, type PedidoResumo } from "@/lib/pedidos";
+import { COR, FASE, ORIGEM, ROTULO, fone, listar, quando, reais, type PedidoResumo } from "@/lib/pedidos";
 
 /**
  * Pedidos: a lista, para achar e conferir.
@@ -25,6 +25,9 @@ const SITUACOES = [
   { v: "sem_pdv", r: "Falta lançar no PDV" },
   // 🔑 217: o confirmado com o sinal (ou o tudo-no-pedido) ainda em aberto, e tudo o que falta receber.
   { v: "aguardando_pagamento", r: "Aguardando pagamento" },
+  // 🔑 218: com a OS — em produção (aberta) e pronta, esperando a entrega.
+  { v: "em_producao", r: "Em produção" },
+  { v: "aguardando_entrega", r: "Aguardando entrega" },
   { v: "confirmados", r: "Confirmados" },
   { v: "a_receber", r: "A receber" },
   { v: "entregues", r: "Entregues" },
@@ -149,9 +152,9 @@ export default function ListaDePedidos() {
                       {(p.a_receber ?? 0) > 0 && p.situacao !== "CANCELADO" && p.situacao !== "RECUSADO" && (
                         <span className="block text-[12px] text-alerta" data-a-receber>a receber {reais(p.a_receber ?? 0)}</span>)}</td>
                     <td>
-                      {p.fase === "AGUARDANDO_PAGAMENTO"
-                        ? <Etiqueta cor="alerta">aguardando pagamento</Etiqueta>
-                        : <Etiqueta cor={COR[p.situacao]}>{ROTULO[p.situacao]}</Etiqueta>}
+                      {p.fase && FASE[p.fase]
+              ? <Etiqueta cor={FASE[p.fase]!.cor}>{FASE[p.fase]!.r}</Etiqueta>
+              : <Etiqueta cor={COR[p.situacao]}>{ROTULO[p.situacao]}</Etiqueta>}
                       {(p.situacao === "CONFIRMADO" || p.situacao === "ENTREGUE") && (
                         <span className="block text-[12px] text-suave">
                           {p.lancado_pdv_em ? `no PDV${p.cupom_pdv ? ` · cupom ${p.cupom_pdv}` : ""}` : "falta lançar no PDV"}

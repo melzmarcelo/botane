@@ -211,6 +211,9 @@ def criar_pedido(cur, id_unidade: int, id_usuario: int, cab: dict, linhas: list[
     # 🔑 217: os títulos do contas a receber, pela condição (o pedido da casa já nasce confirmado).
     from services import contas_receber
     contas_receber.gerar_do_pedido(cur, pedidos._pedido(cur, id_unidade, id_pedido), id_usuario)
+    # 🔑 218: sem nada a pagar antes (na entrega, faturado), a OS nasce com o pedido.
+    from services import ordens_servico
+    ordens_servico.gerar_se_pode(cur, id_pedido, id_usuario)
     pedidos._historico(cur, id_pedido, "CRIADO", None, "CONFIRMADO",
                        {"origem": origem, "canal": cab.get("canal"), "orcamento": id_orcamento,
                         "versao": orcamento_versao}, id_usuario)
