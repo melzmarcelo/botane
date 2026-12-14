@@ -395,8 +395,26 @@ with get_cursor() as cur:
 p = (da_equipe(FONE_ADMIN, "equipe:pedido:%") or [{}])[0]
 pv = (p.get("modelo") or {}).get("variaveis") or []
 checar("o pedido novo avisa, com número, itens numa linha só e total",
-       n == 1 and pv[:1] == [str(NUM)] and pv[5] == "2x Pao de fermentacao natural, 1,5x Cafe"
+       n == 1 and pv[:1] == [str(NUM)] and pv[5] == "2x Pao de fermentacao natural R$ 30,00; 1,5x Cafe R$ 12,50"
        and pv[6] == "42,50" and all("\n" not in x for x in pv), (n, p))
+# 🔑 (14/12/2026, dono) o pedido por extenso: itens, quantidade e valor — o e-mail do aviso da loja leva isto.
+from services import pedidos as _ped
+with get_cursor() as cur:
+    cur.execute("""UPDATE pedido_itens SET observacao = 'sem casca',
+                          adicionais = '[{"id": 1, "nome": "Manteiga", "preco": 2, "quantidade": 1},
+                                         {"id": 2, "nome": "Palha da cesta", "preco": 0, "quantidade": 1, "interno": true}]'
+                    WHERE id_pedido = %s AND ordem = 0""", (ID_P,))
+    det = _ped.detalhe_para_aviso(cur, ID_P)
+    uma = _ped.itens_numa_linha(cur, ID_P, 600)
+    curta = _ped.itens_numa_linha(cur, ID_P, 60)
+checar("o detalhe do pedido tem cada item com quantidade, preço e total, e o total do pedido",
+       "2 x Pao de fermentacao" in det and "R$ 15,00 cada = R$ 30,00" in det and "1,5 x Cafe" in det
+       and "R$ 12,50" in det and "Total: R$ 42,50" in det and "Pagamento: Na retirada" in det, det)
+checar("o adicional escolhido aparece; o da casa (interno) não; a observação do item vai junto",
+       "com: Manteiga" in det and "Palha" not in det and "obs.: sem casca" in det
+       and "(+ Manteiga)" in uma and "Palha" not in uma, (det, uma))
+checar("lista longa corta no item e diz quantos faltaram", curta.endswith("e mais 1 item(ns)") and len(curta) <= 60,
+       curta)
 antes = len(da_equipe())
 tocar(f"EQUIPE:pedido:CONFIRMAR:{ID_P}")
 r = esperar(FONE_ADMIN, antes)

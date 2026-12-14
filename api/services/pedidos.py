@@ -476,7 +476,9 @@ def enviar(cur, id_unidade: int, id_catalogo: int, cliente: dict, dados: dict) -
         total = f"{tot['total']:.2f}".replace(".", ",")
         notificacoes_loja.avisar(
             cur, id_unidade, "pedido_novo",
-            [numero, notificacoes_loja.loja(cur, id_unidade), cliente["nome"], total], str(id_pedido))
+            [numero, notificacoes_loja.loja(cur, id_unidade), cliente["nome"], total], str(id_pedido),
+            # 🔑 (14/12/2026, dono) o e-mail leva o pedido por extenso: itens, quantidade e valor.
+            detalhe=lambda: detalhe_para_aviso(cur, id_pedido))
     return publico(cur, id_pedido) | {"repetido": False}
 
 
@@ -942,3 +944,83 @@ def pdf(cur, id_unidade: int, id_pedido: int) -> bytes:
     linha(f"Total: R$ {total}", "Helvetica-Bold", 13, 8)
     c.save()
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- o pedido por extenso, para os avisos
+def _brl(v) -> str:
+    s = f"{Decimal(str(v or 0)).quantize(_CENTAVO):,.2f}"
+    return "R$ " + s.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _qtd_texto(v) -> str:
+    t = f"{Decimal(str(v if v is not None else 1)):f}"
+    if "." in t:
+        t = t.rstrip("0").rstrip(".")
+    return t.replace(".", ",")
+
+
+def _adicionais_visiveis(i: dict) -> list[str]:
+    """Os adicionais que o cliente escolheu (os `interno` são da casa: a palha da cesta — não vão no aviso)."""
+    import json
+    ad = i.get("adicionais")
+    if isinstance(ad, str):
+        ad = json.loads(ad)
+    return [(f"{_qtd_texto(a.get('quantidade'))}x " if (a.get("quantidade") or 1) != 1 else "") + str(a.get("nome"))
+            for a in (ad or []) if not a.get("interno")]
+
+
+def itens_numa_linha(cur, id_pedido: int, limite: int = 600) -> str:
+    """🔑 (14/12/2026, pedido do dono) Os itens com quantidade e valor, numa linha só — vai dentro da variável do
+    WhatsApp, que não aceita quebra de linha. Passando do limite, corta no item e diz quantos faltaram."""
+    cur.execute("""SELECT nome, quantidade, preco_unitario, total, adicionais FROM pedido_itens
+                    WHERE id_pedido = %s ORDER BY ordem, id""", (id_pedido,))
+    partes = []
+    for i in cur.fetchall():
+        ad = _adicionais_visiveis(i)
+        partes.append(f"{_qtd_texto(i['quantidade'])}x {i['nome']}" + (f" (+ {', '.join(ad)})" if ad else "")
+                      + f" {_brl(i['total'])}")
+    texto = ""
+    for n, p in enumerate(partes):
+        resto = len(partes) - n - 1
+        candidato = (texto + "; " if texto else "") + p
+        cauda = f"; e mais {resto} item(ns)" if resto else ""
+        if len(candidato) + len(cauda) > limite:
+            if texto:
+                return texto + f"; e mais {len(partes) - n} item(ns)"
+            return p[:max(limite - len(cauda) - 1, 10)].rstrip() + "…" + cauda
+        texto = candidato
+    return texto or "—"
+
+
+def detalhe_para_aviso(cur, id_pedido: int) -> str:
+    """🔑 (14/12/2026, pedido do dono) "enviar os pedidos detalhados, com os itens e quantidade e valor": o pedido
+    inteiro, em várias linhas, para o E-MAIL do aviso de pedido novo (o WhatsApp leva `itens_numa_linha`)."""
+    cur.execute("SELECT * FROM pedidos WHERE id = %s", (id_pedido,))
+    p = cur.fetchone()
+    cur.execute("""SELECT nome, quantidade, preco_unitario, total, observacao, adicionais FROM pedido_itens
+                    WHERE id_pedido = %s ORDER BY ordem, id""", (id_pedido,))
+    linhas = ["Itens do pedido:"]
+    for i in cur.fetchall():
+        linhas.append(f"  {_qtd_texto(i['quantidade'])} x {i['nome']} — {_brl(i['preco_unitario'])} cada = "
+                      f"{_brl(i['total'])}")
+        ad = _adicionais_visiveis(i)
+        if ad:
+            linhas.append(f"      com: {', '.join(ad)}")
+        if (i["observacao"] or "").strip():
+            linhas.append(f"      obs.: {i['observacao'].strip()}")
+    linhas.append("")
+    if p["taxa_entrega"]:
+        linhas.append(f"Subtotal: {_brl(p['subtotal'])}")
+        linhas.append(f"Taxa de entrega: {_brl(p['taxa_entrega'])}")
+    linhas.append(f"Total: {_brl(p['total'])}")
+    linhas.append("")
+    quando = (p["para_quando"].astimezone(ZoneInfo(FUSO_DA_CASA)).strftime("%d/%m às %H:%M")
+              if p["para_quando"] else "o quanto antes")
+    linhas.append(f"{MODOS.get(p['modo'], p['modo'])}: {quando}")
+    if p["modo"] == "ENTREGA" and (p["endereco"] or "").strip():
+        linhas.append(f"Endereço: {p['endereco'].strip()}")
+    linhas.append(f"Pagamento: {PAGAMENTOS.get(p['forma_pagamento'], p['forma_pagamento'] or '—')}")
+    linhas.append(f"Cliente: {p['nome'] or '—'}" + (f" — {p['telefone']}" if p["telefone"] else ""))
+    if (p["observacao"] or "").strip():
+        linhas.append(f"Observação do cliente: {p['observacao'].strip()}")
+    return "\n".join(linhas)

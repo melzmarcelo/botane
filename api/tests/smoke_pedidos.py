@@ -289,6 +289,37 @@ lista_al = al if isinstance(al, list) else (al or {}).get("alertas", [])
 checar("pedido novo parado há 15 min vira alerta crítico",
        any(a.get("chave") == "pedidos.parados" for a in lista_al), str(al)[:300])
 
+print("\n8. o e-mail do aviso de pedido novo leva o pedido detalhado (14/12/2026, pedido do dono)")
+import json as _json
+with get_cursor() as cur:
+    cur.execute("SELECT * FROM loja_notificacoes WHERE id_unidade = %s", (U,))
+    _antes = cur.fetchone()
+    cur.execute("""INSERT INTO loja_notificacoes (id_unidade, telefones, tipos, emails)
+                   VALUES (%s, '{}', '{pedido_novo}', '{pedidos-teste@exemplo.com}')
+                   ON CONFLICT (id_unidade) DO UPDATE SET telefones = '{}', tipos = '{pedido_novo}',
+                        destinos = '{}', emails = '{pedidos-teste@exemplo.com}', destinos_email = '{}'""", (U,))
+try:
+    st, p5 = chamar("POST", f"/publico/{U}/catalogos/{ID_CAT}/pedido",
+                    {**corpo, "chave": f"carrinho-{MARCA}-email"})
+    with get_cursor() as cur:
+        cur.execute("""SELECT texto FROM notificacao_emails WHERE id_unidade = %s AND tipo = 'pedido_novo'
+                         AND para = 'pedidos-teste@exemplo.com' ORDER BY id DESC LIMIT 1""", (U,))
+        em = (cur.fetchone() or {}).get("texto") or ""
+    checar("o e-mail traz cada item com quantidade, preço e total, a observação e o total do pedido",
+           st == 201 and "2 x PED SANDUICHE" in em and "R$ 10,00 cada = R$ 20,00" in em
+           and "1 x PED SUCO" in em and "obs.: sem gelo" in em and "Total: R$ 27,50" in em, (st, em))
+finally:
+    with get_cursor() as cur:
+        cur.execute("DELETE FROM notificacao_emails WHERE id_unidade = %s AND para = 'pedidos-teste@exemplo.com'",
+                    (U,))
+        if _antes:
+            cur.execute("""UPDATE loja_notificacoes SET telefones = %s, tipos = %s, destinos = %s, emails = %s,
+                                  destinos_email = %s WHERE id_unidade = %s""",
+                        (_antes["telefones"], _antes["tipos"], _json.dumps(_antes["destinos"] or {}),
+                         _antes["emails"], _json.dumps(_antes["destinos_email"] or {}), U))
+        else:
+            cur.execute("DELETE FROM loja_notificacoes WHERE id_unidade = %s", (U,))
+
 with get_cursor() as cur:
     cur.execute("DELETE FROM vendas WHERE id = %s", (ID_VENDA,))
     cur.execute("DELETE FROM catalogos WHERE nome LIKE %s", (f"%{MARCA}%",))

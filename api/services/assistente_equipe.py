@@ -141,11 +141,6 @@ def reserva_nova(cur, id_unidade: int, id_reserva: int) -> int:
     return _enfileirar(cur, "reserva", id_unidade, r["id"], variaveis)
 
 
-def _qtd(v) -> str:
-    t = f"{v:f}".rstrip("0").rstrip(".") if v is not None else "1"
-    return t.replace(".", ",")
-
-
 def pedido_novo(cur, id_unidade: int, id_pedido: int) -> int:
     """Chamado na MESMA transação do pedido que o site gravou (retirada ou entrega)."""
     from config import FUSO_DA_CASA
@@ -154,14 +149,15 @@ def pedido_novo(cur, id_unidade: int, id_pedido: int) -> int:
     p = cur.fetchone()
     if not p or p["situacao"] != "NOVO" or p["modo"] == "MESA":
         return 0
-    cur.execute("SELECT nome, quantidade FROM pedido_itens WHERE id_pedido = %s ORDER BY ordem, id",
-                (id_pedido,))
-    itens = ", ".join(f"{_qtd(i['quantidade'])}x {i['nome']}" for i in cur.fetchall()) or "—"
+    # 🔑 (14/12/2026, pedido do dono) cada item com quantidade e VALOR ("2x Pão de queijo R$ 12,00; …"), dentro da
+    # mesma variável {{6}} — o modelo aprovado na Meta não muda.
+    from services.pedidos import itens_numa_linha
+    itens = itens_numa_linha(cur, id_pedido, 600)
     quando = (p["para_quando"].astimezone(ZoneInfo(FUSO_DA_CASA)).strftime("%d/%m às %H:%M")
               if p["para_quando"] else "o quanto antes")
     variaveis = [str(p["numero"]), _limpo(_loja(cur, id_unidade), 60), _limpo(p["nome"] or "cliente", 80),
                  "retirada na loja" if p["modo"] == "RETIRADA" else "entrega", quando,
-                 _limpo(itens, 400), f"{p['total']:.2f}".replace(".", ",")]
+                 _limpo(itens, 600), f"{p['total']:.2f}".replace(".", ",")]
     return _enfileirar(cur, "pedido", id_unidade, p["id"], variaveis)
 
 

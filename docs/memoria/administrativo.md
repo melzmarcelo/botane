@@ -1292,3 +1292,19 @@ uma tela popup para selecionar quem vai receber. ai na tela principal so aparece
 
 - ↪ **Custo centralizado** (cartão na tela Empresa, migração 208, 11/12/2026): a regra mora em
   [`custos.md`](custos.md) — "Custo CENTRALIZADO numa loja".
+
+## Pedido novo DETALHADO nos avisos (14/12/2026, 1.3.107, sem migração)
+🔑 Pedido do dono: *"na notificação de novo pedido, enviar os pedidos detalhados. com os itens e quantidade e valor"*.
+- **WhatsApp da equipe** (`assistente_equipe.pedido_novo`, modelo `botane_pedido_novo`): a variável {{6}} "Itens" agora
+  leva `pedidos.itens_numa_linha` — "2x Pão R$ 30,00; 1,5x Café R$ 12,50", adicionais visíveis entre parênteses, até
+  600 caracteres; passando, corta no item e diz "e mais N item(ns)". ⚠️ Uma linha só (a Meta recusa quebra de linha
+  em variável). O modelo aprovado NÃO mudou — só o conteúdo da variável.
+- **E-mail da loja** (`notificacoes_loja.avisar(..., detalhe=)`): `pedidos.detalhe_para_aviso` — item a item com
+  quantidade, preço unitário e total, adicionais ("com:"), observação do item, subtotal/taxa (se houver), total,
+  retirada/entrega e quando, endereço, pagamento, cliente e telefone, observação do pedido. O `detalhe` agora aceita
+  uma FUNÇÃO, montada só se houver e-mail e dentro do savepoint (um erro ao montar não derruba o pedido).
+- ⚠️ **WhatsApp da LOJA** (`botane_loja_pedido_novo`: número, loja, cliente, total) continua SEM os itens: o modelo
+  não tem variável para eles. Para ter, é preciso um modelo novo submetido e aprovado na Meta (pendência do dono, se
+  ele quiser). Adicional `interno` (da casa: palha da cesta) não aparece em nenhum dos dois.
+- Cobertura: `smoke_assistente_equipe` seção 5 (linha, detalhe, interno, corte) e `smoke_pedidos` seção 8 (pedido pelo
+  site → e-mail detalhado na fila).

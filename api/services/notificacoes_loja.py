@@ -292,12 +292,14 @@ def loja(cur, id_unidade: int) -> str:
     return _texto(_loja(cur, id_unidade), 60)
 
 
-def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str, detalhe: str | None = None) -> int:
+def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str, detalhe=None) -> int:
     """Põe o aviso na fila para cada telefone da loja — se o tipo está marcado e o aviso ALERTA_LOJA, ligado.
 
     `variaveis` na ordem de `MODELOS[tipo]["variaveis"]` (185: cada tipo tem o seu modelo na Meta).
     `chave` identifica o fato (a reserva 12, a remessa 30): a mesma não entra duas vezes. Devolve quantas entraram.
     `detalhe` (206): texto a mais SÓ no e-mail (a lista das reservas do dia) — no WhatsApp não cabe.
+    Pode vir como função (sem argumentos): só é montado se houver e-mail, e DENTRO do savepoint — um erro ao
+    montá-lo não derruba o fato (o pedido do site, 14/12/2026).
     ⚠️ Nunca levanta: é chamado na transação de outra coisa (a reserva, a remessa), e um aviso que falha não pode
     desfazer o fato.
     """
@@ -324,6 +326,8 @@ def avisar(cur, id_unidade: int, tipo: str, variaveis: list, chave: str, detalhe
             # 201: o e-mail entra na fila; o laço manda, fora desta transação.
             rotas_e = r.get("destinos_email") or {}
             caixas = [e for e in rotas_e[tipo] if e in r["emails"]] if tipo in rotas_e else r["emails"]
+            if caixas and callable(detalhe):
+                detalhe = detalhe()
             for para in caixas:
                 cur.execute(
                     """INSERT INTO notificacao_emails (id_unidade, tipo, chave, para, assunto, texto)
