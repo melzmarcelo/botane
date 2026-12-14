@@ -1574,3 +1574,9 @@ informações não deixa alterar"*.
 - 🔑 **Taxa de entrega (198, 07/12/2026)**: serviço com `produtos.taxa_entrega` ganha a aba Entrega (cidades e bairros
   por loja). A regra e as cidades/bairros oficiais (197) estão em [`catalogos.md`](catalogos.md), seção "Taxa de entrega
   por cidade e bairro".
+
+## Local de estoque nasce na loja do SELETOR (14/12/2026, 1.3.123)
+- 🔴 `POST /locais` sem `id_unidade` caía na MATRIZ (`WHERE matriz LIMIT 1`); com a Raiz no alto, tela e conector
+  criaram 9 locais na Itoupavazinha (ids 24–32 no ar, desativados como "X ERRO n - NAO USAR"; nomes originais
+  perdidos — a casa recadastra na Raiz). Agora `unidade_atual(cur, ctx)`; loja no corpo só se `ve_unidade`.
+  Checagem em `smoke_duas_lojas` ("local criado com a filial no seletor nasce NA FILIAL").

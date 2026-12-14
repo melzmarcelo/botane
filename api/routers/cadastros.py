@@ -201,13 +201,13 @@ def criar_local(body: LocalCreate,
                 ctx: Contexto = Depends(requer_permissao("cadastros.locais"))) -> dict:
     _valida(body.tipo, TIPOS_LOCAL, "tipo")
     with get_cursor() as cur:
-        id_unidade = body.id_unidade
-        if id_unidade is None:
-            cur.execute("SELECT id FROM unidades WHERE matriz LIMIT 1")
-            linha = cur.fetchone()
-            if not linha:
-                raise HTTPException(status_code=400, detail="Nenhuma loja cadastrada")
-            id_unidade = linha["id"]
+        # 🔴 (14/12/2026) **Sem loja no corpo, vale a do SELETOR — não a matriz.** Caía na matriz: com
+        # "Botané Raiz" no alto, tela e conector criavam o local na Itoupavazinha (9 criados por engano,
+        # ids 24–32). Editar funcionava porque o PUT não escolhe loja. Mesma regra de toda gravação:
+        # `unidade_atual`. E loja mandada no corpo só se a pessoa enxerga.
+        id_unidade = body.id_unidade if body.id_unidade is not None else unidade_atual(cur, ctx)
+        if not ctx.ve_unidade(id_unidade):
+            raise HTTPException(status_code=403, detail="Sem acesso a essa loja.")
         _recusar_repetido(
             cur,
             "SELECT 1 FROM locais_estoque WHERE id_unidade = %s AND lower(nome) = lower(%s)",

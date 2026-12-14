@@ -165,6 +165,11 @@ try:
            local_f.get("id") not in {l["id"] for l in (locais_m or [])})
     checar("nem a filial o da matriz",
            local_m["id"] not in {l["id"] for l in (locais_f or [])})
+    # 🔴 (14/12/2026) Criar local com a filial no seletor caía na MATRIZ (9 por engano no ar).
+    st, novo_f = chamar("POST", "/locais", {"nome": f"Canto {marca}"}, token=token, unidade=FILIAL)
+    st2, locais_f2 = chamar("GET", "/locais", token=token, unidade=FILIAL)
+    checar("local criado com a filial no seletor nasce NA FILIAL",
+           st == 201 and (novo_f or {}).get("id") in {l["id"] for l in (locais_f2 or [])}, (st, novo_f))
 
     st, par_m = chamar("GET", f"/unidades/{MATRIZ}/parametros", token=token)
     st, par_f = chamar("GET", f"/unidades/{FILIAL}/parametros", token=token)
