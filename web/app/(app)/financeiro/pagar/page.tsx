@@ -5,6 +5,7 @@ import AtalhosDeData from "@/components/atalhos-de-data";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
+import FiltrosRecolhidos from "@/components/filtros-recolhidos";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
@@ -277,7 +278,8 @@ export default function PaginaContasPagar() {
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       <Cartao>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* 🔑 Etapa 3 do celular: abas numa fileira que rola (`faixa-filtros`); categoria e datas em "Filtros". */}
+        <div className="faixa-filtros items-center">
           {ABAS.map((a) => (
             <button key={a.valor} type="button" data-aba-pagar={a.valor}
                     className={`btn ${abaAtual === a.valor ? "btn-primario" : "btn-secundario"}`}
@@ -294,6 +296,7 @@ export default function PaginaContasPagar() {
             <input className="campo py-1.5" id="pagar-busca" placeholder="pessoa, descrição ou função"
                    aria-label="buscar" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
+          <FiltrosRecolhidos ativos={categoria ? 1 : 0}>
           <select className="campo py-1.5" style={{ width: "auto" }} aria-label="categoria" value={categoria}
                   onChange={(e) => setCategoria(e.target.value)}>
             <option value="">todas as categorias</option>
@@ -306,6 +309,7 @@ export default function PaginaContasPagar() {
           <span className="text-suave">até</span>
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="até" value={ate}
                  onChange={(e) => setAte(e.target.value)} />
+          </FiltrosRecolhidos>
           {podeLancar && (
             <button type="button" className="link-acao ml-auto text-[13px]" onClick={() => setJanela({ tipo: "categorias" })}>
               categorias

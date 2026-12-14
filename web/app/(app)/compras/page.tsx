@@ -377,7 +377,8 @@ export default function PaginaCompras() {
           </ExplicaTela>
         </div>
         {pode("compras.notas") && (
-          <div className="flex flex-wrap items-center gap-2">
+          // 🔑 Etapa 3 do celular: `acoes-tela` — fileira que rola; o Sincronizar desce para o pé da tela.
+          <div className="acoes-tela flex flex-wrap items-center gap-2">
             <input
               ref={entradaXml}
               type="file"

@@ -530,8 +530,8 @@ export default function PaginaEstoque() {
               ) : !saldosAgrupados.length ? (
                 <Vazio>Nada em estoque nesta loja. Comece por uma entrada.</Vazio>
               ) : (
-                <div className="grid-rolante">
-                  <table className="tabela">
+                <div className="grid-rolante grid-cartoes">
+                  <table className="tabela tabela-cartoes">
                     <thead>
                       <tr>
                         <th>Produto</th>
@@ -544,7 +544,7 @@ export default function PaginaEstoque() {
                     <tbody>
                       {saldosAgrupados.map((s) => (
                         <tr key={s.id_produto}>
-                          <td>
+                          <td data-titulo>
                             <LinkProduto id={s.id_produto} className="font-semibold">{s.produto}</LinkProduto>
                             <span className="mono ml-2 text-[12px] text-suave">{s.codigo}</span>
                             {s.abaixo_do_minimo && (
@@ -553,7 +553,7 @@ export default function PaginaEstoque() {
                               </span>
                             )}
                           </td>
-                          <td className="text-[12.5px] text-suave">
+                          <td className="text-[12.5px] text-suave" data-rotulo="Onde está" data-largo>
                             {/* A prateleira com o SETOR dela: "Confeitaria — 3 KG"
                                 é o que o processo da casa precisa ler. */}
                             {s.por_local.map((l) => (
@@ -573,7 +573,7 @@ export default function PaginaEstoque() {
                               </span>
                             ))}
                           </td>
-                          <td className={`num ${Number(s.quantidade) < 0 ? "text-erro" : ""}`}>
+                          <td className={`num ${Number(s.quantidade) < 0 ? "text-erro" : ""}`} data-destaque>
                             <span className="font-semibold">{qtd(s.quantidade)}</span>{" "}
                             {s.um_estoque ?? ""}
                             {Number(s.em_transito) > 0 && (
@@ -582,10 +582,10 @@ export default function PaginaEstoque() {
                               </div>
                             )}
                           </td>
-                          <td className="num">
+                          <td className="num" data-rotulo="Custo médio">
                             {s.custo_medio === null ? "—" : custo(Number(s.custo_medio))}
                           </td>
-                          <td className="num font-semibold">{reais(Number(s.valor))}</td>
+                          <td className="num font-semibold" data-rotulo="Valor">{reais(Number(s.valor))}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -671,8 +671,8 @@ export default function PaginaEstoque() {
             ) : !saldos.length ? (
               <Vazio>Nada em estoque ainda. Comece por uma entrada.</Vazio>
             ) : (
-              <div className="grid-rolante">
-                <table className="tabela">
+              <div className="grid-rolante grid-cartoes">
+                <table className="tabela tabela-cartoes">
                   <thead>
                     <tr>
                       <th>Produto</th>
@@ -685,7 +685,7 @@ export default function PaginaEstoque() {
                   <tbody>
                     {saldos.map((s) => (
                       <tr key={`${s.id_produto}-${s.id_local}`}>
-                        <td>
+                        <td data-titulo>
                           <LinkProduto id={s.id_produto} className="font-semibold">{s.produto}</LinkProduto>
                           <span className="mono ml-2 text-[12px] text-suave">{s.codigo}</span>
                           {s.abaixo_do_minimo && (
@@ -694,8 +694,8 @@ export default function PaginaEstoque() {
                             </span>
                           )}
                         </td>
-                        <td className="text-suave">{s.local}</td>
-                        <td className={`num ${Number(s.quantidade) < 0 ? "text-erro" : ""}`}>
+                        <td className="text-suave" data-rotulo="Local">{s.local}</td>
+                        <td className={`num ${Number(s.quantidade) < 0 ? "text-erro" : ""}`} data-destaque>
                           {qtd(s.quantidade)} {s.um_estoque ?? ""}
                           {/* 🔑 **Parte deste saldo já está no carro.** O
                               número continua contando aqui de propósito — é o
@@ -708,8 +708,8 @@ export default function PaginaEstoque() {
                             </div>
                           )}
                         </td>
-                        <td className="num">{custo(Number(s.custo_medio))}</td>
-                        <td className="num font-semibold">{reais(Number(s.valor))}</td>
+                        <td className="num" data-rotulo="Custo médio">{custo(Number(s.custo_medio))}</td>
+                        <td className="num font-semibold" data-rotulo="Valor">{reais(Number(s.valor))}</td>
                       </tr>
                     ))}
                   </tbody>

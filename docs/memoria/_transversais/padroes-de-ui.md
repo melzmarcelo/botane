@@ -1137,3 +1137,19 @@ OS (linha marcável), Produção (datas e situação em `FiltrosRecolhidos`, car
 Etiquetas (`barra-acao`, nome do evento com hífen em vez de quebrar no meio), Inventário ▸ lista
 (virou `CabecalhoTela`: "Nova contagem" desce), Inventário ▸ contagem (**Enter/"próximo" do teclado
 grava e pula para o próximo produto**, `enterKeyHint="next"`; só nos campos da 1ª parcela).
+
+## Celular e tablet — etapa 3: escritório e barra por papel (14/12/2026, 1.3.122)
+
+- 🔑 **Barra de baixo por PERFIL** (`components/barra-navegacao.tsx`, `perfilDaBarra`): o perfil sai das
+  PERMISSÕES, não do nome do papel (texto livre da casa). `gerencia` (compras.notas ou
+  financeiro.pagar_ver): Início, Pedidos, Estoque, Compras, Reservas, Produção; `cozinha` (produz ou
+  etiqueta e NÃO atende): Produção, Etiquetas, Contagem, Estoque, Início; `balcao` (o resto): Início,
+  Pedidos, Reservas, Vales, Estoque… Ficam as 4 primeiras permitidas (e com o módulo ligado — `portal`
+  = só com `reservas_ligado`), mais **"Mais"** (botão `#barra-navegacao-mais` que clica o ☰ e abre a
+  gaveta). ⚠️ "Mais" é BOTÃO, não link: a bateria conta os `a` da barra. A tela simples (172) não muda.
+- Abas em `faixa-filtros` (fileira que rola no celular): Contas a pagar, Contas a receber, Solicitações.
+- `FiltrosRecolhidos`: Contas a pagar (categoria, atalhos e datas), Contas a receber (origem e datas),
+  Notas de entrada (situação, origem, atalhos, datas e "só com item sem produto" — UM botão só:
+  dois `FiltrosRecolhidos` na mesma linha dão dois "Filtros").
+- Notas de entrada: as ações em `acoes-tela` (o Sincronizar desce).
+- Estoque ▸ Saldos (por produto e por prateleira) em `tabela-cartoes`: produto no alto, saldo grande.

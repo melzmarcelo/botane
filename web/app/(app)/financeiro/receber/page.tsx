@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import AtalhosDeData from "@/components/atalhos-de-data";
 import { useAviso } from "@/components/aviso-flutuante";
+import FiltrosRecolhidos from "@/components/filtros-recolhidos";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
@@ -131,7 +132,8 @@ export default function PaginaContasReceber() {
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       <Cartao>
-        <div className="flex flex-wrap gap-2">
+        {/* 🔑 Etapa 3 do celular: abas numa fileira que rola; origem e datas em "Filtros". */}
+        <div className="faixa-filtros">
           {ABAS.map((a) => (
             <button key={a.v} type="button" data-aba-receber={a.v}
                     className={`btn ${abaAtual === a.v ? "btn-primario" : "btn-secundario"}`} onClick={() => setAba(a.v)}>{a.r}</button>
@@ -142,6 +144,7 @@ export default function PaginaContasReceber() {
             <input className="campo py-1.5" id="receber-busca" placeholder="cliente, descrição ou nº do pedido"
                    aria-label="buscar" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
+          <FiltrosRecolhidos ativos={origem ? 1 : 0}>
           <select className="campo py-1.5" style={{ width: "auto" }} aria-label="origem" value={origem}
                   onChange={(e) => setOrigem(e.target.value)}>
             <option value="">pedidos e lançados</option>
@@ -153,6 +156,7 @@ export default function PaginaContasReceber() {
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="de" value={de} onChange={(e) => setDe(e.target.value)} />
           <span className="text-suave">até</span>
           <input type="date" className="campo py-1" style={{ width: "auto" }} aria-label="até" value={ate} onChange={(e) => setAte(e.target.value)} />
+          </FiltrosRecolhidos>
         </div>
         {totais && <p className="mt-3 text-[13.5px]" id="receber-totais">{totais.n} título(s) · <b>{reais(totais.valor)}</b></p>}
         {selecionados.length > 0 && (

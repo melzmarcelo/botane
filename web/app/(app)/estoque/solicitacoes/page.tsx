@@ -158,6 +158,8 @@ export default function PaginaSolicitacoes() {
 
       <section className="cartao p-5">
         <div className="flex flex-wrap items-center gap-2">
+          {/* 🔑 Etapa 3 do celular: as abas numa fileira que rola (eram quatro linhas no celular). */}
+          <div className="faixa-filtros">
           {ABAS.map((a) => {
             const n = contagem(a.id);
             return (
@@ -167,6 +169,7 @@ export default function PaginaSolicitacoes() {
               </button>
             );
           })}
+          </div>
           {abaAtual !== "REMESSAS" && (
             <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row">
               {lojas.length > 1 && (

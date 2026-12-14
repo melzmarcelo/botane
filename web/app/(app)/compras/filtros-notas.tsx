@@ -1,5 +1,6 @@
 "use client";
 
+import FiltrosRecolhidos from "@/components/filtros-recolhidos";
 import AtalhosDeData from "@/components/atalhos-de-data";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 
@@ -72,6 +73,8 @@ const LARGURA = { width: "auto" } as const;
 export default function BarraDeFiltros({ f }: { f: FiltrosNotas }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-[13.5px]" id="notas-filtros">
+      {/* 🔑 Etapa 3 do celular: situação, origem, datas (com os atalhos) e "só com item sem produto" em "Filtros". */}
+      <FiltrosRecolhidos ativos={[f.situacao, f.origem, f.de || f.ate, f.pendentes].filter(Boolean).length}>
       <select className="campo py-1" style={LARGURA} id="notas-situacao" aria-label="situação"
               value={f.situacao} onChange={(e) => f.setSituacao(e.target.value)}>
         <option value="">todas as situações</option>
@@ -99,6 +102,7 @@ export default function BarraDeFiltros({ f }: { f: FiltrosNotas }) {
                onChange={(e) => f.setPendentes(e.target.checked)} />
         só com item sem produto
       </label>
+      </FiltrosRecolhidos>
       {f.ativos && (
         <button type="button" className="link-acao text-[13px]" id="notas-limpar-filtros" onClick={f.limpar}>
           limpar filtros

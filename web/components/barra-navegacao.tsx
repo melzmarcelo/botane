@@ -31,27 +31,40 @@ import type { NomeIcone } from "@/lib/icones";
  * ganha um atalho para tomar 403 — e o item some em vez de aparecer inerte.
  */
 
-type Destino = { href: string; nome: string; icone: NomeIcone; chave?: string[] };
+type Destino = { href: string; nome: string; icone: NomeIcone; chave?: string[]; portal?: boolean };
 
-// ⚠️ A ORDEM é a do dia, não a do organograma: Início abre a manhã, Estoque é o
-// que mais se consulta no salão, Compras é o que chega pela porta, e Reservas só
-// existe para quem ligou o módulo.
-const DESTINOS: Destino[] = [
-  // ⚠️ **Os mesmos desenhos do menu lateral** (15/09/2026). Eram glifos de
-  // texto (◈ ▤ ❏ ☷), que não são ícone de coisa nenhuma — e o Estoque da barra
-  // não parecia o Estoque do menu, que é justamente a associação que a barra
-  // existe para criar.
-  { href: "/", nome: "Início", icone: "casa" },
-  { href: "/estoque", nome: "Estoque", icone: "caixas", chave: ["estoque.saldos"] },
-  { href: "/compras", nome: "Compras", icone: "nota", chave: ["compras.notas"] },
-];
-
-const RESERVAS: Destino = {
-  href: "/reservas/agenda",
-  nome: "Reservas",
-  icone: "agenda",
-  chave: ["reservas.ver", "reservas.editar"],
+// 🔑 **Etapa 3 do celular (14/12/2026): a barra de acordo com o PAPEL.** Era Início, Estoque, Compras e
+// Reservas para todo mundo — e Pedidos, o que o balcão mais abre, nem estava lá. Agora cada perfil tem a
+// sua ordem de preferência; ficam as QUATRO primeiras que a pessoa pode ver (e cujo módulo está ligado),
+// mais "Mais", que abre o menu inteiro. O perfil sai das permissões (abaixo), não do nome do papel:
+// papel é texto livre da casa, permissão é o que de fato a pessoa faz.
+// ⚠️ Os desenhos são os do menu lateral, para a barra lembrar o menu.
+const TELAS: Record<string, Destino> = {
+  inicio: { href: "/", nome: "Início", icone: "casa" },
+  pedidos: { href: "/pedidos/painel", nome: "Pedidos", icone: "grafico", chave: ["pedidos.ver", "pedidos.operar"], portal: true },
+  producao: { href: "/pedidos/producao", nome: "Produção", icone: "ficha", chave: ["pedidos.producao", "pedidos.operar"], portal: true },
+  reservas: { href: "/reservas/agenda", nome: "Reservas", icone: "agenda", chave: ["reservas.ver", "reservas.editar"], portal: true },
+  vales: { href: "/vales/uso", nome: "Vales", icone: "caixa", chave: ["vales.baixar", "vales.estornar", "vales.prorrogar"], portal: true },
+  estoque: { href: "/estoque", nome: "Estoque", icone: "caixas", chave: ["estoque.saldos"] },
+  compras: { href: "/compras", nome: "Compras", icone: "nota", chave: ["compras.notas"] },
+  etiquetas: { href: "/etiquetas", nome: "Etiquetas", icone: "etiqueta", chave: ["etiquetas.imprimir"] },
+  contagem: { href: "/inventario", nome: "Contagem", icone: "inventario", chave: ["estoque.inventario"] },
 };
+const PERFIS = {
+  // Quem compra ou paga: a visão da casa.
+  gerencia: ["inicio", "pedidos", "estoque", "compras", "reservas", "producao"],
+  // Quem produz e não atende: a OS, a etiqueta, a contagem.
+  cozinha: ["producao", "etiquetas", "contagem", "estoque", "inicio"],
+  // Quem atende: pedido, mesa, vale.
+  balcao: ["inicio", "pedidos", "reservas", "vales", "estoque", "producao", "etiquetas"],
+} as const;
+
+export function perfilDaBarra(pode: (c: string) => boolean): keyof typeof PERFIS {
+  if (pode("compras.notas") || pode("financeiro.pagar_ver")) return "gerencia";
+  const atende = pode("pedidos.operar") || pode("pedidos.ver") || pode("reservas.ver") || pode("vales.baixar");
+  if (!atende && (pode("pedidos.producao") || pode("etiquetas.imprimir") || pode("estoque.inventario"))) return "cozinha";
+  return "balcao";
+}
 
 export default function BarraNavegacao() {
   const caminho = usePathname();
@@ -65,9 +78,9 @@ export default function BarraNavegacao() {
   const destinos: Destino[] = simples
     ? [{ href: "/tarefas", nome: "Tarefas", icone: "casa" },
        ...tarefasDe(pode).slice(0, 4).map((t) => ({ href: t.href, nome: t.curto, icone: t.icone }))]
-    : [...DESTINOS, ...(eu?.reservas_ligado ? [RESERVAS] : [])].filter(
-        (d) => !d.chave || d.chave.some(pode),
-      );
+    : PERFIS[perfilDaBarra(pode)].map((k) => TELAS[k])
+        .filter((d) => (!d.portal || eu?.reservas_ligado) && (!d.chave || d.chave.some(pode)))
+        .slice(0, 4);
   if (destinos.length < 2) return null;
 
   return (
@@ -82,7 +95,7 @@ export default function BarraNavegacao() {
       // último pixel da tela não é tocável, e sem isto o item do meio fica
       // parcialmente embaixo dela.
       className={`fixed inset-x-0 bottom-8 z-30 grid border-t border-linha2 bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm${simples ? "" : " lg:hidden"}`}
-      style={{ gridTemplateColumns: `repeat(${destinos.length}, minmax(0, 1fr))` }}
+      style={{ gridTemplateColumns: `repeat(${destinos.length + (simples ? 0 : 1)}, minmax(0, 1fr))` }}
     >
       {destinos.map((d) => {
         // ⚠️ O Início só está ativo na raiz EXATA: com `startsWith`, ele ficaria
@@ -106,6 +119,15 @@ export default function BarraNavegacao() {
           </Link>
         );
       })}
+      {/* "Mais": o menu inteiro, pelo mesmo ☰ do alto (a gaveta). ⚠️ Botão, não link — os roteiros contam os `a`. */}
+      {!simples && (
+        <button type="button" id="barra-navegacao-mais"
+                className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 py-1.5 text-suave"
+                onClick={() => document.querySelector<HTMLButtonElement>('button[aria-label="Abrir menu"]')?.click()}>
+          <span aria-hidden className="text-[19px] leading-[19px] tracking-[1px]">•••</span>
+          <span className="text-[10.5px] font-medium leading-none">Mais</span>
+        </button>
+      )}
     </nav>
   );
 }
