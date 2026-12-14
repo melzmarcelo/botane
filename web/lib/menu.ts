@@ -459,15 +459,31 @@ export const MENU: GrupoMenu[] = [
         soComReservas: true,
         subgrupo: "Catálogos",
       },
+    ],
+  },
+  {
+    // 🔑 **Pedidos, um grupo próprio** (pedido do dono, 14/12/2026: *"retirar o Pedidos de dentro do portal de
+    // cliente e colocar o orçamentos como primeira opção"*). Saiu do Portal de Clientes porque já não é só o site:
+    // tem o orçamento, o pedido digitado e, adiante, a OS. ⚠️ Continua `soComReservas`: as rotas de pedidos exigem o
+    // Portal ligado na loja (a mesma trava de antes) — sem ele, o grupo some em vez de abrir tela com erro.
+    grupo: "Pedidos",
+    icone: "nota",
+    itens: [
       {
-        // 🔑 **Pedidos pelo catálogo** (pedido do dono, 28/09/2026: *"uma tela com pedidos
-        // e um painel para acompanhar"*). O painel primeiro: é a tela que o balcão deixa aberta.
+        // 215: a proposta antes do pedido — versões, PDF, aprovado vira pedido.
+        href: "/pedidos/orcamentos",
+        nome: "Orçamentos",
+        icone: "ficha",
+        chave: "pedidos.orcamentos",
+        soComReservas: true,
+      },
+      {
+        // O painel: é a tela que o balcão deixa aberta (28/09/2026).
         href: "/pedidos/painel",
         nome: "Painel",
         icone: "grafico",
         chave: ["pedidos.ver", "pedidos.operar"],
         soComReservas: true,
-        subgrupo: "Pedidos",
       },
       {
         href: "/pedidos",
@@ -475,16 +491,6 @@ export const MENU: GrupoMenu[] = [
         icone: "nota",
         chave: ["pedidos.ver", "pedidos.operar"],
         soComReservas: true,
-        subgrupo: "Pedidos",
-      },
-      {
-        // 🔑 215 (14/12/2026, pedido do dono): a proposta antes do pedido — versões, PDF, aprovado vira pedido.
-        href: "/pedidos/orcamentos",
-        nome: "Orçamentos",
-        icone: "nota",
-        chave: "pedidos.orcamentos",
-        soComReservas: true,
-        subgrupo: "Pedidos",
       },
     ],
   },
@@ -567,7 +573,7 @@ export const INICIO: ItemMenu = { href: "/", nome: "Início", icone: "casa" };
  */
 export const SECAO_DO_GRUPO: Record<string, string> = {
   Cadastros: "Operação", Compras: "Operação", Vendas: "Operação", Estoque: "Operação",
-  CMV: "Gestão", Financeiro: "Gestão", "Precificação": "Gestão", "Portal de Clientes": "Gestão", Etiquetas: "Gestão",
+  CMV: "Gestão", Financeiro: "Gestão", "Precificação": "Gestão", "Portal de Clientes": "Gestão", Pedidos: "Gestão", Etiquetas: "Gestão",
   Rede: "Gestão",
   "Análise": "Análise",
   "Administração": "Sistema",

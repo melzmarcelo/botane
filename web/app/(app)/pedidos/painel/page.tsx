@@ -143,7 +143,7 @@ export default function PainelDePedidos() {
   return (
     <div className="flex flex-col gap-5">
       <CabecalhoTela
-        caminho="Portal de Clientes · Pedidos"
+        caminho="Pedidos"
         titulo="Painel de pedidos"
         explica="Os pedidos do site e das mesas: o que confirmar, o que falta lançar no PDV, as mesas e o que é para quando. Os chamados das mesas aparecem no topo. Atualiza sozinho."
         acoes={<>

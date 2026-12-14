@@ -14,7 +14,7 @@ import { useSessao } from "@/lib/sessao";
 import { COR, ORIGEM, ROTULO, fone, listar, quando, reais, type PedidoResumo } from "@/lib/pedidos";
 
 /**
- * Portal de Clientes ▸ Pedidos: a lista, para achar e conferir.
+ * Pedidos: a lista, para achar e conferir.
  *
  * 🔑 **Pedido do dono (28/09/2026):** *"teremos uma tela com pedidos"*. O dia a dia é o
  * painel; esta é a lista paginada com filtros, e o caminho para o detalhe de cada pedido.
@@ -64,7 +64,7 @@ export default function ListaDePedidos() {
   return (
     <div className="flex flex-col gap-6">
       <CabecalhoTela
-        caminho="Portal de Clientes · Pedidos"
+        caminho="Pedidos"
         titulo="Pedidos"
         explica="Os pedidos do site, os digitados pela casa e os que vieram de orçamento. A casa confirma (podendo trocar produtos), lança no PDV — que é onde a venda acontece — e marca a entrega."
         acoes={

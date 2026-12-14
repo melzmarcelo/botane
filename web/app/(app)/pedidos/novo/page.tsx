@@ -14,7 +14,7 @@ import EditorDeItens from "../_casa/itens";
 import EditorDePagamento from "../_casa/pagamento";
 
 /**
- * Portal de Clientes ▸ Pedidos ▸ Novo pedido (215, pedido do dono de 14/12/2026: *"permitir digitar novos pedidos
+ * Pedidos ▸ Novo pedido (215, pedido do dono de 14/12/2026: *"permitir digitar novos pedidos
  * nesta tela"*). O que chega por WhatsApp, telefone ou balcão. Nasce CONFIRMADO — foi a casa que aceitou.
  */
 export default function NovoPedido() {
@@ -47,7 +47,7 @@ export default function NovoPedido() {
   return (
     <div className="flex flex-col gap-5" id="form-pedido-novo">
       <Voltar href="/pedidos">Pedidos</Voltar>
-      <CabecalhoTela caminho="Portal de Clientes · Pedidos" titulo="Novo pedido"
+      <CabecalhoTela caminho="Pedidos" titulo="Novo pedido"
                      explica="O pedido combinado por WhatsApp, telefone ou no balcão. Ele já entra confirmado; se ainda é uma proposta para o cliente aprovar, faça um orçamento." />
       <Cartao titulo="Cliente">
         <EditorDeCliente c={c} aoMudar={(p) => setC((x) => ({ ...x, ...p }))} diaObrigatorio />

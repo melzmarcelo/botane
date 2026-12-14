@@ -1285,3 +1285,10 @@ avisos são as etapas 2 a 4.
   formulários comuns em `web/app/(app)/pedidos/_casa/`. Suítes: `smoke_orcamentos.py` (43) e `verificar-orcamentos.mjs` (13).
 - ⚠️ Teste de navegador: a lista de produtos da busca é refeita a cada letra (espera de 250 ms) — clicar antes de
   assentar acerta um botão que some; e o que fica no pé da tela é coberto pela barra fixa: rolar para o meio antes.
+
+## Pedidos sai do Portal de Clientes no menu (1.3.113, 14/12/2026)
+
+Pedido do dono: *"retirar o Pedidos de dentro do portal de cliente e colocar o orçamentos como primeira opção"*.
+Grupo próprio **Pedidos** (seção Gestão, depois do Portal): Orçamentos, Painel, Lista de pedidos. ⚠️ Os itens
+seguem `soComReservas` — as rotas de pedidos exigem o Portal ligado na loja; sem ele o grupo some. Chaves e rotas
+não mudaram.

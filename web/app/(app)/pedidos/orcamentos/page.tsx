@@ -11,7 +11,7 @@ import { COR_ORC, listar, type OrcamentoResumo } from "@/lib/orcamentos";
 import { fone, quando, reais } from "@/lib/pedidos";
 
 /**
- * Portal de Clientes ▸ Pedidos ▸ Orçamentos (215).
+ * Pedidos ▸ Orçamentos (215).
  *
  * 🔑 Pedido do dono (14/12/2026): *"quando por WhatsApp, existe uma etapa de orçamento … pode ir sofrendo alterações
  * e ajustes até que seja aprovado e vire um pedido"*.
@@ -51,7 +51,7 @@ export default function ListaDeOrcamentos() {
   return (
     <div className="flex flex-col gap-6">
       <CabecalhoTela
-        caminho="Portal de Clientes · Pedidos"
+        caminho="Pedidos"
         titulo="Orçamentos"
         explica="Propostas montadas pela casa (WhatsApp, telefone, e-mail). Cada uma sai em PDF; o ajuste depois do envio vira versão nova; aprovado, vira pedido."
         acoes={<Link href="/pedidos/orcamentos/novo" id="orc-novo" className="btn btn-primario">+ Novo orçamento</Link>}
