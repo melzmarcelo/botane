@@ -201,6 +201,11 @@ class RecebimentoDoPedido(BaseModel):
     observacao: str | None = Field(default=None, max_length=300)
 
 
+class Saida(BaseModel):
+    """219: o pedido de entrega saiu da loja — quem leva (opcional)."""
+    entregador: str | None = Field(default=None, max_length=80)
+
+
 class Entrega(BaseModel):
     # Com saldo em aberto, a forma dá a baixa e entrega no mesmo gesto.
     forma: FormaRecebida | None = None

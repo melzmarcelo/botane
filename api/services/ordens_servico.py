@@ -15,6 +15,8 @@ from datetime import date, datetime
 
 from fastapi import HTTPException
 
+from services.custos import dec
+
 
 SITUACOES = {"ABERTA": "Em produção", "PRONTA": "Pronta", "CANCELADA": "Cancelada"}
 SEPARACAO = "Separação e embalagem — conferido, embalado e etiquetado (validade)"
@@ -87,7 +89,29 @@ def _criar(cur, p: dict, id_usuario: int | None) -> int:
                    VALUES (%s, 'SEPARACAO', %s, 100000)""", (id_os, SEPARACAO))
     from services.pedidos import _historico
     _historico(cur, p["id"], "OS_GERADA", None, None, {"os": p["numero"]}, id_usuario)
+    # 🔑 219 (etapa 4): "OS nova no setor — com a data de produção". Nunca derruba o fato (savepoint no avisar).
+    from services import notificacoes_loja
+    prod = _dia_da_entrega(p["para_quando"])
+    notificacoes_loja.avisar(cur, p["id_unidade"], "os_nova",
+                             [p["numero"], notificacoes_loja.loja(cur, p["id_unidade"]), p["nome"], f"{prod:%d/%m}"],
+                             f"os{id_os}", detalhe=lambda: _lista_para_email(cur, id_os))
     return id_os
+
+
+def _lista_para_email(cur, id_os: int) -> str:
+    """O e-mail do aviso leva os itens por setor (o WhatsApp não tem onde)."""
+    linhas = []
+    for i in _itens(cur, [id_os]).get(id_os, []):
+        if i["tipo"] == "ITEM":
+            linhas.append(f"{i['setor']} · {_qtd(i['quantidade'])} {i['nome']}" + (f" (obs.: {i['observacao']})" if i["observacao"] else ""))
+    return "Itens:\n" + "\n".join(linhas)
+
+
+def _qtd(v) -> str:
+    if v is None:
+        return ""
+    t = f"{float(v):.3f}".rstrip("0").rstrip(".")
+    return t.replace(".", ",")
 
 
 def gerar(cur, id_unidade: int, id_pedido: int, id_usuario: int) -> dict:
@@ -233,6 +257,17 @@ def por_produto(cur, lojas: list[int], de: date | None, ate: date | None, id_set
         g["linhas"].append({"id": r["id"], "id_os": r["id_os"], "numero": r["numero"], "cliente": r["cliente"],
                             "quantidade": q, "observacao": r["observacao"], "produzir_em": r["produzir_em"],
                             "para_quando": r["para_quando"], "feito": r["feito_em"] is not None})
+    # 🔑 219: a capacidade do dia — só quando a vista é de UMA loja (a capacidade é da loja).
+    if len(lojas) == 1:
+        caps = {c["id_produto"]: c["quantidade"] for c in capacidades(cur, lojas[0])}
+        ids = [g["id_produto"] for g in grupos.values() if g["id_produto"] in caps]
+        excesso: dict[int, list] = {}
+        for o in _ocupacao(cur, lojas[0], ids, de, ate):
+            if o["total"] > dec(caps[o["id_produto"]]):
+                excesso.setdefault(o["id_produto"], []).append({"dia": o["dia"], "total": _num(o["total"])})
+        for g in grupos.values():
+            g["capacidade"] = caps.get(g["id_produto"])
+            g["excessos"] = sorted(excesso.get(g["id_produto"], []), key=lambda x: x["dia"])
     return sorted(grupos.values(), key=lambda g: (g["pendente"] == 0, g["setor"] or "~", g["nome"].lower()))
 
 
@@ -278,6 +313,7 @@ def _recalcular(cur, id_os: int, id_usuario: int) -> list[str]:
         cur.execute("""UPDATE ordens_servico SET situacao = 'PRONTA', pronta_em = now(), pronta_por = %s,
                               atualizado_em = now() WHERE id = %s""", (id_usuario, id_os))
         _historico(cur, r["id_pedido"], "OS_PRONTA", None, None, {"os": r["numero"]}, id_usuario)
+        _avisar_pronto(cur, r["id_pedido"])
         return [f"OS {r['numero']} pronta: o pedido está aguardando entrega."]
     if not r["tudo"] and r["situacao"] == "PRONTA":
         cur.execute("""UPDATE ordens_servico SET situacao = 'ABERTA', pronta_em = NULL, pronta_por = NULL,
@@ -285,6 +321,92 @@ def _recalcular(cur, id_os: int, id_usuario: int) -> list[str]:
         _historico(cur, r["id_pedido"], "OS_REABERTA", None, None, {"os": r["numero"]}, id_usuario)
         return [f"OS {r['numero']} voltou para produção."]
     return []
+
+
+def _avisar_pronto(cur, id_pedido: int) -> None:
+    """🔑 219: "Pedido pronto — para o salão/entrega" (equipe) e, na retirada, "pronto para retirar" (cliente).
+    Uma vez por pedido: reabrir e fechar de novo não repete (a chave das filas)."""
+    from services import notificacoes_loja, whatsapp
+    from services.pedidos import _fuso
+    cur.execute("SELECT id, id_unidade, numero, nome, modo, para_quando FROM pedidos WHERE id = %s", (id_pedido,))
+    p = cur.fetchone()
+    q = p["para_quando"].astimezone(_fuso())
+    quando = ("retirada" if p["modo"] != "ENTREGA" else "entrega") + f" {q:%d/%m} às {q:%H:%M}"
+    notificacoes_loja.avisar(cur, p["id_unidade"], "pedido_pronto",
+                             [p["numero"], notificacoes_loja.loja(cur, p["id_unidade"]), p["nome"], quando],
+                             f"pedido{id_pedido}")
+    if p["modo"] == "RETIRADA":
+        whatsapp.pedido_pronto(cur, p["id_unidade"], id_pedido)
+
+
+# ---------------------------------------------------------------- 219: a capacidade do dia
+
+def capacidades(cur, id_unidade: int) -> list[dict]:
+    cur.execute("""SELECT c.id_produto, pr.nome, c.quantidade FROM capacidade_producao c
+                     JOIN produtos pr ON pr.id = c.id_produto
+                    WHERE c.id_unidade = %s ORDER BY pr.nome""", (id_unidade,))
+    return [{**dict(r), "quantidade": _num(r["quantidade"])} for r in cur.fetchall()]
+
+
+def definir_capacidade(cur, id_unidade: int, id_usuario: int, id_produto: int, quantidade) -> dict:
+    """Quanto a casa dá conta de produzir por dia, para os pedidos. Vazio (ou zero) tira o limite."""
+    cur.execute("SELECT nome FROM produtos WHERE id = %s", (id_produto,))
+    pr = cur.fetchone()
+    if not pr:
+        raise HTTPException(status_code=404, detail="Produto não encontrado.")
+    if not quantidade or float(quantidade) <= 0:
+        cur.execute("DELETE FROM capacidade_producao WHERE id_unidade = %s AND id_produto = %s", (id_unidade, id_produto))
+        return {"message": f"{pr['nome']}: sem limite por dia."}
+    cur.execute("""INSERT INTO capacidade_producao (id_unidade, id_produto, quantidade, atualizado_por)
+                   VALUES (%s, %s, %s, %s)
+                   ON CONFLICT (id_unidade, id_produto) DO UPDATE
+                      SET quantidade = EXCLUDED.quantidade, atualizado_por = EXCLUDED.atualizado_por,
+                          atualizado_em = now()""", (id_unidade, id_produto, quantidade, id_usuario))
+    return {"message": f"{pr['nome']}: até {_qtd(quantidade)} por dia."}
+
+
+_OCUPACAO = """
+    SELECT i.id_produto, coalesce(os.produzir_em, (p.para_quando AT TIME ZONE 'America/Sao_Paulo')::date) AS dia,
+           sum(i.quantidade) AS total, count(DISTINCT p.id) AS pedidos
+      FROM pedido_itens i
+      JOIN pedidos p ON p.id = i.id_pedido
+      LEFT JOIN ordens_servico os ON os.id_pedido = p.id
+     WHERE p.id_unidade = %s AND p.situacao IN ('NOVO', 'CONFIRMADO') AND p.modo <> 'MESA'
+       AND (os.id IS NULL OR os.situacao <> 'CANCELADA') AND i.id_produto = ANY(%s)"""
+
+
+def _ocupacao(cur, id_unidade: int, produtos: list[int], de: date | None, ate: date | None) -> list[dict]:
+    """🔑 A soma de cada produto por DIA DE PRODUZIR (o da OS; sem OS ainda, o da entrega), nos pedidos vivos —
+    inclusive os que aguardam pagamento: também vão ocupar a bancada."""
+    if not produtos:
+        return []
+    cur.execute(f"""SELECT * FROM ({_OCUPACAO} GROUP BY 1, 2) x
+                     WHERE (%s::date IS NULL OR dia >= %s) AND (%s::date IS NULL OR dia <= %s)""",
+                (id_unidade, produtos, de, de, ate, ate))
+    return [dict(r) for r in cur.fetchall()]
+
+
+def excessos_do_pedido(cur, id_unidade: int, id_pedido: int) -> list[dict]:
+    """Os produtos DESTE pedido que, somados aos outros pedidos do mesmo dia, passam da capacidade."""
+    caps = {c["id_produto"]: c for c in capacidades(cur, id_unidade)}
+    if not caps:
+        return []
+    cur.execute("""SELECT DISTINCT i.id_produto,
+                          coalesce(os.produzir_em, (p.para_quando AT TIME ZONE 'America/Sao_Paulo')::date) AS dia
+                     FROM pedido_itens i JOIN pedidos p ON p.id = i.id_pedido
+                     LEFT JOIN ordens_servico os ON os.id_pedido = p.id
+                    WHERE p.id = %s AND i.id_produto = ANY(%s)""", (id_pedido, list(caps)))
+    meus = [dict(r) for r in cur.fetchall()]
+    if not meus:
+        return []
+    dia = meus[0]["dia"]
+    saida = []
+    for o in _ocupacao(cur, id_unidade, [m["id_produto"] for m in meus], dia, dia):
+        c = caps[o["id_produto"]]
+        if o["total"] > dec(c["quantidade"]):
+            saida.append({"id_produto": o["id_produto"], "nome": c["nome"], "dia": o["dia"],
+                          "total": _num(o["total"]), "capacidade": c["quantidade"], "pedidos": o["pedidos"]})
+    return saida
 
 
 def alterar(cur, id_unidade: int, id_os: int, produzir_em: date, observacao: str | None) -> dict:

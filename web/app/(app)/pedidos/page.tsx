@@ -28,6 +28,7 @@ const SITUACOES = [
   // 🔑 218: com a OS — em produção (aberta) e pronta, esperando a entrega.
   { v: "em_producao", r: "Em produção" },
   { v: "aguardando_entrega", r: "Aguardando entrega" },
+  { v: "saiu", r: "Saiu para entrega" },
   { v: "confirmados", r: "Confirmados" },
   { v: "a_receber", r: "A receber" },
   { v: "entregues", r: "Entregues" },

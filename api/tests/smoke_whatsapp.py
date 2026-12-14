@@ -193,8 +193,9 @@ st, c, _h = chamar("GET", f"/unidades/{UNIDADE}/whatsapp", token=token)
 checar("cada número da loja tem o seu token de verificação do webhook",
        st == 200 and all(n.get("verify_token") for n in c.get("numeros") or []), (st, c))
 # 184: o nono é o ALERTA_LOJA (as notificações para o WhatsApp da loja).
-checar("com os 9 avisos e o texto pronto de cada modelo",
-       len(c.get("avisos") or []) == 9 and all("{{1}}" in a["texto"] for a in c["avisos"]),
+# 219: + PEDIDO_PAGO, PEDIDO_PRONTO e PEDIDO_SAIU (os avisos do pedido ao cliente) = 12.
+checar("com os 12 avisos e o texto pronto de cada modelo",
+       len(c.get("avisos") or []) == 12 and all("{{1}}" in a["texto"] for a in c["avisos"]),
        len(c.get("avisos") or []))
 # Os números que já eram da loja ficam (desconectados e sem o ★); A e B entram.
 OUTROS = [{"id": n["id"], "rotulo": n["rotulo"], "numero": n["numero"], "principal": False,

@@ -123,6 +123,35 @@ EVENTOS: dict[str, dict] = {
         "variaveis": ["nome", "numero", "casa", "retirada/entrega", "quando", "total"],
         "categoria": "Utilidade",
     },
+    # 🔑 219 (14/12/2026, etapa 4 dos pedidos): "ao cliente: pagamento confirmado e pronto / saiu para entrega".
+    # ⚠️ Modelos NOVOS: submeter e aprovar na Meta (Utilidade) antes de ligar. Desligados por padrão, como todos.
+    "PEDIDO_PAGO": {
+        "nome": "Pagamento do pedido recebido",
+        "quando": "Quando a casa recebe o sinal (ou o pagamento antecipado) de um pedido — ele vai para a produção",
+        "modelo": "pedido_pagamento_recebido",
+        "texto": "Olá, {{1}}! Recebemos o pagamento do seu pedido nº {{2}} no {{3}}. Ele já está na nossa "
+                 "programação de produção para {{4}}. Qualquer dúvida, fale com a gente no WhatsApp de atendimento.",
+        "variaveis": ["nome", "numero", "casa", "quando"],
+        "categoria": "Utilidade",
+    },
+    "PEDIDO_PRONTO": {
+        "nome": "Pedido pronto para retirar",
+        "quando": "Quando a ordem de serviço de um pedido de RETIRADA fica pronta",
+        "modelo": "pedido_pronto_retirar",
+        "texto": "Olá, {{1}}! Seu pedido nº {{2}} no {{3}} está pronto para retirar. Combinado para {{4}}. "
+                 "Qualquer dúvida, fale com a gente no WhatsApp de atendimento.",
+        "variaveis": ["nome", "numero", "casa", "quando"],
+        "categoria": "Utilidade",
+    },
+    "PEDIDO_SAIU": {
+        "nome": "Pedido saiu para entrega",
+        "quando": "Quando a casa marca que o pedido de ENTREGA saiu da loja",
+        "modelo": "pedido_saiu_entrega",
+        "texto": "Olá, {{1}}! Seu pedido nº {{2}} no {{3}} saiu para entrega e chega em breve no endereço "
+                 "combinado. Qualquer dúvida, fale com a gente no WhatsApp de atendimento.",
+        "variaveis": ["nome", "numero", "casa"],
+        "categoria": "Utilidade",
+    },
     # 🔑 (184/185, 04/12/2026, pedido do dono) As notificações para o WhatsApp da LOJA. Este aviso é o liga/desliga
     # e o número por onde saem; o MODELO é um por tipo de aviso (`notificacoes_loja.MODELOS`): o modelo único de
     # texto livre a Meta classificava como Marketing. O `modelo` aqui é só o do botão Testar.
@@ -507,6 +536,36 @@ def pedido_confirmado(cur, id_unidade: int, id_pedido: int) -> None:
                nome=p["nome"], id_cliente=p["id_cliente"], id_pedido=id_pedido,
                # 🔑 146: sai pelo número do catálogo de onde veio o pedido, se conectado.
                id_whatsapp=p["id_whatsapp"])
+
+
+def _aviso_do_pedido(cur, id_unidade: int, id_pedido: int, evento: str, com_quando: bool) -> None:
+    """219: os avisos do pedido ao cliente (pago, pronto, saiu). Um por pedido (a chave), pelo número do catálogo."""
+    cur.execute(
+        """SELECT p.numero, p.nome, p.telefone, p.para_quando, p.id_cliente, c.id_whatsapp
+             FROM pedidos p LEFT JOIN catalogos c ON c.id = p.id_catalogo
+            WHERE p.id = %s AND p.id_unidade = %s""", (id_pedido, id_unidade))
+    p = cur.fetchone()
+    if not p or not p["telefone"]:
+        return
+    from zoneinfo import ZoneInfo
+    from config import FUSO_DA_CASA
+    vs = [p["nome"].split(" ")[0], p["numero"], _casa(cur, id_unidade)]
+    if com_quando:
+        vs.append(p["para_quando"].astimezone(ZoneInfo(FUSO_DA_CASA)).strftime("%d/%m às %H:%M"))
+    enfileirar(cur, id_unidade, evento, f"pedido:{id_pedido}", p["telefone"], vs, nome=p["nome"],
+               id_cliente=p["id_cliente"], id_pedido=id_pedido, id_whatsapp=p["id_whatsapp"])
+
+
+def pedido_pago(cur, id_unidade: int, id_pedido: int) -> None:
+    _aviso_do_pedido(cur, id_unidade, id_pedido, "PEDIDO_PAGO", True)
+
+
+def pedido_pronto(cur, id_unidade: int, id_pedido: int) -> None:
+    _aviso_do_pedido(cur, id_unidade, id_pedido, "PEDIDO_PRONTO", True)
+
+
+def pedido_saiu(cur, id_unidade: int, id_pedido: int) -> None:
+    _aviso_do_pedido(cur, id_unidade, id_pedido, "PEDIDO_SAIU", False)
 
 
 def varrer(cur) -> int:

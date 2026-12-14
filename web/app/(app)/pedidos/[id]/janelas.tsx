@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useAviso } from "@/components/aviso-flutuante";
 import { Campo, Modal } from "@/components/ui";
 import {
-  FORMAS_RECEBIDAS, cancelar, entregar, lancadoNoPdv, liberar, pago, reais, receber, recusar, type PedidoCompleto, type Titulo,
+  FORMAS_RECEBIDAS, cancelar, entregar, lancadoNoPdv, liberar, pago, reais, receber, recusar, saiu, type PedidoCompleto, type Titulo,
 } from "@/lib/pedidos";
 
 /**
@@ -175,6 +175,25 @@ export function JanelaDeLiberar({ pedido, aoFechar, aoFeito }: Props) {
       <Campo rotulo="Justificativa">
         <input className="campo" id="pedido-liberar-motivo" autoFocus maxLength={300} value={motivo}
                onChange={(e) => setMotivo(e.target.value)} placeholder="ex.: cliente de confiança, paga na entrega" />
+      </Campo>
+    </Modal>
+  );
+}
+
+
+/** 219 (etapa 4: "quem leva, hora de saída e 'saiu para entrega'"). A hora é a do clique; quem leva é opcional. */
+export function JanelaDeSaida({ pedido, aoFechar, aoFeito }: Props) {
+  const [entregador, setEntregador] = useState("");
+  const { ocupado, rodar } = useAcao(aoFeito);
+  return (
+    <Modal titulo={`O pedido ${pedido.numero} saiu para entrega`}
+           descricao="Marca a hora de saída agora. Se o aviso “Pedido saiu para entrega” estiver ligado, o cliente recebe pelo WhatsApp. O Entregue continua cobrando o que faltar."
+           aoFechar={aoFechar} largura="480px"
+           rodape={<Rodape aoFechar={aoFechar} ocupado={ocupado} rotulo="Saiu"
+                           aoConfirmar={() => void rodar(() => saiu(pedido.id, entregador.trim() || null))} />}>
+      <Campo rotulo="Quem leva" opcional>
+        <input className="campo" id="pedido-entregador" autoFocus maxLength={80} value={entregador}
+               onChange={(e) => setEntregador(e.target.value)} placeholder="ex.: João (moto), Uber Flash" />
       </Campo>
     </Modal>
   );

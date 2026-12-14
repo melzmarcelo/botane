@@ -14,7 +14,7 @@ import auditoria
 from database import get_cursor
 from models.orcamentos import PedidoDigitado
 from models.pedidos import (Confirmacao, ConfigPedidos, Entrega, LancadoNoPdv, Motivo, PagamentoFeito,
-                            RecebimentoDoPedido)
+                            RecebimentoDoPedido, Saida)
 from routers.reservas import _unidade
 from seguranca import Contexto, lojas_da_consulta, requer_permissao
 from services import pedidos as servico
@@ -207,6 +207,20 @@ def receber(id_pedido: int, body: RecebimentoDoPedido, ctx: Contexto = Depends(_
               lambda cur, u: servico.receber(cur, u, id_pedido, ctx.id_usuario, body.forma, body.id_titulo,
                                              body.data, body.observacao), {"forma": body.forma})
     return p | {"message": f"Pagamento do pedido {p['numero']} registrado."}
+
+
+@router.post("/{id_pedido}/saiu")
+def saiu(id_pedido: int, body: Saida, ctx: Contexto = Depends(_OPERAR)) -> dict:
+    """🔑 219: saiu para entrega (quem leva e a hora). Avisa o cliente se o aviso PEDIDO_SAIU estiver ligado."""
+    p = _acao(ctx, id_pedido, "saiu", lambda cur, u: servico.saiu(cur, u, id_pedido, ctx.id_usuario, body.entregador),
+              {"entregador": body.entregador})
+    return p | {"message": f"Pedido {p['numero']} saiu para entrega."}
+
+
+@router.post("/{id_pedido}/voltou")
+def voltou(id_pedido: int, ctx: Contexto = Depends(_OPERAR)) -> dict:
+    p = _acao(ctx, id_pedido, "voltou", lambda cur, u: servico.voltou(cur, u, id_pedido, ctx.id_usuario), {})
+    return p | {"message": f"Pedido {p['numero']}: saída desfeita."}
 
 
 @router.post("/{id_pedido}/liberar")

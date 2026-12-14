@@ -1330,3 +1330,28 @@ Permissão nova `pedidos.producao` (dada a quem tinha `pedidos.operar`, `produca
 - Relatório `producao-pedidos` (por produto, sem valores). Suítes `smoke_ordens_servico.py` (29) e
   `web/scripts/verificar-os.mjs` (10). `smoke_contas_receber` e `verificar-orcamentos` passaram a esperar
   `EM_PRODUCAO` onde antes era CONFIRMADO.
+
+## Etapa 4: saída para entrega, repetir pedido, capacidade e avisos (migração 219, 1.3.116, 14/12/2026)
+
+Etapa 4 do estudo (`docs/pedidos-os-estudo.md`). Suítes `smoke_pedidos_etapa4.py` (21) e
+`web/scripts/verificar-pedidos-etapa4.mjs` (9).
+- **Saiu para entrega** (`pedidos.saiu_em/saiu_por/entregador`; `POST /pedidos/{id}/saiu` e `/voltou`): só CONFIRMADO,
+  modo ENTREGA, sem pagar-antes aberto (salvo liberado). ⚠️ NÃO é situação: fase calculada `SAIU_PARA_ENTREGA`, que
+  vale sobre as fases da OS; o Entregue segue cobrando o restante. Filtro `saiu`. Marcar de novo só troca o entregador.
+- **Repetir pedido**: `/pedidos/novo?repetir=<id>` preenche cliente, itens e pagamento; o DIA fica em branco e o
+  produto do cadastro vai pelo preço de HOJE (`preco_unitario: null`); item livre mantém o preço. Não para MESA.
+- **Capacidade** (`capacidade_producao`, por loja e produto; `GET/PUT /ordens-servico/capacidade`): ocupação = soma
+  de `pedido_itens` dos pedidos NOVO/CONFIRMADO (não MESA, OS não cancelada) por dia de produzir
+  (`coalesce(os.produzir_em, dia da entrega)`) — inclui os que aguardam pagamento. Aparece no detalhe do pedido
+  (`capacidade`) e na Produção ▸ Por produto (`capacidade`/`excessos`, só com a vista de UMA loja). Só avisa, não trava.
+- **Avisos à equipe** (`notificacoes_loja`): `os_nova` (na geração da OS; o e-mail leva os itens por setor),
+  `pedido_pronto` (OS fica PRONTA, uma vez por pedido), `pedidos.os_atrasada` (central de alertas: OS aberta, entrega
+  até amanhã, nada marcado) e `resumo_receber` (agendado: títulos que travam a entrega vencendo hoje).
+- **Avisos ao cliente** (`whatsapp.EVENTOS`, desligados por padrão): `PEDIDO_PAGO` (o recebimento que FEZ nascer a
+  OS), `PEDIDO_PRONTO` (OS pronta, só RETIRADA), `PEDIDO_SAIU` (primeira saída).
+- ⚠️ **Os 7 modelos novos precisam ser submetidos e aprovados na Meta** antes de marcar com telefone / ligar:
+  `botane_loja_os_nova`, `botane_loja_pedido_pronto`, `botane_loja_os_atrasada`, `botane_loja_receber_hoje`,
+  `pedido_pagamento_recebido`, `pedido_pronto_retirar`, `pedido_saiu_entrega`. Por e-mail os da equipe já funcionam.
+- `smoke_whatsapp` conta 12 avisos; `smoke_notificacoes_loja` espera `resumo_receber` no grupo "no horário".
+- ⚠️ Não feito (fica para quando o dono pedir): OS "revisada" (hoje os itens só mudam antes de confirmar, então a OS
+  não muda depois de nascer), cancelamento com sinal → conta a pagar ou crédito, e as ferramentas do conector.

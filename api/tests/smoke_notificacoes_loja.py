@@ -223,9 +223,12 @@ try:
             checar("horário inválido é recusado", e.status_code == 422)
         cfg = nl.salvar(cur, LOJA, ["(47) 99999-0001"], ["resumo_reservas", "resumo_entregas"], 1,
                         emails=["gerente@exemplo.com"], horarios={"resumo_reservas": "09:00", "resumo_entregas": "11:00"})
-        checar("grava os horários", cfg["horarios"] == {"resumo_reservas": "09:00", "resumo_entregas": "11:00"}, cfg["horarios"])
+        # 219: o resumo "a receber hoje" entrou no grupo, com a hora padrão.
+        checar("grava os horários", cfg["horarios"] == {"resumo_reservas": "09:00", "resumo_entregas": "11:00",
+                                                        "resumo_receber": nl.HORA_PADRAO}, cfg["horarios"])
         checar("as opções trazem o grupo 'no horário'",
-               {o["tipo"] for o in cfg["opcoes"] if o["quando"] == "no horário"} == {"resumo_reservas", "resumo_entregas"})
+               {o["tipo"] for o in cfg["opcoes"] if o["quando"] == "no horário"}
+               == {"resumo_reservas", "resumo_entregas", "resumo_receber"})
         cur.execute("DELETE FROM reservas WHERE id_unidade = %s AND data = %s", (LOJA, dia))
         cur.execute("""UPDATE pedidos SET situacao = 'CANCELADO' WHERE id_unidade = %s AND modo = 'ENTREGA'
                          AND (para_quando AT TIME ZONE 'America/Sao_Paulo')::date = %s""", (LOJA, dia))

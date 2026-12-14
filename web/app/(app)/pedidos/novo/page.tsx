@@ -1,13 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import CabecalhoTela from "@/components/cabecalho-tela";
-import { Cartao } from "@/components/ui";
+import { Aviso, Cartao } from "@/components/ui";
 import Voltar from "@/components/voltar";
-import { digitarPedido, novaChave, type Valores } from "@/lib/orcamentos";
+import { digitarPedido, novaChave, type Canal, type Condicao, type Meio, type Valores } from "@/lib/orcamentos";
+import { obter } from "@/lib/pedidos";
 
 import EditorDeCliente, { CLIENTE_VAZIO, paraQuando, type ClienteEditado } from "../_casa/cliente";
 import EditorDeItens from "../_casa/itens";
@@ -30,6 +31,29 @@ export default function NovoPedido() {
   // 🔑 217: o sinal (ou o tudo-no-pedido) já foi pago — só nessas duas condições faz sentido.
   const [recebido, setRecebido] = useState(false);
   const pagaAntes = v.condicao_pagamento === "TUDO_NO_PEDIDO" || v.condicao_pagamento === "SINAL";
+  // 🔑 219 (etapa 4: "pedido de empresa recorrente: repetir o pedido da semana passada com um toque"). O pedido de
+  // `?repetir=` preenche cliente, itens e pagamento; o DIA fica em branco (é outro dia) e o item do catálogo vai pelo
+  // preço de HOJE (o item livre mantém o preço digitado).
+  const repetir = Number(useSearchParams().get("repetir")) || null;
+  const [origem, setOrigem] = useState<number | null>(null);
+  useEffect(() => {
+    if (!repetir) return;
+    obter(repetir).then((p) => {
+      if (p.modo === "MESA") return;
+      setC({ ...CLIENTE_VAZIO, nome: p.nome, telefone: p.telefone ?? "", canal: ((p.canal as Canal) || "WHATSAPP"),
+             modo: p.modo, endereco: p.endereco ?? "", id_cliente: (p as { id_cliente?: number | null }).id_cliente ?? null });
+      setV({
+        itens: p.itens.map((i) => ({ id_produto: i.id_produto, nome: i.nome, quantidade: i.quantidade,
+                                     preco_unitario: i.id_produto ? null : i.preco_unitario,
+                                     preco_cadastro: i.id_produto ? i.preco_unitario : null, observacao: i.observacao ?? "" })),
+        taxa_entrega: p.taxa_entrega ?? 0, desconto: p.desconto ?? 0,
+        condicao_pagamento: ((p.condicao_pagamento as Condicao) || "TUDO_NO_PEDIDO"),
+        sinal_valor: p.sinal_valor ?? null, meio_pagamento: ((p.meio_pagamento as Meio) || "PIX"),
+        faturado_vencimento: null, observacao: p.observacao ?? "",
+      });
+      setOrigem(p.numero);
+    }).catch((e) => aviso.erro(e instanceof Error ? e.message : "Não foi possível abrir o pedido a repetir"));
+  }, [repetir]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function salvar() {
     if (!c.nome.trim()) return aviso.erro("Informe o nome do cliente.");
@@ -54,6 +78,8 @@ export default function NovoPedido() {
       <Voltar href="/pedidos">Pedidos</Voltar>
       <CabecalhoTela caminho="Pedidos" titulo="Novo pedido"
                      explica="O pedido combinado por WhatsApp, telefone ou no balcão. Ele já entra confirmado; se ainda é uma proposta para o cliente aprovar, faça um orçamento." />
+      {origem && <Aviso tipo="info"><span id="pedido-repetindo">Repetindo o pedido {origem}: confira o dia, os itens e o pagamento.
+        Os produtos do cadastro vão pelo preço de hoje.</span></Aviso>}
       <Cartao titulo="Cliente">
         <EditorDeCliente c={c} aoMudar={(p) => setC((x) => ({ ...x, ...p }))} diaObrigatorio />
       </Cartao>

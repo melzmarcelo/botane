@@ -659,7 +659,7 @@ _LISTA = """
            p.origem, coalesce(m.nome, p.mesa_nome) AS mesa, s.nome AS salao,
            p.canal, p.condicao_pagamento, p.sinal_valor, p.id_orcamento,
            -- 🔑 217: o dinheiro do pedido pelos títulos do contas a receber.
-           p.liberado_em,
+           p.liberado_em, p.saiu_em, p.entregador,
            (SELECT coalesce(sum(t.valor), 0) FROM contas_receber t
              WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO') AS a_receber,
            (SELECT coalesce(sum(t.valor), 0) FROM contas_receber t
@@ -689,8 +689,10 @@ _FILTROS = {
     # 🔑 218: as fases da OS.
     "em_producao": """p.situacao = 'CONFIRMADO' AND EXISTS (
         SELECT 1 FROM ordens_servico os WHERE os.id_pedido = p.id AND os.situacao = 'ABERTA')""",
-    "aguardando_entrega": """p.situacao = 'CONFIRMADO' AND EXISTS (
+    "aguardando_entrega": """p.situacao = 'CONFIRMADO' AND p.saiu_em IS NULL AND EXISTS (
         SELECT 1 FROM ordens_servico os WHERE os.id_pedido = p.id AND os.situacao = 'PRONTA')""",
+    # 🔑 219: saiu da loja e ainda não foi marcado entregue.
+    "saiu": "p.situacao = 'CONFIRMADO' AND p.saiu_em IS NOT NULL",
     "a_receber": """p.situacao NOT IN ('RECUSADO', 'CANCELADO') AND EXISTS (
         SELECT 1 FROM contas_receber t WHERE t.id_pedido = p.id AND t.situacao = 'ABERTO')""",
     "entregues": "p.situacao = 'ENTREGUE'",
@@ -701,6 +703,7 @@ _FILTROS = {
 
 FASES = {"NOVO": "Novo", "AGUARDANDO_PAGAMENTO": "Aguardando pagamento", "CONFIRMADO": "Confirmado",
          "EM_PRODUCAO": "Em produção", "AGUARDANDO_ENTREGA": "Aguardando entrega",
+         "SAIU_PARA_ENTREGA": "Saiu para entrega",
          "ENTREGUE": "Entregue", "RECUSADO": "Recusado", "CANCELADO": "Cancelado"}
 
 
@@ -709,6 +712,9 @@ def _fase(r: dict) -> str:
     site, a mesa e os avisos dependem dela) — "aguardando pagamento" é o confirmado com o sinal em aberto."""
     if r["situacao"] == "CONFIRMADO" and r.get("falta_pagar_antes") and not r.get("liberado_em"):
         return "AGUARDANDO_PAGAMENTO"
+    # 🔑 219: saiu da loja (pedido de entrega) — vale sobre a fase da OS.
+    if r["situacao"] == "CONFIRMADO" and r.get("saiu_em"):
+        return "SAIU_PARA_ENTREGA"
     # 🔑 218: com a OS, "em produção" (aberta) e "aguardando entrega" (pronta: tudo marcado).
     if r["situacao"] == "CONFIRMADO" and r.get("os_situacao") == "ABERTA":
         return "EM_PRODUCAO"
@@ -740,7 +746,7 @@ def listar(cur, lojas: int | list[int], situacao: str, dia: date | None, busca: 
     numero = int(busca) if busca and busca.strip().isdigit() else None
     ordem = ("p.para_quando, p.numero" if situacao in ("abertos", "novos", "confirmados", "sem_pdv",
                                                        "aguardando_pagamento", "a_receber", "em_producao",
-                                                       "aguardando_entrega")
+                                                       "aguardando_entrega", "saiu")
              else "p.criado_em DESC")
     linhas = pagina(
         cur,
@@ -768,6 +774,8 @@ def obter(cur, id_unidade: int, id_pedido: int) -> dict:
     vivos = [t for t in titulos if t["situacao"] != "CANCELADO"]
     cur.execute("SELECT nome FROM usuarios WHERE id = %s", (p.get("liberado_por"),))
     lib = cur.fetchone()
+    cur.execute("SELECT nome FROM usuarios WHERE id = %s", (p.get("saiu_por"),))
+    saiu = cur.fetchone()
     from services import ordens_servico
     os_ = ordens_servico.do_pedido(cur, id_pedido)
     p = p | {"os_situacao": os_["situacao"] if os_ else None,
@@ -776,6 +784,10 @@ def obter(cur, id_unidade: int, id_pedido: int) -> dict:
              "falta_pagar_antes": any(t["situacao"] == "ABERTO" and t["pagar_antes"] for t in vivos)}
     return _linha(p | {"catalogo": cat["nome"] if cat else None}) | {
         "titulos": titulos, "liberado_por_nome": lib["nome"] if lib else None, "os": os_,
+        "saiu_por_nome": saiu["nome"] if saiu else None,
+        # 🔑 219: os produtos deste pedido que passam da capacidade do dia (a soma dos pedidos do mesmo dia).
+        "capacidade": (ordens_servico.excessos_do_pedido(cur, id_unidade, id_pedido)
+                       if p["situacao"] in ("NOVO", "CONFIRMADO") else []),
         # Falta receber para ENTREGAR (o faturado não trava; liberado também não).
         "trava_entrega": (0.0 if p.get("liberado_em") else
                           sum(t["valor"] for t in vivos if t["situacao"] == "ABERTO" and t["trava_entrega"])),
@@ -911,6 +923,41 @@ def entregar(cur, id_unidade, id_pedido, id_usuario, forma: str | None = None,
                                            "informe a forma do pagamento (ou peça ao gerente para liberar).")
             contas_receber.receber(cur, id_unidade, id_usuario, [r["id"] for r in abertos], forma, data)
     return _mudar(cur, id_unidade, id_pedido, id_usuario, ("CONFIRMADO",), "ENTREGUE")
+
+
+def saiu(cur, id_unidade: int, id_pedido: int, id_usuario: int, entregador: str | None) -> dict:
+    """🔑 219 (etapa 4: "quem leva, hora de saída e 'saiu para entrega'"): o pedido de ENTREGA saiu da loja. Não muda a
+    situação (segue CONFIRMADO até o Entregue, que continua cobrando o restante); avisa o cliente se o aviso estiver
+    ligado. Marcar de novo só troca o entregador (a hora de saída fica a primeira)."""
+    p = _pedido(cur, id_unidade, id_pedido, travar=True)
+    if p["situacao"] != "CONFIRMADO":
+        raise HTTPException(status_code=409, detail="Só pedido confirmado sai para entrega.")
+    if p["modo"] != "ENTREGA":
+        raise HTTPException(status_code=409, detail="Este pedido é para retirar na loja: não sai para entrega.")
+    cur.execute("""SELECT 1 FROM contas_receber WHERE id_pedido = %s AND situacao = 'ABERTO' AND pagar_antes
+                   LIMIT 1""", (id_pedido,))
+    if cur.fetchone() and not p.get("liberado_em"):
+        raise HTTPException(status_code=409, detail="O pedido está aguardando pagamento: receba antes de sair.")
+    nome = (entregador or "").strip()[:80] or None
+    primeira = p.get("saiu_em") is None
+    cur.execute("""UPDATE pedidos SET saiu_em = coalesce(saiu_em, now()), saiu_por = coalesce(saiu_por, %s),
+                          entregador = %s, atualizado_em = now() WHERE id = %s""", (id_usuario, nome, id_pedido))
+    _historico(cur, id_pedido, "SAIU", None, None, {"entregador": nome} if nome else None, id_usuario)
+    if primeira:
+        from services import whatsapp
+        whatsapp.pedido_saiu(cur, id_unidade, id_pedido)
+    return obter(cur, id_unidade, id_pedido)
+
+
+def voltou(cur, id_unidade: int, id_pedido: int, id_usuario: int) -> dict:
+    """Desfaz o "saiu" (marcado por engano, ou a entrega voltou)."""
+    p = _pedido(cur, id_unidade, id_pedido, travar=True)
+    if p["situacao"] != "CONFIRMADO" or not p.get("saiu_em"):
+        raise HTTPException(status_code=409, detail="O pedido não está marcado como saído.")
+    cur.execute("""UPDATE pedidos SET saiu_em = NULL, saiu_por = NULL, entregador = NULL, atualizado_em = now()
+                    WHERE id = %s""", (id_pedido,))
+    _historico(cur, id_pedido, "VOLTOU", None, None, None, id_usuario)
+    return obter(cur, id_unidade, id_pedido)
 
 
 def liberar(cur, id_unidade: int, id_pedido: int, id_usuario: int, motivo: str) -> dict:

@@ -1320,3 +1320,9 @@ permissões, e validando se o usuário continua ativo em cada interação"*.
 - ⚠️ Testes que conferem "sem o conector" tiram a chave da Cozinha por um instante (`cozinha_sem_conector` no
   `smoke_conector_claude`); a seção 11 cobre papel novo, Cozinha conectando, recusa no que ela não pode, desativar
   (403 na próxima chamada e renovação recusada) e reativar.
+
+
+## Avisos dos pedidos (219, 14/12/2026)
+Quatro tipos novos nas notificações da loja (`os_nova`, `pedido_pronto`, `pedidos.os_atrasada`, `resumo_receber`) e três
+avisos ao cliente (`PEDIDO_PAGO`, `PEDIDO_PRONTO`, `PEDIDO_SAIU`). Regra e nomes dos modelos em
+`docs/memoria/catalogos.md` ("Etapa 4"). ⚠️ Modelos a submeter na Meta antes de ligar.

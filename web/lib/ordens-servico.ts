@@ -58,6 +58,9 @@ export type GrupoProduto = {
   pendente: number;
   linhas: { id: number; id_os: number; numero: number; cliente: string; quantidade: number; observacao: string | null;
             produzir_em: string; para_quando: string; feito: boolean }[];
+  /** 219: a capacidade por dia (nula = sem limite; ausente quando a vista é de várias lojas) e os dias que passam. */
+  capacidade?: number | null;
+  excessos?: { dia: string; total: number }[];
 };
 
 export type FiltroOs = { de?: string; ate?: string; situacao?: string; busca?: string; lojas?: string };
@@ -97,3 +100,7 @@ export function porSetor(itens: LinhaOs[]): { setor: string; id_setor: number | 
 
 export const qtd = (n: number | null) =>
   n == null ? "" : n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+/** 219: quanto a casa dá conta por dia, para os pedidos. `null` tira o limite. */
+export const definirCapacidade = (idProduto: number, quantidade: number | null) =>
+  api.put<{ message: string }>("/ordens-servico/capacidade", { id_produto: idProduto, quantidade });

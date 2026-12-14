@@ -42,6 +42,9 @@ NA_HORA = {
     "vale_pedido": "Vale pedido pelo site",
     # 🔑 200 (08/12/2026): o cliente escreveu no número de avisos (que ninguém lê) — uma vez por telefone por dia.
     "mensagem_recebida": "Cliente escreveu no número de avisos",
+    # 🔑 219 (14/12/2026, etapa 4 dos pedidos): a ordem de serviço nova e o pedido pronto.
+    "os_nova": "Ordem de serviço nova (pedido para produzir)",
+    "pedido_pronto": "Pedido pronto (OS concluída)",
 }
 # Os da central de alertas (a chave é a de `alertas.levantar`).
 DA_CENTRAL = {
@@ -51,6 +54,7 @@ DA_CENTRAL = {
     "vales.comprovante": "Vale do site com comprovante para conferir",
     "pedidos.parados": "Pedido do site sem resposta há 15 minutos",
     "pedidos.sem_pdv": "Pedido confirmado e não lançado no PDV",
+    "pedidos.os_atrasada": "OS com entrega até amanhã ainda não começada",
     "estoque.negativo": "Produto com saldo negativo",
     "estoque.minimo": "Produto abaixo do estoque mínimo",
     "estoque.vencido": "Lote vencido no estoque",
@@ -65,6 +69,8 @@ DA_CENTRAL = {
 AGENDADOS = {
     "resumo_reservas": "Reservas do dia",
     "resumo_entregas": "Entregas do dia",
+    # 219: os pedidos com pagamento a receber hoje (o restante na entrega/retirada).
+    "resumo_receber": "Pedidos a receber hoje",
 }
 HORA_PADRAO = "08:00"
 # Da hora marcada até 2 h depois (como o bom dia do assistente): o contêiner que reinicia às 8h10 ainda manda; o que
@@ -143,6 +149,20 @@ MODELOS: dict[str, dict] = {
     "resumo_entregas": {"modelo": "botane_loja_entregas_do_dia", "variaveis": ["loja", "quantidade", "primeira"],
                         "texto": "Entregas de hoje na loja {{1}}: {{2}} pedido(s) para entregar, o primeiro às {{3}}. "
                                  "Veja o painel de pedidos no sistema."},
+    # 🔑 219 (etapa 4 dos pedidos). ⚠️ Precisam ser submetidos e aprovados na Meta (Utilidade) antes de marcar com
+    # telefone; por e-mail funcionam já.
+    "os_nova": {"modelo": "botane_loja_os_nova", "variaveis": ["numero", "loja", "cliente", "dia"],
+                "texto": "Nova ordem de serviço nº {{1}} na loja {{2}}: pedido de {{3}}, para produzir em {{4}}. "
+                         "Veja os itens na tela de produção do sistema."},
+    "pedido_pronto": {"modelo": "botane_loja_pedido_pronto", "variaveis": ["numero", "loja", "cliente", "quando"],
+                      "texto": "O pedido nº {{1}} da loja {{2}} está pronto: cliente {{3}}, {{4}}. Confira no painel "
+                               "de pedidos do sistema."},
+    "pedidos.os_atrasada": {"modelo": "botane_loja_os_atrasada",
+                            "texto": _ALERTA + "ordem(ns) de serviço com entrega até amanhã ainda não começaram. "
+                                               "Confira a produção no sistema."},
+    "resumo_receber": {"modelo": "botane_loja_receber_hoje", "variaveis": ["loja", "quantidade", "total"],
+                       "texto": "Pedidos a receber hoje na loja {{1}}: {{2}} pedido(s), total de R$ {{3}}. Receba na "
+                                "entrega ou retirada e confira o contas a receber no sistema."},
     "integracao.pdv": {"modelo": "botane_loja_pdv_falhou",
                        "texto": "Alerta da loja {{1}}: a busca das vendas no PDV falhou {{2}} vez(es). Confira a "
                                 "integração no sistema."},
@@ -416,7 +436,27 @@ def _resumo_entregas(cur, id_unidade: int, dia) -> tuple[list, str] | None:
     return ([loja(cur, id_unidade), len(ps), hora(ps[0])], "Entregas de hoje:\n" + "\n".join(linhas))
 
 
-_RESUMOS = {"resumo_reservas": _resumo_reservas, "resumo_entregas": _resumo_entregas}
+def _resumo_receber(cur, id_unidade: int, dia) -> tuple[list, str] | None:
+    """🔑 219 (etapa 4: "saldo a receber hoje — lista dos pedidos com pagamento na entrega"): os títulos de pedido que
+    travam a entrega e vencem hoje (o restante, o total na entrega)."""
+    cur.execute("""SELECT p.numero, p.nome, p.para_quando, p.modo, sum(t.valor) AS valor
+                     FROM contas_receber t JOIN pedidos p ON p.id = t.id_pedido
+                    WHERE t.id_unidade = %s AND t.situacao = 'ABERTO' AND t.trava_entrega AND t.vencimento = %s
+                      AND p.situacao = 'CONFIRMADO'
+                    GROUP BY p.id ORDER BY p.para_quando, p.id""", (id_unidade, dia))
+    ps = [dict(r) for r in cur.fetchall()]
+    if not ps:
+        return None
+    fuso = whatsapp.agora_da_casa().tzinfo
+    brl = lambda v: f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
+    linhas = [f"{p['para_quando'].astimezone(fuso):%H:%M} · pedido nº {p['numero']} · {p['nome'] or 'sem nome'} · "
+              f"{'entrega' if p['modo'] == 'ENTREGA' else 'retirada'} · R$ {brl(p['valor'])}" for p in ps]
+    return ([loja(cur, id_unidade), len(ps), brl(sum(p["valor"] for p in ps))],
+            "A receber hoje:\n" + "\n".join(linhas))
+
+
+_RESUMOS = {"resumo_reservas": _resumo_reservas, "resumo_entregas": _resumo_entregas,
+            "resumo_receber": _resumo_receber}
 
 
 def varrer_agendados(cur, agora=None) -> int:

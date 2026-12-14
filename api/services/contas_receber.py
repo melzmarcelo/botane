@@ -244,8 +244,13 @@ def _depois_no_pedido(cur, id_pedidos: set[int], id_usuario: int | None, acao: s
         _historico(cur, idp, acao, None, None, detalhe.get(idp), id_usuario)
         if acao == "RECEBIDO":
             # 🔑 218, decisão 2 do dono: "com o sinal" — pago o que era antes, a OS nasce.
-            from services import ordens_servico
-            ordens_servico.gerar_se_pode(cur, idp, id_usuario)
+            from services import ordens_servico, whatsapp
+            cur.execute("SELECT 1 FROM ordens_servico WHERE id_pedido = %s", (idp,))
+            antes = cur.fetchone()
+            if ordens_servico.gerar_se_pode(cur, idp, id_usuario) and not antes:
+                # 🔑 219: o pagamento que libera a produção avisa o cliente (se o aviso estiver ligado).
+                cur.execute("SELECT id_unidade FROM pedidos WHERE id = %s", (idp,))
+                whatsapp.pedido_pago(cur, cur.fetchone()["id_unidade"], idp)
 
 
 def receber(cur, id_unidade: int, id_usuario: int, ids: list[int], forma: str, data: date | None = None,

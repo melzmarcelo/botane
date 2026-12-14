@@ -53,6 +53,7 @@ CHAVES = {
     "etiquetas.hoje": "etiquetas.imprimir",
     "pedidos.parados": ("pedidos.ver", "pedidos.operar"),
     "pedidos.sem_pdv": ("pedidos.ver", "pedidos.operar"),
+    "pedidos.os_atrasada": ("pedidos.producao", "pedidos.operar"),
     # (176) A gôndola vazia: quem repõe é quem pode agir.
     "gondolas.ruptura": "gondolas.repor",
     # (173) O vale comprado pelo site: quem confirma o pagamento é quem pode agir.
@@ -206,6 +207,17 @@ def levantar(cur, id_unidade: int) -> list[dict]:
     juntar("pedidos.sem_pdv", ATENCAO, "Pedido confirmado e não lançado no PDV", r.get("sem_pdv"),
            "Lance no PDV e marque aqui — senão a venda não entra no caixa nem no CMV.",
            "ver os pedidos", "/pedidos?situacao=sem_pdv")
+    # 🔑 219 (etapa 4: "OS atrasada — entrega amanhã e nada marcado"): OS aberta, entrega até o fim de amanhã, nenhuma
+    # linha marcada.
+    r = _um(cur, """
+        SELECT count(*) AS n FROM ordens_servico o JOIN pedidos p ON p.id = o.id_pedido
+         WHERE o.id_unidade = %s AND o.situacao = 'ABERTA' AND p.situacao = 'CONFIRMADO'
+           AND (p.para_quando AT TIME ZONE 'America/Sao_Paulo')::date <= %s
+           AND NOT EXISTS (SELECT 1 FROM ordem_servico_itens i WHERE i.id_os = o.id AND i.feito_em IS NOT NULL)""",
+            (id_unidade, relogio.hoje_da_casa() + timedelta(days=1)))
+    juntar("pedidos.os_atrasada", CRITICO, "OS com entrega até amanhã ainda não começada", r.get("n"),
+           "Nada marcado na ordem de serviço e a entrega é hoje ou amanhã: confira com a produção.",
+           "ver a produção", "/pedidos/producao?situacao=abertas")
 
     # 🔑 (176) A RUPTURA DE GÔNDOLA: item do planograma de hoje zerado ou no ponto de reposição.
     from services import gondolas

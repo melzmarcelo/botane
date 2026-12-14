@@ -8,11 +8,11 @@ import { useAviso } from "@/components/aviso-flutuante";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
-import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
+import { Aviso, Campo, Carregando, Cartao, Etiqueta, Modal, Vazio } from "@/components/ui";
 import { dataCurta, hoje, somarDias } from "@/lib/datas";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import {
-  imprimirOs, listarOs, marcarOs, porProduto, qtd, type GrupoProduto, type OrdemServico,
+  definirCapacidade, imprimirOs, listarOs, marcarOs, porProduto, qtd, type GrupoProduto, type OrdemServico,
 } from "@/lib/ordens-servico";
 import { quando } from "@/lib/pedidos";
 import { useSessao } from "@/lib/sessao";
@@ -45,6 +45,7 @@ export default function ProducaoDosPedidos() {
   const [grupos, setGrupos] = useState<GrupoProduto[] | null>(null);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [capacidade, setCapacidade] = useState<GrupoProduto | null>(null);
   const ultimo = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -149,8 +150,19 @@ export default function ProducaoDosPedidos() {
                       <div className="min-w-[10rem] flex-1">
                         <p className={`font-semibold ${tudo ? "text-suave line-through" : ""}`}>{g.nome}</p>
                         <p className="text-[12.5px] text-suave">{g.setor} · {g.linhas.length} OS
-                          {!tudo && g.pendente !== g.total ? ` · falta ${qtd(g.pendente)}` : ""}</p>
+                          {!tudo && g.pendente !== g.total ? ` · falta ${qtd(g.pendente)}` : ""}
+                          {g.capacidade ? ` · até ${qtd(g.capacidade)} por dia` : ""}</p>
+                        {(g.excessos ?? []).length > 0 && (
+                          <p className="text-[12.5px] font-semibold text-erro" data-excesso>
+                            Passa da capacidade: {(g.excessos ?? []).map((x) => `${diaDaSemana(x.dia)} ${dataCurta(x.dia)} (${qtd(x.total)})`).join(", ")}
+                          </p>
+                        )}
                       </div>
+                      {/* 🔑 219: a capacidade é da loja — só com a vista de uma loja, e do produto do cadastro. */}
+                      {podeMarcar && daqui && g.id_produto && g.capacidade !== undefined && (
+                        <button type="button" className="btn btn-terciario btn-pequeno" data-acao="capacidade"
+                                onClick={() => setCapacidade(g)}>{g.capacidade ? "Capacidade" : "Definir capacidade"}</button>
+                      )}
                     </div>
                     <ul className="mt-2 flex flex-col gap-1 pl-8 text-[13px]">
                       {g.linhas.map((l) => (
@@ -210,6 +222,40 @@ export default function ProducaoDosPedidos() {
           ))}
         </div>
       )}
+      {capacidade && <JanelaCapacidade g={capacidade} aoFechar={() => setCapacidade(null)}
+                                       aoFeito={(m) => { setCapacidade(null); aviso.sucesso(m); void carregar(); }} />}
     </div>
+  );
+}
+
+/** 219 (etapa 4: "aviso quando a soma de um produto passa do que o setor dá conta"). Vazio tira o limite. */
+function JanelaCapacidade({ g, aoFechar, aoFeito }: { g: GrupoProduto; aoFechar: () => void; aoFeito: (m: string) => void }) {
+  const [valor, setValor] = useState(g.capacidade ? String(g.capacidade).replace(".", ",") : "");
+  const [erro, setErro] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  async function salvar() {
+    const n = valor.trim() ? Number(valor.replace(/\./g, "").replace(",", ".")) : null;
+    if (n !== null && (!Number.isFinite(n) || n < 0)) return setErro("Informe um número (ou deixe em branco para tirar o limite).");
+    setSalvando(true);
+    try {
+      aoFeito((await definirCapacidade(g.id_produto!, n || null)).message);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível salvar");
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal titulo={`Capacidade — ${g.nome}`} aoFechar={aoFechar} largura="440px"
+           descricao="Quanto a casa dá conta de produzir deste produto por dia, somando todos os pedidos. Passou, o pedido e esta tela avisam."
+           rodape={<div className="flex justify-end gap-2">
+             <button className="btn btn-secundario" onClick={aoFechar}>Voltar</button>
+             <button className="btn btn-primario" id="capacidade-salvar" disabled={salvando} onClick={() => void salvar()}>Salvar</button>
+           </div>}>
+      <Campo rotulo="Por dia" opcional dica="Em branco: sem limite.">
+        <input className="campo mono" id="capacidade-valor" inputMode="decimal" autoFocus value={valor}
+               onChange={(e) => setValor(e.target.value)} />
+      </Campo>
+      {erro && <div className="mt-3"><Aviso tipo="erro">{erro}</Aviso></div>}
+    </Modal>
   );
 }

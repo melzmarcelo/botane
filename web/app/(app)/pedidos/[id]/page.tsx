@@ -9,11 +9,12 @@ import { Aviso, Carregando, Cartao, Etiqueta } from "@/components/ui";
 import Voltar from "@/components/voltar";
 import {
   COR, FASE, ORIGEM, ROTULO, abrirComprovante, type Titulo, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
+  voltou,
 } from "@/lib/pedidos";
 import { gerarOs, imprimirOs } from "@/lib/ordens-servico";
 import { useSessao } from "@/lib/sessao";
 
-import { JanelaDeCupom, JanelaDeEntrega, JanelaDeLiberar, JanelaDeMotivo, JanelaDePagamento, JanelaDeRecebimento } from "./janelas";
+import { JanelaDeCupom, JanelaDeEntrega, JanelaDeLiberar, JanelaDeMotivo, JanelaDePagamento, JanelaDeRecebimento, JanelaDeSaida } from "./janelas";
 import TrocarProdutos from "./troca";
 
 /**
@@ -32,7 +33,7 @@ export default function DetalheDoPedido() {
   const [recebendo, setRecebendo] = useState<Titulo | null>(null);
   const [p, setP] = useState<PedidoCompleto | null>(null);
   const [erro, setErro] = useState("");
-  const [janela, setJanela] = useState<"" | "troca" | "recusar" | "cancelar" | "cupom" | "pago" | "entregar" | "liberar">("");
+  const [janela, setJanela] = useState<"" | "troca" | "recusar" | "cancelar" | "cupom" | "pago" | "entregar" | "liberar" | "saiu">("");
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(() => {
@@ -87,6 +88,16 @@ export default function DetalheDoPedido() {
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-secundario" onClick={() => void imprimir(p.id).catch(
             (e) => aviso.erro(e instanceof Error ? e.message : "Falha ao imprimir"))}>PDF</button>
+          {/* 🔑 219: repetir o pedido (o recorrente da empresa) — abre o Novo pedido preenchido. */}
+          {pode("pedidos.orcamentos") && p.modo !== "MESA" && (
+            <Link className="btn btn-secundario" id="pedido-repetir" href={`/pedidos/novo?repetir=${p.id}`}>Repetir pedido</Link>
+          )}
+          {podeOperar && p.situacao === "CONFIRMADO" && p.modo === "ENTREGA" && p.fase !== "AGUARDANDO_PAGAMENTO" && (
+            p.saiu_em
+              ? <button className="btn btn-secundario" id="pedido-voltou" disabled={ocupado}
+                        onClick={() => void agir(() => voltou(p.id))}>Desfazer saída</button>
+              : <button className="btn btn-secundario" id="pedido-saiu" onClick={() => setJanela("saiu")}>Saiu para entrega</button>
+          )}
           {podeOperar && p.situacao === "NOVO" && (
             <>
               <button className="btn btn-secundario" onClick={() => setJanela("recusar")}>Recusar</button>
@@ -115,6 +126,15 @@ export default function DetalheDoPedido() {
       </div>
 
       {p.motivo && <Aviso tipo="info">Motivo: {p.motivo}</Aviso>}
+      {p.saiu_em && p.situacao === "CONFIRMADO" && (
+        <Aviso tipo="ok"><span id="pedido-saida">Saiu para entrega em {quando(p.saiu_em)}{p.entregador ? ` com ${p.entregador}` : ""}
+          {p.saiu_por_nome ? ` (marcado por ${p.saiu_por_nome})` : ""}.</span></Aviso>
+      )}
+      {(p.capacidade ?? []).length > 0 && (
+        <Aviso tipo="erro"><span id="pedido-capacidade">Passa da capacidade do dia:{" "}
+          {(p.capacidade ?? []).map((x) => `${x.nome} — ${x.total.toLocaleString("pt-BR")} para ${x.capacidade.toLocaleString("pt-BR")} por dia em ${x.dia.split("-").reverse().join("/")} (${x.pedidos} pedido(s))`).join("; ")}.
+          {" "}Combine com a produção ou mude o dia.</span></Aviso>
+      )}
       {p.forma_pagamento === "PIX" && p.situacao === "NOVO" && (
         <Aviso tipo={p.comprovante_url ? "ok" : "info"}>
           {p.comprovante_url
@@ -294,6 +314,8 @@ export default function DetalheDoPedido() {
                                                  aoFeito={(r) => { setP(r); setJanela(""); }} />}
       {janela === "liberar" && <JanelaDeLiberar pedido={p} aoFechar={() => setJanela("")}
                                                 aoFeito={(r) => { setP(r); setJanela(""); }} />}
+      {janela === "saiu" && <JanelaDeSaida pedido={p} aoFechar={() => setJanela("")}
+                                           aoFeito={(r) => { setP(r); setJanela(""); }} />}
       {janela === "pago" && <JanelaDePagamento pedido={p} aoFechar={() => setJanela("")} aoFeito={(r) => { setP(r); setJanela(""); }} />}
     </div>
   );

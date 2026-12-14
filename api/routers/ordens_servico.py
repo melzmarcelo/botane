@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 import auditoria
 from database import get_cursor
-from models.ordens_servico import Marcacao, OsAlterada
+from models.ordens_servico import Capacidade, Marcacao, OsAlterada
 from routers.reservas import _unidade
 from seguranca import Contexto, lojas_da_consulta, requer_permissao
 from services import ordens_servico as servico
@@ -36,6 +36,23 @@ def por_produto(de: date | None = None, ate: date | None = None, id_setor: int |
     with get_cursor() as cur:
         _unidade(cur, ctx)
         return servico.por_produto(cur, lojas_da_consulta(cur, ctx, lojas), de, ate, id_setor)
+
+
+@router.get("/capacidade")
+def capacidades(ctx: Contexto = Depends(_VER)) -> list[dict]:
+    """219: a capacidade por dia de cada produto, na loja do seletor."""
+    with get_cursor() as cur:
+        return servico.capacidades(cur, _unidade(cur, ctx))
+
+
+@router.put("/capacidade")
+def definir_capacidade(body: Capacidade, ctx: Contexto = Depends(_MARCAR)) -> dict:
+    with get_cursor() as cur:
+        u = _unidade(cur, ctx)
+        r = servico.definir_capacidade(cur, u, ctx.id_usuario, body.id_produto, body.quantidade)
+        auditoria.registrar(cur, ctx.id_usuario, "capacidade_producao", body.id_produto, "definir",
+                            depois={"quantidade": body.quantidade}, id_unidade=u)
+        return r
 
 
 def _loja_da_os(cur, ctx: Contexto, id_os: int) -> int:
