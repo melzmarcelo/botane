@@ -54,6 +54,26 @@ ok = 0
 falhas: list[str] = []
 
 
+from contextlib import contextmanager  # noqa: E402
+
+
+@contextmanager
+def cozinha_sem_conector():
+    """🔑 213 (14/12/2026): todo papel tem o conector. Para conferir a porta fechada, tira-se da Cozinha por um
+    instante — e devolve, mesmo se a checagem estourar."""
+    with get_cursor() as cur:
+        cur.execute("""DELETE FROM papel_permissoes WHERE chave = 'integracao.claude'
+                        AND id_papel IN (SELECT id FROM papeis WHERE nome = 'Cozinha') RETURNING id_papel""")
+        tinha = [r["id_papel"] for r in cur.fetchall()]
+    try:
+        yield
+    finally:
+        with get_cursor() as cur:
+            for idp in tinha:
+                cur.execute("INSERT INTO papel_permissoes (id_papel, chave) VALUES (%s, 'integracao.claude') "
+                            "ON CONFLICT DO NOTHING", (idp,))
+
+
 def checar(nome, condicao, extra=""):
     global ok
     if condicao:
@@ -205,8 +225,9 @@ garantir_cozinha(_chamar, admin)
 # ⚠️ (08/12/2026) Em todas as páginas: com 4 mil usuários na base de testes ele saía da primeira.
 id_cozinha_conector = achar_usuario(_chamar, admin, "smoke.cozinha@botane.com.br")["id"]
 criadas: list[int] = []
-st, cab, pagina = enviar_formulario(url_autorizar(client_id, desafio),
-                                    "smoke.cozinha@botane.com.br", "smoke12345")
+with cozinha_sem_conector():
+    st, cab, pagina = enviar_formulario(url_autorizar(client_id, desafio),
+                                        "smoke.cozinha@botane.com.br", "smoke12345")
 checar("quem não tem integracao.claude não conecta",
        st == 200 and "não tem permissão" in pagina, st)
 st, cab, _ = enviar_formulario(url_autorizar(client_id, desafio), ADMIN[0], ADMIN[1], "negar")
@@ -342,8 +363,9 @@ st, _, ke = pedir("POST", "/usuarios/1/tokens",
 checar("o admin gera chave que altera", st == 201 and ke.get("somente_leitura") is False, st)
 criadas.append(ke.get("id"))
 escrita = ke["token"]
-st, _, r = pedir("POST", f"/usuarios/{id_cozinha_conector}/tokens",
-                 {"nome": "sem permissão", "somente_leitura": False}, token=admin)
+with cozinha_sem_conector():
+    st, _, r = pedir("POST", f"/usuarios/{id_cozinha_conector}/tokens",
+                     {"nome": "sem permissão", "somente_leitura": False}, token=admin)
 checar("mas não para quem não pode conectar o Claude (400)", st == 400, (st, r))
 
 st, _, r = rpc(escrita, "tools/list")
@@ -1425,6 +1447,59 @@ st, _, _ = pedir("DELETE", f"/auth/me/tokens/{viva['id']}", token=admin)
 checar("desconectar pelo Perfil responde 200", st == 200, st)
 st, _, _ = rpc(tk2["access_token"], "ping")
 checar("e a conexão para na hora", st == 401, st)
+
+print("\n11. todos os papéis conectam — cada um com as suas permissões, e o inativo para na hora (213)")
+with get_cursor() as cur:
+    cur.execute("""SELECT count(*) AS n FROM papeis p WHERE NOT EXISTS (SELECT 1 FROM papel_permissoes pp
+                     WHERE pp.id_papel = p.id AND pp.chave = 'integracao.claude')""")
+    sem = cur.fetchone()["n"]
+checar("todo papel tem o conector (Conectar o Claude)", sem == 0, sem)
+st, _, novo_papel = pedir("POST", "/papeis", {"nome": f"Papel conector {secrets.token_hex(3)}",
+                                              "permissoes": []}, token=admin)
+with get_cursor() as cur:
+    cur.execute("SELECT chave FROM papel_permissoes WHERE id_papel = %s", (novo_papel.get("id"),))
+    chaves_novo = [r["chave"] for r in cur.fetchall()]
+    cur.execute("DELETE FROM papeis WHERE id = %s", (novo_papel.get("id"),))
+checar("papel novo já nasce com o conector", st == 201 and chaves_novo == ["integracao.claude"], (st, chaves_novo))
+garantir_cozinha(_chamar, admin)
+# A senha posta pelo admin pede troca no 1º acesso; a página do conector manda trocar antes. Aqui não é o que se testa.
+with get_cursor() as cur:
+    cur.execute("UPDATE usuarios SET trocar_senha = false WHERE id = %s", (id_cozinha_conector,))
+verificador, desafio = pkce()
+st_form, cab, pagina_coz = enviar_formulario(url_autorizar(client_id, desafio), "smoke.cozinha@botane.com.br",
+                                             "smoke12345", escrita=True)
+volta = parametros_da_volta(cab) if "Location" in cab else {}
+st, _, tkc = pedir("POST", "/oauth/token", form={
+    "grant_type": "authorization_code", "code": volta.get("code"), "redirect_uri": VOLTA,
+    "client_id": client_id, "code_verifier": verificador})
+chave_coz = tkc.get("access_token")
+checar("a Cozinha conecta o Claude", st == 200 and chave_coz,
+       (st, tkc, st_form, re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", pagina_coz or ""))[:400]))
+st, _, r = rpc(chave_coz, "tools/call", {"name": "contas_a_pagar", "arguments": {}})
+txt = json.dumps(r, ensure_ascii=False)
+checar("mas só com as permissões dela: contas a pagar (financeiro) é recusado",
+       st == 200 and (r.get("result") or {}).get("isError") is True
+       and ("403" in txt or "permiss" in txt.lower()),
+       txt[:300])
+st, _, r = rpc(chave_coz, "tools/call", {"name": "quem_sou", "arguments": {}})
+checar("e o que ela pode, funciona (quem_sou)", st == 200 and (r.get("result") or {}).get("isError") is False,
+       str(r)[:300])
+try:
+    with get_cursor() as cur:
+        cur.execute("UPDATE usuarios SET ativo = false WHERE id = %s", (id_cozinha_conector,))
+    st, _, r = rpc(chave_coz, "tools/call", {"name": "quem_sou", "arguments": {}})
+    checar("desativado o usuário, a chave já viva para na PRÓXIMA chamada", st == 403, (st, r))
+    st, _, r = pedir("POST", "/oauth/token", form={
+        "grant_type": "refresh_token", "refresh_token": tkc.get("refresh_token"), "client_id": client_id})
+    checar("e a renovação é recusada", st == 400 and r.get("error") == "invalid_grant", (st, r))
+finally:
+    with get_cursor() as cur:
+        cur.execute("UPDATE usuarios SET ativo = true WHERE id = %s", (id_cozinha_conector,))
+st, _, r = rpc(chave_coz, "ping")
+checar("reativado, volta a responder", st == 200 and "result" in r, (st, r))
+with get_cursor() as cur:
+    cur.execute("UPDATE tokens_api SET revogado_em = now() WHERE id_usuario = %s AND revogado_em IS NULL",
+                (id_cozinha_conector,))
 
 print(f"\n{ok} passaram, {len(falhas)} falharam")
 if falhas:

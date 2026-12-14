@@ -1308,3 +1308,15 @@ uma tela popup para selecionar quem vai receber. ai na tela principal so aparece
   ele quiser). Adicional `interno` (da casa: palha da cesta) não aparece em nenhum dos dois.
 - Cobertura: `smoke_assistente_equipe` seção 5 (linha, detalhe, interno, corte) e `smoke_pedidos` seção 8 (pedido pelo
   site → e-mail detalhado na fila).
+
+## Conector do Claude em TODOS os papéis (migração 213, 14/12/2026, 1.3.108)
+🔑 Pedido do dono: *"permitir nos papéis do sistema que todos tenham acesso ao conector MCP, mas cada um com suas
+permissões, e validando se o usuário continua ativo em cada interação"*.
+- 213: `integracao.claude` em todo papel existente (descrição sem o "só leitura", que já não valia); `POST /papeis`
+  acrescenta a chave a todo papel novo. Quem não deve ter, o dono desmarca no papel.
+- "Cada um com suas permissões" e "ativo a cada interação" JÁ eram assim: `POST /mcp` e cada ferramenta (uma chamada
+  interna à API com a chave da pessoa) passam por `contexto_da_credencial` → `carregar_contexto`, que relê usuário
+  (ativo), papéis e lojas a cada chamada. O buraco era a RENOVAÇÃO: `oauth.renovar` agora exige `usuarios.ativo`.
+- ⚠️ Testes que conferem "sem o conector" tiram a chave da Cozinha por um instante (`cozinha_sem_conector` no
+  `smoke_conector_claude`); a seção 11 cobre papel novo, Cozinha conectando, recusa no que ela não pode, desativar
+  (403 na próxima chamada e renovação recusada) e reativar.

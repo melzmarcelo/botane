@@ -48,8 +48,8 @@ export default function EsqueciSenha() {
               O link vale por 30 minutos e só pode ser usado uma vez. Se nada chegar, fale com
               quem administra o sistema — dá para gerar o link por lá.
             </p>
-            <a className="btn btn-secundario text-center no-underline" href="/login">
-              Voltar para a entrada
+            <a className="link-voltar self-start" href="/login">
+              Volta para a entrada
             </a>
           </div>
         ) : (

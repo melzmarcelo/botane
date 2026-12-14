@@ -76,7 +76,9 @@ def criar(body: PapelCreate, request: Request,
             (body.nome.strip(), body.descricao, body.tela_simples),
         )
         novo = cur.fetchone()["id"]
-        for chave in body.permissoes:
+        # 🔑 213 (14/12/2026, dono): todo papel nasce com o conector do Claude — cada um usa com as próprias
+        # permissões. Quem não quiser, desmarca no papel depois.
+        for chave in dict.fromkeys([*body.permissoes, "integracao.claude"]):
             cur.execute(
                 "INSERT INTO papel_permissoes (id_papel, chave) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                 (novo, chave),

@@ -292,6 +292,9 @@ def renovar(c: dict, renovacao: str | None) -> dict:
                       refresh_expira_em = now() + make_interval(days => %s)
                 WHERE refresh_hash = %s AND id_cliente_oauth = %s
                   AND revogado_em IS NULL AND refresh_expira_em > now()
+                  -- 🔑 213 (14/12/2026): quem foi desativado não renova. A chave em
+                  -- uso já era barrada a cada chamada; isto fecha a porta da renovação também.
+                  AND EXISTS (SELECT 1 FROM usuarios u WHERE u.id = tokens_api.id_usuario AND u.ativo)
             RETURNING id, somente_leitura""",
             (chave_hash, prefixo, CHAVE_MINUTOS, hash_refresh(nova), RENOVACAO_DIAS,
              hash_refresh(renovacao), c["id"]),

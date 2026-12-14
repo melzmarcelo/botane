@@ -69,7 +69,7 @@ export default function BemPeloCodigo() {
           <b>{r.contagem.lidos}</b> de <b>{r.contagem.esperados}</b> lidos · <b>{r.contagem.faltam}</b> faltam
         </p>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/patrimonio/conferencias/${idc}`} className="btn btn-primario">Voltar à conferência</Link>
+          <Link href={`/patrimonio/conferencias/${idc}`} className="link-voltar">Volta para a conferência</Link>
           <Link href={`/patrimonio/${idBem}`} className="btn btn-secundario">Abrir a ficha do bem</Link>
         </div>
         <p className="text-[13px] text-suave">Pode ler a próxima plaqueta com a câmera.</p>

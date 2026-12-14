@@ -10,12 +10,12 @@
  */
 
 import AtalhosDeData, { hojeIso } from "@/components/atalhos-de-data";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Aviso, Cartao, Carregando } from "@/components/ui";
 import { AnunciosService, porcento, type Relatorio } from "@/lib/anuncios";
 import TextosEmTeste from "./textos-em-teste";
+import Voltar from "@/components/voltar";
 
 const data = (iso: string) => iso.split("-").reverse().join("/");
 
@@ -60,7 +60,7 @@ export default function RelatorioDoAnuncio() {
     <div className="flex flex-col gap-6">
       <header>
         <p className="rotulo nao-imprimir">
-          <Link href="/cardapio-vivo/anuncios" className="link-acao">‹ Anúncios</Link>
+          <Voltar href="/cardapio-vivo/anuncios">Anúncios</Voltar>
         </p>
         <p className="rotulo mt-2">{rel.casa ?? ""} · Cardápio Vivo</p>
         <h1 className="mt-1 text-[26px] font-bold tracking-tight">Relatório do anúncio — {a.nome}</h1>

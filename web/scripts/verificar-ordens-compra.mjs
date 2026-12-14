@@ -470,6 +470,31 @@ try {
   await p.waitForFunction(() => !document.querySelector("#ordem-lista-gerar")?.disabled, { timeout: 10000 }).catch(() => {});
   checar("completar a quantidade destrava o Gerar",
     await p.$eval("#ordem-lista-gerar", (b) => !b.disabled).catch(() => false));
+  // 🔑 14/12/2026, pedido do dono: incluir um item direto na conferência, sem reescrever a lista.
+  await clicar(p, "#ordem-lista-incluir");
+  await p.waitForFunction(() => document.querySelectorAll("[data-ordem-lista-linha]").length === 4,
+    { timeout: 10000 }).catch(() => {});
+  const incluida = await p.evaluate(() => {
+    const li = [...document.querySelectorAll("[data-ordem-lista-linha]")][3];
+    return { texto: li?.innerText ?? "", mao: !!li?.querySelector("[data-incluido-a-mao]") };
+  });
+  checar("+ Incluir um item abre uma linha em branco, marcada como incluída à mão",
+    incluida.mao && /Falta o item/.test(incluida.texto), incluida);
+  checar("e o Gerar trava até completar", await p.$eval("#ordem-lista-gerar", (b) => b.disabled).catch(() => false));
+  await p.evaluate(() => [...document.querySelectorAll("[data-ordem-lista-linha]")][3]
+    ?.querySelector("input")?.focus());
+  await p.keyboard.type(`Oleo ordem ${MARCA}`);
+  await p.waitForFunction((t) => [...document.querySelectorAll('[role="option"]')].some((o) => o.textContent.includes(t)),
+    { timeout: 30000 }, `Oleo ordem ${MARCA}`).catch(() => {});
+  await p.evaluate((t) => [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.includes(t))?.click(),
+    `Oleo ordem ${MARCA}`);
+  await p.evaluate(() => [...document.querySelectorAll("[data-ordem-lista-linha]")][3]
+    ?.querySelector('input[aria-label="Quantidade"]')?.focus());
+  await p.keyboard.type("2");
+  await p.waitForFunction(() => !document.querySelector("#ordem-lista-gerar")?.disabled, { timeout: 10000 }).catch(() => {});
+  checar("escolhido o produto e a quantidade, a linha incluída entra e o Gerar destrava",
+    await p.$eval("#ordem-lista-gerar", (b) => !b.disabled).catch(() => false)
+      && /No cadastro/.test(await p.evaluate(() => [...document.querySelectorAll("[data-ordem-lista-linha]")][3]?.innerText ?? "")));
   await clicar(p, "#ordem-lista-gerar");
   await p.waitForSelector("#ordem-lista-vazia", { timeout: 20000 }).catch(() => {});
   checar("gerar limpa a lista e a conferência", await p.evaluate(() =>

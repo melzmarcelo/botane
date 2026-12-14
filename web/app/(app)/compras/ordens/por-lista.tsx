@@ -86,6 +86,15 @@ function daLeitura(l: LinhaLida): Linha {
   };
 }
 
+/** 🔑 (14/12/2026, pedido do dono: "add algum item direto nesta lista") A linha incluída à mão, sem passar pelo texto. */
+function linhaEmBranco(gerais: string[]): Linha {
+  return {
+    chave: proximaChave++, original: "", termo: "", situacao: "CONFIRA", produto: null, livre: "",
+    quantidade: "", um: gerais.includes("UN") ? "UN" : gerais[0] ?? "", unidades: [], avisoUnidade: null,
+    observacao: "", urgencia: "SEMANA", alternativas: [], aprendido: false, origem: "regra", ensinou: false,
+  };
+}
+
 /**
  * 🔑 (11/12/2026, pedido do dono: "no padrão da ordem de compra, permitir o lançamento Por lista nas solicitações")
  * O MESMO componente serve à solicitação entre lojas: muda de onde vêm os produtos, como se lê, a unidade e onde se
@@ -162,6 +171,13 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
     } finally {
       setLendo(false);
     }
+  }
+
+  // 🔑 (14/12/2026, dono) Incluir um item direto na conferência, sem reescrever a lista. Sem lista conferida, começa uma
+  // conferência só com ele (e o texto, se houver, não é dado como "mudou depois da conferência").
+  function incluirItem() {
+    setLinhas((ls) => [...(ls ?? []), linhaEmBranco(gerais)]);
+    if (linhas === null) setConferido(texto);
   }
 
   const mexer = (chave: number, mudanca: Partial<Linha>) =>
@@ -347,6 +363,11 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
                  id="ordem-lista-vazia">
               Escreva a lista e clique em <strong className="text-tinta">Conferir</strong>. Cada linha aparece
               aqui com o produto do cadastro, a quantidade e a observação, para você revisar antes de gerar.
+              <div className="mt-4">
+                <button type="button" className="btn btn-secundario" id="ordem-lista-incluir-vazia" onClick={incluirItem}>
+                  + Incluir um item
+                </button>
+              </div>
             </div>
           ) : linhas.length === 0 ? (
             <div className="rounded-xl border border-dashed border-linha2/60 px-6 py-8 text-center text-suave">
@@ -362,6 +383,11 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
                                     remover={() => setLinhas((ls) => ls && ls.filter((x) => x.chave !== l.chave))} />
               ))}
             </ol>
+          )}
+          {linhas !== null && (
+            <button type="button" className="btn btn-secundario self-start" id="ordem-lista-incluir" onClick={incluirItem}>
+              + Incluir um item
+            </button>
           )}
 
           {n > 0 && (
@@ -420,9 +446,11 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
           <Selo l={l} />
-          <span className="min-w-0 truncate font-mono text-[12px] text-suave" title={l.original}>
-            você escreveu: {l.original}
-          </span>
+          {l.original ? (
+            <span className="min-w-0 truncate font-mono text-[12px] text-suave" title={l.original}>
+              você escreveu: {l.original}
+            </span>
+          ) : <span className="text-[12px] text-suave" data-incluido-a-mao="1">incluído à mão</span>}
           {l.aprendido && <span className="text-[12px] text-erva">pelo seu jeito de escrever</span>}
           {l.origem === "ia" && <span className="text-[12px] text-alerta">sugerido pela IA</span>}
         </div>

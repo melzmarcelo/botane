@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
 import { plural } from "@/lib/numeros";
 import { verCliente, type ClienteDetalhe, type VisitaDoApp } from "@/lib/reservas";
+import Voltar from "@/components/voltar";
 
 /**
  * A ficha de UM cliente do Portal: o cadastro, as reservas, os pedidos e o HISTÓRICO DE ACESSOS ao app.
@@ -82,7 +82,7 @@ export default function FichaDoCliente() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <Link href="/reservas/clientes" className="link-acao text-[13px]">‹ Clientes</Link>
+        <Voltar href="/reservas/clientes" className="self-start">Clientes</Voltar>
         <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[30px]" id="ficha-nome">{c.nome}</h1>
         <p className="mt-1 text-suave">
           <span className="mono">{telefone(c.telefone)}</span>

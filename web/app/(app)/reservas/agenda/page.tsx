@@ -163,13 +163,14 @@ export default function AgendaDoDia() {
           {/* 🔑 A volta ao calendário cai no MÊS deste dia, não no de hoje. */}
           <button
             type="button"
-            className="link-acao mb-1 text-[13px]"
+            className="link-voltar mb-2"
+            id="agenda-volta-calendario"
             onClick={() => {
               setMes(dia.slice(0, 7));
               setVisao("mes");
             }}
           >
-            ‹ calendário
+            Volta para o calendário
           </button>
           <h1 className="titulo">{nomeDoDia}</h1>
           <ExplicaTela>

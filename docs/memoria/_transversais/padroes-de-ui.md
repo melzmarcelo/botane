@@ -1072,3 +1072,10 @@ escolher datas"*, e (confirmado) **também nas telas** com filtro de data/perío
   (apagar medição do Cardápio Vivo, importar notas do Omie, revisar cancelados do PDV) e os painéis que já têm o
   seletor próprio Dia/Semana/Mês/Período com setas (vendas/painel, vendas/motivos, estoque/painel).
 - O painel do financeiro perdeu o botão "Este mês" (virou o "No mês"); "Mês passado" ficou.
+
+- 🔑 **(14/12/2026, 1.3.108) Voltar verde em TODO o sistema** (pedido do dono). Convertidos os que sobravam: relatório
+  do anúncio e ficha do cliente das reservas (`<Voltar>`), "Volta para o calendário" na agenda, "Volta para a
+  conferência" na leitura da plaqueta, "Volta para a contagem", "Volta para a entrada" (esqueci a senha) e "Volta para
+  a escolha do tipo" (novo catálogo) — `link-voltar`. ⚠️ FICAM de fora, de propósito: o "Voltar" das janelas de
+  confirmação (quer dizer "não fazer", ao lado do botão da ação), "Voltar à lista"/"Voltar ao padrão" (são AÇÕES) e as
+  setas ‹ › de data e de página.

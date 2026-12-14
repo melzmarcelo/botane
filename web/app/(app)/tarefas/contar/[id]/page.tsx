@@ -99,8 +99,8 @@ export default function PaginaContarProdutos() {
     return (
       <TelaTarefa titulo="Contar" voltar="/tarefas/contar">
         <Pronto mensagem={feito}>
-          <button type="button" className="btn btn-secundario min-h-[52px]" onClick={() => setFeito("")}>
-            Voltar para a contagem
+          <button type="button" className="link-voltar min-h-[52px] self-start" onClick={() => setFeito("")}>
+            Volta para a contagem
           </button>
         </Pronto>
       </TelaTarefa>

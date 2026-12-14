@@ -55,7 +55,7 @@ export default function NovoCatalogo({ origens, aoFechar }: { origens: string[];
       largura="620px"
       rodape={origem ? (
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn btn-secundario" onClick={() => setOrigem(null)}>← Voltar</button>
+          <button type="button" className="link-voltar mr-auto" onClick={() => setOrigem(null)}>Volta para a escolha do tipo</button>
           <button type="submit" form="form-novo-catalogo" className="btn btn-primario" aria-busy={criando}
                   disabled={criando || nome.trim().length < 2}>
             {criando ? "Criando…" : "Criar e abrir"}

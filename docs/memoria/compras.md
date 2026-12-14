@@ -929,3 +929,11 @@ Ver `estoque.md` ("Solicitação POR ITEM"). A loja que atende manda itens solic
   `routers/exportacoes.py` não os recebia — a janela mandava e a rota descartava (`smoke_exportacao_filtros`). E
   `POST /solicitados` não devolvia a `chave`: o conector a gera e, sem saber qual foi, não conseguia repetir a
   tentativa sem duplicar o pedido (`smoke_mcp_remessas`). Os dois corrigidos.
+
+## "+ Incluir um item" na conferência da lista (14/12/2026, 1.3.108)
+🔑 Pedido do dono: *"na ordem de compra e solicitação, na lista, eu só consigo gerar ordem de compra após conferir, eu
+gostaria de ter a opção de add algum item direto nesta lista"*. `por-lista.tsx` (serve às duas): botão
+`#ordem-lista-incluir` embaixo das linhas e `#ordem-lista-incluir-vazia` no quadro vazio — `linhaEmBranco` (situação
+CONFIRA, sem produto, "incluído à mão" no lugar de "você escreveu"), que trava o Gerar até ter produto e quantidade.
+Sem lista conferida, começa a conferência só com ela (`conferido = texto`, para não acusar "o texto mudou").
+Não ensina apelido (sem termo). Cobertura: `verificar-ordens-compra.mjs` seção 11.
