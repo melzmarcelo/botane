@@ -1,0 +1,156 @@
+/**
+ * Orçamentos e o pedido digitado pela casa — camada de service (215, pedido do dono de 14/12/2026).
+ *
+ * Regra em `api/services/orcamentos.py` e `api/services/pedidos_casa.py`; decisões em `docs/pedidos-os-estudo.md`.
+ */
+import { api } from "@/lib/api";
+import type { PedidoCompleto } from "@/lib/pedidos";
+
+export type Condicao = "TUDO_NO_PEDIDO" | "SINAL" | "NA_ENTREGA" | "FATURADO";
+export type Meio = "PIX" | "CARTAO" | "DINHEIRO" | "TRANSFERENCIA" | "LINK" | "BOLETO";
+export type Canal = "WHATSAPP" | "TELEFONE" | "EMAIL" | "BALCAO" | "OUTRO";
+export type SituacaoOrc = "RASCUNHO" | "ENVIADO" | "AJUSTE" | "APROVADO" | "RECUSADO" | "VENCIDO";
+
+export const CONDICOES: { v: Condicao; r: string; dica: string }[] = [
+  { v: "TUDO_NO_PEDIDO", r: "Tudo no pedido", dica: "paga tudo para confirmar" },
+  { v: "SINAL", r: "Sinal + restante", dica: "um valor agora, o resto na entrega" },
+  { v: "NA_ENTREGA", r: "Tudo na entrega", dica: "paga ao receber ou retirar" },
+  { v: "FATURADO", r: "Faturado", dica: "empresa: paga no vencimento, depois de receber" },
+];
+export const MEIOS: { v: Meio; r: string }[] = [
+  { v: "PIX", r: "Pix" }, { v: "CARTAO", r: "Cartão" }, { v: "DINHEIRO", r: "Dinheiro" },
+  { v: "TRANSFERENCIA", r: "Transferência" }, { v: "LINK", r: "Link de pagamento" }, { v: "BOLETO", r: "Boleto" },
+];
+export const CANAIS: { v: Canal; r: string }[] = [
+  { v: "WHATSAPP", r: "WhatsApp" }, { v: "TELEFONE", r: "Telefone" }, { v: "EMAIL", r: "E-mail" },
+  { v: "BALCAO", r: "Balcão" }, { v: "OUTRO", r: "Outro" },
+];
+export const COR_ORC: Record<SituacaoOrc, "erva" | "alerta" | "neutro"> = {
+  RASCUNHO: "neutro", ENVIADO: "alerta", AJUSTE: "alerta", APROVADO: "erva", RECUSADO: "neutro", VENCIDO: "neutro",
+};
+
+export type ProdutoParaEscolher = { id: number; codigo: string | null; nome: string; tipo: string; preco: number | null; setor: string | null };
+
+/** O item como a tela o edita. Sem `id_produto` = item LIVRE (nome e preço digitados). */
+export type ItemEditado = {
+  id_produto: number | null;
+  nome: string;
+  quantidade: number;
+  /** null = o preço vigente da loja (do servidor). */
+  preco_unitario: number | null;
+  /** O preço do cadastro, só para a tela mostrar e somar a prévia. */
+  preco_cadastro?: number | null;
+  observacao: string;
+};
+
+export type Valores = {
+  itens: ItemEditado[];
+  taxa_entrega: number;
+  desconto: number;
+  condicao_pagamento: Condicao;
+  sinal_valor: number | null;
+  meio_pagamento: Meio | null;
+  faturado_vencimento: string | null;
+  observacao: string;
+};
+
+export type Cliente = {
+  id_cliente?: number | null;
+  nome: string;
+  telefone: string;
+  canal: Canal;
+  modo: "RETIRADA" | "ENTREGA";
+  endereco: string;
+};
+
+export type ItemGravado = {
+  id_produto: number | null; nome: string; quantidade: number; preco_unitario: number; total: number;
+  observacao: string | null; livre: boolean;
+};
+
+export type Versao = {
+  versao: number; nota: string | null; subtotal: number; taxa_entrega: number; desconto: number; total: number;
+  condicao_pagamento: Condicao; condicao_rotulo: string; sinal_valor: number | null; meio_pagamento: Meio | null;
+  faturado_vencimento: string | null; validade: string | null; observacao: string | null;
+  enviada_em: string | null; criado_em: string; itens: ItemGravado[];
+};
+
+export type Orcamento = {
+  id: number; numero: number; id_cliente: number | null; nome: string; telefone: string | null;
+  ocasiao: string | null; canal: Canal; canal_rotulo: string; modo: "RETIRADA" | "ENTREGA"; endereco: string | null;
+  para_quando: string | null; situacao: SituacaoOrc; situacao_rotulo: string; motivo: string | null;
+  versao_atual: number; atual: Versao; versoes: Versao[];
+  historico: { acao: string; versao: number | null; detalhe: string | null; criado_em: string; quem: string | null }[];
+  pedido: { id: number; numero: number; situacao: string } | null;
+  aprovado_em: string | null; criado_em: string; pode_editar: boolean; edicao_cria_versao: boolean;
+};
+
+export type OrcamentoResumo = {
+  id: number; numero: number; nome: string; telefone: string | null; ocasiao: string | null; canal: Canal;
+  canal_rotulo: string; modo: string; para_quando: string | null; situacao: SituacaoOrc; situacao_rotulo: string;
+  versao_atual: number; id_pedido: number | null; pedido_numero: number | null; total: number;
+  validade: string | null; enviada_em: string | null; atualizado_em: string; sem_resposta_dias: number | null;
+};
+
+/** O que vai para a API: o item com preço do cadastro sem mudança manda `null` (o servidor resolve). */
+export function corpoDosValores(v: Valores) {
+  return {
+    itens: v.itens.map((i) => ({
+      id_produto: i.id_produto, nome: i.nome || null, quantidade: i.quantidade,
+      preco_unitario: i.preco_unitario, observacao: i.observacao || null,
+    })),
+    taxa_entrega: v.taxa_entrega || 0,
+    desconto: v.desconto || 0,
+    condicao_pagamento: v.condicao_pagamento,
+    sinal_valor: v.condicao_pagamento === "SINAL" ? v.sinal_valor : null,
+    meio_pagamento: v.meio_pagamento,
+    faturado_vencimento: v.condicao_pagamento === "FATURADO" ? v.faturado_vencimento : null,
+    observacao: v.observacao || null,
+  };
+}
+
+export const precoDoItem = (i: ItemEditado) => i.preco_unitario ?? i.preco_cadastro ?? 0;
+export const subtotalDe = (itens: ItemEditado[]) =>
+  Math.round(itens.reduce((s, i) => s + i.quantidade * precoDoItem(i) * 100, 0)) / 100;
+
+export const produtos = (busca: string) =>
+  api.get<ProdutoParaEscolher[]>(`/orcamentos/produtos?busca=${encodeURIComponent(busca)}`);
+
+export const listar = (parametros: Record<string, string>, f: { situacao: string; busca: string }) => {
+  const q = new URLSearchParams(parametros);
+  q.set("situacao", f.situacao || "abertos");
+  if (f.busca) q.set("busca", f.busca);
+  return api.listar<OrcamentoResumo>(`/orcamentos?${q}`);
+};
+export const obter = (id: number) => api.get<Orcamento>(`/orcamentos/${id}`);
+
+type Cabecalho = Cliente & { ocasiao: string; para_quando: string | null };
+type VersaoEditada = Valores & { validade: string | null; nota: string };
+const corpoDaVersao = (v: VersaoEditada) => ({ ...corpoDosValores(v), validade: v.validade || null, nota: v.nota || null });
+const corpoDoCabecalho = (c: Cabecalho) => ({
+  id_cliente: c.id_cliente ?? null, nome: c.nome, telefone: c.telefone || null, canal: c.canal, modo: c.modo,
+  endereco: c.modo === "ENTREGA" ? c.endereco || null : null, ocasiao: c.ocasiao || null,
+  para_quando: c.para_quando || null,
+});
+
+export const criar = (chave: string, c: Cabecalho, v: VersaoEditada) =>
+  api.post<Orcamento>("/orcamentos", { chave, ...corpoDoCabecalho(c), versao: corpoDaVersao(v) });
+export const alterar = (id: number, c: Cabecalho, v: VersaoEditada) =>
+  api.put<Orcamento>(`/orcamentos/${id}`, { ...corpoDoCabecalho(c), versao: corpoDaVersao(v) });
+export const marcarEnviado = (id: number) => api.post<Orcamento>(`/orcamentos/${id}/enviado`);
+export const aprovar = (id: number, observacao: string) =>
+  api.post<Orcamento>(`/orcamentos/${id}/aprovar`, { observacao: observacao || null });
+export const recusar = (id: number, motivo: string) => api.post<Orcamento>(`/orcamentos/${id}/recusar`, { motivo });
+export const reabrir = (id: number) => api.post<Orcamento>(`/orcamentos/${id}/reabrir`);
+/** O PDF da proposta como ARQUIVO com nome (no celular, pela folha de compartilhar — para mandar no WhatsApp). */
+export const pdf = (id: number, versao?: number) =>
+  api.baixar(`/orcamentos/${id}/pdf${versao ? `?versao=${versao}` : ""}`, { compartilhar: true });
+
+/** 🔑 O pedido digitado na tela (nasce CONFIRMADO). */
+export const digitarPedido = (chave: string, c: Cliente & { para_quando: string }, v: Valores) =>
+  api.post<PedidoCompleto & { message: string }>("/pedidos", {
+    chave, ...corpoDoCabecalho({ ...c, ocasiao: "" }), para_quando: c.para_quando, ...corpoDosValores(v),
+  });
+
+export const novaChave = () =>
+  (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);

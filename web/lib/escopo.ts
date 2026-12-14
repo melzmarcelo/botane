@@ -46,6 +46,9 @@ const REGRAS: Record<string, Regra> = {
                           nota: "os números e gráficos podem ser de uma loja só; a lista de participantes é da rede" },
   "/pedidos": { escopo: "escolha", nota: "a lista mostra outra loja ou a rede — escolha logo abaixo" },
   "/pedidos/painel": { escopo: "loja" },
+  // 215: orçamento e pedido digitado são da loja do seletor.
+  "/pedidos/orcamentos": { escopo: "loja" },
+  "/pedidos/novo": { escopo: "loja" },
   // 🔑 1.3.74: as telas de prioridade média. Contas a pagar e a lista do Patrimônio são SÓ PARA VER na outra loja.
   "/vendas/painel": { escopo: "escolha" },
   "/financeiro/painel": { escopo: "escolha" },

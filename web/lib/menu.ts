@@ -477,6 +477,15 @@ export const MENU: GrupoMenu[] = [
         soComReservas: true,
         subgrupo: "Pedidos",
       },
+      {
+        // 🔑 215 (14/12/2026, pedido do dono): a proposta antes do pedido — versões, PDF, aprovado vira pedido.
+        href: "/pedidos/orcamentos",
+        nome: "Orçamentos",
+        icone: "nota",
+        chave: "pedidos.orcamentos",
+        soComReservas: true,
+        subgrupo: "Pedidos",
+      },
     ],
   },
   {

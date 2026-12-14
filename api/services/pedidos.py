@@ -38,6 +38,7 @@ PAGAMENTOS = {"RETIRADA": "Na retirada", "ENTREGA": "Na entrega", "WHATSAPP": "C
               # site); ⚠️ o sistema não vê o Pix: quem confere é a casa.
               "PIX": "Pix pelo app"}
 SITUACOES = ("NOVO", "CONFIRMADO", "ENTREGUE", "RECUSADO", "CANCELADO")
+from services.pedidos_casa import CONDICOES  # noqa: E402  (215: o pedido da casa)
 _CENTAVO = Decimal("0.01")
 
 _PADRAO = {"aceita": False, "retirada": True, "entrega": False, "taxa_entrega": 0.0,
@@ -656,6 +657,7 @@ _LISTA = """
            p.forma_pagamento, p.total, p.situacao, p.motivo, p.alterado, p.lancado_pdv_em,
            p.cupom_pdv, p.id_venda, p.pago_em, p.pago_como, p.entregue_em, p.criado_em,
            p.origem, coalesce(m.nome, p.mesa_nome) AS mesa, s.nome AS salao,
+           p.canal, p.condicao_pagamento, p.sinal_valor, p.id_orcamento,
            c.nome AS catalogo,
            (SELECT count(*) FROM pedido_itens i WHERE i.id_pedido = p.id) AS itens
       FROM pedidos p
@@ -679,8 +681,11 @@ def _linha(r: dict) -> dict:
     return {**r, "total": _num(r["total"]),
             "modo_rotulo": (f"Mesa {r['mesa']}" if r.get("modo") == "MESA" and r.get("mesa")
                             else MODOS[r["modo"]]),
-            "pagamento_rotulo": (PAGAMENTOS[r["forma_pagamento"]] if r.get("forma_pagamento")
-                                 else "No caixa")}
+            # 🔑 215: o pedido da casa tem a CONDIÇÃO combinada no lugar da forma do site.
+            "pagamento_rotulo": (CONDICOES[r["condicao_pagamento"]] if r.get("condicao_pagamento")
+                                 else PAGAMENTOS[r["forma_pagamento"]] if r.get("forma_pagamento")
+                                 else "No caixa"),
+            "sinal_valor": _num(r["sinal_valor"]) if r.get("sinal_valor") is not None else None}
 
 
 def listar(cur, lojas: int | list[int], situacao: str, dia: date | None, busca: str | None,
@@ -716,6 +721,7 @@ def obter(cur, id_unidade: int, id_pedido: int) -> dict:
     cat = cur.fetchone()
     return _linha(p | {"catalogo": cat["nome"] if cat else None}) | {
         "subtotal": _num(p["subtotal"]), "taxa_entrega": _num(p["taxa_entrega"]),
+        "desconto": _num(p.get("desconto") or 0),
         "itens": _itens(cur, id_pedido), "historico": historico,
     }
 

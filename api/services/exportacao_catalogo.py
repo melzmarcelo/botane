@@ -3016,7 +3016,7 @@ SITUACOES_PEDIDO = {"NOVO": "novo", "CONFIRMADO": "confirmado", "ENTREGUE": "ent
                     "RECUSADO": "recusado", "CANCELADO": "cancelado"}
 DETALHES_PEDIDOS = {"pedido": "Pedido a pedido", "produto": "Por produto (o que mais sai)"}
 _MODOS_PEDIDO = {"RETIRADA": "retirada", "ENTREGA": "entrega", "MESA": "na mesa"}
-_ORIGENS_PEDIDO = {"SITE": "site", "CARDAPIO": "cardápio da mesa"}
+_ORIGENS_PEDIDO = {"SITE": "site", "CARDAPIO": "cardápio da mesa", "CASA": "digitado", "ORCAMENTO": "orçamento"}
 
 FILTROS["situacao_reserva"] = {
     "tipo": "multipla", "rotulo": "Situação",
@@ -3128,7 +3128,7 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
         f"""SELECT p.id, p.numero, p.nome, p.telefone, p.modo, p.origem, p.situacao,
                    (p.para_quando AT TIME ZONE %(fuso)s) AS quando,
                    coalesce(m.nome, p.mesa_nome) AS mesa, p.subtotal, p.taxa_entrega,
-                   p.total, p.cupom_pdv, p.lancado_pdv_em, p.motivo,
+                   p.total, p.cupom_pdv, p.lancado_pdv_em, p.motivo, p.condicao_pagamento, p.forma_pagamento,
                    (SELECT count(*) FROM pedido_itens i WHERE i.id_pedido = p.id) AS itens,
                    (SELECT coalesce(un.apelido, un.nome) FROM unidades un WHERE un.id = p.id_unidade) AS loja
               FROM pedidos p
@@ -3145,6 +3145,11 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
                          else _MODOS_PEDIDO.get(d["modo"], d["modo"]))
         d["origem_txt"] = _ORIGENS_PEDIDO.get(d["origem"], d["origem"])
         d["no_pdv"] = "sim" if d["lancado_pdv_em"] else ""
+        # 🔑 215: a condição combinada pela casa, ou a forma escolhida no site.
+        from services.pedidos import PAGAMENTOS
+        from services.pedidos_casa import CONDICOES
+        d["pagamento_txt"] = (CONDICOES.get(d["condicao_pagamento"]) if d["condicao_pagamento"]
+                              else PAGAMENTOS.get(d["forma_pagamento"], "") if d["forma_pagamento"] else "")
         d["fora"] = d["situacao"] in ("RECUSADO", "CANCELADO")
         pedidos.append(d)
     validos = [p for p in pedidos if not p["fora"]]
@@ -3197,14 +3202,15 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
         # ⚠️ Pelo NOME congelado no item, agrupado por produto: o nome do item é o do
         # dia do envio, e o produto renomeado depois não pode virar duas linhas.
         cur.execute(
+            # 🔑 215: o item LIVRE (sem produto, do orçamento) agrupa pelo nome.
             f"""SELECT i.id_produto, pr.codigo, max(i.nome) AS produto,
                        sum(i.quantidade) AS quantidade, sum(i.total) AS total,
                        count(DISTINCT p.id) AS pedidos
                   FROM pedido_itens i
                   JOIN pedidos p ON p.id = i.id_pedido
-                  JOIN produtos pr ON pr.id = i.id_produto
+                  LEFT JOIN produtos pr ON pr.id = i.id_produto
                  WHERE {onde} AND p.situacao NOT IN ('RECUSADO', 'CANCELADO')
-                 GROUP BY i.id_produto, pr.codigo
+                 GROUP BY i.id_produto, pr.codigo, CASE WHEN i.id_produto IS NULL THEN lower(i.nome) END
                  ORDER BY sum(i.total) DESC, max(i.nome)""", params)
         linhas = [dict(r) for r in cur.fetchall()]
         soma_itens = sum((Decimal(str(l["total"] or 0)) for l in linhas), Decimal(0))
@@ -3224,7 +3230,7 @@ def _pedidos(cur, id_unidade: int, f: dict) -> Saida:
         [*([("loja", "Loja")] if rede else []),
          ("numero", "Nº"), ("data", "Data"), ("hora", "Hora"), ("nome", "Cliente"),
          ("telefone", "Telefone"), ("origem_txt", "Origem"), ("modo_txt", "Modo"),
-         ("itens", "Itens"), ("taxa_entrega", "Taxa"), ("total", "Total"),
+         ("itens", "Itens"), ("pagamento_txt", "Pagamento"), ("taxa_entrega", "Taxa"), ("total", "Total"),
          ("situacao_txt", "Situação"), ("no_pdv", "No PDV"), ("cupom_pdv", "Cupom")],
         f"Pedidos do cardápio — {_intervalo(inicio, fim)}", resumo, inicio, fim,
         anexos=anexos)

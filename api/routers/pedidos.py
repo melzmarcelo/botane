@@ -12,15 +12,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 import auditoria
 from database import get_cursor
+from models.orcamentos import PedidoDigitado
 from models.pedidos import Confirmacao, ConfigPedidos, LancadoNoPdv, Motivo, PagamentoFeito
 from routers.reservas import _unidade
 from seguranca import Contexto, lojas_da_consulta, requer_permissao
 from services import pedidos as servico
+from services import pedidos_casa
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
 _VER = requer_permissao("pedidos.ver", "pedidos.operar")
 _OPERAR = requer_permissao("pedidos.operar")
+# 🔑 215: digitar o pedido na tela (e montar orçamentos).
+_DIGITAR = requer_permissao("pedidos.orcamentos")
 # A configuração é do CATÁLOGO: quem edita o catálogo decide se ele aceita pedido.
 _CAT_VER = requer_permissao("catalogos.ver", "catalogos.editar")
 _CAT_EDITAR = requer_permissao("catalogos.editar")
@@ -83,6 +87,19 @@ def listar(situacao: str = "abertos", dia: date | None = None, busca: str | None
         _unidade(cur, ctx)  # ⚠️ a loja do seletor continua tendo de ter o Portal ligado
         return servico.listar(cur, lojas_da_consulta(cur, ctx, lojas), situacao, dia, busca,
                               limite, offset, resposta)
+
+
+@router.post("")
+def digitar(body: PedidoDigitado, ctx: Contexto = Depends(_DIGITAR)) -> dict:
+    """🔑 215 (14/12/2026, pedido do dono): o pedido que a casa digita — WhatsApp, telefone, balcão. Nasce
+    CONFIRMADO, com a condição de pagamento combinada. Idempotente pela chave."""
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        id_pedido = pedidos_casa.digitar(cur, id_unidade, ctx.id_usuario, body.model_dump())
+        p = servico.obter(cur, id_unidade, id_pedido)
+        auditoria.registrar(cur, ctx.id_usuario, "pedido", id_pedido, "digitar",
+                            depois={"numero": p["numero"], "total": p["total"]}, id_unidade=id_unidade)
+        return p | {"message": f"Pedido {p['numero']} salvo."}
 
 
 @router.get("/{id_pedido}")

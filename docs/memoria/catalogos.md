@@ -1254,3 +1254,34 @@ app pelo CEP, com o que veio do CEP travado**.
   `bairros_da_cidade`, `produtos_de_entrega`, `tabela_de_entrega`, `definir_cidade_da_entrega`, `tirar_cidade_da_entrega`,
   `definir_bairros_da_entrega`, `tirar_bairros_da_entrega`; e `atualizar_produto` ganhou `taxa_entrega` e `preco_no_caixa`.
   ⚠️ Teste de "a ferramenta aponta para rota que existe": pelo `app.openapi()`, os routers não aparecem em `app.routes`.
+
+## Orçamentos e pedido digitado pela casa (migração 215, 1.3.111, 14/12/2026)
+
+🔑 Pedido do dono (14/12/2026): melhorar o processo de pedidos (estudo e decisões em `docs/pedidos-os-estudo.md`).
+Esta é a **etapa 1**: orçamentos e o pedido digitado. Pagamento por parcela/contas a receber, OS/cronograma e
+avisos são as etapas 2 a 4.
+
+- **Orçamento** (`orcamentos`, `orcamento_versoes`, `orcamento_itens`, `orcamento_historico`): RASCUNHO → ENVIADO →
+  (ajuste) AJUSTE → ENVIADO … → APROVADO (vira pedido) ou RECUSADO (reabre). **VENCIDO não é gravado**: é o ENVIADO
+  com validade (opcional, decisão 8) passada.
+- 🔑 **Versão enviada não se edita.** `alterar` regrava a versão atual se ainda não foi enviada; se já foi, cria a
+  seguinte (cópia + mudanças, com a nota "o que mudou"). O PDF de cada versão sai sempre igual.
+- 🔑 **Aprovação é apontada pelo usuário** (decisão 9): a versão atual vira o pedido pela MESMA função do pedido
+  digitado (`pedidos_casa.criar_pedido`), com a chave `orcamento-{id}` — aprovar de novo devolve o mesmo pedido.
+  Sem data não aprova; validade ou vencimento do faturado passados também não (edite antes).
+- **Pedido da casa** (`origem` CASA ou ORCAMENTO, `canal`, `condicao_pagamento` TUDO_NO_PEDIDO/SINAL/NA_ENTREGA/
+  FATURADO, `sinal_valor`, `meio_pagamento`, `faturado_vencimento`, `desconto`): nasce **CONFIRMADO** e NÃO manda o
+  WhatsApp "pedido confirmado" (avisos ao cliente são a etapa 4). Sem `forma_pagamento` — a CHECK `ck_pedido_site_completo`
+  dispensa CASA/ORCAMENTO. O rótulo do pagamento na lista é a condição.
+- **Item livre** (decisão 10): `id_produto` nulo em `orcamento_itens` e agora também em `pedido_itens`. O relatório
+  "por produto" passou a `LEFT JOIN produtos` e agrupa o livre pelo nome (sem caixa).
+- Preço: produto sem preço informado → o vigente da loja (do servidor, mesma cascata do cardápio); com preço → o
+  combinado. Produto sem preço de venda pede o preço do item.
+- ⚠️ `pedidos.origem` era `varchar(8)` (115) e "ORCAMENTO" tem 9 letras: a 215 alarga para 12. Pego pela suíte.
+- ⚠️ Rotas por id do orçamento acham a loja **pelo orçamento** (`_loja_do_orc`), como os pedidos: o PDF baixado não
+  manda a loja do seletor.
+- Permissão nova `pedidos.orcamentos` (montar orçamentos e digitar pedidos), dada a quem tinha `pedidos.operar`.
+- Telas: `/pedidos/orcamentos` (lista, novo, detalhe com versões, PDF, enviado, aprovar, recusar), `/pedidos/novo`;
+  formulários comuns em `web/app/(app)/pedidos/_casa/`. Suítes: `smoke_orcamentos.py` (43) e `verificar-orcamentos.mjs` (13).
+- ⚠️ Teste de navegador: a lista de produtos da busca é refeita a cada letra (espera de 250 ms) — clicar antes de
+  assentar acerta um botão que some; e o que fica no pé da tela é coberto pela barra fixa: rolar para o meio antes.

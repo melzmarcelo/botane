@@ -1,0 +1,224 @@
+"""O pedido que nasce NA CASA — digitado na tela ou vindo de um orçamento aprovado (215, 14/12/2026).
+
+Estudo e decisões do dono em `docs/pedidos-os-estudo.md`. O que este módulo resolve, e que o orçamento e o pedido
+digitado dividem (uma regra só, para o orçamento aprovado virar exatamente o pedido que foi proposto):
+
+- **As linhas**: produto do cadastro com o preço vigente da loja (a mesma cascata do cardápio), ou com um preço
+  combinado; e o **item livre** (decisão 10: bolo temático, sob medida) — sem produto, nome e preço digitados.
+- **A condição de pagamento** (decisões 2, 3 e 6): tudo no pedido, sinal + restante, tudo na entrega, ou faturado.
+- **Os totais**: subtotal + taxa − desconto, em `Decimal`.
+
+⚠️ O pedido da casa nasce **CONFIRMADO**: foi a própria casa que o aceitou. Ele não passa pelo "Confirmar / Recusar"
+do pedido do site, e não dispara o WhatsApp "pedido confirmado" (os avisos ao cliente são a etapa 4 do estudo).
+⚠️ Como o do site, **não vira venda**: é lançado no PDV (decisão de 28/09/2026).
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from fastapi import HTTPException
+
+from services.custos import dec
+
+_CENTAVO = Decimal("0.01")
+
+CONDICOES = {"TUDO_NO_PEDIDO": "Tudo pago no pedido",
+             "SINAL": "Sinal + restante na entrega",
+             "NA_ENTREGA": "Tudo na entrega/retirada",
+             "FATURADO": "Faturado"}
+MEIOS = {"PIX": "Pix", "CARTAO": "Cartão", "DINHEIRO": "Dinheiro", "TRANSFERENCIA": "Transferência",
+         "LINK": "Link de pagamento", "BOLETO": "Boleto"}
+CANAIS = {"WHATSAPP": "WhatsApp", "TELEFONE": "Telefone", "EMAIL": "E-mail", "BALCAO": "Balcão", "OUTRO": "Outro"}
+
+# O preço vigente: o da LOJA primeiro, o da casa depois — a mesma cascata de `pedidos._PRECO`.
+_PRECO = """(SELECT pr.preco_venda FROM produto_precos pr
+              WHERE pr.id_produto = p.id AND pr.vigente_ate IS NULL
+                AND (pr.id_unidade = %(u)s OR pr.id_unidade IS NULL)
+              ORDER BY pr.id_unidade NULLS LAST LIMIT 1)"""
+_NOME = "coalesce(nullif(btrim(p.nome_catalogo), ''), p.nome)"
+# O que se vende. Insumo, embalagem e patrimônio só entram se tiverem preço de venda.
+_VENDAVEIS = ("PRODUZIDO", "REVENDA", "KIT", "SERVICO")
+
+
+def produtos(cur, id_unidade: int, busca: str | None, limite: int = 30) -> list[dict]:
+    """Para escolher no orçamento e no pedido digitado: ativos, com o preço da loja (pode faltar)."""
+    termo = f"%{busca.strip()}%" if busca and busca.strip() else None
+    cur.execute(
+        f"""SELECT * FROM (
+              SELECT p.id, p.codigo, {_NOME} AS nome, p.tipo, {_PRECO} AS preco,
+                     (SELECT s.nome FROM setores s WHERE s.id = coalesce(p.id_setor_producao, p.id_setor)) AS setor
+                FROM produtos p
+               WHERE p.ativo AND p.fundido_em IS NULL
+                 AND (%(t)s::text IS NULL OR p.nome ILIKE %(t)s OR p.nome_catalogo ILIKE %(t)s
+                      OR p.codigo ILIKE %(t)s)) x
+             WHERE x.preco IS NOT NULL OR x.tipo = ANY(%(v)s)
+             ORDER BY (x.preco IS NULL), lower(x.nome)
+             LIMIT %(l)s""",
+        {"u": id_unidade, "t": termo, "v": list(_VENDAVEIS), "l": limite})
+    return [{**dict(r), "preco": float(r["preco"]) if r["preco"] is not None else None} for r in cur.fetchall()]
+
+
+def montar_linhas(cur, id_unidade: int, itens: list[dict]) -> list[dict]:
+    """As linhas com o preço resolvido.
+
+    🔑 Produto do cadastro sem preço informado → o preço VIGENTE da loja (do servidor, nunca da tela).
+    Com preço informado → o combinado com o cliente (orçamento é negociação). Item livre → nome e preço obrigatórios.
+    """
+    if not itens:
+        raise HTTPException(status_code=400, detail="Inclua pelo menos um item.")
+    ids = sorted({int(i["id_produto"]) for i in itens if i.get("id_produto")})
+    cadastro = {}
+    if ids:
+        cur.execute(f"""SELECT p.id, {_NOME} AS nome, p.ativo, {_PRECO} AS preco
+                          FROM produtos p WHERE p.id = ANY(%(ids)s)""", {"u": id_unidade, "ids": ids})
+        cadastro = {r["id"]: dict(r) for r in cur.fetchall()}
+    linhas = []
+    for n, i in enumerate(itens):
+        qtd = dec(i["quantidade"])
+        if qtd <= 0:
+            raise HTTPException(status_code=400, detail="A quantidade tem de ser maior que zero.")
+        preco = dec(i["preco_unitario"]) if i.get("preco_unitario") is not None else None
+        nome = (i.get("nome") or "").strip() or None
+        if i.get("id_produto"):
+            c = cadastro.get(int(i["id_produto"]))
+            if not c or not c["ativo"]:
+                raise HTTPException(status_code=400, detail="Um produto escolhido não existe ou está inativo.")
+            if preco is None:
+                if c["preco"] is None:
+                    raise HTTPException(status_code=400,
+                                        detail=f"{c['nome']} está sem preço de venda: informe o preço do item.")
+                preco = dec(c["preco"])
+            nome = nome or c["nome"]
+            idp = c["id"]
+        else:
+            if not nome or preco is None:
+                raise HTTPException(status_code=400, detail="Item livre precisa de nome e preço.")
+            idp = None
+        if preco < 0:
+            raise HTTPException(status_code=400, detail="Preço não pode ser negativo.")
+        preco = preco.quantize(_CENTAVO)
+        linhas.append({"id_produto": idp, "nome": nome[:160], "quantidade": qtd, "preco_unitario": preco,
+                       "total": (qtd * preco).quantize(_CENTAVO),
+                       "observacao": (i.get("observacao") or "").strip()[:200] or None, "ordem": n})
+    return linhas
+
+
+def totais(linhas: list[dict], taxa, desconto) -> dict:
+    sub = sum((l["total"] for l in linhas), Decimal(0)).quantize(_CENTAVO)
+    taxa = dec(taxa or 0).quantize(_CENTAVO)
+    desconto = dec(desconto or 0).quantize(_CENTAVO)
+    if taxa < 0 or desconto < 0:
+        raise HTTPException(status_code=400, detail="Taxa e desconto não podem ser negativos.")
+    if desconto > sub + taxa:
+        raise HTTPException(status_code=400, detail="O desconto é maior que o pedido.")
+    return {"subtotal": sub, "taxa_entrega": taxa, "desconto": desconto, "total": sub + taxa - desconto}
+
+
+def conferir_condicao(dados: dict, total: Decimal, hoje: date) -> dict:
+    """A condição de pagamento coerente com o total. Devolve só os campos que valem para ela."""
+    cond = dados.get("condicao_pagamento") or "TUDO_NO_PEDIDO"
+    if cond not in CONDICOES:
+        raise HTTPException(status_code=400, detail="Condição de pagamento inválida.")
+    meio = dados.get("meio_pagamento") or None
+    if meio and meio not in MEIOS:
+        raise HTTPException(status_code=400, detail="Meio de pagamento inválido.")
+    sinal, venc = None, None
+    if cond == "SINAL":
+        # 🔑 Decisão 3 do dono: o sinal é escolhido em cada pedido (sem padrão obrigatório).
+        if dados.get("sinal_valor") is None:
+            raise HTTPException(status_code=400, detail="Informe o valor do sinal.")
+        sinal = dec(dados["sinal_valor"]).quantize(_CENTAVO)
+        if not (Decimal(0) < sinal < total):
+            raise HTTPException(status_code=400, detail="O sinal tem de ser maior que zero e menor que o total.")
+    if cond == "FATURADO":
+        venc = dados.get("faturado_vencimento")
+        if not venc:
+            raise HTTPException(status_code=400, detail="Informe o vencimento do faturado.")
+        if isinstance(venc, str):
+            venc = date.fromisoformat(venc)
+        if venc < hoje:
+            raise HTTPException(status_code=400, detail="O vencimento do faturado não pode ser no passado.")
+    return {"condicao_pagamento": cond, "sinal_valor": sinal, "meio_pagamento": meio,
+            "faturado_vencimento": venc}
+
+
+def id_cliente_pelo_telefone(cur, telefone: str | None) -> int | None:
+    """Liga ao cadastro de cliente que já existe com o mesmo telefone. NÃO cria cadastro: quem se cadastra é o cliente."""
+    from services.reserva_clientes import sem_o_55
+    d = sem_o_55(telefone)
+    if len(d) < 10:
+        return None
+    cur.execute("SELECT id FROM reserva_clientes WHERE telefone = %s ORDER BY id LIMIT 1", (d,))
+    r = cur.fetchone()
+    return r["id"] if r else None
+
+
+def telefone_ou_nada(telefone: str | None) -> str | None:
+    from services.reserva_clientes import sem_o_55
+    if not (telefone or "").strip():
+        return None
+    d = sem_o_55(telefone)
+    if not 10 <= len(d) <= 11:
+        raise HTTPException(status_code=422, detail="Confira o telefone: só o DDD e o número, como (47) 99910-5033.")
+    return d
+
+
+def criar_pedido(cur, id_unidade: int, id_usuario: int, cab: dict, linhas: list[dict], tot: dict,
+                 cond: dict, origem: str, chave: str, observacao: str | None = None,
+                 id_orcamento: int | None = None, orcamento_versao: int | None = None) -> int:
+    """Grava o pedido da casa, já CONFIRMADO. Idempotente pela chave (regra 8). Devolve o id."""
+    from services import pedidos
+    cur.execute("SELECT id FROM pedidos WHERE id_unidade = %s AND chave = %s", (id_unidade, chave))
+    ja = cur.fetchone()
+    if ja:
+        return ja["id"]
+    if not cab.get("para_quando"):
+        raise HTTPException(status_code=400, detail="Informe o dia e a hora da entrega ou retirada.")
+    quando = cab["para_quando"]
+    if isinstance(quando, str):
+        quando = datetime.fromisoformat(quando)
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=pedidos._fuso())
+    modo = cab.get("modo") or "RETIRADA"
+    if modo not in ("RETIRADA", "ENTREGA"):
+        raise HTTPException(status_code=400, detail="Modo inválido.")
+    endereco = (cab.get("endereco") or "").strip() or None
+    if modo == "ENTREGA" and not endereco:
+        raise HTTPException(status_code=400, detail="Informe o endereço de entrega.")
+    nome = (cab.get("nome") or "").strip()
+    if not nome:
+        raise HTTPException(status_code=400, detail="Informe o nome do cliente.")
+    telefone = telefone_ou_nada(cab.get("telefone"))
+    id_cliente = cab.get("id_cliente") or id_cliente_pelo_telefone(cur, telefone)
+    numero = pedidos._proximo_numero(cur, id_unidade)
+    cur.execute(
+        """INSERT INTO pedidos (id_unidade, numero, id_cliente, nome, telefone, modo, endereco, para_quando,
+                                observacao, subtotal, taxa_entrega, desconto, total, chave, origem, canal,
+                                condicao_pagamento, sinal_valor, meio_pagamento, faturado_vencimento,
+                                id_orcamento, orcamento_versao, criado_por,
+                                situacao, confirmado_em, confirmado_por)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                   'CONFIRMADO', now(), %s)
+           RETURNING id""",
+        (id_unidade, numero, id_cliente, nome[:120], telefone, modo, endereco if modo == "ENTREGA" else None,
+         quando, (observacao or "").strip()[:500] or None, tot["subtotal"], tot["taxa_entrega"],
+         tot["desconto"], tot["total"], chave, origem, cab.get("canal"),
+         cond["condicao_pagamento"], cond["sinal_valor"], cond["meio_pagamento"], cond["faturado_vencimento"],
+         id_orcamento, orcamento_versao, id_usuario, id_usuario))
+    id_pedido = cur.fetchone()["id"]
+    pedidos._gravar_itens(cur, id_pedido, linhas)
+    pedidos._historico(cur, id_pedido, "CRIADO", None, "CONFIRMADO",
+                       {"origem": origem, "canal": cab.get("canal"), "orcamento": id_orcamento,
+                        "versao": orcamento_versao}, id_usuario)
+    return id_pedido
+
+
+def digitar(cur, id_unidade: int, id_usuario: int, dados: dict) -> int:
+    """🔑 O pedido digitado na tela (pedido do dono, 14/12/2026)."""
+    from services import pedidos
+    linhas = montar_linhas(cur, id_unidade, dados["itens"])
+    tot = totais(linhas, dados.get("taxa_entrega"), dados.get("desconto"))
+    cond = conferir_condicao(dados, tot["total"], pedidos._agora(cur).astimezone(pedidos._fuso()).date())
+    return criar_pedido(cur, id_unidade, id_usuario, dados, linhas, tot, cond, "CASA", dados["chave"],
+                        dados.get("observacao"))

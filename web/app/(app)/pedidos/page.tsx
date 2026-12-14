@@ -11,7 +11,7 @@ import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
 import { corDaLoja } from "@/lib/escopo";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { useSessao } from "@/lib/sessao";
-import { COR, ROTULO, fone, listar, quando, reais, type PedidoResumo } from "@/lib/pedidos";
+import { COR, ORIGEM, ROTULO, fone, listar, quando, reais, type PedidoResumo } from "@/lib/pedidos";
 
 /**
  * Portal de Clientes ▸ Pedidos: a lista, para achar e conferir.
@@ -36,7 +36,8 @@ export default function ListaDePedidos() {
   // 🔑 (09/12/2026, pedido do dono) Os pedidos de outra loja ou da rede, sem trocar o seletor. Abrir e agir num
   // pedido acontece na loja DO PEDIDO (a API confere); o link leva a loja no endereço para a faixa dizer qual é.
   const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
-  const { eu, unidade } = useSessao();
+  const { eu, unidade, pode } = useSessao();
+  const digita = pode("pedidos.orcamentos");
   const href = (p: PedidoResumo) => `/pedidos/${p.id}${p.id_unidade !== unidade ? `?lojas=${p.id_unidade}` : ""}`;
   const [lista, setLista] = useState<PedidoResumo[] | null>(null);
   const [erro, setErro] = useState("");
@@ -65,14 +66,17 @@ export default function ListaDePedidos() {
       <CabecalhoTela
         caminho="Portal de Clientes · Pedidos"
         titulo="Pedidos"
-        explica="Os pedidos feitos pelo cardápio do site. A casa confirma (podendo trocar produtos), lança no PDV — que é onde a venda acontece — e marca a entrega."
+        explica="Os pedidos do site, os digitados pela casa e os que vieram de orçamento. A casa confirma (podendo trocar produtos), lança no PDV — que é onde a venda acontece — e marca a entrega."
         acoes={
           <div className="flex flex-wrap gap-2">
             {/* 🔑 Os pedidos do período em PDF ou planilha (23/10/2026). O dia da tela,
                 quando escolhido, vira o período da janela. */}
             <BotaoExportar relatorio="pedidos" rotulo="Relatório de pedidos"
                            iniciais={{ ...(dia ? { inicio: dia, fim: dia } : {}), lojas }} />
-            <Link href="/pedidos/painel" className="btn btn-primario">Painel</Link>
+            {digita && <Link href="/pedidos/orcamentos" className="btn btn-secundario">Orçamentos</Link>}
+            <Link href="/pedidos/painel" className="btn btn-secundario">Painel</Link>
+            {/* 🔑 215 (14/12/2026, dono): "permitir digitar novos pedidos nesta tela". */}
+            {digita && <Link href="/pedidos/novo" id="pedido-novo" className="btn btn-primario">+ Novo pedido</Link>}
           </div>
         }
       />
@@ -129,6 +133,9 @@ export default function ListaDePedidos() {
                     <td>
                       <Link className="link-acao" href={href(p)}>{p.nome}</Link>
                       <span className="mono block text-[12px] text-suave">{fone(p.telefone)}</span>
+                      {(p.origem === "CASA" || p.origem === "ORCAMENTO") && (
+                        <span className="block text-[12px] text-suave">{ORIGEM[p.origem].replace("Pedido ", "")}</span>
+                      )}
                     </td>
                     <td className="mono text-[13px]">{quando(p.para_quando)}</td>
                     <td className="text-[13px]">

@@ -12,7 +12,7 @@ import { catalogoParaTroca, reais, type ItemDoCatalogo, type PedidoCompleto } fr
  * ⚠️ Item que já estava mantém o preço do envio; item novo entra pelo preço vigente do cardápio.
  * O total que aparece aqui é PRÉVIA — quem calcula o que vale é o servidor.
  */
-type Linha = { id_produto: number; id_item_catalogo: number | null; nome: string; preco: number; quantidade: number; observacao: string | null };
+type Linha = { id_produto: number | null; id_item_catalogo: number | null; nome: string; preco: number; quantidade: number; observacao: string | null };
 
 export default function TrocarProdutos({ pedido, aoFechar, aoConfirmar }: {
   pedido: PedidoCompleto;

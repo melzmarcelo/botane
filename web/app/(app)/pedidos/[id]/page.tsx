@@ -8,7 +8,7 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Carregando, Cartao, Etiqueta } from "@/components/ui";
 import Voltar from "@/components/voltar";
 import {
-  COR, ROTULO, abrirComprovante, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
+  COR, ORIGEM, ROTULO, abrirComprovante, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
 } from "@/lib/pedidos";
 import { useSessao } from "@/lib/sessao";
 
@@ -60,7 +60,10 @@ export default function DetalheDoPedido() {
       <Voltar href="/pedidos">Pedidos</Voltar>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="rotulo">Pedido pelo site{p.catalogo ? ` · ${p.catalogo}` : ""}</p>
+          <p className="rotulo">{ORIGEM[p.origem ?? "SITE"]}{p.catalogo ? ` · ${p.catalogo}` : ""}
+            {/* 215: o orçamento de onde veio. */}
+            {p.id_orcamento && <> · <Link className="link-acao" href={`/pedidos/orcamentos/${p.id_orcamento}`}>
+              ver o orçamento{p.orcamento_versao ? ` (v${p.orcamento_versao})` : ""}</Link></>}</p>
           <h1 className="titulo mt-1">Pedido {p.numero}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Etiqueta cor={COR[p.situacao]}>{ROTULO[p.situacao]}</Etiqueta>
@@ -134,6 +137,7 @@ export default function DetalheDoPedido() {
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-[14px]">
             <dt className="text-suave">Subtotal</dt><dd className="num">{reais(p.subtotal)}</dd>
             {p.taxa_entrega > 0 && <><dt className="text-suave">Entrega</dt><dd className="num">{reais(p.taxa_entrega)}</dd></>}
+            {(p.desconto ?? 0) > 0 && <><dt className="text-suave">Desconto</dt><dd className="num">− {reais(p.desconto ?? 0)}</dd></>}
             <dt className="font-semibold">Total</dt><dd className="num font-semibold">{reais(p.total)}</dd>
           </dl>
         </Cartao>
@@ -147,6 +151,12 @@ export default function DetalheDoPedido() {
             <dt className="text-suave">Para</dt><dd className="mono">{quando(p.para_quando)}</dd>
             {p.endereco && <><dt className="text-suave">Endereço</dt><dd>{p.endereco}</dd></>}
             <dt className="text-suave">Pagamento</dt><dd>{p.pagamento_rotulo}
+              {/* 215: a condição combinada pela casa. */}
+              {p.condicao_pagamento === "SINAL" && p.sinal_valor ? (
+                <span className="block text-[12.5px] text-suave">sinal {reais(p.sinal_valor)} · restante {reais(p.total - p.sinal_valor)}</span>) : null}
+              {p.condicao_pagamento === "FATURADO" && p.faturado_vencimento ? (
+                <span className="block text-[12.5px] text-suave">vence {p.faturado_vencimento.split("-").reverse().join("/")}</span>) : null}
+              {p.meio_pagamento ? <span className="block text-[12.5px] text-suave">{p.meio_pagamento.toLowerCase()}</span> : null}
               {/* 🔑 188: o Pix pelo app — a casa confere o comprovante e confirma (o pedido fica pago). */}
               {p.forma_pagamento === "PIX" && (
                 <span className="block text-[12.5px]" id="pedido-comprovante">

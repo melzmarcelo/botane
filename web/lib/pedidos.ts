@@ -64,14 +64,20 @@ export type PedidoResumo = {
   catalogo: string | null;
   itens: number;
   /** Cardápio Vivo (115): de onde veio e, se da mesa, qual. */
-  origem?: "SITE" | "CARDAPIO";
+  origem?: "SITE" | "CARDAPIO" | "CASA" | "ORCAMENTO";
+  /** 215: o pedido da casa — canal, condição de pagamento combinada e o orçamento de onde veio. */
+  canal?: string | null;
+  condicao_pagamento?: "TUDO_NO_PEDIDO" | "SINAL" | "NA_ENTREGA" | "FATURADO" | null;
+  sinal_valor?: number | null;
+  id_orcamento?: number | null;
   mesa?: string | null;
   salao?: string | null;
 };
 
 export type ItemDoPedido = {
   id: number;
-  id_produto: number;
+  /** Nulo = item LIVRE (veio do orçamento ou do pedido digitado, 215). */
+  id_produto: number | null;
   nome: string;
   quantidade: number;
   preco_unitario: number;
@@ -86,6 +92,11 @@ export type PedidoCompleto = Omit<PedidoResumo, "itens"> & {
   observacao: string | null;
   subtotal: number;
   taxa_entrega: number;
+  /** 215 */
+  desconto?: number;
+  faturado_vencimento?: string | null;
+  meio_pagamento?: string | null;
+  orcamento_versao?: number | null;
   itens: ItemDoPedido[];
   historico: { acao: string; de: string | null; para: string | null; detalhe: Record<string, unknown> | null; criado_em: string; quem: string | null }[];
 };
@@ -146,6 +157,11 @@ export const entregar = (id: number) => api.post<Resposta>(`/pedidos/${id}/entre
 export const imprimir = (id: number) => api.abrir(`/pedidos/${id}/pdf`);
 /** 188: o comprovante do Pix que o cliente anexou pelo site (foto ou PDF), numa aba nova. */
 export const abrirComprovante = (id: number) => api.abrir(`/pedidos/${id}/comprovante`);
+
+/** 215: de onde o pedido veio, em palavras. */
+export const ORIGEM: Record<string, string> = {
+  SITE: "Pedido pelo site", CARDAPIO: "Pedido da mesa", CASA: "Pedido digitado", ORCAMENTO: "Pedido de orçamento",
+};
 
 export const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const quando = (iso: string | null) =>
