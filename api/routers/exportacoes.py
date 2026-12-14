@@ -392,7 +392,12 @@ def inventario(nome: str, formato: str | None = None,
                  FROM inventario_itens ii
                  JOIN produtos p ON p.id = ii.id_produto
                  LEFT JOIN locais_estoque l ON l.id = ii.id_local
-                WHERE ii.id_inventario = %s ORDER BY lower(l.nome), lower(p.nome)""",
+                 LEFT JOIN setores se ON se.id = p.id_setor
+                 LEFT JOIN categorias c ON c.id = p.id_categoria
+                WHERE ii.id_inventario = %s
+                -- (14/12/2026) A ordem da tela e da folha: local, setor, categoria, produto.
+                ORDER BY lower(l.nome) NULLS LAST, lower(se.nome) NULLS LAST, lower(c.nome) NULLS LAST,
+                         lower(p.nome)""",
             (id_inventario,),
         )
         linhas = [dict(r) for r in cur.fetchall()]

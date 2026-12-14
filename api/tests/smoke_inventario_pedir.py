@@ -147,7 +147,23 @@ checar("sai em PDF", st == 200 and pdf[:5] == b"%PDF-", (st, pdf[:40]))
 import fitz  # noqa: E402
 texto = "".join(p.get_text() for p in fitz.open(stream=pdf, filetype="pdf")) if st == 200 else ""
 checar("com as colunas pedidas: mínimo, unidade, contagem, aberto e pedir",
-       all(t in texto for t in ("Mínimo", "Unid.", "Contagem", "Aberto", "Pedir p/ compra")), texto[:300])
+       all(t in texto for t in ("Mín.", "Unid.", "Contagem", "Aberto", "Pedir p/ compra")), texto[:300])
+# 🔑 (14/12/2026, dono) uma linha por produto, com local, setor e categoria NA linha; PDF ou planilha; contagem ou
+# ajuste (unidade de estoque e de compra, e a linha do que falta no cadastro).
+checar("uma tabela só, com Local, Setor e Categoria em colunas",
+       all(t in texto for t in ("Local", "Setor", "Categoria")), texto[:300])
+st, pdf_aj = chamar("GET", f"/inventarios/{id_inv}/folha?formato=pdf&tipo=ajuste", token=token, bruto=True)
+texto_aj = "".join(p.get_text() for p in fitz.open(stream=pdf_aj, filetype="pdf")) if st == 200 else ""
+checar("a folha de AJUSTE traz unidade de estoque, de compra e a linha do que falta no cadastro",
+       st == 200 and all(t in texto_aj for t in ("Unid. estoque", "Unid. compra", "falta", "folha de AJUSTE")),
+       texto_aj[:400])
+st, planilha = chamar("GET", f"/inventarios/{id_inv}/folha?formato=csv&tipo=ajuste", token=token, bruto=True)
+cab_csv = planilha.decode("utf-8-sig") if st == 200 else ""
+checar("e em planilha (CSV), com as mesmas colunas",
+       st == 200 and "Unid. estoque (correta)" in cab_csv and f"PEDIR COMPRADO {marca}" in cab_csv.upper(), cab_csv[:300])
+checar("formato ou tipo desconhecido: 422",
+       chamar("GET", f"/inventarios/{id_inv}/folha?formato=doc", token=token, bruto=True)[0] == 422
+       and chamar("GET", f"/inventarios/{id_inv}/folha?tipo=x", token=token, bruto=True)[0] == 422)
 checar("o produto, o local e a unidade de pedir (CX)",
        f"PEDIR COMPRADO {marca}" in texto.upper() and l1["nome"].upper() in texto.upper() and "CX" in texto,
        texto[:400])

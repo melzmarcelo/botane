@@ -187,6 +187,9 @@ export type ClienteDetalhe = Omit<Cliente, "reservas" | "canceladas" | "ultima" 
 };
 
 export const verCliente = (id: number) => api.get<ClienteDetalhe>(`/reservas/clientes/${id}`);
+/** 🔑 (14/12/2026, dono) Corrige a data de nascimento na ficha (AAAA-MM-DD; nula apaga). */
+export const corrigirNascimento = (id: number, nascimento: string | null) =>
+  api.put<{ nascimento: string | null; message: string }>(`/reservas/clientes/${id}/nascimento`, { nascimento });
 
 // ── Plano de ação (30/10/2026) ───────────────────────────────────────────────
 

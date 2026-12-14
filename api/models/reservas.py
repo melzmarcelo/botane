@@ -540,3 +540,9 @@ class LoteDoApp(BaseModel):
     # 🔑 195: o telefone de quem se identificou nesta aba. Só serve para LIGAR o visitante ao cliente (com o termo
     # aceito na versão do histórico); não é gravado nos eventos.
     cliente: str | None = Field(default=None, max_length=20)
+
+
+class NascimentoDoCliente(BaseModel):
+    """🔑 (14/12/2026, pedido do dono: "permitir ajustar a data de nascimento do cliente") A correção feita pela
+    casa na ficha. Nula apaga (o cliente não quis informar). Futuro ou antes de 1900 é recusado, como no site."""
+    nascimento: date | None = None

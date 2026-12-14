@@ -288,18 +288,21 @@ CODIGO = premio.get("codigo")
 st, lista = chamar("GET", f"/fidelidade/premios?busca={CODIGO}", token=token)
 checar("o balcao acha o premio pelo codigo", st == 200 and len(lista) == 1
        and lista[0]["nome"] == "Fidel Teste", (st, lista))
-# 🔑 "A cada 10, no proximo e gratis" (093): o premio vale a partir do DIA SEGUINTE.
-checar("o premio do 10o check-in so vale a partir de amanha",
-       premio.get("vale_de") == (HOJE + timedelta(days=1)).isoformat()
-       and lista and lista[0]["pode_hoje"] is False, (premio, lista))
+# 🔑 (14/12/2026, dono) o premio vale JA no dia em que o cartao fecha (era o dia seguinte, 093).
+checar("o premio do 10o check-in ja vale hoje",
+       premio.get("vale_de") == HOJE.isoformat() and lista and lista[0]["pode_hoje"] is True, (premio, lista))
 st, cl = chamar("GET", f"/reservas/clientes?busca={FONE[-6:]}", token=token)
 checar("o grid de clientes mostra o premio ganho", st == 200 and cl
        and cl[0].get("premios") == 1 and cl[0].get("no_cartao") == 0, cl)
 
 print("\n5. a entrega no balcao")
+# A trava de "vale a partir de" continua (o premio ajustado a mao, o vale antigo): amanha, recusa.
+with get_cursor() as cur:
+    cur.execute("UPDATE fidelidade_premios SET vale_de = %s WHERE codigo = %s",
+                (HOJE + timedelta(days=1), CODIGO))
 st, r = chamar("POST", "/fidelidade/premios/entregar", {"codigo": CODIGO}, token)
-checar("no mesmo dia em que completou, a entrega e recusada (vale na proxima visita)",
-       st == 409 and "proxima visita" in (r.get("detail") or "").replace("ó", "o"), (st, r))
+checar("premio que so vale amanha e recusado hoje, dizendo a data",
+       st == 409 and "a partir de" in (r.get("detail") or ""), (st, r))
 with get_cursor() as cur:
     cur.execute("UPDATE fidelidade_premios SET vale_de = %s WHERE codigo = %s",
                 (HOJE - timedelta(days=1), CODIGO))
@@ -544,7 +547,7 @@ checar("o lancamento aberto se retira, e o cartao volta a zero",
 
 premio_f = (f.get("premios") or [{}])[0]
 st, r = chamar("PUT", f"/fidelidade/premios/{premio_f.get('id')}/vencimento",
-               {"vence_em": str(HOJE)}, token)
+               {"vence_em": str(HOJE - timedelta(days=1))}, token)
 checar("vencer antes de o premio comecar a valer e recusado", st == 400, (st, r))
 nova = HOJE + timedelta(days=90)
 st, r = chamar("PUT", f"/fidelidade/premios/{premio_f.get('id')}/vencimento",

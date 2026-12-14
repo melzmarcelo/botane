@@ -396,7 +396,7 @@ function Dialogo({
   );
   const [erro, setErro] = useState("");
   const [valores, setValores] = useState<ValoresIniciais>(iniciais);
-  const [formato, setFormato] = useState<"csv" | "pdf" | "previa">(formatoPadrao ?? "csv");
+  const [formato, setFormato] = useState<"csv" | "pdf" | "previa">(formatoPadrao ?? "pdf");  // 🔑 14/12/2026 (dono): PDF é o padrão
   const [dados, setDados] = useState<DadosDoRelatorio | null>(null);
   const [erroDados, setErroDados] = useState("");
   const [montando, setMontando] = useState(false);

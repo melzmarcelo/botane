@@ -287,7 +287,9 @@ def _montar(cur, id_inventario: int, ctx: Contexto) -> dict:
              LEFT JOIN setores se ON se.id = p.id_setor
              LEFT JOIN locais_estoque l ON l.id = ii.id_local
             WHERE ii.id_inventario = %s
-            ORDER BY lower(l.nome), lower(p.nome)""",
+            -- 🔑 (14/12/2026, pedido do dono) "ordenar por local de estoque, setor, categoria e produto, para
+            -- facilitar a leitura" — a mesma ordem da folha impressa.
+            ORDER BY lower(l.nome) NULLS LAST, lower(se.nome) NULLS LAST, lower(c.nome) NULLS LAST, lower(p.nome)""",
         (id_inventario,),
     )
     itens = [dict(r) for r in cur.fetchall()]
@@ -678,10 +680,24 @@ def contar(id_inventario: int, body: ContagemRequest,
 
 @router.get("/{id_inventario}/folha-papel.pdf")
 def folha_papel(id_inventario: int, ctx: Contexto = Depends(_perm)) -> Response:
-    """A folha para contar no papel (174): setor e local, produto, mínimo, unidade e os espaços em branco.
+    """O endereço antigo da folha de contar no papel (174): a de contagem, em PDF."""
+    return folha(id_inventario, "pdf", "contagem", ctx)
 
-    ⚠️ Nunca traz o saldo do sistema (serve à contagem cega). A loja se confere como nas outras rotas.
+
+@router.get("/{id_inventario}/folha")
+def folha(id_inventario: int, formato: str = "pdf", tipo: str = "contagem",
+          ctx: Contexto = Depends(_perm)) -> Response:
+    """A folha para contar no papel (174): local, setor, categoria, produto, mínimo, unidade e os espaços em branco.
+
+    🔑 (14/12/2026, pedido do dono) A ÚNICA impressão da contagem: em PDF ou planilha (`formato` pdf|csv), e de
+    contagem ou de AJUSTE (`tipo`), que acrescenta as unidades de estoque e de compra e a linha do que falta no
+    cadastro. ⚠️ Nunca traz o saldo do sistema (serve à contagem cega). A loja se confere como nas outras rotas.
     """
+    if formato not in ("pdf", "csv"):
+        raise HTTPException(status_code=422, detail="Formato: pdf ou csv.")
+    from services import inventario_folha as _folha
+    if tipo not in _folha.TIPOS:
+        raise HTTPException(status_code=422, detail="Tipo: contagem ou ajuste.")
     from services import exportacao_catalogo, inventario_folha
     _conferir_loja_do_inventario(ctx, id_inventario)
     with get_cursor() as cur:
@@ -693,12 +709,16 @@ def folha_papel(id_inventario: int, ctx: Contexto = Depends(_perm)) -> Response:
         itens = inventario_folha.itens_da_folha(cur, id_inventario)
         timbre = exportacao_catalogo.papel_timbrado(cur)
         auditoria.registrar(cur, ctx.id_usuario, "exportacao", f"inventario-{id_inventario}",
-                            "imprimir_folha_papel", depois={"linhas": len(itens)})
+                            "imprimir_folha_papel", depois={"linhas": len(itens), "formato": formato, "tipo": tipo})
     rotulo = inv["local_unico"] or _rotulo_do_recorte(inv)
     titulo = f"Contagem #{id_inventario} — {inv['nome'] or rotulo}"
-    conteudo = inventario_folha.pdf(titulo, inv["data"], itens, timbre, ctx.nome)
+    nome = f"contagem-{id_inventario}-{'ajuste' if tipo == 'ajuste' else 'papel'}"
+    if formato == "csv":
+        return Response(inventario_folha.csv(titulo, itens, tipo).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{nome}.csv"'})
+    conteudo = inventario_folha.pdf(titulo, inv["data"], itens, timbre, ctx.nome, tipo)
     return Response(conteudo, media_type="application/pdf",
-                    headers={"Content-Disposition": f'inline; filename="contagem-{id_inventario}-papel.pdf"'})
+                    headers={"Content-Disposition": f'inline; filename="{nome}.pdf"'})
 
 
 @router.put("/{id_inventario}/pedir")

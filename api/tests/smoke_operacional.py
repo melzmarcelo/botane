@@ -119,8 +119,10 @@ def pessoa(nome: str, *chaves: str) -> str:
     st, r = chamar("POST", "/auth/login", {"email": email, "senha": SENHA})
     t = (r or {}).get("access_token")
     st, eu = chamar("GET", "/auth/me", token=t)
-    checar(f"quem só vai {nome} tem exatamente a chave da tarefa",
-           set((eu or {}).get("permissoes", [])) == set(chaves), (st, eu))
+    # 213 (14/12/2026): todo papel nasce com o conector do Claude (`integracao.claude`), que não dá acesso a nada
+    # além das outras chaves da pessoa.
+    checar(f"quem só vai {nome} tem exatamente a chave da tarefa (e o conector do Claude)",
+           set((eu or {}).get("permissoes", [])) == set(chaves) | {"integracao.claude"}, (st, eu))
     return t
 
 

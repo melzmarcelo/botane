@@ -226,18 +226,16 @@ class ValeConsultar(BaseModel):
 
 
 class ValeBaixar(BaseModel):
-    """A baixa do que foi usado no caixa (173). O cupom do PDV é obrigatório (pedido do dono)."""
+    """A baixa do que foi usado no caixa (173). O cupom do PDV é OPCIONAL desde a 214 (14/12/2026, pedido do dono:
+    "no usar o vale, o número do cupom tornar opcional") — quando vem, é a referência para conferir com o PDV."""
     valor: Decimal = Field(gt=0, le=100000, decimal_places=2)
-    cupom: str = Field(max_length=30)
+    cupom: str | None = Field(default=None, max_length=30)
     chave: str = Field(min_length=16, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
 
     @field_validator("cupom", mode="before")
     @classmethod
     def _cupom(cls, v):
-        v = _limpo(v)
-        if not v:
-            raise ValueError("Informe o número do cupom do PDV.")
-        return v
+        return _limpo(v) or None
 
 
 class ValeAntigo(BaseModel):

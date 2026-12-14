@@ -94,14 +94,15 @@ try {
   checar("sem baixas, o histórico diz que está inteiro", !!(await p.$("#uso-sem-historico")));
 
   console.log("\n2. dar baixa parcial, com o cupom");
-  checar("sem valor e cupom, o botão fica desligado", await p.$eval("#uso-baixar", (b) => b.disabled));
+  checar("sem valor, o botão fica desligado", await p.$eval("#uso-baixar", (b) => b.disabled));
   await p.click("#uso-tudo");
   checar("'Usar tudo' preenche o saldo", /100,00/.test(await p.$eval("#uso-baixa", (f) => f.querySelector("input")?.value ?? "")));
   // Troca para 30: o CampoMoeda apaga um algarismo por vez.
   await p.click("#uso-baixa input");
   for (let i = 0; i < 12; i++) await p.keyboard.press("Backspace");
   await p.keyboard.type("3000");
-  checar("sem o cupom, ainda desligado", await p.$eval("#uso-baixar", (b) => b.disabled));
+  // 🔑 214 (14/12/2026, dono): o cupom é opcional — com o valor, o botão já liga.
+  checar("sem o cupom, o botão já liga (o cupom é opcional)", !(await p.$eval("#uso-baixar", (b) => b.disabled)));
   await p.type("#uso-cupom", `C${MARCA}`);
   checar("o botão diz o valor da baixa", /30,00/.test(await p.$eval("#uso-baixar", (b) => b.textContent)));
   await p.click("#uso-baixar");

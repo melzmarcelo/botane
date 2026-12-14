@@ -42,7 +42,7 @@ function Estornar({ mov, aoFechar, aoGravar }: {
   }
 
   return (
-    <Modal titulo="Estornar a baixa" descricao={`${reais(mov.valor)} · cupom ${mov.cupom}`} aoFechar={aoFechar} largura="480px">
+    <Modal titulo="Estornar a baixa" descricao={`${reais(mov.valor)}${mov.cupom ? ` · cupom ${mov.cupom}` : " · sem cupom"}`} aoFechar={aoFechar} largura="480px">
       <form onSubmit={gravar} className="flex flex-col gap-4">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
         <Aviso tipo="info">
@@ -156,14 +156,14 @@ export default function UsarVale() {
 
   async function baixar(e: FormEvent) {
     e.preventDefault();
-    if (!ficha || !numero || !cupom.trim()) return;
+    if (!ficha || !numero) return;
     setErro("");
     setOk("");
     setBaixando(true);
     try {
-      const f = await uso.baixar(ficha.id, { valor: numero, cupom: cupom.trim(), chave });
+      const f = await uso.baixar(ficha.id, { valor: numero, cupom: cupom.trim() || null, chave });
       setFicha(f);
-      setOk(`Baixa de ${reais(numero)} registrada (cupom ${cupom.trim()}). Saldo: ${reais(f.saldo)}.`);
+      setOk(`Baixa de ${reais(numero)} registrada${cupom.trim() ? ` (cupom ${cupom.trim()})` : ""}. Saldo: ${reais(f.saldo)}.`);
       limparBaixa();
     } catch (x) {
       setErro(frase(x));
@@ -187,7 +187,7 @@ export default function UsarVale() {
         caminho="Portal de Clientes · Vales"
         titulo={<>Usar vale</>}
         explica={<>Digite o código que o cliente apresentou. Confira o saldo, receba no PDV com a forma VALE e
-          registre aqui a baixa, com o número do cupom.</>}
+          registre aqui a baixa (o número do cupom é opcional).</>}
         acoes={<BotaoExportar relatorio="vales" rotulo="Relatório" />}
       />
 
@@ -262,12 +262,12 @@ export default function UsarVale() {
                 </div>
                 {numero > ficha.saldo && <span className="dica-campo text-alerta">Maior que o saldo ({reais(ficha.saldo)}).</span>}
               </div>
-              <Campo rotulo="Número do cupom do PDV" dica="O cupom em que o vale entrou como forma de pagamento VALE.">
+              <Campo rotulo="Número do cupom do PDV (opcional)" dica="O cupom em que o vale entrou como forma de pagamento VALE — ajuda a conferir com o PDV.">
                 <input className="campo" id="uso-cupom" value={cupom} maxLength={30} autoComplete="off" inputMode="numeric"
                        onChange={(e) => setCupom(e.target.value)} />
               </Campo>
               <button className="btn btn-primario" id="uso-baixar"
-                      disabled={baixando || !numero || numero > ficha.saldo || !cupom.trim()}>
+                      disabled={baixando || !numero || numero > ficha.saldo}>
                 {baixando ? "Gravando…" : numero ? `Dar baixa de ${reais(numero)}` : "Dar baixa"}
               </button>
             </form>

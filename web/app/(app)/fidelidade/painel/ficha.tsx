@@ -123,7 +123,7 @@ export default function FichaDoParticipante({
               <b className="mono">{c.no_cartao}</b> de {c.visitas} selos —{" "}
               {c.faltam ? `faltam ${c.faltam} para: ${c.premio}` : "cartão completo"}.
               <span className="block text-[12.5px] text-suave">
-                Conta de {c.pontua}; o prêmio vale da visita seguinte, por {c.validade_dias} dias,
+                Conta de {c.pontua}; o prêmio vale já no dia em que o cartão fecha, por {c.validade_dias} dias,
                 de {c.consumo}.
               </span>
             </p>

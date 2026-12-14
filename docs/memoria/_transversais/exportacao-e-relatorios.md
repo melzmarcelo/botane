@@ -380,3 +380,6 @@ a folha do aparelho com SÓ o arquivo (WhatsApp aparece lá). ⚠️ A folha ped
 Chrome pode recusar (NotAllowedError) — aí surge no rodapé "Compartilhar PDF / Salvar no aparelho / Fechar"
 (também se a pessoa fechar a folha). No computador, download como antes. Cobertura:
 `verificar-relatorio-arquivo.mjs` (folha simulada: arquivo com nome, sem url/texto; botão de reserva).
+
+- 🔑 (1.3.109, 14/12/2026, dono) **PDF é o formato padrão de TODO relatório**: `BotaoExportar` usa
+  `formatoPadrao ?? "pdf"`. A planilha segue à escolha.

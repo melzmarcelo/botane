@@ -26,7 +26,7 @@ from database import get_cursor
 from paginacao import pagina
 from models.reservas import (
     AppDeReservas, BloqueioCreate, ConfiguracaoReservas, ConjuntoCreate, ConjuntoUpdate, DiaExcecao,
-    MesaCreate, MesasEmLote, MesaUpdate, MudarStatus, PlantaDoSalao, ReservaCreate, ReservaRemarcar, SalaoCreate, SalaoUpdate,
+    MesaCreate, MesasEmLote, MesaUpdate, MudarStatus, NascimentoDoCliente, PlantaDoSalao, ReservaCreate, ReservaRemarcar, SalaoCreate, SalaoUpdate,
 )
 from seguranca import Contexto, lojas_da_consulta, requer_permissao, unidade_atual
 from services import clientes_painel
@@ -443,6 +443,29 @@ def ver_cliente(id_cliente: int, ctx: Contexto = Depends(requer_permissao("reser
         cliente[campo] = cliente[campo].isoformat() if cliente[campo] else None
     return {**cliente, "termo_do_historico": cliente["termo_versao"] == termo_atual.VERSAO,
             "reservas": reservas_do_cliente, "pedidos": pedidos_do_cliente, "historico": historico}
+
+
+@router.put("/clientes/{id_cliente}/nascimento")
+def corrigir_nascimento(id_cliente: int, body: NascimentoDoCliente,
+                        ctx: Contexto = Depends(requer_permissao("reservas.editar"))) -> dict:
+    """🔑 (14/12/2026, pedido do dono) A casa corrige a data de nascimento na ficha do cliente.
+
+    ⚠️ `reservas.editar` (quem mexe nas reservas), não `reservas.ver`: a data decide o parabéns do WhatsApp. A régua
+    é a do site (`_nascimento_valido`), e a troca fica na auditoria com o antes e o depois.
+    """
+    nascimento = clientes._nascimento_valido(body.nascimento)
+    with get_cursor() as cur:
+        _unidade(cur, ctx)
+        cur.execute("SELECT nascimento FROM reserva_clientes WHERE id = %s FOR UPDATE", (id_cliente,))
+        antes = cur.fetchone()
+        if not antes:
+            raise HTTPException(status_code=404, detail="Cliente não encontrado")
+        cur.execute("UPDATE reserva_clientes SET nascimento = %s WHERE id = %s", (nascimento, id_cliente))
+        auditoria.registrar(cur, ctx.id_usuario, "reserva_cliente", id_cliente, "corrigir_nascimento",
+                            antes={"nascimento": antes["nascimento"].isoformat() if antes["nascimento"] else None},
+                            depois={"nascimento": nascimento.isoformat() if nascimento else None})
+    return {"nascimento": nascimento.isoformat() if nascimento else None,
+            "message": "Data de nascimento corrigida." if nascimento else "Data de nascimento apagada."}
 
 
 @router.get("/plano-de-acao")

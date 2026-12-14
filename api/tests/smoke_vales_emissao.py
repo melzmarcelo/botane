@@ -679,8 +679,14 @@ checar("código que não existe: 404",
        chamar("POST", "/vales/uso/consultar", {"codigo": "2222-2222-2222"}, token)[0] == 404)
 checar("sem a permissão: 403", chamar("POST", "/vales/uso/consultar", {"codigo": cod}, cozinha)[0] == 403)
 
-st, r = chamar("POST", f"/vales/uso/{u['id']}/baixas", {"valor": 50, "cupom": "  ", "chave": chave_baixa()}, token)
-checar("baixa sem o número do cupom: 422", st == 422, (st, r))
+# 🔑 214 (14/12/2026, dono): "no usar o vale, o número do cupom tornar opcional". Noutro vale, para não mexer
+# no histórico conferido abaixo.
+_st, u_sem = emitir(modelo, valor=500)
+confirmar(u_sem["id"], forma_pagamento="DINHEIRO")
+st, f_sem = chamar("POST", f"/vales/uso/{u_sem['id']}/baixas", {"valor": 30, "cupom": "  ", "chave": chave_baixa()},
+                   token)
+checar("baixa sem o número do cupom é aceita (cupom vazio vira nulo)",
+       st == 201 and f_sem["saldo"] == 470 and [x["cupom"] for x in f_sem["historico"]] == [None], (st, f_sem))
 k1 = chave_baixa()
 st, f = baixa(u["id"], 200, cupom="1001", chave=k1)
 checar("baixa parcial: saldo 300", st == 201 and f["saldo"] == 300 and len(f["historico"]) == 1, (st, f))

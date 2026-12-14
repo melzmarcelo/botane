@@ -2314,9 +2314,9 @@ const TRADUCOES = {
      "Besuche zählen {pontua}, einer pro Tag, per Check-in mit dem QR-Code am Tisch"],
   ", estando na casa (o site confirma pela localização). ":
     [", while you are here (the site confirms it by your location). ", ", wenn Sie vor Ort sind (die Seite prüft es über Ihren Standort). "],
-  "O prêmio vale da visita seguinte em diante, por {dias} dias, de {consumo} — e a visita em que você usa o prêmio não conta carimbo.":
-    ["The reward is valid from the following visit, for {dias} days, {consumo} — and the visit in which you use it earns no stamp.",
-     "Die Prämie gilt ab dem folgenden Besuch für {dias} Tage, {consumo} — und der Besuch, bei dem Sie sie einlösen, zählt keinen Stempel."],
+  "O prêmio já vale no dia em que o cartão fecha, por {dias} dias, de {consumo} — e a visita em que você usa o prêmio não conta carimbo.":
+    ["The reward is valid from the day the card is complete, for {dias} days, {consumo} — and the visit in which you use it earns no stamp.",
+     "Die Prämie gilt ab dem Tag, an dem die Karte voll ist, für {dias} Tage, {consumo} — und der Besuch, bei dem Sie sie einlösen, zählt keinen Stempel."],
   "Não conseguimos abrir seu cartão agora.": ["We couldn't open your card right now.", "Ihre Karte konnte gerade nicht geöffnet werden."],
   "Seu check-in de hoje já está feito. Até a próxima visita!":
     ["You've already checked in today. See you next time!", "Sie haben heute schon eingecheckt. Bis zum nächsten Besuch!"],
@@ -2330,9 +2330,9 @@ const TRADUCOES = {
   "Não conseguimos obter sua localização. Ligue o GPS e toque em Fazer check-in.":
     ["We couldn't get your location. Turn on GPS and tap Check in.", "Ihr Standort konnte nicht ermittelt werden. Schalten Sie GPS ein und tippen Sie auf Einchecken."],
   "Não conseguimos fazer o check-in agora.": ["We couldn't check you in right now.", "Der Check-in war gerade nicht möglich."],
-  "🎉 Cartão completo! Você ganhou: {premio}. Ele vale a partir da sua próxima visita — mostre o código {codigo} no caixa.":
-    ["🎉 Card complete! You've won: {premio}. It's valid from your next visit — show code {codigo} at the till.",
-     "🎉 Karte voll! Sie haben gewonnen: {premio}. Gültig ab Ihrem nächsten Besuch — zeigen Sie den Code {codigo} an der Kasse."],
+  "🎉 Cartão completo! Você ganhou: {premio}. Ele já vale hoje — mostre o código {codigo} no caixa.":
+    ["🎉 Card complete! You've won: {premio}. It's valid starting today — show code {codigo} at the till.",
+     "🎉 Karte voll! Sie haben gewonnen: {premio}. Gültig ab heute — zeigen Sie den Code {codigo} an der Kasse."],
   "Check-in feito! Falta 1 visita.": ["Checked in! 1 visit to go.", "Eingecheckt! Noch 1 Besuch."],
   "Check-in feito! Faltam {n} visitas.": ["Checked in! {n} visits to go.", "Eingecheckt! Noch {n} Besuche."],
   "Não conseguimos pedir o código agora.": ["We couldn't request the code right now.", "Der Code konnte gerade nicht angefordert werden."],
@@ -2342,9 +2342,9 @@ const TRADUCOES = {
   "Não conseguimos confirmar agora.": ["We couldn't confirm right now.", "Die Bestätigung war gerade nicht möglich."],
   "1 selo": ["1 stamp", "1 Stempel"],
   "{n} selos": ["{n} stamps", "{n} Stempel"],
-  "🎉 Visita confirmada (+{selos}) e cartão completo! Você ganhou: {premio}. Ele vale a partir da sua próxima visita — mostre o código {codigo} no caixa.":
-    ["🎉 Visit confirmed (+{selos}) and card complete! You've won: {premio}. It's valid from your next visit — show code {codigo} at the till.",
-     "🎉 Besuch bestätigt (+{selos}) und Karte voll! Sie haben gewonnen: {premio}. Gültig ab Ihrem nächsten Besuch — zeigen Sie den Code {codigo} an der Kasse."],
+  "🎉 Visita confirmada (+{selos}) e cartão completo! Você ganhou: {premio}. Ele já vale hoje — mostre o código {codigo} no caixa.":
+    ["🎉 Visit confirmed (+{selos}) and card complete! You've won: {premio}. It's valid starting today — show code {codigo} at the till.",
+     "🎉 Besuch bestätigt (+{selos}) und Karte voll! Sie haben gewonnen: {premio}. Gültig ab heute — zeigen Sie den Code {codigo} an der Kasse."],
   "Visita confirmada: +{selos}! Faltam {n}.": ["Visit confirmed: +{selos}! {n} to go.", "Besuch bestätigt: +{selos}! Noch {n}."],
 
   // ---- o termo
@@ -5205,7 +5205,7 @@ function desenharCartao(c) {
     t("As visitas contam de {pontua}, uma por dia, com o check-in pelo QR code da mesa",
       { pontua: c.pontua }) +
     (c.exige_local ? t(", estando na casa (o site confirma pela localização). ") : ". ") +
-    t("O prêmio vale da visita seguinte em diante, por {dias} dias, de {consumo} — "
+    t("O prêmio já vale no dia em que o cartão fecha, por {dias} dias, de {consumo} — "
       + "e a visita em que você usa o prêmio não conta carimbo.",
       { dias: c.validade_dias, consumo: c.consumo });
   const podeCheckin = !!checkinToken && !c.hoje_ja_fez;
@@ -5269,8 +5269,8 @@ async function fazerCheckin() {
   desenharCartao(r);
   medir("checkin");
   avisar("#aviso-fidelidade", r.premio_novo
-    ? t("🎉 Cartão completo! Você ganhou: {premio}. Ele vale a partir da sua próxima "
-      + "visita — mostre o código {codigo} no caixa.", r.premio_novo)
+    ? t("🎉 Cartão completo! Você ganhou: {premio}. Ele já vale hoje "
+      + "— mostre o código {codigo} no caixa.", r.premio_novo)
     : t(r.faltam === 1 ? "Check-in feito! Falta 1 visita." : "Check-in feito! Faltam {n} visitas.",
       { n: r.faltam }), false);
 }
@@ -5316,7 +5316,7 @@ async function confirmarCodigo() {
   const selos = r.selos > 1 ? t("{n} selos", { n: r.selos }) : t("1 selo");
   avisar("#aviso-fidelidade", r.premio_novo
     ? t("🎉 Visita confirmada (+{selos}) e cartão completo! Você ganhou: {premio}. "
-      + "Ele vale a partir da sua próxima visita — mostre o código {codigo} no caixa.",
+      + "Ele já vale hoje — mostre o código {codigo} no caixa.",
       { selos, ...r.premio_novo })
     : t("Visita confirmada: +{selos}! Faltam {n}.", { selos, n: r.faltam }), false);
 }

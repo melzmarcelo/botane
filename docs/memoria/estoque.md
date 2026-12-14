@@ -1124,3 +1124,10 @@ vira EM_TRANSITO no "Enviar"; o **recebimento também** é pela tela única.
   botão, nova solicitação, que vai para uma nova tela com este primeiro quadro"*): `/estoque/solicitacoes` só com a
   lista (abas) e o botão `#nova-solicitacao`; o quadro (Por lista / Um item por vez, "Pedir a") mora em
   `/estoque/solicitacoes/nova`. Enviada a lista, volta para Solicitados; um item por vez fica na tela para o próximo.
+
+## Folha do inventário: contagem ou ajuste (1.3.109, 14/12/2026)
+- 🔑 Dono: ordenar conferência e impressão por local, setor, categoria, produto; um produto por linha, letra
+  menor; só a folha "igual ao contar no papel", em PDF ou planilha; opção **para ajuste** com Unid. estoque,
+  Unid. compra e uma linha para setores/locais/categoria que faltam no cadastro.
+- Rota `GET /inventarios/{id}/folha?formato=pdf|csv&tipo=contagem|ajuste` (`folha-papel.pdf` delega a ela).
+  Tela: botão "Imprimir folha" abre a escolha. O relatório "Conferência" de Exportações saiu da tela.

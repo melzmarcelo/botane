@@ -79,6 +79,12 @@ try {
   console.log("\n2. a folha para contar no papel");
   await p.evaluate(() => { window.open = () => { window.__aba = { location: {}, close() {} }; return window.__aba; }; });
   await p.click("#imprimir-folha-papel");
+  await p.waitForSelector("#folha-imprimir", { timeout: 10000 }).catch(() => {});
+  checar("Imprimir folha abre a escolha: contagem ou ajuste, PDF ou planilha (contagem e PDF marcados)",
+    await p.evaluate(() => ["#folha-tipo-contagem", "#folha-tipo-ajuste", "#folha-formato-pdf", "#folha-formato-csv"]
+      .every((s) => document.querySelector(s))
+      && document.querySelector("#folha-tipo-contagem").checked && document.querySelector("#folha-formato-pdf").checked));
+  await p.click("#folha-imprimir");
   await p.waitForFunction(() => String(window.__aba?.location?.href ?? "").startsWith("blob:"), { timeout: 15000 }).catch(() => {});
   const folha = await p.evaluate(async () => {
     const href = window.__aba?.location?.href;

@@ -3,9 +3,12 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { useAviso } from "@/components/aviso-flutuante";
+import { useSessao } from "@/lib/sessao";
+
 import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
 import { plural } from "@/lib/numeros";
-import { verCliente, type ClienteDetalhe, type VisitaDoApp } from "@/lib/reservas";
+import { corrigirNascimento, verCliente, type ClienteDetalhe, type VisitaDoApp } from "@/lib/reservas";
 import Voltar from "@/components/voltar";
 
 /**
@@ -32,6 +35,57 @@ const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curr
 function telefone(t: string) {
   const m = t.match(/^(\d{2})(\d{4,5})(\d{4})$/);
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : t;
+}
+
+/**
+ * 🔑 (14/12/2026, pedido do dono: "permitir ajustar a data de nascimento do cliente") A data, com "corrigir" para quem
+ * pode editar reservas. Vazia apaga. A API recusa futuro e antes de 1900, como no site.
+ */
+function Nascimento({ idCliente, valor, aoGravar }: {
+  idCliente: number; valor: string | null; aoGravar: (n: string | null) => void;
+}) {
+  const { pode } = useSessao();
+  const aviso = useAviso();
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(valor?.slice(0, 10) ?? "");
+  const [gravando, setGravando] = useState(false);
+  if (!editando) {
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="mono" id="cliente-nascimento">{data(valor)}</span>
+        {pode("reservas.editar") && (
+          <button type="button" className="text-[13px] font-semibold text-erva underline underline-offset-2"
+                  id="cliente-nascimento-corrigir" onClick={() => { setTexto(valor?.slice(0, 10) ?? ""); setEditando(true); }}>
+            corrigir
+          </button>
+        )}
+      </span>
+    );
+  }
+  return (
+    <form className="flex flex-wrap items-center gap-2" onSubmit={async (e) => {
+      e.preventDefault();
+      setGravando(true);
+      try {
+        const r = await corrigirNascimento(idCliente, texto || null);
+        aoGravar(r.nascimento);
+        aviso.sucesso(r.message);
+        setEditando(false);
+      } catch (x) {
+        aviso.erro(x instanceof Error ? x.message : "Não foi possível corrigir a data");
+      } finally {
+        setGravando(false);
+      }
+    }}>
+      <input type="date" className="campo w-auto" id="cliente-nascimento-campo" aria-label="Data de nascimento"
+             value={texto} max={new Date().toISOString().slice(0, 10)} min="1900-01-01"
+             onChange={(e) => setTexto(e.target.value)} />
+      <button className="btn btn-primario btn-pequeno" id="cliente-nascimento-gravar" disabled={gravando}>
+        {gravando ? "Gravando…" : "Gravar"}
+      </button>
+      <button type="button" className="btn btn-secundario btn-pequeno" onClick={() => setEditando(false)}>Cancelar</button>
+    </form>
+  );
 }
 
 function Visita({ v }: { v: VisitaDoApp }) {
@@ -117,7 +171,9 @@ export default function FichaDoCliente() {
         <div className="flex flex-col gap-6">
           <Cartao titulo="Cadastro">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[14px]">
-              <dt className="text-suave">Nascimento</dt><dd className="mono">{data(c.nascimento)}</dd>
+              <dt className="text-suave">Nascimento</dt>
+              <dd><Nascimento idCliente={c.id} valor={c.nascimento}
+                              aoGravar={(n) => setC((x) => (x ? { ...x, nascimento: n } : x))} /></dd>
               <dt className="text-suave">Origem</dt><dd>{c.origem || (c.importado_de ? "LeadsFood" : "Site")}</dd>
               <dt className="text-suave">Termo</dt>
               <dd>{c.termo_aceito_em ? `aceito em ${data(c.termo_aceito_em)} (versão ${c.termo_versao ?? "?"})` : "sem registro"}</dd>

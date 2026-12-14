@@ -264,6 +264,23 @@ checar("a base não precisa reaceitar: a .3 está em dia, a de antes da fidelida
 s, _ = chamar("GET", "/reservas/clientes/999999999", token=token)
 checar("cliente que não existe = 404", s == 404, s)
 
+# 🔑 (14/12/2026, dono) "permitir ajustar a data de nascimento do cliente".
+s, r = chamar("PUT", f"/reservas/clientes/{id_sem}/nascimento", {"nascimento": "1988-03-15"}, token=token)
+s2, f2 = chamar("GET", f"/reservas/clientes/{id_sem}", token=token)
+checar("a casa corrige a data de nascimento na ficha", s == 200 and f2.get("nascimento") == "1988-03-15", (s, r, f2))
+s, r = chamar("PUT", f"/reservas/clientes/{id_sem}/nascimento", {"nascimento": "2999-01-01"}, token=token)
+checar("data no futuro: 422 'Confira a data de nascimento'", s == 422 and "Confira" in str(r), (s, r))
+with get_cursor() as cur:
+    cur.execute("""SELECT antes, depois FROM auditoria WHERE entidade = 'reserva_cliente' AND id_entidade = %s
+                     AND acao = 'corrigir_nascimento' ORDER BY id DESC LIMIT 1""", (str(id_sem),))
+    aud = cur.fetchone()
+checar("a troca fica na auditoria com o antes e o depois",
+       aud is not None and (aud["depois"] or {}).get("nascimento") == "1988-03-15", aud)
+s, r = chamar("PUT", f"/reservas/clientes/{id_sem}/nascimento", {"nascimento": None}, token=token)
+checar("vazio apaga", s == 200 and r.get("nascimento") is None, (s, r))
+s, _ = chamar("PUT", "/reservas/clientes/999999999/nascimento", {"nascimento": "1990-01-01"}, token=token)
+checar("cliente que não existe = 404 também na correção", s == 404, s)
+
 print("\n7. a lista de clientes: ordem e filtros (07/12/2026)")
 s, lista = chamar("GET", "/reservas/clientes?ordem=cadastro&direcao=desc&limite=5", token=token)
 checar("os mais recentes primeiro (os quatro de agora no topo)",

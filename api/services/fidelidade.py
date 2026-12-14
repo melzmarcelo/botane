@@ -363,9 +363,10 @@ def _fechar_cartoes(cur, id_unidade: int, id_cliente: int, hoje: date,
 
         codigo = _codigo(cur)
         vence = hoje + timedelta(days=cfg["validade_dias"])
-        # 🔑 **"A cada 10, no próximo é grátis"** (pedido do dono, 24/09/2026): o prêmio
-        # do cartão completado hoje vale a partir do DIA SEGUINTE — a próxima visita.
-        vale_de = hoje + timedelta(days=1)
+        # 🔑 (14/12/2026, pedido do dono: "já disponibilizar o prêmio assim que conseguir completar os 10, não
+        # somente no próximo dia") o prêmio vale JÁ, no dia em que o cartão fecha. Era o dia seguinte desde a 093.
+        # ⚠️ O check-in que fechou o cartão fica (tem `id_premio`); só o carimbo ABERTO de hoje sai na entrega.
+        vale_de = hoje
         cur.execute(
             """INSERT INTO fidelidade_premios (id_cliente, id_unidade, codigo, premio, visitas,
                                                dias_consumo, vence_em, vale_de)
@@ -605,7 +606,7 @@ def _usou_premio_hoje(cur, id_cliente: int, hoje: date) -> bool:
 
 
 def entregar(cur, id_unidade: int, codigo: str, id_usuario: int | None) -> dict:
-    """O balcão entrega o prêmio. Uma vez, da próxima visita em diante, num dia de
+    """O balcão entrega o prêmio. Uma vez, a partir do dia em que o cartão fechou, num dia de
     consumo, antes de vencer — e o carimbo da visita do prêmio sai."""
     cur.execute(
         """SELECT p.id, p.id_cliente, p.premio, p.vence_em, p.vale_de, p.dias_consumo,
@@ -650,9 +651,7 @@ def _conferir_dia_da_entrega(p: dict, dia: date) -> None:
     if dia < p["vale_de"]:
         raise HTTPException(
             status_code=409,
-            detail=f"Este prêmio vale a partir da próxima visita ({p['vale_de']:%d/%m}) — "
-                   "o cartão foi completado " + ("hoje." if dia == hoje else
-                                                 f"em {p['vale_de'] - timedelta(days=1):%d/%m}."))
+            detail=f"Este prêmio só vale a partir de {p['vale_de']:%d/%m/%Y}.")
     if dia.isoweekday() not in p["dias_consumo"]:
         quando = "hoje não" if dia == hoje else f"{dia:%d/%m} não"
         raise HTTPException(

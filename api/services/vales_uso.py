@@ -173,7 +173,7 @@ def por_codigo(cur, codigo: str) -> int:
     return r["id"]
 
 
-def baixar(cur, id_unidade: int, id_vale: int, valor: Decimal, cupom: str, chave: str,
+def baixar(cur, id_unidade: int, id_vale: int, valor: Decimal, cupom: str | None, chave: str,
            id_usuario: int) -> tuple[dict, bool]:
     """A baixa do que foi usado no caixa. Devolve (baixa, nova?).
 

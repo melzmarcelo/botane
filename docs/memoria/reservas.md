@@ -1879,3 +1879,13 @@ lista para seleção."*
   "Preferiu: salão X" no detalhe.
 - Cobertura: `smoke_reserva_duracoes` seção 9 (29 no total).
 - 11/12/2026 (1.3.104): o rótulo no site e no balcão virou **"Tempo de permanência previsto"** (o dono achou "Quanto tempo vocês vão ficar" seco).
+
+## 1.3.109 (14/12/2026) — prêmio no dia, nascimento corrigível
+- 🔑 Dono: *"já disponibilizar o prêmio assim que conseguir completar os 10, não somente no próximo dia"*.
+  `fidelidade.entregar` grava `vale_de = hoje`; migração 214 trouxe para a emissão os prêmios em aberto que
+  esperavam o dia seguinte. Textos do site/portal (pt/en/de) e do painel trocados para "já vale hoje".
+  ⚠️ O modelo **Marketing** `fidelidade_premio` na Meta ainda diz "Vale a partir da sua próxima visita" —
+  mudar exige submeter modelo novo (editar o aprovado volta para análise); depende do dono.
+- 🔑 Dono: *"permitir ajustar a data de nascimento do cliente"*. `PUT /reservas/clientes/{id}/nascimento`
+  com `reservas.editar` (a data decide o parabéns do WhatsApp), régua `_nascimento_valido` do site,
+  auditoria `reserva_cliente`/`corrigir_nascimento` com antes e depois. Na ficha: "corrigir" ao lado da data.

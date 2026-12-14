@@ -23,9 +23,18 @@ export const pedirNaContagem = <T,>(idInventario: number | string, d: {
   id_produto: number; id_local: number; quantidade: number | null; um: string | null;
 }) => api.put<{ item: T }>(`/inventarios/${idInventario}/pedir`, d);
 
-/** A folha para contar no papel (174): setor e local, mínimo, unidade e os espaços em branco. */
-export const imprimirFolhaDePapel = (idInventario: number | string) =>
-  api.abrir(`/inventarios/${idInventario}/folha-papel.pdf`);
+/**
+ * A folha para contar no papel (174): local, setor, categoria, produto, mínimo, unidade e os espaços em branco.
+ * 🔑 (14/12/2026, dono) em PDF (abre) ou planilha (baixa), e de CONTAGEM ou de AJUSTE (unidades de estoque e de
+ * compra e a linha do que falta no cadastro).
+ */
+export type FormatoDaFolha = "pdf" | "csv";
+export type TipoDaFolha = "contagem" | "ajuste";
+export const imprimirFolhaDePapel = (idInventario: number | string, formato: FormatoDaFolha = "pdf",
+                                     tipo: TipoDaFolha = "contagem") => {
+  const caminho = `/inventarios/${idInventario}/folha?formato=${formato}&tipo=${tipo}`;
+  return formato === "pdf" ? api.abrir(caminho) : api.baixar(caminho);
+};
 
 /** As unidades em que um produto se PEDE: as embalagens, a de compra e a de estoque (sem repetir). */
 export function unidadesDePedir(i: { unidades: { um: string }[]; um_compra: string | null;

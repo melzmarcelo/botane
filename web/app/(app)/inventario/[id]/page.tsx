@@ -7,10 +7,10 @@ import { api } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
 import { useSessao } from "@/lib/sessao";
 import { nomeTipo, reais, UnidadeMedida } from "@/lib/cadastros";
-import BotaoExportar from "@/components/exportar";
-import { Aviso, Carregando, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
+import { Aviso, Carregando, Confirmacao, Etiqueta, Modal, Vazio } from "@/components/ui";
 import IncluirProduto from "./incluir-produto";
-import { imprimirFolhaDePapel, type ItemSemCadastro, pedirNaContagem, unidadesDePedir } from "@/lib/inventario";
+import { type FormatoDaFolha, imprimirFolhaDePapel, type ItemSemCadastro, pedirNaContagem, type TipoDaFolha,
+         unidadesDePedir } from "@/lib/inventario";
 import { JanelaSemCadastro, ListaSemCadastro } from "./sem-cadastro";
 import Voltar from "@/components/voltar";
 
@@ -140,6 +140,9 @@ export default function PaginaContagem() {
   // 174: o pedido para compra que a pessoa está digitando, por linha (produto:local).
   const [pedidos, setPedidos] = useState<Record<string, Pedido>>({});
   const [imprimindoPapel, setImprimindoPapel] = useState(false);
+  const [escolherFolha, setEscolherFolha] = useState(false);
+  const [tipoFolha, setTipoFolha] = useState<TipoDaFolha>("contagem");
+  const [formatoFolha, setFormatoFolha] = useState<FormatoDaFolha>("pdf");
   // 175: a janela do item sem cadastro (novo = null dentro do objeto; corrigir = o item).
   const [semCadastro, setSemCadastro] = useState<{ item: ItemSemCadastro | null } | null>(null);
 
@@ -410,38 +413,65 @@ export default function PaginaContagem() {
         {/* 🔑 (02/12/2026, pedido do dono) As impressões no padrão de botão da casa e o FECHAR no topo:
             quem termina de contar não precisa rolar a lista inteira para achar o botão. */}
         <div className="mt-4 flex flex-wrap items-center gap-2" id="acoes-inventario">
-          {/* ⚠️ A folha de contagem existe desde a etapa 4 e NENHUMA tela
-              oferecia o botão — só se chegava a ela pela URL. Contar no papel e
-              digitar depois é o caminho previsto para quem não leva o celular
-              à câmara fria, e ele estava fechado. Em contagem CEGA aberta a
-              folha sai sem as colunas do sistema: o papel é o jeito mais fácil
-              de furar o sigilo, e quem esconde é o servidor. */}
-          <BotaoExportar
-            rotulo="Imprimir folha de contagem"
-            formatoPadrao="pdf"
-            relatorio={`inventario/${inv.id}`}
-            avulso={{
-              rotulo: "Folha de contagem",
-              descricao: inv.cega && aberto
-                ? "Contagem cega: o saldo do sistema não sai na folha."
-                : "Para imprimir, contar no papel e digitar depois.",
-            }}
-          />
-          {/* 🔑 (174) A folha EM BRANCO para contar no papel: setor e local, mínimo, unidade e os
-              espaços de contagem, aberto e pedir. Nunca traz o saldo do sistema. */}
+          {/* 🔑 (14/12/2026, pedido do dono) UMA impressão: a folha de contar no papel, em PDF ou planilha, de
+              CONTAGEM ou de AJUSTE. A "folha de contagem" com os números do sistema saiu daqui (segue em
+              Relatórios). Nunca traz o saldo do sistema: serve à contagem cega. */}
           <button type="button" className="btn btn-secundario" id="imprimir-folha-papel" disabled={imprimindoPapel}
-                  onClick={async () => {
-                    setImprimindoPapel(true);
-                    try {
-                      await imprimirFolhaDePapel(inv.id);
-                    } catch (e) {
-                      aviso.erro(e instanceof Error ? e.message : "Não foi possível imprimir a folha");
-                    } finally {
-                      setImprimindoPapel(false);
-                    }
-                  }}>
-            {imprimindoPapel ? "Abrindo…" : "Imprimir folha para contar no papel"}
+                  onClick={() => setEscolherFolha(true)}>
+            {imprimindoPapel ? "Abrindo…" : "Imprimir folha"}
           </button>
+          {escolherFolha && (
+            <Modal titulo="Imprimir folha" largura="480px" aoFechar={() => setEscolherFolha(false)}
+                   descricao="A folha para contar no papel: local, setor, categoria e produto, um por linha."
+                   rodape={(
+                     <div className="flex justify-end gap-2">
+                       <button type="button" className="btn btn-secundario" onClick={() => setEscolherFolha(false)}>
+                         Cancelar
+                       </button>
+                       <button type="button" className="btn btn-primario" id="folha-imprimir" disabled={imprimindoPapel}
+                               onClick={async () => {
+                                 setImprimindoPapel(true);
+                                 try {
+                                   await imprimirFolhaDePapel(inv.id, formatoFolha, tipoFolha);
+                                   setEscolherFolha(false);
+                                 } catch (e) {
+                                   aviso.erro(e instanceof Error ? e.message : "Não foi possível imprimir a folha");
+                                 } finally {
+                                   setImprimindoPapel(false);
+                                 }
+                               }}>
+                         {imprimindoPapel ? "Abrindo…" : formatoFolha === "pdf" ? "Imprimir" : "Baixar a planilha"}
+                       </button>
+                     </div>
+                   )}>
+              <div className="flex flex-col gap-4">
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-1 text-[13px] font-semibold">Para quê</legend>
+                  {([["contagem", "Para contagem", "Contagem, aberto e pedir para compra."],
+                     ["ajuste", "Para ajuste", "Também a unidade de estoque (armazenamento) e a de compra (embalagem), e uma linha para os setores e locais que faltam no cadastro do produto."]] as const)
+                    .map(([v, rotulo, dica]) => (
+                      <label key={v} className="flex cursor-pointer items-start gap-2 text-[14px]">
+                        <input type="radio" name="folha-tipo" value={v} id={`folha-tipo-${v}`} className="mt-1"
+                               checked={tipoFolha === v} onChange={() => setTipoFolha(v)} />
+                        <span><strong>{rotulo}</strong><span className="block text-[12.5px] text-suave">{dica}</span></span>
+                      </label>
+                    ))}
+                </fieldset>
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-1 text-[13px] font-semibold">Formato</legend>
+                  <div className="flex gap-4">
+                    {([["pdf", "PDF"], ["csv", "Planilha"]] as const).map(([v, rotulo]) => (
+                      <label key={v} className="flex cursor-pointer items-center gap-2 text-[14px]">
+                        <input type="radio" name="folha-formato" value={v} id={`folha-formato-${v}`}
+                               checked={formatoFolha === v} onChange={() => setFormatoFolha(v)} />
+                        {rotulo}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+            </Modal>
+          )}
           {aberto && pode("estoque.ajuste") && (
             <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
               {faltam > 0 && (

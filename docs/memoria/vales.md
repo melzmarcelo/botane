@@ -345,3 +345,8 @@ ReportLab uma imagem PIL, que vira um fluxo Flate do BITMAP CRU. Arte de 1280 px
 - Cache em memória da arte pronta por (sha1 do conteúdo, largura_mm), teto 16: o 2º vale do mesmo modelo sai em ~0,1 s.
   ⚠️ Um `ImageReader` NOVO por PDF (ele guarda posição de leitura); cacheia-se os bytes, não o leitor.
 - ⚠️ Não voltar para `ImageReader(imagem_PIL)` em PDF com foto/arte grande: é o que deixava lento.
+
+## Cupom opcional na baixa (1.3.109, 14/12/2026)
+- 🔑 Dono: *"no usar o vale, o número do cupom tornar opcional"*. `ValeBaixar.cupom` nulo; migração 214
+  refez `ck_vale_baixa_tipo` sem exigir cupom na BAIXA (o ESTORNO segue exigindo motivo). Tela: rótulo
+  "(opcional)", botão liga só com o valor, estorno mostra "sem cupom".

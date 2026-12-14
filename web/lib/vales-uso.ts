@@ -57,7 +57,7 @@ export type AjusteDeValidade = {
 
 export const consultar = (codigo: string) => api.post<FichaDoVale>("/vales/uso/consultar", { codigo });
 export const obter = (id: number) => api.get<FichaDoVale>(`/vales/uso/${id}`);
-export const baixar = (id: number, d: { valor: number; cupom: string; chave: string }) =>
+export const baixar = (id: number, d: { valor: number; cupom: string | null; chave: string }) =>
   api.post<FichaDoVale>(`/vales/uso/${id}/baixas`, d);
 export const estornar = (idBaixa: number, motivo: string) =>
   api.post<FichaDoVale>(`/vales/uso/baixas/${idBaixa}/estornar`, { motivo });
