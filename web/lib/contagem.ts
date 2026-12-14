@@ -62,6 +62,9 @@ export type ItemDaContagem = {
   /** ⚠️ A linha é o par produto × local: o mesmo café pode estar em dois. */
   id_local: number | null;
   local: string | null;
+  /** Do produto — vêm na ordem local → setor → categoria → produto (14/12/2026). */
+  setor?: string | null;
+  categoria?: string | null;
   codigo: string;
   produto: string;
   um_estoque: string | null;

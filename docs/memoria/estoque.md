@@ -1131,3 +1131,6 @@ vira EM_TRANSITO no "Enviar"; o **recebimento também** é pela tela única.
   Unid. compra e uma linha para setores/locais/categoria que faltam no cadastro.
 - Rota `GET /inventarios/{id}/folha?formato=pdf|csv&tipo=contagem|ajuste` (`folha-papel.pdf` delega a ela).
   Tela: botão "Imprimir folha" abre a escolha. O relatório "Conferência" de Exportações saiu da tela.
+- ⚠️ (1.3.110) A ORDEM do servidor estava certa e o dono disse que "não estava aplicada": sem setor/categoria
+  na tela, a troca de categoria parecia produto fora de ordem. As duas listas (inventário e tarefa Contar)
+  ganharam título por grupo (local · setor · categoria). Lição: ordenação por campo invisível precisa mostrar o campo.

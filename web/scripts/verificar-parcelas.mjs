@@ -78,7 +78,7 @@ try {
   await p.type("input[data-parcela='1']", "948");
   await p.evaluate(() => document.querySelector("input[data-parcela='1']")?.blur());
   await esperar(2000);
-  const tela = await p.evaluate(() => document.querySelector("li")?.innerText ?? "");
+  const tela = await p.evaluate(() => document.querySelector("li:not([data-grupo-contagem])")?.innerText ?? "");
   checar("o cartão mostra o total: = 3,948 UN", /=\s*3,948\s*UN/.test(tela), tela.slice(0, 300));
   const { dados: depois } = await api("GET", `/inventarios/${inv.id}`, undefined, token);
   const item = depois.itens.find((i) => i.id_produto === prod.id);

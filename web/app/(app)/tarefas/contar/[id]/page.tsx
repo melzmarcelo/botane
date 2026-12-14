@@ -196,11 +196,13 @@ export default function PaginaContarProdutos() {
   if (vendoLista || !item) {
     const achados = c.itens.filter((i) => casaBusca(`${i.produto} ${i.codigo ?? ""}`, busca));
     const mostra = busca ? achados : faltam;
-    // Uma parte por local, na ordem em que aparecem: é a ordem de andar pelas prateleiras.
-    // ⚠️ O limite de 60 é da lista inteira, e não de cada local.
+    // Uma parte por local · setor · categoria, na ordem em que aparecem: é a ordem de andar pelas prateleiras
+    // (🔑 14/12/2026, dono: "ordenar por local de estoque, setor, categoria e produto").
+    // ⚠️ O limite de 60 é da lista inteira, e não de cada grupo.
     const porLocal = new Map<string, ItemDaContagem[]>();
     for (const i of mostra.slice(0, 60)) {
-      const onde = varios ? (i.local ?? "Sem local") : "";
+      const onde = [varios ? (i.local ?? "Sem local") : null, i.setor ?? "Sem setor", i.categoria ?? "Sem categoria"]
+        .filter(Boolean).join(" · ");
       porLocal.set(onde, [...(porLocal.get(onde) ?? []), i]);
     }
     return (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
 import { useSessao } from "@/lib/sessao";
@@ -114,6 +114,11 @@ type Inventario = {
  * dois ajustes. Com a chave sendo só `id_produto`, o rascunho de uma
  * sobrescreveria o da outra e o React reclamaria de chave repetida.
  */
+/** O título do grupo da lista: local (quando a contagem tem vários) · setor · categoria. */
+const grupoDe = (i: { local: string | null; setor: string | null; categoria: string | null }, comLocal: boolean) =>
+  [comLocal ? i.local ?? "Sem local" : null, i.setor ?? "Sem setor", i.categoria ?? "Sem categoria"]
+    .filter(Boolean).join(" · ");
+
 const chaveDe = (i: { id_produto: number; id_local: number | null }) =>
   `${i.id_produto}:${i.id_local ?? 0}`;
 
@@ -593,9 +598,17 @@ export default function PaginaContagem() {
         </Vazio>
       ) : (
         <ul className="flex flex-col gap-2.5">
-          {itens.map((i) => (
+          {itens.map((i, n) => (
+            <Fragment key={chaveDe(i)}>
+            {/* 🔑 (14/12/2026, dono) A lista vem em local → setor → categoria → produto; o título de cada grupo
+                é o que torna a ordem legível (sem ele, a troca de categoria parecia produto fora de ordem). */}
+            {grupoDe(i, inv.id_local === null) !== (n ? grupoDe(itens[n - 1], inv.id_local === null) : null) && (
+              <li className="mt-3 border-b border-linha pb-1 text-[13px] font-bold uppercase tracking-wide text-erva"
+                  data-grupo-contagem>
+                {grupoDe(i, inv.id_local === null)}
+              </li>
+            )}
             <LinhaContagem
-              key={chaveDe(i)}
               item={i}
               aberto={!!aberto}
               // O local aparece na linha só quando a contagem tem mais de um:
@@ -612,6 +625,7 @@ export default function PaginaContagem() {
               aoDigitarPedido={(p) => setPedidos((a) => ({ ...a, [chaveDe(i)]: p }))}
               aoGravarPedido={(p) => void gravarPedido(i, p)}
             />
+            </Fragment>
           ))}
         </ul>
       )}
