@@ -1,6 +1,7 @@
 """Modelos dos pedidos pelo catálogo do site (migração 101)."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -210,3 +211,11 @@ class Entrega(BaseModel):
     # Com saldo em aberto, a forma dá a baixa e entrega no mesmo gesto.
     forma: FormaRecebida | None = None
     data: date | None = None
+
+
+class CreditoDevolvido(BaseModel):
+    """220: baixa do crédito do cliente (a casa devolveu o dinheiro, ou corrige um engano)."""
+    telefone: str = Field(min_length=10, max_length=30)
+    # ⚠️ Decimal: é dinheiro (regra 2).
+    valor: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    motivo: str = Field(min_length=3, max_length=300)

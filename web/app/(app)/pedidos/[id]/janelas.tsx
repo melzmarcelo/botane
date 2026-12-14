@@ -12,7 +12,7 @@ import {
  * As janelas pequenas do pedido: motivo (recusar/cancelar), cupom do PDV e pagamento.
  * O painel usa as mesmas — duas versões da mesma pergunta divergiriam na primeira correção.
  */
-type Props = { pedido: { id: number; numero: number; cupom_pdv?: string | null }; aoFechar: () => void; aoFeito: (p: PedidoCompleto) => void };
+type Props = { pedido: { id: number; numero: number; cupom_pdv?: string | null; recebido?: number; telefone?: string | null }; aoFechar: () => void; aoFeito: (p: PedidoCompleto) => void };
 
 function useAcao(aoFeito: (p: PedidoCompleto) => void) {
   const aviso = useAviso();
@@ -51,7 +51,16 @@ export function JanelaDeMotivo({ pedido, tipo, aoFechar, aoFeito }: Props & { ti
   const fazer = tipo === "recusar" ? recusar : cancelar;
   return (
     <Modal titulo={`${tipo === "recusar" ? "Recusar" : "Cancelar"} o pedido ${pedido.numero}`}
-           descricao="O cliente vê o motivo em “Meus pedidos”." aoFechar={aoFechar} largura="480px"
+           descricao={<>O cliente vê o motivo em “Meus pedidos”.
+             {tipo === "cancelar" && (pedido.recebido ?? 0) > 0 && (
+               <span className="mt-2 block" id="cancelar-vira-credito">
+                 {pedido.telefone
+                   ? <>Os <b>{reais(pedido.recebido ?? 0)}</b> já recebidos viram <b>crédito do cliente</b>, abatido
+                       sozinho no próximo pedido dele.</>
+                   : <>Este pedido não tem telefone: os <b>{reais(pedido.recebido ?? 0)}</b> já recebidos não viram
+                       crédito — resolva com o cliente.</>}
+               </span>)}</>}
+           aoFechar={aoFechar} largura="480px"
            rodape={<Rodape aoFechar={aoFechar} ocupado={ocupado} perigo rotulo={tipo === "recusar" ? "Recusar" : "Cancelar pedido"}
                            desabilitado={motivo.trim().length < 3}
                            aoConfirmar={() => void rodar(() => fazer(pedido.id, motivo.trim()))} />}>

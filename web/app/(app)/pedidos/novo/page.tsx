@@ -8,7 +8,7 @@ import CabecalhoTela from "@/components/cabecalho-tela";
 import { Aviso, Cartao } from "@/components/ui";
 import Voltar from "@/components/voltar";
 import { digitarPedido, novaChave, type Canal, type Condicao, type Meio, type Valores } from "@/lib/orcamentos";
-import { obter } from "@/lib/pedidos";
+import { creditoDoTelefone, obter, reais } from "@/lib/pedidos";
 
 import EditorDeCliente, { CLIENTE_VAZIO, paraQuando, type ClienteEditado } from "../_casa/cliente";
 import EditorDeItens from "../_casa/itens";
@@ -55,6 +55,15 @@ export default function NovoPedido() {
     }).catch((e) => aviso.erro(e instanceof Error ? e.message : "Não foi possível abrir o pedido a repetir"));
   }, [repetir]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 🔑 220: o cliente com crédito de pedido cancelado — o pedido abate sozinho; aqui só avisa.
+  const [credito, setCredito] = useState(0);
+  useEffect(() => {
+    const d = c.telefone.replace(/\D/g, "");
+    if (d.length < 10) { setCredito(0); return; }
+    const t = setTimeout(() => { creditoDoTelefone(c.telefone).then((r) => setCredito(r.saldo)).catch(() => setCredito(0)); }, 400);
+    return () => clearTimeout(t);
+  }, [c.telefone]);
+
   async function salvar() {
     if (!c.nome.trim()) return aviso.erro("Informe o nome do cliente.");
     if (!c.dia) return aviso.erro("Informe o dia da entrega ou retirada.");
@@ -83,6 +92,8 @@ export default function NovoPedido() {
       <Cartao titulo="Cliente">
         <EditorDeCliente c={c} aoMudar={(p) => setC((x) => ({ ...x, ...p }))} diaObrigatorio />
       </Cartao>
+      {credito > 0 && <Aviso tipo="info"><span id="pedido-credito-aviso">Este cliente tem <b>{reais(credito)}</b> de crédito
+        (de pedido cancelado). Ele é abatido sozinho deste pedido: primeiro do sinal, depois do restante.</span></Aviso>}
       <Cartao titulo="Itens">
         <EditorDeItens itens={v.itens} aoMudar={(itens) => setV((x) => ({ ...x, itens }))} />
       </Cartao>

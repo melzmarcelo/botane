@@ -642,7 +642,8 @@ checar("e o do portal de clientes",
         # 14/12/2026: pagamento, OS e entrega dos pedidos; títulos a receber
         "receber_do_pedido", "liberar_pedido", "pedido_saiu_para_entrega", "desfazer_saida_do_pedido",
         "gerar_ordem_de_servico", "marcar_ordem_de_servico", "alterar_ordem_de_servico",
-        "definir_capacidade_de_producao", "lancar_titulo_a_receber", "receber_titulos"} <= nomes_gravam,
+        "definir_capacidade_de_producao", "lancar_titulo_a_receber", "receber_titulos",
+        "abater_credito_no_pedido"} <= nomes_gravam,
        sorted(nomes_gravam))
 # ⚠️ O que fica FORA, e a ausência é decisão: quem abre acesso, guarda credencial ou
 # fala com sistema de fora não se opera por conversa.

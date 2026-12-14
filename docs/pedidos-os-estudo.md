@@ -49,8 +49,8 @@ recorrência, entrega).
 **Etapa 4 construída em 14/12/2026** (migração 219, 1.3.116): saiu para entrega (quem leva, hora, fase própria),
 repetir pedido, capacidade do dia por produto (avisa, não trava), avisos à equipe (OS nova, pedido pronto, OS
 atrasada, a receber hoje) e ao cliente (pagamento recebido, pronto para retirar, saiu para entrega). ⚠️ Os modelos
-de WhatsApp novos dependem de aprovação na Meta. Ficaram de fora: OS revisada, cancelamento com sinal (devolver ou
-crédito) — ver `docs/memoria/catalogos.md`.
+de WhatsApp novos dependem de aprovação na Meta. Ficou de fora: OS revisada. O cancelamento com sinal pago virou
+**crédito no próximo pedido** (decisão do dono, 14/12/2026; migração 220, 1.3.119) — ver `docs/memoria/catalogos.md`.
 
 
 1. Tela de pedidos (filtros, detalhe completo, pedido digitado, relatórios) e **orçamentos** (versões, PDF,

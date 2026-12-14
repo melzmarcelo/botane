@@ -20,9 +20,13 @@ import relogio
 from services.custos import dec
 
 SITUACOES = {"ABERTO": "A receber", "RECEBIDO": "Recebido", "CANCELADO": "Cancelado"}
-PARCELAS = {"TOTAL": "Total", "SINAL": "Sinal", "SALDO": "Restante", "FATURADO": "Faturado"}
+PARCELAS = {"TOTAL": "Total", "SINAL": "Sinal", "SALDO": "Restante", "FATURADO": "Faturado",
+            # 🔑 220: a parte paga com o crédito do cliente (de um pedido cancelado). Nasce RECEBIDA.
+            "CREDITO": "Crédito"}
 FORMAS = {"PIX": "Pix", "CARTAO": "Cartão", "DINHEIRO": "Dinheiro", "TRANSFERENCIA": "Transferência",
-          "LINK": "Link de pagamento", "BOLETO": "Boleto", "OUTRO": "Outro"}
+          "LINK": "Link de pagamento", "BOLETO": "Boleto", "OUTRO": "Outro",
+          # ⚠️ Só o crédito do cliente usa (220); não se escolhe ao receber (o modelo da rota não aceita).
+          "CREDITO": "Crédito do cliente"}
 _CENTAVO = Decimal("0.01")
 
 _COLUNAS = """
@@ -105,7 +109,7 @@ def resumo(cur, id_unidade: int | list[int]) -> dict:
                  AS semana,
              coalesce(sum(valor) FILTER (WHERE situacao = 'ABERTO'), 0) AS aberto,
              count(*) FILTER (WHERE situacao = 'ABERTO') AS n_aberto,
-             coalesce(sum(valor) FILTER (WHERE situacao = 'RECEBIDO'
+             coalesce(sum(valor) FILTER (WHERE situacao = 'RECEBIDO' AND forma IS DISTINCT FROM 'CREDITO'
                                           AND recebido_em >= date_trunc('month', %(h)s::date)), 0) AS recebido_mes
            FROM contas_receber WHERE id_unidade = ANY(%(u)s)""",
         {"u": _lojas(id_unidade), "h": hoje})
@@ -181,8 +185,8 @@ def gerar_do_pedido(cur, p: dict, id_usuario: int | None) -> list[int]:
 
 
 def cancelar_do_pedido(cur, id_pedido: int, id_usuario: int, motivo: str) -> dict:
-    """O pedido recusado/cancelado: os títulos em ABERTO saem. O que já foi recebido FICA (é dinheiro que entrou:
-    devolver ou deixar de crédito é decisão da casa) — e a resposta diz quanto."""
+    """O pedido recusado/cancelado: os títulos em ABERTO saem. O que já foi recebido FICA — e vira crédito do cliente
+    no próximo pedido (220, decisão do dono: `creditos_cliente.gerar_do_cancelado`)."""
     cur.execute("""UPDATE contas_receber SET situacao = 'CANCELADO', cancelado_em = now(), cancelado_por = %s,
                           motivo_cancelamento = %s, atualizado_em = now()
                     WHERE id_pedido = %s AND situacao = 'ABERTO'""", (id_usuario, motivo[:300], id_pedido))
@@ -280,6 +284,17 @@ def estornar(cur, id_unidade: int, id_usuario: int, ids: list[int]) -> dict:
     """Desfaz a baixa: volta a ABERTO. ⚠️ Pedido já entregue segue entregue — só o dinheiro volta a faltar."""
     linhas = _travar(cur, id_unidade, ids)
     _exigir(linhas, ("RECEBIDO",), "estornar o recebimento")
+    # 🔑 220: o crédito do cliente não se desfaz por estorno — o razão do crédito ficaria errado.
+    if any(l["parcela"] == "CREDITO" for l in linhas.values()):
+        raise HTTPException(status_code=409, detail="A parte paga com o crédito do cliente não se estorna "
+                                                    "(cancele o pedido: o crédito volta para o cliente).")
+    pedidos_ids = [l["id_pedido"] for l in linhas.values() if l["id_pedido"]]
+    if pedidos_ids:
+        cur.execute("SELECT 1 FROM creditos_cliente WHERE tipo = 'GERADO' AND id_pedido = ANY(%s)", (pedidos_ids,))
+        if cur.fetchone():
+            raise HTTPException(status_code=409, detail="Este recebimento já virou crédito do cliente (o pedido foi "
+                                                        "cancelado). Para corrigir, devolva o crédito em Créditos de "
+                                                        "clientes.")
     cur.execute("""UPDATE contas_receber SET situacao = 'ABERTO', recebido_em = NULL, forma = NULL,
                           recebido_por = NULL, recebido_registro = NULL, atualizado_em = now()
                     WHERE id = ANY(%s)""", (list(linhas),))

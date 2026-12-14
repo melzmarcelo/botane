@@ -157,6 +157,11 @@ export type PedidoCompleto = Omit<PedidoResumo, "itens"> & {
   os?: { id: number; situacao: "ABERTA" | "PRONTA" | "CANCELADA"; situacao_rotulo: string; produzir_em: string; linhas: number; feitas: number } | null;
   liberado_motivo?: string | null;
   recebido_fica?: number;
+  /** 🔑 220: o crédito do cliente (de pedido cancelado) — o saldo de agora pelo telefone, o que este pedido usou e
+   * o que ele gerou ao ser cancelado. */
+  credito_cliente?: number;
+  credito_usado?: number;
+  credito_gerado?: number;
   historico: { acao: string; de: string | null; para: string | null; detalhe: Record<string, unknown> | null; criado_em: string; quem: string | null }[];
 };
 
@@ -243,3 +248,21 @@ export const fone = (t: string | null) => {
 export const saiu = (id: number, entregador: string | null) =>
   api.post<PedidoCompleto & { message: string }>(`/pedidos/${id}/saiu`, { entregador });
 export const voltou = (id: number) => api.post<PedidoCompleto & { message: string }>(`/pedidos/${id}/voltou`, {});
+
+/** 🔑 220 (decisão do dono, 14/12/2026): o crédito do cliente — o que foi pago num pedido cancelado abate o próximo. */
+export type MovimentoDeCredito = { tipo: "GERADO" | "USADO" | "DEVOLVIDO"; valor: number; motivo: string | null;
+  quando: string; id_pedido: number | null; numero: number | null; por: string | null };
+export type CreditoDoCliente = { id_unidade: number; loja: string; telefone: string; nome: string | null;
+  gerado: number; usado: number; devolvido: number; saldo: number; ultimo: string; movimentos: MovimentoDeCredito[] };
+export const creditos = (todos: boolean, busca: string, lojas = "") => {
+  const q = new URLSearchParams({ todos: String(todos) });
+  if (busca.trim()) q.set("busca", busca.trim());
+  if (lojas) q.set("lojas", lojas);
+  return api.get<CreditoDoCliente[]>(`/pedidos/creditos?${q}`);
+};
+export const creditoDoTelefone = (telefone: string) =>
+  api.get<{ saldo: number }>(`/pedidos/creditos/saldo?${new URLSearchParams({ telefone })}`);
+export const devolverCredito = (telefone: string, valor: number, motivo: string) =>
+  api.post<{ message: string; saldo: number }>("/pedidos/creditos/devolver", { telefone, valor, motivo });
+export const usarCredito = (id: number) =>
+  api.post<PedidoCompleto & { message: string }>(`/pedidos/${id}/usar-credito`, {});

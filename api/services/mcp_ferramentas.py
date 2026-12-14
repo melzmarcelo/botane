@@ -1376,6 +1376,20 @@ FERRAMENTAS: list[Ferramenta] = [
          "data": Param("string", _DATA + " Dia em que se recebeu (sem ele, hoje; nunca no futuro).", no_corpo=True),
          "observacao": Param("string", "Observação.", no_corpo=True)},
         metodo="POST"),
+    # 🔑 220: o crédito do cliente (de pedido cancelado). Devolver fica na tela (é dinheiro saindo; só gerente).
+    Ferramenta(
+        "creditos_de_clientes", "Créditos de clientes",
+        "Quem tem crédito de pedido cancelado (o que pagou virou crédito para o próximo pedido), com os movimentos.",
+        "/pedidos/creditos",
+        {"busca": Param("string", "Nome ou telefone."),
+         "todos": Param("boolean", "Também quem já usou todo o crédito.", padrao=False)}),
+    Ferramenta(
+        "abater_credito_no_pedido", "Abater o crédito do cliente num pedido",
+        "Abate o crédito do cliente nos valores em aberto do pedido (o normal é abater sozinho quando o pedido nasce; "
+        "use para pedido que já existia quando o crédito surgiu).",
+        "/pedidos/{id_pedido}/usar-credito",
+        {"id_pedido": Param("integer", "Id do pedido.", obrigatorio=True)},
+        metodo="POST"),
     Ferramenta(
         "liberar_pedido", "Liberar o pedido sem pagamento",
         "Deixa o pedido seguir para a produção sem o sinal, com a justificativa (só gerente). O que falta continua "

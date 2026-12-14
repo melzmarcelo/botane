@@ -505,6 +505,14 @@ export const MENU: GrupoMenu[] = [
         chave: ["pedidos.producao", "pedidos.operar"],
         soComReservas: true,
       },
+      {
+        // 🔑 220 (decisão do dono, 14/12/2026): o pago num pedido cancelado vira crédito no próximo pedido.
+        href: "/pedidos/creditos",
+        nome: "Créditos de clientes",
+        icone: "nota",
+        chave: ["pedidos.ver", "pedidos.operar"],
+        soComReservas: true,
+      },
     ],
   },
   {

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 import auditoria
 from database import get_cursor
 from models.orcamentos import PedidoDigitado
-from models.pedidos import (Confirmacao, ConfigPedidos, Entrega, LancadoNoPdv, Motivo, PagamentoFeito,
+from models.pedidos import (Confirmacao, ConfigPedidos, CreditoDevolvido, Entrega, LancadoNoPdv, Motivo, PagamentoFeito,
                             RecebimentoDoPedido, Saida)
 from routers.reservas import _unidade
 from seguranca import Contexto, lojas_da_consulta, requer_permissao
@@ -59,6 +59,39 @@ def salvar_config(id_catalogo: int, body: ConfigPedidos,
 
 
 # ---------------------------------------------------------------- consulta
+
+# ---------------------------------------------------------------- crédito do cliente (220)
+
+@router.get("/creditos")
+def creditos(todos: bool = False, busca: str | None = Query(None, max_length=80),
+             lojas: str | None = Query(None, max_length=200), ctx: Contexto = Depends(_VER)) -> list[dict]:
+    """🔑 220 (decisão do dono, 14/12/2026): quem tem crédito de pedido cancelado, com os movimentos."""
+    from services import creditos_cliente
+    with get_cursor() as cur:
+        _unidade(cur, ctx)
+        return creditos_cliente.lista(cur, lojas_da_consulta(cur, ctx, lojas), todos, busca)
+
+
+@router.get("/creditos/saldo")
+def credito_saldo(telefone: str = Query(..., max_length=30), ctx: Contexto = Depends(_VER)) -> dict:
+    """O saldo de um telefone na loja do seletor — o Novo pedido avisa que vai abater."""
+    from services import creditos_cliente
+    with get_cursor() as cur:
+        return {"saldo": float(creditos_cliente.saldo(cur, _unidade(cur, ctx), telefone))}
+
+
+@router.post("/creditos/devolver")
+def credito_devolver(body: CreditoDevolvido, ctx: Contexto = Depends(_LIBERAR)) -> dict:
+    """A casa devolveu o dinheiro (ou corrige um engano): só gerente, com motivo. Nunca além do saldo."""
+    from services import creditos_cliente
+    with get_cursor() as cur:
+        u = _unidade(cur, ctx)
+        r = creditos_cliente.devolver(cur, u, ctx.id_usuario, body.telefone, body.valor, body.motivo)
+        auditoria.registrar(cur, ctx.id_usuario, "credito_cliente", r["id"], "devolver",
+                            depois={"telefone": body.telefone, "valor": str(body.valor), "motivo": body.motivo},
+                            id_unidade=u)
+        return r
+
 
 @router.get("/painel")
 def painel(ctx: Contexto = Depends(_VER)) -> dict:
@@ -182,7 +215,12 @@ def cancelar(id_pedido: int, body: Motivo, ctx: Contexto = Depends(_OPERAR)) -> 
     p = _acao(ctx, id_pedido, "cancelar",
               lambda cur, u: servico.cancelar(cur, u, id_pedido, ctx.id_usuario, body.motivo),
               {"motivo": body.motivo})
-    return p | {"message": f"Pedido {p['numero']} cancelado."}
+    extra = ""
+    if p.get("credito"):
+        extra = f" R$ {p['credito']:.2f} já recebidos viraram crédito do cliente para o próximo pedido."
+    elif p.get("credito_sem_telefone"):
+        extra = " O pedido não tem telefone: o que foi recebido não virou crédito (resolva com o cliente)."
+    return p | {"message": f"Pedido {p['numero']} cancelado.{extra}"}
 
 
 @router.post("/{id_pedido}/lancado-pdv")
@@ -207,6 +245,22 @@ def receber(id_pedido: int, body: RecebimentoDoPedido, ctx: Contexto = Depends(_
               lambda cur, u: servico.receber(cur, u, id_pedido, ctx.id_usuario, body.forma, body.id_titulo,
                                              body.data, body.observacao), {"forma": body.forma})
     return p | {"message": f"Pagamento do pedido {p['numero']} registrado."}
+
+
+@router.post("/{id_pedido}/usar-credito")
+def usar_credito(id_pedido: int, ctx: Contexto = Depends(_OPERAR)) -> dict:
+    """🔑 220: abate o crédito do cliente num pedido que já existia quando o crédito nasceu (o normal é abater
+    sozinho, quando os títulos do pedido nascem)."""
+    from services import creditos_cliente
+
+    def fazer(cur, u):
+        v = creditos_cliente.aplicar(cur, u, id_pedido, ctx.id_usuario)
+        if not v:
+            raise HTTPException(status_code=409, detail="Nada a abater: o cliente não tem crédito, ou o pedido não "
+                                                        "tem nada em aberto (ou já usou crédito).")
+        return servico.obter(cur, u, id_pedido) | {"abatido": v}
+    p = _acao(ctx, id_pedido, "usar_credito", fazer, {})
+    return p | {"message": f"R$ {p['abatido']:.2f} do crédito abatidos no pedido {p['numero']}."}
 
 
 @router.post("/{id_pedido}/saiu")

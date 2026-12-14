@@ -2446,6 +2446,31 @@ def _contas_receber(cur, id_unidade: int, f: dict) -> Saida:
         inicio, fim)
 
 
+def _creditos_clientes(cur, id_unidade: int, f: dict) -> Saida:
+    """220 (decisão do dono, 14/12/2026): quem tem crédito de pedido cancelado, com os movimentos em anexo.
+    A mesma `creditos_cliente.lista` da tela (só quem ainda tem saldo)."""
+    from services import creditos_cliente as cc
+    lojas, linha_loja = _lojas_do_relatorio(cur, id_unidade, f)
+    dados = cc.lista(cur, lojas)
+    cem = lambda v: Decimal(str(v)).quantize(Decimal("0.01"))  # noqa: E731
+    linhas = [{"loja": c["loja"], "cliente": c["nome"] or "", "telefone": c["telefone"], "gerado": cem(c["gerado"]),
+               "usado": cem(c["usado"]), "devolvido": cem(c["devolvido"]), "saldo": cem(c["saldo"])} for c in dados]
+    tipos = {"GERADO": "Gerado", "USADO": "Usado", "DEVOLVIDO": "Devolvido"}
+    movs = [{"cliente": c["nome"] or c["telefone"], "quando": m["quando"], "tipo": tipos[m["tipo"]],
+             "valor": cem(m["valor"]), "pedido": m["numero"] or "", "motivo": m["motivo"] or "", "por": m["por"] or ""}
+            for c in dados for m in c["movimentos"]]
+    return Saida(
+        linhas,
+        [*([("loja", "Loja")] if len(lojas) > 1 else []), ("cliente", "Cliente"), ("telefone", "Telefone"),
+         ("gerado", "Gerado"), ("usado", "Usado"), ("devolvido", "Devolvido"), ("saldo", "Crédito")],
+        "Créditos de clientes",
+        [linha_loja, ("Clientes com crédito", len(linhas)),
+         ("Total em crédito", sum((l["saldo"] for l in linhas), Decimal(0)))],
+        None, None,
+        anexos=[(movs, [("cliente", "Cliente"), ("quando", "Quando"), ("tipo", "Movimento"), ("valor", "Valor"),
+                        ("pedido", "Pedido"), ("motivo", "Motivo"), ("por", "Por")], "Movimentos", None)])
+
+
 def _producao_pedidos(cur, id_unidade: int, f: dict) -> Saida:
     """218 (etapa 3 dos pedidos): o que produzir no período, por produto — as OS somadas (duas OS com o mesmo produto
     = uma linha), com o que já foi marcado. ⚠️ Sem valores (decisão 11 do dono: a produção não vê preço)."""
@@ -4371,6 +4396,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "Os títulos que vencem no período — dos pedidos (sinal, restante, faturado) e os lançados à mão —, "
         "em aberto e recebidos, com a forma e quem recebeu.",
         "financeiro.receber_ver", "contas-a-receber", ("periodo",), _contas_receber),
+    # 🔑 220 (14/12/2026): o crédito do cliente (de pedido cancelado).
+    "creditos-clientes": Relatorio(
+        "Créditos de clientes",
+        "Quem tem crédito de pedido cancelado (o que pagou e virou crédito para o próximo pedido), quanto já usou ou "
+        "foi devolvido, e os movimentos.",
+        "pedidos.ver", "creditos-clientes", (), _creditos_clientes),
     # 🔑 218 (14/12/2026): as ordens de serviço somadas por produto — o cronograma para a parede.
     "producao-pedidos": Relatorio(
         "Produção dos pedidos por produto",
@@ -4533,7 +4564,7 @@ GRUPOS = {
     "entradas-por-nota": "Estoque", "gondolas": "Estoque",
     "vendas": "Vendas", "vendas-documentos": "Vendas", "vendas-motivos": "Vendas",
     "vendas-pagamentos": "Vendas", "caixa": "Vendas", "recebimento-notas": "Compras",
-    "contas-pagar": "Financeiro", "contas-receber": "Financeiro", "producao-pedidos": "Portal de Clientes", "contas-fixas": "Financeiro", "pagamentos-pessoa": "Financeiro", "painel-financeiro": "Financeiro", "fluxo-caixa": "Financeiro",
+    "contas-pagar": "Financeiro", "contas-receber": "Financeiro", "producao-pedidos": "Portal de Clientes", "creditos-clientes": "Portal de Clientes", "contas-fixas": "Financeiro", "pagamentos-pessoa": "Financeiro", "painel-financeiro": "Financeiro", "fluxo-caixa": "Financeiro",
     "consumo-pessoa": "Vendas", "recebimentos": "Vendas", "precos-pdv": "Vendas", "conferencia-pdv": "Vendas",
     "cmv": "Custos e CMV", "abc": "Custos e CMV", "memoria-cmv": "Custos e CMV",
     "memoria-produto": "Custos e CMV", "precos": "Custos e CMV", "margem": "Custos e CMV",

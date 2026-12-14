@@ -293,6 +293,9 @@ def aprovar(cur, id_unidade: int, id_orc: int, id_usuario: int, observacao: str 
     if recebido_agora:
         casa.receber_na_hora(cur, id_unidade, id_pedido, id_usuario,
                              cond | ({"meio_pagamento": forma} if forma else {}))
+    # 🔑 220: o crédito do cliente abate o que ainda falta.
+    from services import creditos_cliente
+    creditos_cliente.aplicar(cur, id_unidade, id_pedido, id_usuario)
     cur.execute("""UPDATE orcamentos SET situacao = 'APROVADO', id_pedido = %s, aprovado_em = now(),
                           aprovado_por = %s, atualizado_em = now() WHERE id = %s""", (id_pedido, id_usuario, id_orc))
     cur.execute("SELECT numero FROM pedidos WHERE id = %s", (id_pedido,))

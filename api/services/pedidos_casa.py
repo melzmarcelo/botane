@@ -230,6 +230,9 @@ def digitar(cur, id_unidade: int, id_usuario: int, dados: dict) -> int:
                              dados.get("observacao"))
     if dados.get("recebido_agora"):
         receber_na_hora(cur, id_unidade, id_pedido, id_usuario, cond)
+    # 🔑 220: o crédito do cliente abate o que ainda falta (depois do "já recebido", que vai primeiro ao sinal).
+    from services import creditos_cliente
+    creditos_cliente.aplicar(cur, id_unidade, id_pedido, id_usuario)
     return id_pedido
 
 

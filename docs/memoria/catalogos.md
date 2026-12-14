@@ -1354,7 +1354,33 @@ Etapa 4 do estudo (`docs/pedidos-os-estudo.md`). Suítes `smoke_pedidos_etapa4.p
   `pedido_pagamento_recebido`, `pedido_pronto_retirar`, `pedido_saiu_entrega`. Por e-mail os da equipe já funcionam.
 - `smoke_whatsapp` conta 12 avisos; `smoke_notificacoes_loja` espera `resumo_receber` no grupo "no horário".
 - ⚠️ Não feito (fica para quando o dono pedir): OS "revisada" (hoje os itens só mudam antes de confirmar, então a OS
-  não muda depois de nascer) e cancelamento com sinal → conta a pagar ou crédito.
+  não muda depois de nascer). O cancelamento com sinal virou CRÉDITO no próximo pedido (220, ver abaixo).
+
+## Crédito do cliente (migração 220, 1.3.119, 14/12/2026)
+
+🔑 Decisão do dono sobre o sinal de pedido cancelado depois de pago: *"crédito no próximo pedido"*.
+`services/creditos_cliente.py`, tabela `creditos_cliente` (razão APPEND-ONLY: GERADO / USADO / DEVOLVIDO).
+- 🔑 **Chave = TELEFONE** (sem o 55), por LOJA — não o cadastro: o pedido digitado nem sempre tem cliente cadastrado.
+  Sem telefone, o cancelamento NÃO gera crédito e a mensagem (e a janela de cancelar) dizem isso.
+- **Gera** em `pedidos.cancelar` (tudo o que o pedido tinha RECEBIDO; índice único por pedido).
+- **Usa sozinho** (`aplicar`) quando os títulos do próximo pedido nascem: `pedidos_casa.digitar`, `orcamentos.aprovar`
+  (DEPOIS do "já recebido", que vai primeiro ao sinal) e `pedidos.confirmar` (depois do Pix do app). Abate os títulos
+  ABERTOS na ordem pagar_antes → vencimento: o coberto inteiro é CANCELADO ("Pago com o crédito do cliente"), o
+  parcial tem o valor reduzido; nasce a parcela nova **CREDITO** (RECEBIDA, forma CREDITO). Coberto o sinal, a OS
+  nasce (via `_depois_no_pedido`). Um uso por pedido (índice único). `POST /pedidos/{id}/usar-credito` (e o botão
+  "Abater o crédito neste pedido") para o pedido que já existia quando o crédito nasceu.
+- **Devolver** (`POST /pedidos/creditos/devolver`, chave `pedidos.liberar` = gerente, com motivo, nunca além do saldo).
+- ⚠️ Estorno recusado (409) na parcela CREDITO e no recebimento de pedido que já gerou crédito (o razão ficaria errado).
+  ⚠️ O "recebido no mês" do resumo do contas a receber NÃO soma a forma CREDITO (não é dinheiro novo). No fluxo de
+  caixa nada muda: título de pedido recebido já não entrava, e o em aberto entra reduzido.
+- Cancelar o pedido que USOU crédito devolve tudo (o recebido inclui a parcela CREDITO).
+- Tela Pedidos ▸ **Créditos de clientes** (`pedidos/creditos/`, Ver loja/rede, movimentos, Devolver), aviso no Novo
+  pedido pelo telefone, no detalhe (usado/gerado/disponível) e na janela de cancelar. Relatório `creditos-clientes`.
+  Conector: `creditos_de_clientes`, `abater_credito_no_pedido` (devolver fica na tela).
+- ⚠️ Os roteiros de navegador LIMPAM cancelando: com recebimento, isso gera crédito no telefone de teste.
+  `verificar-creditos.mjs` sorteia o telefone e devolve o saldo no fim; as suítes de API apagam os pedidos (o
+  crédito sai em cascata). Sem carga retroativa: pedido cancelado antes da 220 não gerou crédito.
+- Suítes `smoke_creditos_cliente.py` (27) e `web/scripts/verificar-creditos.mjs` (10).
 
 ## Pedidos, OS e títulos pelo conector (1.3.118, 14/12/2026, sem migração)
 

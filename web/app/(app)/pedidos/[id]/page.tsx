@@ -9,7 +9,7 @@ import { Aviso, Carregando, Cartao, Etiqueta } from "@/components/ui";
 import Voltar from "@/components/voltar";
 import {
   COR, FASE, ORIGEM, ROTULO, abrirComprovante, type Titulo, confirmar, entregar, fone, imprimir, obter, quando, reais, type PedidoCompleto,
-  voltou,
+  usarCredito, voltou,
 } from "@/lib/pedidos";
 import { gerarOs, imprimirOs } from "@/lib/ordens-servico";
 import { useSessao } from "@/lib/sessao";
@@ -206,6 +206,10 @@ export default function DetalheDoPedido() {
         </Cartao>
       </div>
 
+      {p.situacao === "NOVO" && (p.credito_cliente ?? 0) > 0 && (
+        <Aviso tipo="info"><span id="pedido-credito-novo">Este cliente tem <b className="num">{reais(p.credito_cliente ?? 0)}</b> de
+          crédito (de pedido cancelado): ele é abatido sozinho ao confirmar.</span></Aviso>
+      )}
       {comTitulos && (
         <Cartao titulo="Pagamento"
                 acao={podeLiberar && p.situacao === "CONFIRMADO" && !p.liberado_em && (p.a_receber ?? 0) > 0 ? (
@@ -246,7 +250,18 @@ export default function DetalheDoPedido() {
             </table>
           </div>
           <p className="mt-2 text-[13.5px]">Recebido <b className="num">{reais(p.recebido ?? 0)}</b> · a receber <b className="num">{reais(p.a_receber ?? 0)}</b>
-            {(p.recebido_fica ?? 0) > 0 && <span className="text-alerta"> · o pedido foi cancelado com {reais(p.recebido_fica ?? 0)} recebido: devolver ou deixar de crédito</span>}</p>
+            {(p.credito_usado ?? 0) > 0 && <span id="pedido-credito-usado"> · <b className="num">{reais(p.credito_usado ?? 0)}</b> abatidos do crédito do cliente</span>}
+            {(p.credito_gerado ?? 0) > 0 && <span className="text-alerta" id="pedido-credito-gerado"> · cancelado: <b className="num">{reais(p.credito_gerado ?? 0)}</b> recebidos viraram crédito do cliente para o próximo pedido (<Link className="link-acao" href="/pedidos/creditos">Créditos de clientes</Link>)</span>}
+            {(p.recebido_fica ?? 0) > 0 && !(p.credito_gerado ?? 0) && <span className="text-alerta"> · o pedido foi cancelado com {reais(p.recebido_fica ?? 0)} recebido, e sem telefone não virou crédito: resolva com o cliente</span>}</p>
+          {(p.credito_cliente ?? 0) > 0 && !(p.credito_usado ?? 0) && p.situacao === "CONFIRMADO" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-[13.5px]" id="pedido-credito-disponivel">
+              <span>Este cliente tem <b className="num">{reais(p.credito_cliente ?? 0)}</b> de crédito (de pedido cancelado).</span>
+              {podeOperar && p.situacao === "CONFIRMADO" && (p.a_receber ?? 0) > 0 && (
+                <button className="btn btn-secundario btn-pequeno" id="pedido-usar-credito" disabled={ocupado}
+                        onClick={() => void agir(() => usarCredito(p.id))}>Abater o crédito neste pedido</button>
+              )}
+            </div>
+          )}
         </Cartao>
       )}
 

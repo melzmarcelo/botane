@@ -794,7 +794,19 @@ def obter(cur, id_unidade: int, id_pedido: int) -> dict:
         "subtotal": _num(p["subtotal"]), "taxa_entrega": _num(p["taxa_entrega"]),
         "desconto": _num(p.get("desconto") or 0),
         "itens": _itens(cur, id_pedido), "historico": historico,
+        **_credito_do_pedido(cur, id_unidade, id_pedido, p.get("telefone")),
     }
+
+
+def _credito_do_pedido(cur, id_unidade: int, id_pedido: int, telefone: str | None) -> dict:
+    """🔑 220: o crédito do cliente — o saldo de agora (pelo telefone), o que este pedido usou e o que gerou."""
+    from services import creditos_cliente
+    cur.execute("""SELECT coalesce(sum(valor) FILTER (WHERE tipo = 'USADO'), 0) AS usado,
+                          coalesce(sum(valor) FILTER (WHERE tipo = 'GERADO'), 0) AS gerado
+                     FROM creditos_cliente WHERE id_pedido = %s""", (id_pedido,))
+    r = cur.fetchone()
+    return {"credito_cliente": float(creditos_cliente.saldo(cur, id_unidade, telefone)),
+            "credito_usado": float(r["usado"]), "credito_gerado": float(r["gerado"])}
 
 
 def confirmar(cur, id_unidade: int, id_pedido: int, id_usuario: int, dados: dict) -> dict:
@@ -866,6 +878,9 @@ def confirmar(cur, id_unidade: int, id_pedido: int, id_usuario: int, dados: dict
                 "observacao": dados.get("observacao")} if alterado
                else ({"observacao": dados.get("observacao")} if dados.get("observacao") else None),
                id_usuario)
+    # 🔑 220: o crédito do cliente (de pedido cancelado) abate o que ainda falta — depois do Pix já recebido.
+    from services import creditos_cliente
+    creditos_cliente.aplicar(cur, id_unidade, id_pedido, id_usuario)
     # 🔑 218: sem nada a pagar antes (na entrega, faturado, Pix já recebido), a OS nasce aqui.
     from services import ordens_servico
     ordens_servico.gerar_se_pode(cur, id_pedido, id_usuario)
@@ -894,14 +909,17 @@ def recusar(cur, id_unidade, id_pedido, id_usuario, motivo) -> dict:
 
 
 def cancelar(cur, id_unidade, id_pedido, id_usuario, motivo) -> dict:
-    """🔑 217: os títulos em aberto saem junto; o que já foi RECEBIDO fica (devolver ou virar crédito é com a casa),
-    e a resposta traz quanto em `recebido_fica`."""
-    from services import contas_receber
+    """🔑 217: os títulos em aberto saem junto; o que já foi RECEBIDO fica, e a resposta traz quanto em
+    `recebido_fica`. 🔑 220 (decisão do dono, 14/12/2026): o recebido vira CRÉDITO do cliente no próximo pedido
+    (`credito`; `sem_telefone` quando não há como achar o próximo pedido)."""
+    from services import contas_receber, creditos_cliente
     p = _mudar(cur, id_unidade, id_pedido, id_usuario, ("NOVO", "CONFIRMADO"), "CANCELADO", motivo)
     r = contas_receber.cancelar_do_pedido(cur, id_pedido, id_usuario, f"Pedido cancelado: {motivo}")
+    c = creditos_cliente.gerar_do_cancelado(cur, id_unidade, id_pedido, id_usuario, motivo)
     from services import ordens_servico
     ordens_servico.cancelar_do_pedido(cur, id_pedido)
-    return obter(cur, id_unidade, id_pedido) | {"recebido_fica": r["recebido"]}
+    return obter(cur, id_unidade, id_pedido) | {"recebido_fica": r["recebido"], "credito": c["credito"],
+                                                 "credito_sem_telefone": c["sem_telefone"]}
 
 
 def entregar(cur, id_unidade, id_pedido, id_usuario, forma: str | None = None,

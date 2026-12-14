@@ -49,6 +49,7 @@ const REGRAS: Record<string, Regra> = {
   // 215: orçamento e pedido digitado são da loja do seletor.
   "/pedidos/orcamentos": { escopo: "loja" },
   "/pedidos/novo": { escopo: "loja" },
+  "/pedidos/creditos": { escopo: "escolha", nota: "ver outra loja ou a rede — escolha logo abaixo; devolver, só na loja do seletor" },
   // 🔑 1.3.74: as telas de prioridade média. Contas a pagar e a lista do Patrimônio são SÓ PARA VER na outra loja.
   "/vendas/painel": { escopo: "escolha" },
   "/financeiro/painel": { escopo: "escolha" },
