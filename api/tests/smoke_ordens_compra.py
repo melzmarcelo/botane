@@ -652,6 +652,40 @@ checar("comprado de outro: a linha guarda de quem comprou e segue sabendo o prin
 s, rel = api("GET", "/exportar/ordens-compra/dados")
 checar("o relatório tem a coluna do fornecedor principal",
        "Fornecedor principal" in json.dumps(rel, ensure_ascii=False))
+# ---------------------------------------------------------------- 216: corrigir o item e o fornecedor, com motivo
+# 🔑 Pedido do dono (14/12/2026): "ao corrigir um item, permitir alterar o item e o fornecedor; neste ajuste
+# solicitar o motivo e gravar a informação que este item foi alterado por tal pessoa".
+base = {"quantidade": 1, "um": "UN"}
+s, r = api("PUT", f"/ordens-compra/{pedidos['pref']}", {**base, "id_fornecedor": f_a["id"]})
+checar("trocar o fornecedor sem motivo é recusado", s == 400 and "motivo" in str(r).lower(), (s, r))
+s, r = api("PUT", f"/ordens-compra/{pedidos['pref']}", {**base, "id_fornecedor": f_a["id"], "motivo": "o de sempre está sem"})
+l = linha(pedidos["pref"])
+checar("com motivo, o fornecedor escolhido vale no lugar do principal",
+       s == 200 and l and l["id_fornecedor_principal"] == f_a["id"] and l["fornecedor_escolhido"], (s, r, l))
+checar("o item guarda quem alterou, quando e por quê",
+       l and l["alterado_por_nome"] and l["alterado_em"] and l["alterado_motivo"] == "o de sempre está sem", l)
+s, r = api("PUT", f"/ordens-compra/{pedidos['sem']}", {**base, "id_produto": p_nome})
+checar("trocar o produto sem motivo é recusado", s == 400, (s, r))
+s, r = api("PUT", f"/ordens-compra/{pedidos['sem']}", {**base, "id_produto": p_nome, "motivo": "pedido no produto errado"})
+l = linha(pedidos["sem"])
+checar("com motivo, o item passa a ser o outro produto", s == 200 and l and l["id_produto"] == p_nome
+       and l["alterado_motivo"] == "pedido no produto errado", (s, r, l))
+s, r = api("PUT", f"/ordens-compra/{pedidos['sem']}", {**base, "id_produto": 999999999, "motivo": "teste"})
+checar("produto que não existe é recusado", s == 404, (s, r))
+s, _ = api("PUT", f"/ordens-compra/{pedidos['sem']}", {"quantidade": 2, "um": "UN"})
+checar("corrigir só a quantidade continua sem exigir motivo", s == 200 and float(linha(pedidos["sem"])["quantidade"]) == 2)
+checar("e não mexe no produto nem apaga a marca de alterado",
+       linha(pedidos["sem"])["id_produto"] == p_nome and linha(pedidos["sem"])["alterado_motivo"] == "pedido no produto errado")
+s, rel = api("GET", "/exportar/ordens-compra/dados")
+checar("o relatório tem quem alterou", "Alterado por" in json.dumps(rel, ensure_ascii=False)
+       and "pedido no produto errado" in json.dumps(rel, ensure_ascii=False))
+s, r = api("PUT", f"/ordens-compra/{pedidos['pref']}", {**base, "id_fornecedor": None, "motivo": "voltar ao de sempre"})
+l = linha(pedidos["pref"])
+checar("tirar o fornecedor escolhido volta o principal", s == 200 and l["id_fornecedor_principal"] == f_b["id"]
+       and not l["fornecedor_escolhido"], l)
+s, r = api("POST", "/ordens-compra/comprar", {"itens": [{"id": pedidos["sem"]}], "id_fornecedor": f_a["id"]})
+checar("o item alterado se compra normalmente", s == 201, (s, r))
+
 chamar("DELETE", f"/fornecedores/{f_b['id']}", token=token)
 checar("fornecedor desativado deixa de ser sugerido",
        (linha(pedidos["pref"]) or {}).get("id_fornecedor_principal") == f_a["id"], linha(pedidos["pref"]))

@@ -4,10 +4,11 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import BuscaCadastro from "@/components/busca-cadastro";
 import { Aviso, Campo, Modal } from "@/components/ui";
-import { fonteFornecedores } from "@/lib/busca-cadastro";
+import { fonteFornecedores, fonteProdutos } from "@/lib/busca-cadastro";
 import { qtd, textoParaNumero } from "@/lib/numeros";
 import {
   corrigirItem,
+  FILTRO_COMPRADOS,
   marcarComprado,
   opcoesDoProduto,
   OrdemItem,
@@ -128,6 +129,13 @@ export function JanelaComprar({
   );
 }
 
+/**
+ * Corrigir o pedido da ordem de compra.
+ *
+ * 🔑 216 (14/12/2026, pedido do dono): *"ao corrigir um item, permitir alterar o item e o fornecedor; neste ajuste
+ * solicitar o motivo e gravar a informação que este item foi alterado por tal pessoa"*. O motivo é pedido em toda
+ * correção; a API o exige quando o produto ou o fornecedor mudam. Quem alterou, quando e por quê aparece na lista.
+ */
 export function JanelaCorrigir({
   item,
   aoFechar,
@@ -137,30 +145,50 @@ export function JanelaCorrigir({
   aoFechar: () => void;
   aoSalvar: (mensagem: string) => void;
 }) {
+  const fonteProd = useMemo(() => fonteProdutos(FILTRO_COMPRADOS), []);
+  const fonteForn = useMemo(() => fonteFornecedores(), []);
+  const [produto, setProduto] = useState<{ id: number; rotulo: string } | null>(
+    item.id_produto ? { id: item.id_produto, rotulo: item.codigo ? `${item.codigo} · ${item.item}` : item.item } : null);
+  // O fornecedor ESCOLHIDO para este item (não o principal do produto, que só aparece como dica).
+  const [fornecedor, setFornecedor] = useState<{ id: number; rotulo: string } | null>(
+    item.fornecedor_escolhido && item.id_fornecedor_principal
+      ? { id: item.id_fornecedor_principal, rotulo: item.fornecedor_principal ?? "" } : null);
   const [quantidade, setQuantidade] = useState(qtdParaCampo(item.quantidade));
   const [um, setUm] = useState(item.um);
   const [observacao, setObservacao] = useState(item.observacao ?? "");
   const [urgencia, setUrgencia] = useState<Urgencia>(item.urgencia);
+  const [motivo, setMotivo] = useState("");
   const [unidades, setUnidades] = useState<string[]>([item.um]);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const idProduto = produto?.id ?? item.id_produto;
 
   useEffect(() => {
-    const pedir = item.id_produto
-      ? opcoesDoProduto(item.id_produto).then((o) => o.unidades.map((u) => u.um))
+    const pedir = idProduto
+      ? opcoesDoProduto(idProduto).then((o) => o.unidades.map((u) => u.um))
       : unidadesDeMedida().then((l) => l.map((u) => u.sigla));
     pedir
-      .then((l) => { if (l.length) setUnidades(l.includes(item.um) ? l : [item.um, ...l]); })
+      .then((l) => {
+        if (!l.length) return;
+        // Produto trocado: a unidade de antes pode não servir — fica a primeira do novo.
+        if (idProduto !== item.id_produto) setUm((atual) => (l.includes(atual) ? atual : l[0]));
+        setUnidades(l.includes(item.um) || idProduto !== item.id_produto ? l : [item.um, ...l]);
+      })
       .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar as unidades"));
-  }, [item.id_produto, item.um]);
+  }, [idProduto, item.id_produto, item.um]);
 
   async function salvar(e?: FormEvent) {
     e?.preventDefault();
     const n = textoParaNumero(quantidade);
     if (!n || n <= 0) return setErro("Informe a quantidade.");
+    if (motivo.trim().length < 3) return setErro("Informe o motivo da correção.");
     setOcupado(true);
     try {
-      const r = await corrigirItem(item.id, { quantidade: n, um, observacao: observacao.trim() || null, urgencia });
+      const r = await corrigirItem(item.id, {
+        quantidade: n, um, observacao: observacao.trim() || null, urgencia, motivo: motivo.trim(),
+        ...(produto && produto.id !== item.id_produto ? { id_produto: produto.id } : {}),
+        id_fornecedor: fornecedor?.id ?? null,
+      });
       aoSalvar(r.message);
     } catch (x) {
       setErro(x instanceof Error ? x.message : "Não foi possível corrigir");
@@ -169,7 +197,7 @@ export function JanelaCorrigir({
   }
 
   return (
-    <Modal titulo={`Corrigir: ${item.item}`} aoFechar={aoFechar} largura="480px"
+    <Modal titulo={`Corrigir: ${item.item}`} aoFechar={aoFechar} largura="560px"
            rodape={
              <div className="flex justify-end gap-2">
                <button type="button" className="btn" onClick={aoFechar}>Cancelar</button>
@@ -179,17 +207,31 @@ export function JanelaCorrigir({
            }>
       <form onSubmit={salvar} className="flex flex-col gap-3">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        <Campo rotulo="Produto">
+          <BuscaCadastro id="ordem-corrigir-produto" fonte={fonteProd} selecionado={produto} sugerirAoDigitar
+                         aoEscolher={(i) => setProduto(i ? { id: i.id, rotulo: i.codigo ? `${i.codigo} · ${i.nome}` : i.nome } : null)} />
+        </Campo>
+        {item.fora_do_cadastro && !produto && (
+          <p className="-mt-1 text-[13px] text-suave">Pedido fora do cadastro: “{item.item}”.</p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Campo rotulo="Quantidade">
             <input className="campo" id="ordem-corrigir-qtd" inputMode="decimal" value={quantidade}
                    onChange={(e) => setQuantidade(e.target.value)} />
           </Campo>
           <Campo rotulo="Unidade">
-            <select className="campo" value={um} onChange={(e) => setUm(e.target.value)}>
+            <select className="campo" id="ordem-corrigir-um" value={um} onChange={(e) => setUm(e.target.value)}>
               {unidades.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </Campo>
         </div>
+        <Campo rotulo="Fornecedor" opcional>
+          <BuscaCadastro id="ordem-corrigir-fornecedor" fonte={fonteForn} selecionado={fornecedor} sugerirAoDigitar
+                         aoEscolher={(f) => setFornecedor(f ? { id: f.id, rotulo: f.nome } : null)} />
+        </Campo>
+        {!fornecedor && item.fornecedor_principal && !item.fornecedor_escolhido && (
+          <p className="-mt-1 text-[13px] text-suave">Sem escolher, vale o principal do produto: {item.fornecedor_principal}.</p>
+        )}
         <Campo rotulo="Para quando?">
           <select className="campo" id="ordem-corrigir-urgencia" value={urgencia}
                   onChange={(e) => setUrgencia(e.target.value as Urgencia)}>
@@ -199,6 +241,11 @@ export function JanelaCorrigir({
         <Campo rotulo="Observação" opcional>
           <input className="campo" maxLength={300} value={observacao}
                  onChange={(e) => setObservacao(e.target.value)} />
+        </Campo>
+        <Campo rotulo="Motivo da correção" dica="Fica no item, com o seu nome: “alterado por …”.">
+          <input className="campo" id="ordem-corrigir-motivo" maxLength={300} value={motivo}
+                 placeholder="ex.: o fornecedor de sempre está sem; troquei pela marca X"
+                 onChange={(e) => setMotivo(e.target.value)} />
         </Campo>
       </form>
     </Modal>

@@ -937,3 +937,22 @@ gostaria de ter a opção de add algum item direto nesta lista"*. `por-lista.tsx
 CONFIRA, sem produto, "incluído à mão" no lugar de "você escreveu"), que trava o Gerar até ter produto e quantidade.
 Sem lista conferida, começa a conferência só com ela (`conferido = texto`, para não acusar "o texto mudou").
 Não ensina apelido (sem termo). Cobertura: `verificar-ordens-compra.mjs` seção 11.
+
+## Corrigir o item e o fornecedor, com motivo (migração 216, 1.3.112, 14/12/2026)
+
+Pedido do dono: *"na ordem de compra, ao corrigir um item, permitir alterar o item e o fornecedor; neste ajuste
+solicitar o motivo e gravar a informação que este item foi alterado por tal pessoa"*.
+
+- `PUT /ordens-compra/{id}` aceita `id_produto`, `id_fornecedor` e `motivo`. ⚠️ Produto e fornecedor só contam se
+  VIERAM no corpo (`model_fields_set`): quem chamava sem eles (gôndolas, conector, tela antiga) não apaga nada.
+  `id_fornecedor: null` enviado = tirar o escolhido.
+- Motivo **obrigatório** quando produto ou fornecedor mudam (400); nas outras correções é opcional na API, mas a
+  janela da tela pede sempre. Com motivo, grava `alterado_em/por/motivo` no item e uma linha em
+  `ordem_compra_alteracoes` (antes/depois com nomes). Auditoria também leva antes/depois.
+- 🔑 O fornecedor ESCOLHIDO de um item em aberto mora no próprio `id_fornecedor` (antes só nascia na compra) e
+  **substitui o principal** em `id_fornecedor_principal`/`fornecedor_principal` (flag `fornecedor_escolhido`): a
+  coluna, o agrupar e a sugestão da janela de comprar seguem sem mudar de código. "Voltar à lista" zera, como antes.
+- Produto novo passa pelas mesmas travas do vincular (ativo, só o que se compra, unidade aceita). ⚠️ Item ligado a
+  solicitação de outra loja (`solicitacao_itens.id_ordem_item`, 209) não troca de produto: 409.
+- Lista: "alterado por … · data" com o motivo; relatório da ordem de compra: coluna "Alterado por".
+- Suítes: `smoke_ordens_compra.py` (seção 216) e `verificar-ordem-corrigir.mjs` (6).

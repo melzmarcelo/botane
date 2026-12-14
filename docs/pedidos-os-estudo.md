@@ -28,6 +28,7 @@ observações, responsável / conferido por / hora de saída).
 | 8 | Validade do orçamento | **Configurável no orçamento, não obrigatória** |
 | 9 | Aprovação do orçamento | **Pela conversa: o usuário aponta** que foi aprovado (sem link de aprovação para o cliente) |
 | 10 | Item livre no orçamento (fora do catálogo, preço digitado) | **Sim** |
+| 11 | Valores na OS impressa | **Não** (14/12, pedido do dono): a OS impressa sai **sem nenhum valor monetário** — nem preço, nem total, nem quanto receber. Fica só a SITUAÇÃO do pagamento (ex.: "restante na retirada"), para quem entrega saber que há o que receber; o valor está no pedido |
 
 ## 1. Ordem de construção
 

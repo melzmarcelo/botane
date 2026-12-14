@@ -52,6 +52,12 @@ export type OrdemItem = {
    */
   id_fornecedor_principal: number | null;
   fornecedor_principal: string | null;
+  /** 216: o fornecedor acima foi ESCOLHIDO na correção (não é o principal do produto). */
+  fornecedor_escolhido?: boolean;
+  /** 216: a última alteração do item — quem, quando e por quê. */
+  alterado_em?: string | null;
+  alterado_por_nome?: string | null;
+  alterado_motivo?: string | null;
   aprovado_em: string | null;
   aprovado_por: number | null;
   aprovado_por_nome: string | null;
@@ -187,7 +193,11 @@ export const esquecerApelido = (id: number) =>
 
 export const corrigirItem = (
   id: number,
-  corpo: { quantidade: number; um: string; observacao: string | null; urgencia: Urgencia },
+  corpo: {
+    quantidade: number; um: string; observacao: string | null; urgencia: Urgencia;
+    /** 216: trocar o produto (ausente = não mexi) e o fornecedor escolhido (null = volta o principal). */
+    id_produto?: number; id_fornecedor?: number | null; motivo?: string | null;
+  },
 ) => api.put<Resposta>(`/ordens-compra/${id}`, corpo);
 
 /** 175: o item pedido em texto livre passa a ser um produto do cadastro (a unidade, se precisar mudar). */

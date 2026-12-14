@@ -4004,7 +4004,11 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
                          "aprovacao": (f"recusado por {r['recusado_por_nome']}"
                                        + (f": {r['motivo_recusa']}" if r["motivo_recusa"] else "")
                                        if r["status"] == "RECUSADO"
-                                       else r["aprovado_por_nome"] or "")}
+                                       else r["aprovado_por_nome"] or ""),
+                         # 216 (14/12/2026, dono): quem alterou o item e por quê.
+                         "alteracao": (f"{r['alterado_por_nome'] or '—'} em {quando(r['alterado_em'])}"
+                                       + (f": {r['alterado_motivo']}" if r["alterado_motivo"] else "")
+                                       if r["alterado_em"] else "")}
               for r in rows]
     resumo: list[tuple[str, object]] = [("Itens", len(linhas))]
     if inicio and fim:
@@ -4018,7 +4022,7 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
          ("comprado_por_nome", "Comprado por"),
          ("comprado_quando", "Comprado em"), ("fornecedor", "Fornecedor"),
          # 26/11/2026: o fornecedor principal do produto, o que a tela mostra nas abas abertas.
-         ("fornecedor_principal", "Fornecedor principal")],
+         ("fornecedor_principal", "Fornecedor principal"), ("alteracao", "Alterado por")],
         "Ordem de compra", resumo, inicio, fim)
 
 

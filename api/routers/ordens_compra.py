@@ -196,15 +196,14 @@ def motivos_recusa(ctx: Contexto = Depends(_ver)) -> list[dict]:
 def corrigir(id_item: int, body: OrdemItemUpdate, ctx: Contexto = Depends(_ver)) -> dict:
     with get_cursor() as cur:
         id_unidade = unidade_atual(cur, ctx)
+        # 216: produto e fornecedor só contam se vieram no corpo (ausente = não mexi).
+        dados = body.model_dump()
+        dados["_enviados"] = body.model_fields_set
         r = servico.corrigir(cur, id_unidade, id_item, ctx.id_usuario, ctx.pode(COMPRAR),
-                             body.model_dump(), ctx.pode(APROVAR))
-        antes = r.pop("antes")
-        auditoria.registrar(
-            cur, ctx.id_usuario, "ordem_compra", id_item, "corrigir",
-            antes={**antes, "quantidade": str(antes["quantidade"])},
-            depois={"quantidade": str(body.quantidade), "um": body.um,
-                    "observacao": body.observacao, "urgencia": body.urgencia},
-            id_unidade=id_unidade)
+                             dados, ctx.pode(APROVAR))
+        antes, depois = r.pop("antes"), r.pop("depois")
+        auditoria.registrar(cur, ctx.id_usuario, "ordem_compra", id_item, "corrigir",
+                            antes=antes, depois=depois, id_unidade=id_unidade)
     return r
 
 

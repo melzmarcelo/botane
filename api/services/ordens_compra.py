@@ -51,7 +51,15 @@ _COLUNAS = """
     -- `produto_fornecedor`, senão o primeiro pelo nome — a regra das sugestões do mínimo. É o que
     -- a tela sugere ao marcar como comprado e por onde agrupa. ⚠️ Só fornecedor ATIVO: sugerir
     -- um inativo daria 400 no comprar.
-    fp.id_fornecedor AS id_fornecedor_principal, fp.nome AS fornecedor_principal"""
+    -- 🔑 216: o fornecedor ESCOLHIDO na correção (item em aberto com `id_fornecedor`) vale no lugar do principal —
+    -- na coluna, no agrupar e na sugestão da janela de comprar.
+    CASE WHEN i.status IN ('AGUARDANDO', 'A_COMPRAR') AND i.id_fornecedor IS NOT NULL
+         THEN i.id_fornecedor ELSE fp.id_fornecedor END AS id_fornecedor_principal,
+    CASE WHEN i.status IN ('AGUARDANDO', 'A_COMPRAR') AND i.id_fornecedor IS NOT NULL
+         THEN coalesce(f.nome_fantasia, f.nome) ELSE fp.nome END AS fornecedor_principal,
+    (i.status IN ('AGUARDANDO', 'A_COMPRAR') AND i.id_fornecedor IS NOT NULL) AS fornecedor_escolhido,
+    -- 216: quem alterou o item (produto, fornecedor…) por último, e por quê.
+    i.alterado_em, i.alterado_motivo, ual.nome AS alterado_por_nome"""
 
 _JUNTAS = """
     FROM ordem_compra_itens i
@@ -60,6 +68,7 @@ _JUNTAS = """
     LEFT JOIN usuarios uq ON uq.id = i.comprado_por
     LEFT JOIN usuarios ua ON ua.id = i.aprovado_por
     LEFT JOIN usuarios ur ON ur.id = i.recusado_por
+    LEFT JOIN usuarios ual ON ual.id = i.alterado_por
     LEFT JOIN fornecedores f ON f.id = i.id_fornecedor
     LEFT JOIN LATERAL (
         SELECT pf.id_fornecedor, coalesce(fx.nome_fantasia, fx.nome) AS nome
@@ -102,8 +111,9 @@ def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None
                       CASE i.urgencia WHEN 'HOJE' THEN 0 WHEN 'SEMANA' THEN 1 ELSE 2 END END,
                  CASE WHEN i.status IN ('AGUARDANDO', 'A_COMPRAR') THEN i.criado_em END,
                  coalesce(i.comprado_em, i.recusado_em, i.criado_em) DESC, i.id DESC"""
-    grupo = ("lower(CASE WHEN i.status = 'COMPRADO' THEN coalesce(f.nome_fantasia, f.nome) "
-             "ELSE fp.nome END) NULLS LAST," if agrupar_fornecedor else "")
+    # 216: no aberto com fornecedor escolhido, ele manda (o `f` é o do próprio item).
+    grupo = ("lower(CASE WHEN i.status = 'COMPRADO' OR i.id_fornecedor IS NOT NULL "
+             "THEN coalesce(f.nome_fantasia, f.nome) ELSE fp.nome END) NULLS LAST," if agrupar_fornecedor else "")
     return sql.replace("__GRUPO__", grupo), {
         "u": id_unidade, "status": status, "de": de, "ate": ate, "busca": termo, "quem": criado_por,
         "pedido_por": pedido_por}
@@ -363,17 +373,59 @@ def corrigir(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: 
     exigir_dono_ou_comprador(linha, id_usuario, pode_comprar or pode_aprovar)
     _exigir_aberto(cur, linha)
     _exigir_nao_aprovado(linha, pode_comprar or pode_aprovar)
-    produto = _produto(cur, linha["id_produto"]) if linha["id_produto"] else None
+    enviados = dados.get("_enviados") or set()
+    # 🔑 216 (14/12/2026, dono): trocar o item e o fornecedor, com motivo e quem alterou.
+    id_produto = linha["id_produto"]
+    muda_produto = "id_produto" in enviados and dados.get("id_produto") and dados["id_produto"] != linha["id_produto"]
+    id_fornecedor = dados.get("id_fornecedor") if "id_fornecedor" in enviados else linha["id_fornecedor"]
+    muda_fornecedor = id_fornecedor != linha["id_fornecedor"]
+    motivo = _texto(dados.get("motivo"))
+    if (muda_produto or muda_fornecedor) and (not motivo or len(motivo) < 3):
+        raise HTTPException(status_code=400, detail="Informe o motivo da alteração do item ou do fornecedor.")
+    if muda_produto:
+        # ⚠️ O item que atende a solicitação de outra loja (209) é o daquela solicitação: trocar aqui desligaria as duas.
+        cur.execute("SELECT 1 FROM solicitacao_itens WHERE id_ordem_item = %s LIMIT 1", (id_item,))
+        if cur.fetchone():
+            raise HTTPException(status_code=409,
+                                detail="Este item atende a uma solicitação de outra loja: troque o produto por lá.")
+        novo = _produto(cur, dados["id_produto"])
+        if not novo["ativo"] or novo["status"] == "ARQUIVADO":
+            raise HTTPException(status_code=409, detail=f"{novo['nome']} está inativo.")
+        _exigir_comprado(novo)
+        id_produto = novo["id"]
+    if muda_fornecedor and id_fornecedor is not None:
+        cur.execute("SELECT 1 FROM fornecedores WHERE id = %s AND ativo", (id_fornecedor,))
+        if not cur.fetchone():
+            raise HTTPException(status_code=400, detail="Fornecedor não encontrado ou inativo.")
+    produto = _produto(cur, id_produto) if id_produto else None
     um = _sigla(cur, dados["um"], produto)
     cur.execute("""UPDATE ordem_compra_itens SET quantidade = %s, um = %s, observacao = %s,
-                          urgencia = coalesce(%s, urgencia)
+                          urgencia = coalesce(%s, urgencia), id_produto = %s, id_fornecedor = %s
                     WHERE id = %s""",
                 (dados["quantidade"], um, _texto(dados.get("observacao")),
-                 dados.get("urgencia"), id_item))
-    return {"id": id_item, "antes": {"quantidade": linha["quantidade"], "um": linha["um"],
-                                     "observacao": linha["observacao"],
-                                     "urgencia": linha["urgencia"]},
-            "message": "Pedido corrigido."}
+                 dados.get("urgencia"), id_produto, id_fornecedor, id_item))
+
+    def foto(idp, idf, qtd, unidade, obs, urg):
+        cur.execute("""SELECT (SELECT coalesce(p.nome, '') FROM produtos p WHERE p.id = %s) AS produto,
+                              (SELECT coalesce(f.nome_fantasia, f.nome) FROM fornecedores f WHERE f.id = %s) AS fornecedor""",
+                    (idp, idf))
+        n = cur.fetchone()
+        return {"produto": n["produto"] or linha["descricao_livre"], "id_produto": idp,
+                "fornecedor": n["fornecedor"], "id_fornecedor": idf, "quantidade": str(qtd), "um": unidade,
+                "observacao": obs, "urgencia": urg}
+    antes = foto(linha["id_produto"], linha["id_fornecedor"], linha["quantidade"], linha["um"],
+                 linha["observacao"], linha["urgencia"])
+    depois = foto(id_produto, id_fornecedor, dados["quantidade"], um, _texto(dados.get("observacao")),
+                  dados.get("urgencia") or linha["urgencia"])
+    if motivo:
+        import json
+        cur.execute("""UPDATE ordem_compra_itens SET alterado_em = now(), alterado_por = %s, alterado_motivo = %s
+                        WHERE id = %s""", (id_usuario, motivo, id_item))
+        cur.execute("""INSERT INTO ordem_compra_alteracoes (id_item, id_usuario, motivo, antes, depois)
+                       VALUES (%s, %s, %s, %s, %s)""",
+                    (id_item, id_usuario, motivo, json.dumps(antes), json.dumps(depois)))
+    return {"id": id_item, "antes": antes, "depois": {**depois, "motivo": motivo},
+            "message": "Pedido alterado." if (muda_produto or muda_fornecedor) else "Pedido corrigido."}
 
 
 def vincular(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: bool,

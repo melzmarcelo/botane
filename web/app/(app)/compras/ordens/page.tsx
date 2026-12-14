@@ -541,6 +541,10 @@ export default function PaginaOrdemDeCompra() {
                   <span className="text-[13.5px] md:line-clamp-2" data-fornecedor title={fornecedorDe(i) ?? undefined}>
                     <span className="text-suave md:hidden">{abaAtual === "COMPRADO" ? "Comprado de " : "Fornecedor: "}</span>
                     {fornecedorDe(i) ?? "—"}
+                    {/* 216: escolhido na correção, não o principal do produto. */}
+                    {abaAtual !== "COMPRADO" && i.fornecedor_escolhido && (
+                      <span className="block text-[12px] text-suave" data-fornecedor-escolhido>escolhido</span>
+                    )}
                   </span>
                   <span className="text-[13px]">
                     <SeloSituacao status={i.status} />
@@ -559,6 +563,13 @@ export default function PaginaOrdemDeCompra() {
                         aprovado por {i.aprovado_por_nome}
                       </span>
                     ) : null}
+                    {/* 🔑 216 (14/12/2026, dono): "gravar a informação que este item foi alterado por tal pessoa". */}
+                    {i.alterado_em && (
+                      <span className="mt-1 block text-[12.5px] text-alerta" data-alterado>
+                        alterado por {i.alterado_por_nome ?? "—"} · {quando(i.alterado_em)}
+                        {i.alterado_motivo && <span className="block text-tinta">“{i.alterado_motivo}”</span>}
+                      </span>
+                    )}
                   </span>
                   {/* Comprei em destaque; corrigir e cancelar, que são raros, sem peso. */}
                   <div className="flex w-full flex-wrap items-center gap-1 md:w-auto md:justify-end">

@@ -60,6 +60,12 @@ class OrdemItemUpdate(BaseModel):
     observacao: str | None = Field(default=None, max_length=300)
     # Nula = não mexi: quem chamava antes da migração 159 não perde a urgência ao corrigir.
     urgencia: Urgencia | None = None
+    # 🔑 216 (14/12/2026, dono): trocar o ITEM e o FORNECEDOR. Só valem se vierem no corpo (ausente = não mexi);
+    # `id_fornecedor: null` enviado = tirar o fornecedor escolhido (volta o principal do produto).
+    id_produto: int | None = None
+    id_fornecedor: int | None = None
+    # Obrigatório quando o produto ou o fornecedor mudam; nas demais correções, se vier, fica registrado também.
+    motivo: str | None = Field(default=None, max_length=300)
 
 
 class OrdemVincular(BaseModel):
