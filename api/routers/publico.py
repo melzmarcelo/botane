@@ -33,7 +33,7 @@ from database import get_cursor
 from relogio import agora_da_casa
 from seguranca import ip_do_cliente
 from models.catalogos import ORIGEM_PRODUTOS
-from models.reservas import CancelamentoDoSite, ClienteDoSite, IdentificacaoDoSite, ReservaCreate, ReservaDoSite, TelefoneDoSite
+from models.reservas import CancelamentoDoSite, ClienteDoSite, IdentificacaoDoSite, PerfilDoSite, ReservaCreate, ReservaDoSite, TelefoneDoSite
 from services import reserva_clientes as clientes
 from services import catalogo_cartoes
 from services import traducao
@@ -1190,6 +1190,32 @@ def identificar_cliente(id_unidade: int, corpo: IdentificacaoDoSite,
         # nome inteiro completaria a consulta telefone→pessoa.
         return {"nome": clientes._primeiro_nome_exibido(cliente["nome"]),
                 "cadastro_novo": cliente["novo"]}
+
+
+@router.post("/{id_unidade}/cliente/perfil")
+def perfil_do_cliente(id_unidade: int, corpo: TelefoneDoSite, pedido: Request) -> dict:
+    """🔑 (15/12/2026) "Meus dados" do app: o primeiro nome, se o nome já está completo, se há data de nascimento e
+    os endereços guardados (número escondido). ⚠️ Nunca o nome inteiro nem a data: o telefone sozinho chega aqui."""
+    from services import entrega
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        clientes.marcar_tentativa(cur, id_unidade, _de_onde_veio(pedido))
+        cliente = clientes.conferir(cur, id_unidade, clientes.telefone_valido(corpo.telefone))
+        if not cliente:
+            raise HTTPException(status_code=404, detail="Cadastro não encontrado. Identifique-se de novo.")
+        return {**clientes.perfil_do_site(cur, cliente), "enderecos": entrega.meus_enderecos(cur, cliente["id"])}
+
+
+@router.post("/{id_unidade}/cliente/perfil/salvar")
+def salvar_perfil_do_cliente(id_unidade: int, corpo: PerfilDoSite, pedido: Request) -> dict:
+    """Completa o nome (mesmo primeiro nome) e grava a data de nascimento — ver `clientes.ajustar_pelo_site`."""
+    with get_cursor() as cur:
+        _casa_aberta(cur, id_unidade)
+        clientes.marcar_tentativa(cur, id_unidade, _de_onde_veio(pedido))
+        cliente = clientes.conferir(cur, id_unidade, clientes.telefone_valido(corpo.telefone))
+        if not cliente:
+            raise HTTPException(status_code=404, detail="Cadastro não encontrado. Identifique-se de novo.")
+        return clientes.ajustar_pelo_site(cur, id_unidade, cliente, corpo.nome, corpo.nascimento)
 
 
 @router.post("/{id_unidade}/catalogos/{id_catalogo}/abrir")

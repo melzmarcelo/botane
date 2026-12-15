@@ -429,6 +429,16 @@ class CancelamentoDoSite(ClienteDoSite):
     hora: time
 
 
+class PerfilDoSite(BaseModel):
+    """🔑 (15/12/2026, pedido do dono) "Meus dados" no app: completar o nome e ajustar a data de nascimento.
+
+    ⚠️ Telefone no CORPO, como `TelefoneDoSite`. Os dois campos são opcionais — o que não vier não muda.
+    """
+    telefone: str = Field(max_length=30)
+    nome: str | None = Field(default=None, max_length=120)
+    nascimento: date | None = None
+
+
 class IdentificacaoDoSite(BaseModel):
     """Quem é a pessoa, sem reserva junto — a porta do catálogo que exige cadastro.
 

@@ -173,6 +173,30 @@ body:not([data-tela-atual="inicio"]) .capa-casa { display: none; }
   transition: background .2s, color .2s;
 }
 .idiomas button[aria-pressed="true"] { background: #fff; color: #1B2620; }
+/* 🔑 (15/12/2026, pedido do dono: "quando o cliente fizer o login pelo telefone, um avatar pequeno no topo que abre um
+   menu para alguns ajustes — completar o nome, a data de nascimento, adicionar endereço"). Só aparece identificado. */
+.capa-direita { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.avatar {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); cursor: pointer;
+  background: #fff; color: #1B2620; font: 700 14px/1 var(--sans); display: grid; place-content: center; padding: 0;
+}
+/* ⚠️ `fixed`, posto pelo `ligarAvatar` debaixo do avatar: a `.capa` tem `overflow: hidden` (os círculos) e cortaria o
+   menu — fora do início ela é uma faixa fina. */
+.menu-perfil {
+  position: fixed; right: 12px; top: 60px; z-index: 40; min-width: 210px; padding: 6px;
+  background: #fff; border-radius: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); display: flex; flex-direction: column;
+}
+.menu-perfil[hidden] { display: none; }
+.menu-perfil .quem-sou { padding: 8px 12px 6px; font-size: 13px; color: var(--tinta-suave); }
+.menu-perfil button {
+  text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 11px 12px; cursor: pointer;
+  font: 600 14.5px/1.2 var(--sans); color: var(--tinta);
+}
+.menu-perfil button:hover, .menu-perfil button:focus-visible { background: #F1EEE5; }
+.menu-perfil .sair { color: var(--barro); font-weight: 500; }
+.endereco-guardado { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0;
+                     border-top: 1px solid rgba(0, 0, 0, .08); }
+.endereco-guardado small { display: block; color: var(--tinta-suave); }
 
 /* ---- o corpo ---- */
 .corpo { padding: 18px 18px 26px; display: flex; flex-direction: column; gap: 14px; }
@@ -1239,7 +1263,17 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
     <div class="capa-topo">
       <!-- 🔑 PT · EN · DE (pedido do dono, 29/09/2026). Quem monta é o `montarSeletorDeIdioma`. -->
       <span class="idiomas" id="idiomas" role="group" aria-label="idioma · language · Sprache"></span>
-      <span class="estado" id="estado">…</span>
+      <span class="capa-direita">
+        <span class="estado" id="estado">…</span>
+        <button type="button" class="avatar" id="avatar" aria-haspopup="menu" aria-expanded="false"
+                aria-label="Meus dados" hidden></button>
+      </span>
+      <div class="menu-perfil" id="menu-perfil" role="menu" hidden>
+        <span class="quem-sou" id="menu-quem"></span>
+        <button type="button" role="menuitem" id="menu-meus-dados">Meus dados</button>
+        <button type="button" role="menuitem" id="menu-meus-enderecos">Meus endereços</button>
+        <button type="button" role="menuitem" class="sair" id="menu-sair">Não é você? Sair</button>
+      </div>
     </div>
     <div class="capa-casa">
       <div class="marca" id="marca"><b>Botané</b><span>comida de raiz</span></div>
@@ -1746,6 +1780,57 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
     </section>
 
     <!-- ================= contato ================= -->
+    <!-- 🔑 (15/12/2026) "Meus dados", pelo avatar do topo. ⚠️ O telefone sozinho abre esta tela: o servidor nunca manda o
+         nome inteiro nem a data, e o nome só pode ser COMPLETADO (mesmo primeiro nome). Ver `clientes.ajustar_pelo_site`. -->
+    <section class="tela" data-tela="perfil" aria-labelledby="t-perfil">
+      <button class="voltar" data-ir="inicio">‹ voltar</button>
+      <h2 id="t-perfil">Meus dados</h2>
+      <p class="sub-tela" id="perfil-carregando">Carregando…</p>
+      <div class="passos" id="perfil-conteudo" hidden>
+        <label class="campo" for="perfil-nome">Nome completo
+          <input id="perfil-nome" autocomplete="name" maxlength="120">
+          <small class="dica-campo" id="dica-perfil-nome"></small>
+        </label>
+        <label class="campo" for="perfil-nascimento">Data de nascimento
+          <input id="perfil-nascimento" type="date" min="1900-01-01">
+          <small class="dica-campo" id="dica-perfil-nascimento"></small>
+        </label>
+        <div class="regras" id="aviso-perfil" hidden></div>
+        <button class="item destaque" type="button" id="perfil-salvar">Salvar</button>
+
+        <h3 id="perfil-enderecos" style="margin:18px 0 0">Meus endereços</h3>
+        <p class="sub-tela">Os endereços guardados aparecem na hora de pedir com entrega.</p>
+        <div id="perfil-lista-enderecos"></div>
+        <button class="item" type="button" id="perfil-novo-endereco">+ Adicionar endereço</button>
+        <div class="passos" id="perfil-form-endereco" hidden>
+          <div class="dupla">
+            <label class="campo">CEP
+              <input id="pf-cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000">
+            </label>
+            <button type="button" class="item" id="pf-sem-cep">Não sei o CEP</button>
+          </div>
+          <p class="regras" id="pf-achado" hidden></p>
+          <label class="campo" id="pf-campo-cidade" hidden>Cidade
+            <input id="pf-cidade" autocomplete="off" maxlength="80" list="pf-cidades" placeholder="comece a digitar">
+            <datalist id="pf-cidades"></datalist>
+          </label>
+          <label class="campo" id="pf-campo-bairro" hidden>Bairro <select id="pf-bairro"></select></label>
+          <label class="campo" id="pf-campo-rua" hidden>Rua <input id="pf-rua" maxlength="150" autocomplete="address-line1"></label>
+          <div class="dupla">
+            <label class="campo">Número <input id="pf-numero" maxlength="20" placeholder="ou s/n"></label>
+            <label class="campo">Complemento <input id="pf-complemento" maxlength="80" placeholder="opcional"></label>
+          </div>
+          <label class="campo">Ponto de referência <input id="pf-referencia" maxlength="150" placeholder="opcional"></label>
+          <label class="campo">Nome do endereço <input id="pf-apelido" maxlength="40" placeholder="Casa, Trabalho…"></label>
+          <div class="regras" id="aviso-endereco-perfil" hidden></div>
+          <div class="dupla">
+            <button class="item" type="button" id="pf-cancelar">Cancelar</button>
+            <button class="item destaque" type="button" id="pf-guardar">Guardar endereço</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="tela" data-tela="contato" aria-labelledby="t-contato">
       <button class="voltar" data-ir="inicio">‹ voltar</button>
       <h2 id="t-contato">Entre em contato</h2>
@@ -2001,6 +2086,39 @@ document.documentElement.lang = LOCALE;
 
 /* O dicionário: "frase em português": ["inglês", "alemão"]. */
 const TRADUCOES = {
+  // ---- Meus dados, pelo avatar do topo (15/12/2026)
+  "Meus dados": ["My details", "Meine Daten"],
+  "Meus endereços": ["My addresses", "Meine Adressen"],
+  "Não é você? Sair": ["Not you? Sign out", "Nicht Sie? Abmelden"],
+  "Olá, {nome}!": ["Hi, {nome}!", "Hallo, {nome}!"],
+  "Nome completo": ["Full name", "Vollständiger Name"],
+  "Data de nascimento": ["Date of birth", "Geburtsdatum"],
+  "Salvar": ["Save", "Speichern"],
+  "{nome} e o sobrenome": ["{nome} and your surname", "{nome} und Nachname"],
+  "Seu nome já está completo. Para corrigir, escreva o nome inteiro, começando por {nome}.":
+    ["Your name is already complete. To fix it, type the full name, starting with {nome}.",
+     "Ihr Name ist bereits vollständig. Zum Korrigieren den ganzen Namen eingeben, beginnend mit {nome}."],
+  "Complete com o sobrenome, começando por {nome}.": ["Add your surname, starting with {nome}.",
+                                                      "Ergänzen Sie den Nachnamen, beginnend mit {nome}."],
+  "Já informada. Se estiver errada, escolha a data certa.": ["Already on file. If it is wrong, pick the right date.",
+                                                             "Bereits angegeben. Falls falsch, wählen Sie das richtige Datum."],
+  "Para a casa lembrar do seu aniversário.": ["So we can remember your birthday.", "Damit wir an Ihren Geburtstag denken."],
+  "Os endereços guardados aparecem na hora de pedir com entrega.": ["Saved addresses show up when you order for delivery.",
+                                                                    "Gespeicherte Adressen erscheinen bei Bestellungen mit Lieferung."],
+  "+ Adicionar endereço": ["+ Add address", "+ Adresse hinzufügen"],
+  "Nenhum endereço guardado ainda.": ["No saved addresses yet.", "Noch keine gespeicherten Adressen."],
+  "Tirar": ["Remove", "Entfernen"],
+  "Guardar endereço": ["Save address", "Adresse speichern"],
+  "Cancelar": ["Cancel", "Abbrechen"],
+  "Endereço guardado.": ["Address saved.", "Adresse gespeichert."],
+  "Seus dados foram atualizados.": ["Your details were updated.", "Ihre Daten wurden aktualisiert."],
+  "Complete o nome ou escolha a data para salvar.": ["Complete your name or pick the date to save.",
+                                                     "Ergänzen Sie den Namen oder wählen Sie das Datum."],
+  "Informe o CEP ou escolha a cidade na lista.": ["Enter the postcode or pick the city from the list.",
+                                                  "Geben Sie die PLZ ein oder wählen Sie die Stadt aus der Liste."],
+  "escolha a cidade primeiro": ["pick the city first", "zuerst die Stadt wählen"],
+  "Não conseguimos abrir seus dados agora. Tente de novo.": ["We couldn't open your details now. Please try again.",
+                                                             "Ihre Daten konnten gerade nicht geöffnet werden. Bitte erneut versuchen."],
   // ---- 188: o Pix pelo app no pedido (05/12/2026)
   "Pix pelo app": ["Pix in the app", "Pix in der App"],
   "Pedido nº {numero}": ["Order no. {numero}", "Bestellung Nr. {numero}"],
@@ -2635,6 +2753,7 @@ function telaPodeAbrir(nome) {
     if (nome === "carrinho") return !!(carrinho && Object.keys(carrinho.itens || {}).length);
     if (nome === "cardapio" || nome === "secao") return !!cardapio;
     if (nome === "pedido-pix") return !!pedidoPixAberto;
+    if (nome === "perfil") return !!(eu.identificado && perfilAtual);
     if (nome === "vale-pix") return !!compraAberta;
   } catch { return false; }
   return true;
@@ -4796,6 +4915,7 @@ function lembrar() {
       loja: lojaEscolhida ? LOJA : null,
     }));
   } catch { /* aba privada ou armazenamento bloqueado: o site segue sem memória */ }
+  montarAvatar();
 }
 
 function recordar() {
@@ -4807,6 +4927,256 @@ function recordar() {
     if (salvo.loja) { LOJA = String(salvo.loja); lojaEscolhida = true; }
   } catch { /* idem */ }
 }
+
+/**
+ * 🔑 (15/12/2026, pedido do dono) O avatar do topo: a inicial de quem se identificou, e o menu "Meus dados",
+ * "Meus endereços" e "Sair". Chamado em `lembrar()` (toda vez que `eu` muda) e na abertura.
+ */
+function montarAvatar() {
+  const a = $("#avatar");
+  if (!a) return;
+  const visivel = !!(eu.identificado && eu.telefone && !PREVIA);
+  a.hidden = !visivel;
+  if (!visivel) { fecharMenuPerfil(); return; }
+  const nome = (eu.nome || "").trim();
+  a.textContent = (nome[0] || "☺").toUpperCase();
+  $("#menu-quem").textContent = nome ? t("Olá, {nome}!", { nome }) : t("Olá!");
+}
+function fecharMenuPerfil() {
+  const m = $("#menu-perfil");
+  if (m) m.hidden = true;
+  const a = $("#avatar");
+  if (a) a.setAttribute("aria-expanded", "false");
+}
+(function ligarAvatar() {
+  const a = $("#avatar"), m = $("#menu-perfil");
+  if (!a || !m) return;
+  a.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const r = a.getBoundingClientRect();
+    m.style.top = `${Math.round(r.bottom + 8)}px`;
+    m.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+    m.hidden = !m.hidden;
+    a.setAttribute("aria-expanded", String(!m.hidden));
+  });
+  document.addEventListener("click", (ev) => { if (!m.hidden && !ev.target.closest("#menu-perfil")) fecharMenuPerfil(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fecharMenuPerfil(); });
+  window.addEventListener("scroll", () => fecharMenuPerfil(), { passive: true });
+  $("#menu-meus-dados").addEventListener("click", () => abrirPerfil());
+  $("#menu-meus-enderecos").addEventListener("click", () => abrirPerfil("enderecos"));
+  $("#menu-sair").addEventListener("click", () => esquecer());
+})();
+
+let perfilAtual = null;
+const ENDERECO_PERFIL_VAZIO = { cep: null, porCep: false, id_cidade: null, id_bairro: null };
+let enderecoPerfil = { ...ENDERECO_PERFIL_VAZIO };
+
+async function abrirPerfil(parte = "dados") {
+  fecharMenuPerfil();
+  if (!eu.identificado || !eu.telefone) return;
+  ir("perfil");
+  avisar("#aviso-perfil", "");
+  $("#perfil-carregando").hidden = false;
+  $("#perfil-conteudo").hidden = true;
+  try {
+    perfilAtual = await pedir("/cliente/perfil", { telefone: eu.telefone });
+  } catch (e) {
+    $("#perfil-carregando").textContent = e.mensagem || t("Não conseguimos abrir seus dados agora. Tente de novo.");
+    return;
+  }
+  $("#perfil-carregando").hidden = true;
+  $("#perfil-carregando").textContent = t("Carregando…");
+  $("#perfil-conteudo").hidden = false;
+  fecharFormEndereco();
+  desenharPerfil(true);
+  if (parte === "enderecos") setTimeout(() => $("#perfil-enderecos").scrollIntoView({ behavior: "smooth" }), 350);
+}
+
+function desenharPerfil(preencher = false) {
+  const p = perfilAtual;
+  const campo = $("#perfil-nome");
+  if (preencher) campo.value = p.nome_completo ? "" : (p.nome ? p.nome + " " : "");
+  campo.placeholder = p.nome_completo ? t("{nome} e o sobrenome", { nome: p.nome }) : "";
+  $("#dica-perfil-nome").textContent = p.nome_completo
+    ? t("Seu nome já está completo. Para corrigir, escreva o nome inteiro, começando por {nome}.", { nome: p.nome })
+    : t("Complete com o sobrenome, começando por {nome}.", { nome: p.nome });
+  const data = $("#perfil-nascimento");
+  data.max = new Date().toISOString().slice(0, 10);
+  if (preencher) data.value = "";
+  $("#dica-perfil-nascimento").textContent = p.tem_nascimento
+    ? t("Já informada. Se estiver errada, escolha a data certa.")
+    : t("Para a casa lembrar do seu aniversário.");
+  const lista = p.enderecos || [];
+  $("#perfil-lista-enderecos").innerHTML = lista.length ? lista.map((e) => `<div class="endereco-guardado">
+      <span><b>${esc(e.apelido || e.logradouro)}</b><small>${esc(e.logradouro)}, nº ••• · ${
+        esc([e.bairro, e.cidade].filter(Boolean).join(", "))}</small></span>
+      <button type="button" class="link-sair" data-tirar-endereco="${e.id}">${esc(t("Tirar"))}</button></div>`).join("")
+    : `<p class="sub-tela">${esc(t("Nenhum endereço guardado ainda."))}</p>`;
+}
+
+async function salvarPerfil() {
+  const p = perfilAtual;
+  const nome = $("#perfil-nome").value.replace(/\s+/g, " ").trim();
+  const nascimento = $("#perfil-nascimento").value || null;
+  const corpo = { telefone: eu.telefone };
+  if (nome && nome.toLowerCase() !== (p.nome || "").toLowerCase()) corpo.nome = nome;
+  if (nascimento) corpo.nascimento = nascimento;
+  if (!corpo.nome && !corpo.nascimento) return avisar("#aviso-perfil", "Complete o nome ou escolha a data para salvar.");
+  $("#perfil-salvar").disabled = true;
+  try {
+    const r = await pedir("/cliente/perfil/salvar", corpo);
+    perfilAtual = { ...p, ...r };
+    desenharPerfil(true);
+    avisar("#aviso-perfil", t("Seus dados foram atualizados."), false);
+  } catch (e) {
+    avisar("#aviso-perfil", e.mensagem || "Não conseguimos salvar agora. Tente de novo.");
+  } finally {
+    $("#perfil-salvar").disabled = false;
+  }
+}
+
+function fecharFormEndereco() {
+  enderecoPerfil = { ...ENDERECO_PERFIL_VAZIO };
+  $("#perfil-form-endereco").hidden = true;
+  $("#perfil-novo-endereco").hidden = false;
+  ["#pf-cep", "#pf-cidade", "#pf-rua", "#pf-numero", "#pf-complemento", "#pf-referencia", "#pf-apelido"]
+    .forEach((id) => { $(id).value = ""; });
+  ["#pf-achado", "#pf-campo-cidade", "#pf-campo-bairro", "#pf-campo-rua"].forEach((id) => { $(id).hidden = true; });
+  $("#pf-bairro").innerHTML = "";
+  avisar("#aviso-endereco-perfil", "");
+}
+
+async function carregarBairrosDoPerfil(idCidade) {
+  const sel = $("#pf-bairro");
+  sel.innerHTML = `<option value="">${esc(t("escolha o bairro"))}</option>`;
+  if (!idCidade) return;
+  try {
+    const bairros = await (await fetch(`${API}/publico/cidades/${idCidade}/bairros`)).json();
+    sel.innerHTML += bairros.map((b) => `<option value="${b.id}">${esc(b.nome)}</option>`).join("");
+  } catch { /* sem a lista: o bairro fica em branco, o servidor aceita */ }
+}
+
+async function buscarCepDoPerfil(digitos) {
+  const achado = $("#pf-achado");
+  achado.hidden = false;
+  achado.className = "regras";
+  achado.textContent = t("Procurando o CEP…");
+  ["#pf-campo-cidade", "#pf-campo-bairro", "#pf-campo-rua"].forEach((id) => { $(id).hidden = true; });
+  try {
+    const r = await pedir("/cep", { cep: digitos });
+    enderecoPerfil = { cep: digitos, porCep: true, id_cidade: r.id_cidade, id_bairro: r.id_bairro };
+    achado.innerHTML = `<b>${esc(r.logradouro || t("O CEP não traz a rua — informe abaixo"))}</b><br>${
+      esc([r.bairro, `${r.cidade}/${r.uf}`].filter(Boolean).join(" · "))}`;
+    $("#pf-campo-rua").hidden = !!r.logradouro;
+    if (!r.bairro) { $("#pf-campo-bairro").hidden = false; await carregarBairrosDoPerfil(r.id_cidade); }
+  } catch (e) {
+    enderecoPerfil = { ...ENDERECO_PERFIL_VAZIO };
+    achado.className = "regras ruim";
+    achado.textContent = e.mensagem || t("CEP não encontrado. Confira os números ou toque em “Não sei o CEP”.");
+  }
+}
+
+function semCepNoPerfil() {
+  $("#pf-cep").value = "";
+  enderecoPerfil = { ...ENDERECO_PERFIL_VAZIO };
+  $("#pf-achado").hidden = true;
+  $("#pf-campo-cidade").hidden = false;
+  $("#pf-campo-bairro").hidden = false;
+  $("#pf-campo-rua").hidden = false;
+  $("#pf-bairro").innerHTML = `<option value="">${esc(t("escolha a cidade primeiro"))}</option>`;
+  $("#pf-cidade").focus();
+}
+
+/* A cidade digitada vira a da lista oficial ("Blumenau/SC"), e com ela os bairros. */
+let cidadesDoPerfil = [];
+(function ligarCidadeDoPerfil() {
+  const campo = $("#pf-cidade"), lista = $("#pf-cidades");
+  if (!campo || !lista) return;
+  let espera = null;
+  campo.addEventListener("input", () => {
+    clearTimeout(espera);
+    const termo = campo.value.trim();
+    const escolhida = cidadesDoPerfil.find((c) => `${c.nome}/${c.uf}` === termo);
+    if (escolhida) {
+      if (enderecoPerfil.id_cidade !== escolhida.id) {
+        enderecoPerfil = { ...ENDERECO_PERFIL_VAZIO, id_cidade: escolhida.id };
+        void carregarBairrosDoPerfil(escolhida.id);
+      }
+      return;
+    }
+    enderecoPerfil.id_cidade = null;
+    if (termo.length < 2) return;
+    espera = setTimeout(async () => {
+      try {
+        cidadesDoPerfil = await (await fetch(`${API}/publico/cidades?busca=${encodeURIComponent(termo)}`)).json();
+        lista.innerHTML = cidadesDoPerfil.map((c) => `<option value="${esc(c.nome)}/${esc(c.uf)}"></option>`).join("");
+      } catch { /* sem sugestão */ }
+    }, 220);
+  });
+})();
+
+async function guardarEnderecoDoPerfil() {
+  const numero = $("#pf-numero").value.trim();
+  const rua = $("#pf-campo-rua").hidden ? null : $("#pf-rua").value.trim();
+  const bairro = $("#pf-campo-bairro").hidden ? null : (Number($("#pf-bairro").value) || null);
+  if (!enderecoPerfil.porCep && !enderecoPerfil.id_cidade) {
+    return avisar("#aviso-endereco-perfil", "Informe o CEP ou escolha a cidade na lista.");
+  }
+  if (!$("#pf-campo-rua").hidden && !rua) return avisar("#aviso-endereco-perfil", "Informe a rua.");
+  if (!numero) return avisar("#aviso-endereco-perfil", "Informe o número do endereço (ou “s/n”).");
+  const endereco = {
+    cep: enderecoPerfil.porCep ? enderecoPerfil.cep : null, numero, logradouro: rua,
+    complemento: $("#pf-complemento").value.trim() || null, referencia: $("#pf-referencia").value.trim() || null,
+    apelido: $("#pf-apelido").value.trim() || null,
+    id_cidade: enderecoPerfil.id_cidade, id_bairro: bairro || enderecoPerfil.id_bairro || null, salvar: true,
+  };
+  $("#pf-guardar").disabled = true;
+  try {
+    const r = await pedir("/enderecos", { telefone: eu.telefone, endereco });
+    perfilAtual.enderecos = r.enderecos || [];
+    enderecosDoCliente = null;  // o carrinho busca de novo na próxima abertura
+    fecharFormEndereco();
+    desenharPerfil();
+    avisar("#aviso-perfil", t("Endereço guardado."), false);
+  } catch (e) {
+    avisar("#aviso-endereco-perfil", e.mensagem || "Não conseguimos guardar o endereço agora.");
+  } finally {
+    $("#pf-guardar").disabled = false;
+  }
+}
+
+(function ligarPerfil() {
+  if (!$("#perfil-salvar")) return;
+  $("#perfil-salvar").addEventListener("click", () => salvarPerfil());
+  $("#perfil-novo-endereco").addEventListener("click", () => {
+    $("#perfil-form-endereco").hidden = false;
+    $("#perfil-novo-endereco").hidden = true;
+    $("#pf-cep").focus();
+  });
+  $("#pf-cancelar").addEventListener("click", () => fecharFormEndereco());
+  $("#pf-guardar").addEventListener("click", () => guardarEnderecoDoPerfil());
+  $("#pf-sem-cep").addEventListener("click", () => semCepNoPerfil());
+  $("#pf-cep").addEventListener("input", () => {
+    const d = $("#pf-cep").value.replace(/\D/g, "").slice(0, 8);
+    const v = d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+    if (v !== $("#pf-cep").value) $("#pf-cep").value = v;
+    if (d.length === 8 && d !== enderecoPerfil.cep) void buscarCepDoPerfil(d);
+  });
+  $("#perfil-lista-enderecos").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-tirar-endereco]");
+    if (!b) return;
+    b.disabled = true;
+    try {
+      const r = await pedir(`/enderecos/${b.dataset.tirarEndereco}/remover`, { telefone: eu.telefone });
+      perfilAtual.enderecos = r.enderecos || [];
+      enderecosDoCliente = null;
+      desenharPerfil();
+    } catch (e) {
+      b.disabled = false;
+      avisar("#aviso-perfil", e.mensagem || "Não conseguimos tirar o endereço agora.");
+    }
+  });
+})();
 
 /** "Não é você?": esquece a pessoa desta aba e recomeça pelo telefone. */
 function esquecer() {
@@ -5795,6 +6165,7 @@ function mostrarLojaAtual() {
 
   ligarBarraDaSecao();
   recordar();
+  montarAvatar();
   escolherLoja().then(carregarLoja);
 })();
 
@@ -5949,6 +6320,8 @@ async function restaurarTela() {
   if (PREVIA) return abrirPrevia();
   if (eu.identificado) destravarCatalogos();
   const tela = (location.hash || "").slice(1);
+  // 🔑 (15/12/2026) O F5 em "Meus dados" busca de novo; quem não está identificado volta ao início.
+  if (tela === "perfil") return eu.identificado ? abrirPerfil() : ir("inicio");
   if (tela === "cardapio" || tela === "secao") {
     const c = aberto && catalogosDaCasa.find((x) => x.id === aberto.id);
     // ⚠️ Saiu do ar entre um F5 e outro: volta ao início, não a uma tela vazia.

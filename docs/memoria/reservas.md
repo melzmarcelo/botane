@@ -1894,3 +1894,21 @@ lista para seleção."*
 🔑 Pedido do dono: *"tirar a coluna Mesas, pois este processo ainda não temos no sistema"*. Em `pedidos/painel` a
 coluna só aparece se houver pedido de mesa em aberto (para nenhum pedido sumir do painel); sem ela, a grade é de 3.
 Os chamados das mesas no topo continuam (só aparecem se houver chamado). Texto do cabeçalho sem "mesas".
+
+## "Meus dados" pelo avatar do app (15/12/2026, 1.3.134, sem migração)
+🔑 Pedido do dono: *"quando o cliente realizar o login via telefone, um avatar pequeno no topo, onde vai abrir um menu
+para o cliente realizar alguns ajustes: completar o nome, ajustar data de nascimento, adicionar endereço"*.
+- **App** (`site/index.html`, copiado para `web/public/portal`): `#avatar` (a inicial) ao lado do estado, só com
+  `eu.identificado` (e fora da prévia); `montarAvatar()` roda em `lembrar()` e na abertura. Menu `#menu-perfil`:
+  Meus dados, Meus endereços, "Não é você? Sair" (`esquecer`). ⚠️ O menu é `position: fixed` posto pelo JS: a
+  `.capa` tem `overflow: hidden` e o cortaria. Tela `data-tela="perfil"` (F5 busca de novo; `telaPodeAbrir` só com
+  `perfilAtual`). Endereço com formulário PRÓPRIO (`pf-*`: CEP, ou cidade da lista oficial + bairro + rua) — o do
+  carrinho depende do estado do carrinho. Guardar/tirar zera `enderecosDoCliente` para o carrinho buscar de novo.
+- **Servidor**: `POST /publico/{u}/cliente/perfil` (primeiro nome, `nome_completo`, `tem_nascimento`, endereços com
+  número escondido) e `/cliente/perfil/salvar` (`PerfilDoSite`). Endereços pelas rotas de sempre (`/enderecos`).
+- 🔑 **Regra por causa do "só o telefone" (24/09)**: nunca devolve o nome inteiro nem a data; o nome só pode ser
+  COMPLETADO — o novo tem de começar pelo MESMO primeiro nome (senão 409 "fale com a casa"); a data entra e pode ser
+  trocada (só dispara o parabéns do WhatsApp, não dá prêmio), régua `_nascimento_valido`. Toda troca vai para a
+  auditoria sem usuário: `reserva_cliente` / `site_completar_nome` / `site_nascimento`, com antes e depois. Contam no
+  limite de tentativas por origem (`marcar_tentativa`).
+- Cobertura: `tests/smoke_perfil_site.py` (12; cria e apaga um cliente de teste). ⚠️ A tela não foi aberta no navegador.

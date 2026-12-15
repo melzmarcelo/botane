@@ -479,3 +479,52 @@ def aceitar_termo(cur, id_cliente: int) -> None:
             WHERE id = %s AND termo_versao IS DISTINCT FROM %s""",
         (termo.VERSAO, id_cliente, termo.VERSAO),
     )
+
+
+# ---------------------------------------------------------------------------
+# "Meus dados" no app (15/12/2026, pedido do dono: "um avatar pequeno no topo, que abre um menu para o cliente
+# completar o nome, ajustar a data de nascimento e adicionar endereço")
+# ---------------------------------------------------------------------------
+# ⚠️ **O telefone sozinho abre esta porta** (decisão de 24/09/2026). Por isso a regra é "completar, nunca revelar nem
+# trocar a pessoa": a resposta nunca traz o nome inteiro nem a data (só se existem), o nome novo tem de COMEÇAR pelo
+# mesmo primeiro nome do cadastro, e toda troca fica na auditoria com o antes e o depois (entidade `reserva_cliente`,
+# ações `site_completar_nome`/`site_nascimento`, sem usuário). Trocar o primeiro nome é com a casa.
+
+def perfil_do_site(cur, cliente: dict) -> dict:
+    cur.execute("SELECT nome, nascimento FROM reserva_clientes WHERE id = %s", (cliente["id"],))
+    c = cur.fetchone()
+    partes = (c["nome"] or "").split()
+    return {"nome": _primeiro_nome_exibido(c["nome"]), "nome_completo": len(partes) > 1,
+            "tem_nascimento": c["nascimento"] is not None}
+
+
+def ajustar_pelo_site(cur, id_unidade: int, cliente: dict, nome: str | None, nascimento) -> dict:
+    import auditoria
+    cur.execute("SELECT nome, nascimento FROM reserva_clientes WHERE id = %s FOR UPDATE", (cliente["id"],))
+    atual = cur.fetchone()
+    mudou = []
+    novo_nome = re.sub(r"\s+", " ", (nome or "").strip())
+    if novo_nome and novo_nome != atual["nome"]:
+        if len(novo_nome) < 2:
+            raise HTTPException(status_code=422, detail="Confira o nome.")
+        if _primeiro_nome(novo_nome) != _primeiro_nome(atual["nome"]):
+            raise HTTPException(status_code=409, detail=(
+                "Aqui dá para completar o nome, mantendo o primeiro nome do cadastro. "
+                "Para trocar o primeiro nome, fale com a casa."))
+        cur.execute("UPDATE reserva_clientes SET nome = %s, atualizado_em = now() WHERE id = %s",
+                    (novo_nome, cliente["id"]))
+        auditoria.registrar(cur, None, "reserva_cliente", cliente["id"], "site_completar_nome",
+                            antes={"nome": atual["nome"]}, depois={"nome": novo_nome}, id_unidade=id_unidade)
+        mudou.append("nome")
+    if nascimento is not None:
+        nascimento = _nascimento_valido(nascimento)
+        if nascimento != atual["nascimento"]:
+            cur.execute("UPDATE reserva_clientes SET nascimento = %s, atualizado_em = now() WHERE id = %s",
+                        (nascimento, cliente["id"]))
+            auditoria.registrar(
+                cur, None, "reserva_cliente", cliente["id"], "site_nascimento",
+                antes={"nascimento": atual["nascimento"].isoformat() if atual["nascimento"] else None},
+                depois={"nascimento": nascimento.isoformat()}, id_unidade=id_unidade)
+            mudou.append("nascimento")
+    return {**perfil_do_site(cur, cliente),
+            "message": "Dados atualizados." if mudou else "Nada mudou."}
