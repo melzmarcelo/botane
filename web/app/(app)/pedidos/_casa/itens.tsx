@@ -25,7 +25,8 @@ export default function EditorDeItens({ itens, aoMudar }: { itens: ItemEditado[]
   const campo = useRef<HTMLInputElement>(null);
   // 🔑 (15/12/2026, pedido do dono) "Adicionar este padrão por lista no orçamento e pedido": escreve ou cola os itens,
   // confere e eles ENTRAM na lista abaixo (com o preço da loja), onde se ajusta preço e quantidade como sempre.
-  const [modo, setModo] = useState<"item" | "lista">("item");
+  // 15/12/2026 (dono): "Por lista" é a primeira opção, e a que abre — como na ordem de compra.
+  const [modo, setModo] = useState<"item" | "lista">("lista");
   const atuais = useRef(itens);
   atuais.current = itens;
   const destino = useMemo<DestinoDaLista>(() => ({
@@ -83,12 +84,12 @@ export default function EditorDeItens({ itens, aoMudar }: { itens: ItemEditado[]
     <div className="flex flex-col gap-3">
       <div role="group" aria-label="Jeito de incluir" id="casa-itens-modo"
            className="flex w-fit gap-1 rounded-lg border border-linha bg-superficie p-1">
-        <button type="button" id="casa-itens-modo-item" aria-pressed={modo === "item"}
-                className={`btn ${modo === "item" ? "btn-primario" : "border-transparent bg-transparent"}`}
-                onClick={() => setModo("item")}>Um item por vez</button>
         <button type="button" id="casa-itens-modo-lista" aria-pressed={modo === "lista"}
                 className={`btn ${modo === "lista" ? "btn-primario" : "border-transparent bg-transparent"}`}
                 onClick={() => setModo("lista")}>Por lista</button>
+        <button type="button" id="casa-itens-modo-item" aria-pressed={modo === "item"}
+                className={`btn ${modo === "item" ? "btn-primario" : "border-transparent bg-transparent"}`}
+                onClick={() => setModo("item")}>Um item por vez</button>
       </div>
       {modo === "lista" ? (
         <PedidoPorLista podeAprovar destino={destino} aoPedir={() => setModo("item")} />

@@ -1454,7 +1454,7 @@ podemos ter estas duas ações em um mesmo campo"*.
 
 ## Itens POR LISTA no orçamento e no pedido digitado (15/12/2026, 1.3.129, sem migração)
 🔑 Pedido do dono: *"adicionar este padrão por lista no orçamento e pedido também"*. Em `_casa/itens.tsx` (vale para os
-dois) o seletor **Um item por vez** (a busca de sempre, padrão) / **Por lista** (`PedidoPorLista` com `destino`).
+dois) o seletor **Por lista** (`PedidoPorLista` com `destino`) / **Um item por vez** (a busca de sempre). ⚠️ Desde a 1.3.130 (15/12, dono: "coloca o Por lista como primeira opção") a lista vem PRIMEIRO e é a que abre.
 - Leitura: `POST /orcamentos/interpretar` → `ordens_compra_lista.interpretar(..., para="venda")`; o `catalogo` novo
   ramo "venda" usa o MESMO filtro da busca do orçamento (com preço na loja ou tipo vendável), pelo nome do cardápio,
   e o uso conta `pedido_itens`. `POST /orcamentos/apelidos` aprende o jeito de escrever. `GET /orcamentos/produto/{id}`
