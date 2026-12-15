@@ -3079,6 +3079,79 @@ FERRAMENTAS: list[Ferramenta] = [
          "id_local": Param("integer", "Prateleira de entrada; sem ela, a padrão de cada "
                                       "produto.", no_corpo=True)},
         metodo="POST"),
+
+    # ------------------------------------- melhorias (15/12/2026, migração 223)
+    # 🔑 Pedido do dono: o cliente abre pedidos de ajuste/erro/processo novo dentro do sistema (Administração ▸
+    # Melhorias), e o Claude lê dali — texto, tela e FOTOS — para analisar e responder no próprio pedido.
+    Ferramenta(
+        "melhorias", "Pedidos de melhoria (lista)",
+        "Lista os pedidos de melhoria, ajuste, erro e processo novo que a equipe abriu em Administração ▸ "
+        "Melhorias. Cada um traz tipo, título, tela (`tela` é o endereço no sistema, ex. /pedidos), prioridade, "
+        "situação, quem abriu e quantos comentários/anexos tem. Para ler um inteiro (texto, histórico e a lista "
+        "de anexos), use `melhoria`.",
+        "/melhorias",
+        {"filtro": Param("string", "abertas (padrão: tudo que não foi concluído nem cancelado), comigo "
+                                   "(aguardando quem abriu ou já no ar para conferir), fechadas ou todas.",
+                         padrao="abertas", enum=["abertas", "comigo", "fechadas", "todas"]),
+         "busca": Param("string", "Texto no título/descrição/tela, ou o número (ex.: 12)."),
+         "tipo": Param("string", "Só um tipo.", enum=["ERRO", "AJUSTE", "MELHORIA", "PROCESSO"])}),
+    Ferramenta(
+        "melhoria", "Pedido de melhoria (detalhe)",
+        "Um pedido inteiro: a descrição, a tela, o histórico (`eventos`: comentários e trocas de situação, "
+        "`pelo_conector` = escrito pelo Claude) e os `anexos` (id, nome, tipo). Para VER uma foto anexada, chame "
+        "`anexo_da_melhoria` com o id do anexo — ela volta como imagem.",
+        "/melhorias/{id_melhoria}",
+        {"id_melhoria": Param("integer", "Número do pedido.", obrigatorio=True)}),
+    Ferramenta(
+        "anexo_da_melhoria", "Ver a foto anexada a um pedido de melhoria",
+        "Devolve a FOTO anexada (como imagem, para você olhar a tela que a pessoa mostrou). PDF não volta como "
+        "imagem: avise que precisa ser aberto no sistema.",
+        "/melhorias/anexo/{id_anexo}/para-o-claude",
+        {"id_anexo": Param("integer", "Id do anexo (de `melhoria`).", obrigatorio=True)}),
+    Ferramenta(
+        "abrir_melhoria", "Abrir um pedido de melhoria",
+        "Abre um pedido em Administração ▸ Melhorias. Tipo: ERRO (algo quebrado), AJUSTE (mudar algo que existe), "
+        "MELHORIA (algo novo numa tela) ou PROCESSO (um processo novo). Escreva a descrição como a pessoa contou: "
+        "o que fez, o que esperava, o que aconteceu.",
+        "/melhorias",
+        {"tipo": Param("string", "Tipo do pedido.", obrigatorio=True, no_corpo=True,
+                       enum=["ERRO", "AJUSTE", "MELHORIA", "PROCESSO"]),
+         "titulo": Param("string", "Uma linha que diga o pedido.", obrigatorio=True, no_corpo=True),
+         "descricao": Param("string", "O texto completo.", obrigatorio=True, no_corpo=True),
+         "tela": Param("string", "Endereço da tela no sistema (ex.: /pedidos), se for de uma tela.", no_corpo=True),
+         "tela_nome": Param("string", "Nome da tela como aparece no menu.", no_corpo=True),
+         "prioridade": Param("string", "Padrão NORMAL.", no_corpo=True, enum=["BAIXA", "NORMAL", "ALTA", "URGENTE"])},
+        metodo="POST"),
+    Ferramenta(
+        "comentar_melhoria", "Comentar um pedido de melhoria",
+        "Escreve no histórico do pedido (fica marcado como escrito pelo Claude): análise, pergunta à pessoa, o "
+        "que foi feito. Para também mudar a situação, use `mudar_situacao_da_melhoria` com `texto`.",
+        "/melhorias/{id_melhoria}/comentarios",
+        {"id_melhoria": Param("integer", "Número do pedido.", obrigatorio=True),
+         "texto": Param("string", "O comentário.", obrigatorio=True, no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "mudar_situacao_da_melhoria", "Mudar a situação de um pedido de melhoria",
+        "Situações: ABERTA, EM_ANALISE, FAZENDO, AGUARDANDO (esperando resposta de quem abriu), NO_AR (entregue; "
+        "quem abriu confere), CONCLUIDA, CANCELADA. Pede a permissão de gerir as melhorias. `versao` = a versão "
+        "do sistema em que foi ao ar. `texto` vai junto no histórico.",
+        "/melhorias/{id_melhoria}/situacao",
+        {"id_melhoria": Param("integer", "Número do pedido.", obrigatorio=True),
+         "situacao": Param("string", "Nova situação.", no_corpo=True,
+                           enum=["ABERTA", "EM_ANALISE", "FAZENDO", "AGUARDANDO", "NO_AR", "CONCLUIDA", "CANCELADA"]),
+         "prioridade": Param("string", "Nova prioridade.", no_corpo=True, enum=["BAIXA", "NORMAL", "ALTA", "URGENTE"]),
+         "versao": Param("string", "Versão em que foi ao ar (ex.: 1.3.136).", no_corpo=True),
+         "texto": Param("string", "Comentário que acompanha a mudança.", no_corpo=True)},
+        metodo="POST"),
+    Ferramenta(
+        "anexar_na_melhoria", "Anexar uma imagem a um pedido de melhoria",
+        "Anexa uma imagem ao pedido (ex.: um esboço, a captura de uma tela). PREFIRA `imagem_url` (link https). "
+        + _COMO_BASE64,
+        "/melhorias/{id_melhoria}/anexos-base64",
+        {"id_melhoria": Param("integer", "Número do pedido.", obrigatorio=True),
+         "imagem_url": Param("string", "Link https da imagem.", no_corpo=True),
+         "imagem_base64": _IMAGEM_BASE64, "nome_arquivo": _NOME_ARQUIVO},
+        metodo="POST"),
 ]
 
 POR_NOME = {f.nome: f for f in FERRAMENTAS}
@@ -3088,7 +3161,7 @@ INSTRUCOES = (
     "Sistema de gestão de {casa}: produtos, fichas técnicas, estoque, compras "
     "(notas do Omie), vendas e CMV. Com as permissões do usuário conectado: consulta "
     "sempre; grava (cadastros, fichas, notas, estoque, produção, inventário, etiquetas, "
-    "vendas, preços, CMV, reservas, pedidos, fidelidade e catálogos) só "
+    "vendas, preços, CMV, reservas, pedidos, fidelidade, catálogos e pedidos de melhoria) só "
     "com chave que permite alterar — e toda gravação deve ser confirmada com a pessoa antes. "
     "O que mexe no estoque não se apaga: desfazer é estornar. Onde houver ferramenta de "
     "prévia, mostre a prévia antes de gravar. Dinheiro em reais; quantidades na unidade de estoque do produto; datas "
@@ -3202,7 +3275,9 @@ async def chamar(app, credencial: str, nome: str, args: dict[str, Any] | None,
         dados = {"total": int(total), "nesta_pagina": len(dados), "itens": dados}
 
     texto = json.dumps(dados, ensure_ascii=False, default=str, separators=(",", ":"))
-    if len(texto) > LIMITE_CARACTERES:
+    # ⚠️ A foto da melhoria (`_imagem_mcp`) não passa pelo corte: o base64 cortado é imagem quebrada, e ela vira bloco
+    # de imagem em `routers/mcp.py`, não texto no contexto.
+    if len(texto) > LIMITE_CARACTERES and not (isinstance(dados, dict) and "_imagem_mcp" in dados):
         texto = (texto[:LIMITE_CARACTERES] + f"\n…[CORTADO: a resposta tinha {len(texto)} "
                  "caracteres. Refaça com filtro, período menor ou limite menor.]")
     return texto

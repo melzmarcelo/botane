@@ -1332,3 +1332,25 @@ permissões, e validando se o usuário continua ativo em cada interação"*.
 Quatro tipos novos nas notificações da loja (`os_nova`, `pedido_pronto`, `pedidos.os_atrasada`, `resumo_receber`) e três
 avisos ao cliente (`PEDIDO_PAGO`, `PEDIDO_PRONTO`, `PEDIDO_SAIU`). Regra e nomes dos modelos em
 `docs/memoria/catalogos.md` ("Etapa 4"). ⚠️ Modelos a submeter na Meta antes de ligar.
+
+## Melhorias: pedidos internos de ajuste, erro e processo novo (migração 223, 15/12/2026, 1.3.136)
+
+🔑 Pedido do dono: *"para que alguem do cliente possa abrir tarefas de melhorias/ajustes/erros para que eu possa
+realizar daqui, sem que as conversas fiquem perdidas no whatsapp … pode ter acesso para gravação via mcp … assim o
+claude já pode analisar diretamente de la"*. Administração ▸ **Melhorias** (`/melhorias`, `/melhorias/nova`,
+`/melhorias/{id}`). ⚠️ **Não é "Tarefas"**: esse nome já é da tela de tarefas da equipe (produzir/transferir/pedir,
+`services/tarefas.py`, 172) — por isso o módulo se chama Melhorias.
+- Tabelas `melhorias` (tipo ERRO/AJUSTE/MELHORIA/PROCESSO, tela = href do menu + nome, prioridade, situação, versão),
+  `melhoria_eventos` (comentário e troca de situação; `pelo_conector` = veio por chave/MCP → "Claude" na tela) e
+  `melhoria_anexos` (arquivo privado `melhoria-`, ligado ao pedido ou a um comentário).
+- A lista é da EMPRESA, não da loja; a loja de onde se abriu fica anotada.
+- `melhorias.abrir` (Administrador e Gerente): ver, abrir, comentar, anexar. `melhorias.gerir` (Administrador):
+  situação, prioridade, versão. Quem abriu cancela o próprio ABERTO e, em NO_AR/AGUARDANDO, confirma (CONCLUIDA) ou
+  devolve (ABERTA). Quem abriu responder um AGUARDANDO devolve a EM_ANALISE sozinho.
+- Conector: `melhorias`, `melhoria`, `anexo_da_melhoria` (a FOTO volta como bloco de imagem: a rota devolve
+  `_imagem_mcp` e `routers/mcp._conteudo` o converte; o corte de 60 mil caracteres não vale para ela),
+  `abrir_melhoria`, `comentar_melhoria`, `mudar_situacao_da_melhoria`, `anexar_na_melhoria`. O assistente do
+  WhatsApp NÃO tem essas ferramentas (lista `_PERMITIDAS`).
+- `smoke_melhorias` 20/20 (TestClient com contexto trocado). Sem notificação de pedido novo ainda — próximo passo
+  natural (aviso por e-mail/WhatsApp a quem gere).
+

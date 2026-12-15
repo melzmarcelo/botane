@@ -110,6 +110,7 @@ from routers import (
     gondolas,
     compras_painel,
     financeiro_anexos,
+    melhorias,
     vendas,
 )
 from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
@@ -123,7 +124,7 @@ from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
 # constante compilada no front. Um número gravado no build diz o que foi
 # COMPILADO; este diz o que está NO AR, que é a pergunta que se faz quando algo
 # não bate. É a mesma razão da `impressao`.
-VERSAO = "1.3.135"
+VERSAO = "1.3.136"
 
 
 def conferir_segredo() -> None:
@@ -616,6 +617,7 @@ app.include_router(gondolas.router)
 app.include_router(compras_painel.router)
 # 🔑 Anexos das contas a pagar e a receber (205, 11/12/2026).
 app.include_router(financeiro_anexos.router)
+app.include_router(melhorias.router)
 
 
 @app.get("/saude", tags=["infra"])

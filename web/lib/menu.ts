@@ -578,6 +578,9 @@ export const MENU: GrupoMenu[] = [
       // 🔑 (04/12/2026, pedido do dono) Tudo do WhatsApp num lugar: escolhe a loja, configura e vê os envios.
       { href: "/notificacoes", nome: "Notificações", icone: "conversa", chave: ["admin.unidades", "admin.integracoes"] },
       { href: "/auditoria", nome: "Auditoria", icone: "lupa", chave: "admin.auditoria" },
+      // 🔑 223 (15/12/2026, pedido do dono): pedidos de ajuste, erro e processo novo, com fotos e conversa — "sem que
+      // as conversas fiquem perdidas no whatsapp". O Claude lê e responde pelo conector.
+      { href: "/melhorias", nome: "Melhorias", icone: "ferramenta", chave: ["melhorias.abrir", "melhorias.gerir"] },
       // 🔑 180 (03/12/2026): o menu inteiro, para o programador liberar o que a casa comprou.
       { href: "/liberacao", nome: "Liberação de telas", icone: "chave", soProgramador: true },
     ],

@@ -125,7 +125,7 @@ async def mcp(request: Request) -> Response:
         try:
             texto = await catalogo.chamar(request.app, credencial, nome,
                                           params.get("arguments") or {})
-            resultado = {"content": [{"type": "text", "text": texto}], "isError": False}
+            resultado = {"content": _conteudo(texto), "isError": False}
         except catalogo.ErroFerramenta as e:
             # 🔑 Erro de FERRAMENTA não é erro de protocolo: volta como resultado
             # com `isError`, para o modelo ler a frase e corrigir o pedido.
@@ -134,3 +134,18 @@ async def mcp(request: Request) -> Response:
         return JSONResponse(_erro_rpc(id_, -32601, f"Método não suportado: {metodo}"))
 
     return JSONResponse({"jsonrpc": "2.0", "id": id_, "result": resultado})
+
+
+def _conteudo(texto: str) -> list[dict]:
+    """🔑 (15/12/2026, Melhorias) Rota que devolve `_imagem_mcp` ({data, mimeType}) vira um bloco de IMAGEM — é como o
+    Claude enxerga a foto que a pessoa anexou ao pedido. O resto do JSON segue como texto."""
+    if texto.startswith('{"_imagem_mcp"'):
+        import json
+        try:
+            dados = json.loads(texto)
+            img = dados.pop("_imagem_mcp")
+            return [{"type": "image", "data": img["data"], "mimeType": img["mimeType"]},
+                    {"type": "text", "text": json.dumps(dados, ensure_ascii=False, default=str)}]
+        except (ValueError, KeyError, TypeError):
+            pass
+    return [{"type": "text", "text": texto}]
