@@ -1376,3 +1376,5 @@ busca; Rede = uma por loja de `p.lojas` (o que o servidor resolveu), em sequênc
   `pulada: true` — sem isso o `_cliente` cairia no modo simulado e gravaria vendas de DEMONSTRAÇÃO numa loja real.
   A busca de Vendas (lista) continua sem o parâmetro. Uma loja que falha não para as outras; o aviso junta as frases.
 - ⚠️ Não testado: o pular (toda loja local tem PDV) e o botão no navegador.
+
+- 🔑 **Categorias do PDV** (224, 15/12/2026): o grupo do cardápio do PDV espelhado em Tabelas de apoio e ligado ao produto (`id_pdv_categoria`). Regra e pendências em `cadastros.md` (seção "Categorias do PDV").

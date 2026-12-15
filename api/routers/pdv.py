@@ -30,6 +30,7 @@ from models.cmv import ImportarVendasRequest, VendaImportar
 from routers import vendas as rota_vendas
 from services import conferencia_pdv, segredos, venda_pagamentos
 from services.pdv import cardapio, envio, importador, mapeadores, vinculo
+from services.pdv import categorias as categorias_pdv
 from services.pdv.cliente import ClientePdv, ErroPdv
 
 router = APIRouter(prefix="/pdv", tags=["PDV Legal"])
@@ -878,6 +879,38 @@ def importar_produtos_novos(
             "message": (f"{r['criados']} produto(s) do PDV criado(s) em rascunho"
                         + (f", {depois['vinculados']} venda(s) reconciliada(s)"
                            if depois["vinculados"] else ""))}
+
+
+# ------------------------------------------------------------ categorias do PDV (224, 15/12/2026)
+# 🔑 Pedido do dono: o GRUPO do cardápio do PDV, espelhado em Tabelas de apoio ▸ Categorias do PDV e ligado ao produto
+# (`produtos.id_pdv_categoria`), separado da categoria do Botane. Regra em `services/pdv/categorias.py`.
+@router.get("/categorias")
+def listar_categorias_pdv(busca: str | None = None, so_ativas: bool = False,
+                          ctx: Contexto = Depends(requer_permissao("cadastros.categorias", "cadastros.produtos",
+                                                                   "integracao.pdv"))) -> dict:
+    with get_cursor() as cur:
+        return {"itens": categorias_pdv.listar(cur, busca, so_ativas), "resumo": categorias_pdv.resumo(cur)}
+
+
+@router.post("/categorias/puxar")
+def puxar_categorias_pdv(ctx: Contexto = Depends(requer_permissao("cadastros.categorias", "integracao.pdv"))) -> dict:
+    """Traz os grupos do PDV da loja escolhida e vincula os produtos pelo código do PDV.
+
+    ⚠️ Recusa sem o PDV configurado (ou em modo simulado): os grupos de demonstração virariam cadastro real."""
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        cur.execute("SELECT modo FROM integracoes WHERE id_unidade = %s AND servico = %s", (id_unidade, SERVICO))
+        linha = cur.fetchone()
+        if not linha or linha["modo"] == "simulado":
+            raise HTTPException(status_code=409, detail="O PDV não está configurado nesta loja (Integrações ▸ PDV). "
+                                                        "Escolha a loja que tem o PDV ligado e tente de novo.")
+        try:
+            r = categorias_pdv.puxar(cur, _cliente(cur, id_unidade))
+        except ErroPdv as e:
+            raise HTTPException(status_code=502, detail=f"PDV Legal: {e.mensagem}")
+        auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "categorias_pdv",
+                            depois={k: v for k, v in r.items() if k != "message"}, id_unidade=id_unidade)
+    return r
 
 
 @router.post("/cardapio")

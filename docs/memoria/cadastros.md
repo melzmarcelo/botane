@@ -1580,3 +1580,23 @@ informações não deixa alterar"*.
   criaram 9 locais na Itoupavazinha (ids 24–32 no ar, desativados como "X ERRO n - NAO USAR"; nomes originais
   perdidos — a casa recadastra na Raiz). Agora `unidade_atual(cur, ctx)`; loja no corpo só se `ve_unidade`.
   Checagem em `smoke_duas_lojas` ("local criado com a filial no seletor nasce NA FILIAL").
+
+## Categorias do PDV (migração 224, 15/12/2026, 1.3.138)
+
+🔑 Pedido do dono: *"criar o campo no produto Categoria do PDV, onde é diferente da categoria no botane. E nas tabelas
+de apoio, criar o cadastro de categorias do pdv, que neste momento serão puxadas do pdv e vinculadas neste novo
+campo"* — pensando num envio futuro de cadastro ao PDV.
+- `pdv_categorias` (codigo = código do GRUPO no PDV, único; nome; ativo; puxada_em) e `produtos.id_pdv_categoria`.
+  Não confundir com `categorias` (a árvore daqui, CMV/ABC) nem com `categorias.integrado_pdv`.
+- Tabelas de apoio ▸ **Categorias do PDV** (`cadastros/categorias-pdv.tsx`): só leitura + **Puxar do PDV**
+  (`POST /pdv/categorias/puxar`, chave `cadastros.categorias` ou `integracao.pdv`). Puxar = `grupoprodutos/get`
+  (cria/atualiza nome e ativo; o que sumiu fica INATIVO, não apaga) + `produtos/get` (`codGrupo`) → produto pelo
+  código do PDV (`vinculo.de_para`, coluna e apelidos). Produto sem código do PDV não muda. Puxar SOBRESCREVE a
+  escolha manual (o PDV manda). ⚠️ Recusa (409) loja sem PDV ou em modo simulado — os grupos de demonstração viraram
+  cadastro real se não.
+- No produto: campo "Categoria do PDV" (opcional, some se não houver nenhuma puxada).
+- ⚠️ **Ainda NÃO ligado**: (a) a sincronização automática não preenche o campo dos produtos novos — só o botão;
+  (b) o envio ao PDV (`services/pdv/envio.py`) continua mandando a CATEGORIA DAQUI como grupo; quando o envio for
+  usado, trocar para `id_pdv_categoria`. Assume uma conta só do PDV para as lojas (grupo é da conta, não da filial).
+- `smoke_categorias_pdv` 14/14 (simulado, transação desfeita).
+

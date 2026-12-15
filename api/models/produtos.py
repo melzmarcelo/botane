@@ -52,6 +52,8 @@ class ProdutoBase(BaseModel):
     nome_curto: str | None = Field(default=None, max_length=60)
     tipo: str = "INSUMO"
     id_categoria: int | None = None
+    # 🔑 224 (15/12/2026): o grupo do cardápio do PDV — não é a categoria daqui. Ver `services/pdv/categorias.py`.
+    id_pdv_categoria: int | None = None
     id_setor: int | None = None
     producao_propria: bool = False
     controla_estoque: bool = True
@@ -377,6 +379,8 @@ class ProdutoResponse(BaseModel):
     tipo: str
     id_categoria: int | None = None
     categoria: str | None = None
+    id_pdv_categoria: int | None = None
+    pdv_categoria: str | None = None
     id_setor: int | None = None
     setor: str | None = None
     producao_propria: bool

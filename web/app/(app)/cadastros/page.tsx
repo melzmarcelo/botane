@@ -18,6 +18,7 @@ import {
 import { Aviso, Campo, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
 import { Paginacao, fatiar, usePaginacao } from "@/components/paginacao";
 import GruposCmv from "./grupos-cmv";
+import CategoriasPdv from "./categorias-pdv";
 import UnidadesDeFora from "./unidades-de-fora";
 import JuntarUnidades from "./juntar-unidades";
 import Descricoes from "./descricoes";
@@ -25,7 +26,7 @@ import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import ExplicaTela from "@/components/explica-tela";
 
 import { plural } from "@/lib/numeros";
-type Aba = "setores" | "locais" | "categorias" | "unidades" | "grupos-cmv";
+type Aba = "setores" | "locais" | "categorias" | "categorias-pdv" | "unidades" | "grupos-cmv";
 
 const ABAS: { id: Aba; nome: string; chave: string; explica: string }[] = [
   {
@@ -48,6 +49,14 @@ const ABAS: { id: Aba; nome: string; chave: string; explica: string }[] = [
     chave: "cadastros.categorias",
     explica:
       "Árvore de classificação dos produtos. É por ela que a curva ABC e o CMV por grupo vão se organizar.",
+  },
+  {
+    // 🔑 224 (15/12/2026, pedido do dono): o grupo do cardápio do PDV, separado da categoria daqui.
+    id: "categorias-pdv",
+    nome: "Categorias do PDV",
+    chave: "cadastros.categorias",
+    explica:
+      "Os grupos do cardápio do PDV, como estão lá — diferentes das categorias daqui. Vêm do PDV e ligam cada produto ao seu grupo pelo código do PDV.",
   },
   {
     id: "unidades",
@@ -758,6 +767,12 @@ export default function PaginaCadastros() {
       {aba === "grupos-cmv" && (
         <Cartao titulo="Grupos do CMV">
           <GruposCmv />
+        </Cartao>
+      )}
+
+      {aba === "categorias-pdv" && (
+        <Cartao titulo="Categorias do PDV">
+          <CategoriasPdv />
         </Cartao>
       )}
 

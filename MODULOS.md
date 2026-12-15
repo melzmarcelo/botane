@@ -37,7 +37,7 @@ entregue.
 Produtos, pessoas e as tabelas de apoio — o que todo o resto referencia.
 
 - **Rotas:** `produtos.py`, `fornecedores.py`, `cadastros.py`
-- **Serviços:** `produtos_vinculo.py`, `kits.py`, `precos.py`, `troca_de_unidade.py`, `openfoodfacts.py`
+- **Serviços:** `produtos_vinculo.py`, `kits.py`, `precos.py`, `troca_de_unidade.py`, `openfoodfacts.py`, `pdv/categorias.py` (Categorias do PDV, rota em `pdv.py`)
 - **Telas:** `produtos/`, `produtos/[id]/`, `produtos/duplicados/`, `produtos/ean-das-notas/`, `fornecedores/`, `cadastros/`
 - **Permissões:** `cadastros.produtos`, `cadastros.fornecedores`, `cadastros.categorias`, `cadastros.setores`, `cadastros.locais`, `cadastros.unidades_medida`
 

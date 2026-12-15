@@ -9,8 +9,10 @@ import { useAviso } from "@/components/aviso-flutuante";
 import { useSessao } from "@/lib/sessao";
 import {
   Categoria,
+  CategoriaPdv,
   explicacaoDoTipo,
   Fornecedor,
+  listarCategoriasPdv,
   listarDescricoesDeTipo,
   Local,
   reais,
@@ -63,6 +65,8 @@ type Form = {
   nome_curto: string;
   tipo: string;
   id_categoria: string;
+  /** 224: o grupo do cardápio do PDV — não é a categoria daqui. */
+  id_pdv_categoria: string;
   id_setor: string;
   producao_propria: boolean;
   modo_producao: string;
@@ -103,7 +107,7 @@ type Form = {
 };
 
 const VAZIO: Form = {
-  codigo: "", nome: "", nome_curto: "", tipo: "INSUMO", id_categoria: "", id_setor: "",
+  codigo: "", nome: "", nome_curto: "", tipo: "INSUMO", id_categoria: "", id_pdv_categoria: "", id_setor: "",
   producao_propria: false, modo_producao: "PARA_ESTOQUE", controla_estoque: true, um_estoque: "", um_compra: "",
   fator_compra: "1", id_local_padrao: "", id_local_venda: "", id_setor_producao: "", perecivel: false, validade_dias: "", controla_lote: false,
   integrado_pdv: false,
@@ -224,6 +228,8 @@ export default function FormularioProduto() {
   const temCatalogo = !!eu?.reservas_ligado && !novo && vaiAoPdv;
   const [vinculos, setVinculos] = useState<VinculoFornecedor[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  // 🔑 224 (15/12/2026): os grupos do cardápio do PDV (Tabelas de apoio ▸ Categorias do PDV).
+  const [categoriasPdv, setCategoriasPdv] = useState<CategoriaPdv[]>([]);
   const [setores, setSetores] = useState<Setor[]>([]);
   // A explicação de cada tipo, editada em Tabelas de apoio ▸ Descrições (133).
   const [descTipos, setDescTipos] = useState<TipoDescricao[]>([]);
@@ -266,6 +272,8 @@ export default function FormularioProduto() {
     // ⚠️ Por fora do `Promise.all`: a dica é conforto, e base sem a rota (ou sem a
     // migração 133) não pode derrubar o cadastro inteiro — cai na ajuda do código.
     listarDescricoesDeTipo().then(setDescTipos).catch(() => setDescTipos([]));
+    // ⚠️ Também por fora: sem a permissão (ou sem a 224) o campo some, e o cadastro segue.
+    listarCategoriasPdv().then((r) => setCategoriasPdv(r.itens)).catch(() => setCategoriasPdv([]));
   }, []);
 
   // 🔑 Os códigos de fora que caem neste produto — o de-para que a fusão e o
@@ -518,6 +526,7 @@ export default function FormularioProduto() {
       nome_curto: texto(f.nome_curto),
       tipo: f.tipo,
       id_categoria: num(f.id_categoria),
+      id_pdv_categoria: num(f.id_pdv_categoria),
       id_setor: num(f.id_setor),
       producao_propria: f.producao_propria,
       modo_producao: f.modo_producao,
@@ -1150,6 +1159,23 @@ export default function FormularioProduto() {
               ))}
             </select>
           </Campo>
+          {(categoriasPdv.length > 0 || f.id_pdv_categoria) && (
+            <Campo rotulo="Categoria do PDV" opcional
+                   dica="O grupo deste item no cardápio do PDV. É diferente da categoria daqui e vem do PDV em Tabelas de apoio.">
+              <select
+                id="produto-categoria-pdv"
+                className="campo"
+                disabled={!podeEditar}
+                value={f.id_pdv_categoria}
+                onChange={(e) => set("id_pdv_categoria", e.target.value)}
+              >
+                <option value="">—</option>
+                {categoriasPdv.filter((c) => c.ativo || String(c.id) === f.id_pdv_categoria).map((c) => (
+                  <option key={c.id} value={c.id}>{c.nome}{c.ativo ? "" : " (inativa no PDV)"}</option>
+                ))}
+              </select>
+            </Campo>
+          )}
           <Campo rotulo="Setor" dica="cozinha, bar, confeitaria">
             <select
               id="produto-setor"

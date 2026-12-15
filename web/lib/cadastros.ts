@@ -218,3 +218,21 @@ export function mascaraCnpj(valor: string) {
     .replace(/\.(\d{3})(\d)/, ".$1/$2")
     .replace(/(\d{4})(\d)/, "$1-$2");
 }
+
+/**
+ * 🔑 224 (15/12/2026, pedido do dono): Categorias do PDV — o GRUPO do cardápio do PDV Legal, espelhado. Não é a
+ * categoria daqui (a árvore do CMV): o produto tem as duas. Vêm do PDV pelo botão "Puxar do PDV" em Tabelas de apoio.
+ */
+export type CategoriaPdv = {
+  id: number; codigo: string; nome: string; ativo: boolean; puxada_em: string | null;
+  produtos: number; produtos_ativos: number;
+};
+export type ResumoCategoriasPdv = {
+  categorias: number; puxada_em: string | null; com_categoria: number; sem_categoria: number;
+};
+export const listarCategoriasPdv = (busca = "") =>
+  api.get<{ itens: CategoriaPdv[]; resumo: ResumoCategoriasPdv }>(
+    `/pdv/categorias${busca.trim() ? `?busca=${encodeURIComponent(busca.trim())}` : ""}`);
+export const puxarCategoriasPdv = () =>
+  api.post<{ message: string; grupos: number; novas: number; produtos_vinculados: number; produtos_mudaram: number }>(
+    "/pdv/categorias/puxar");
