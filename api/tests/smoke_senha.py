@@ -213,8 +213,8 @@ try:
 
     st, r = chamar("POST", "/email/testar", {"para": ADMIN[0]}, token=token)
     st_cfg, cfg_erro = chamar("GET", "/email/config", token=token)
-    checar("o botão de teste falha com 502 e o último status fica ERRO (antes era desfeito)",
-           st == 502 and cfg_erro.get("ultimo_status") == "ERRO", (st, cfg_erro.get("ultimo_status")))
+    checar("o botão de teste falha com 424 (o 502 sai como 424) e o último status fica ERRO (antes era desfeito)",
+           st == 424 and cfg_erro.get("ultimo_status") == "ERRO", (st, cfg_erro.get("ultimo_status")))
 
     chamar("PUT", "/email/config", {"servidor": "192.0.2.1", "porta": 587, "modo": "real"},
            token=token)

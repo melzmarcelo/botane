@@ -273,3 +273,8 @@ fica no texto que veio pronto do servidor, sem aviso nenhum.
 - Cobertura: `web/scripts/verificar-guarda-navegador.mjs` (bloqueia os chunks do Next com userAgent de Chrome 64).
 - Se o tablet do cliente for antigo DEMAIS para atualizar, a saída seria baixar o alvo de compilação (browserslist)
   e testar no aparelho — não feito: depende de saber a versão, que a própria guarda agora mostra.
+- 🔴 **502 da API NUNCA chega com a frase no ar** (descoberto 15/12/2026, 1.3.147): o App Platform troca o corpo
+  de qualquer 502 vindo do upstream pela página genérica ("Error code: 502 … via_upstream"; o navegador viu 504).
+  Os 26 `status_code=502` ("o sistema de fora falhou": PDV, Omie, e-mail, tradução) ficam escritos assim, e
+  `main._http_erro` responde 424 com o mesmo `detail`. Local (sem gateway) o 502 aparecia normal — por isso
+  ninguém viu. smoke_pdv_preparo §6.

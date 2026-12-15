@@ -159,6 +159,38 @@ try:
         unidade_pedida=1)
     checar("consultar não grava padrões (403)",
            cli.put("/pdv/padroes", json={"valores": {"origem": "N"}}).status_code == 403)
+
+    print("6. 502 sai como 424 (o gateway engolia a frase) e recusa no teste vira resultado")
+    from fastapi import HTTPException as _HE
+
+    def _falha_de_fora():
+        raise _HE(status_code=502, detail="O PDV recusou: campo X")
+    app.add_api_route("/_smoke_502", _falha_de_fora, methods=["GET"])
+    r = cli.get("/_smoke_502")
+    checar("502 → 424 com a frase", r.status_code == 424 and r.json().get("detail") == "O PDV recusou: campo X",
+           (r.status_code, r.text))
+    from services.pdv import teste_envio
+    from services.pdv.cliente import ErroPdv as _EP
+
+    class Recusa(Falso):
+        def enviar(self, metodo, caminho, corpo):
+            raise _EP("codGrupo inválido", 400)
+    with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        try:
+            lin = {"id": 1, "nome": "X", "nome_curto": "X", "ativo": True, "pdv_grupo_codigo": "1", "id_categoria": 1,
+                   "um_estoque": "UN", "ncm": "19059090", "setor_codigo_pdv": "1", "preco_venda": 5,
+                   "perfil_cfop": "5102", "perfil_csosn": "102", "pdv_padroes": {}, "pdv_caixa": None}
+            orig = envio.linha_do_produto
+            envio.linha_do_produto = lambda c, i, u: lin
+            orig_imp = preparo.impedimento_para_criar
+            preparo.impedimento_para_criar = lambda linha: None
+            res = teste_envio.rodar(cur, Recusa([]), 30638, 1, 1)
+            checar("recusa do PDV no teste volta como resultado", res["ok"] is False and res["codigo_pdv"] is None
+                   and "codGrupo inválido" in res["message"] and res["etapas"][0]["ok"] is False, res)
+        finally:
+            envio.linha_do_produto = orig
+            preparo.impedimento_para_criar = orig_imp
+            conn.rollback()
 finally:
     app.dependency_overrides.clear()
 

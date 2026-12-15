@@ -1150,7 +1150,10 @@ def teste_criacao(body: TesteCriacao, ctx: Contexto = Depends(requer_permissao("
         auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "teste_criacao_pdv",
                             depois={"id_produto": body.id_produto, "codigo_pdv": r.get("codigo_pdv"),
                                     "ok": r.get("ok"), "diferentes": r.get("diferentes"),
-                                    "etapas": [{"etapa": e["etapa"], "ok": e["ok"]} for e in r.get("etapas", [])]},
+                                    "message": r.get("message"),
+                                    "etapas": [{"etapa": e["etapa"], "ok": e["ok"],
+                                                **({} if e["ok"] else {"erro": str(e.get("resposta"))[:500]})}
+                                               for e in r.get("etapas", [])]},
                             id_unidade=id_unidade)
     return r
 

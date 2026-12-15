@@ -165,9 +165,9 @@ checar("o catálogo oferece 'Preços a acertar no PDV'",
        rel is not None and rel.get("rotulo") == "Preços a acertar no PDV", rel)
 st, r = chamar("GET", "/exportar/precos-pdv.csv", token=token)
 # ⚠️ O que o PDV desta máquina devolve não é assunto desta suíte: ou o arquivo
-# sai (200), ou a recusa explica o que falta (409 sem filial, 502 sem PDV).
+# sai (200), ou a recusa explica o que falta (409 sem filial, 424 (o 502 da API sai como 424, main._http_erro) sem PDV).
 checar("a rota responde o arquivo ou a recusa com frase, nunca 500",
-       st in (200, 409, 502), (st, r))
+       st in (200, 409, 424), (st, r))
 
 for id_produto in reversed(criados):
     chamar("DELETE", f"/produtos/{id_produto}", token=token)

@@ -52,7 +52,14 @@ def rodar(cur, cliente, filial: int, id_produto: int, id_unidade: int) -> dict:
     preco = float(linha.get("preco_venda") or 0)
 
     etapas: list[dict] = []
-    resposta = cliente.enviar("POST", "/produtos/save", corpo)
+    try:
+        resposta = cliente.enviar("POST", "/produtos/save", corpo)
+    except ErroPdv as e:
+        # ⚠️ A recusa é o RESULTADO do teste (o que o PDV não aceita no corpo), não um erro da rota: volta com o
+        # corpo mandado e vai para a auditoria. Como 502 ela era engolida pelo gateway (ver main._http_erro).
+        etapas.append({"etapa": "produtos/save", "ok": False, "resposta": str(e)})
+        return {"ok": False, "codigo_pdv": None, "produto_base": linha["nome"], "etapas": etapas, "corpo": corpo,
+                "message": f"O PDV recusou criar o produto: {e}. Nada foi criado lá."}
     codigo = str((resposta if isinstance(resposta, dict) else {}).get("id") or "")
     etapas.append({"etapa": "produtos/save", "ok": bool(codigo), "resposta": resposta})
     if not codigo:
@@ -60,7 +67,11 @@ def rodar(cur, cliente, filial: int, id_produto: int, id_unidade: int) -> dict:
                 "message": "O PDV não devolveu o código do produto criado."}
 
     # O PDV criou uma linha de preço sozinho?
-    tabela = cliente.get(f"/tabelapreco/get/{filial}") or []
+    try:
+        tabela = cliente.get(f"/tabelapreco/get/{filial}") or []
+    except ErroPdv as e:
+        tabela = []
+        etapas.append({"etapa": "ler a tabela de preço", "ok": False, "resposta": str(e)})
     auto = next((l for l in tabela if str(l.get("codProduto")) == codigo), None)
     etapas.append({"etapa": "linha de preço automática", "ok": True,
                    "resposta": auto if auto else "não — o PDV não cria a linha sozinho"})
@@ -76,9 +87,15 @@ def rodar(cur, cliente, filial: int, id_produto: int, id_unidade: int) -> dict:
         etapas.append({"etapa": "linha de preço", "ok": False, "resposta": str(e)})
 
     # Relê o que ficou gravado.
-    produtos = cliente.get("/produtos/get") or []
+    try:
+        produtos = cliente.get("/produtos/get") or []
+        tabela = cliente.get(f"/tabelapreco/get/{filial}") or []
+    except ErroPdv as e:
+        # O item JÁ existe lá: devolver o código é o que importa (sem ele, ninguém acha o item de teste).
+        etapas.append({"etapa": "reler", "ok": False, "resposta": str(e)})
+        return {"ok": False, "codigo_pdv": codigo, "produto_base": linha["nome"], "etapas": etapas, "corpo": corpo,
+                "message": f"Item de teste {codigo} criado no PDV, mas a releitura falhou: {e}."}
     lido = next((p for p in produtos if str(p.get("codigo")) == codigo), None)
-    tabela = cliente.get(f"/tabelapreco/get/{filial}") or []
     lido_preco = next((l for l in tabela if str(l.get("codProduto")) == codigo), None)
     cmp_prod = _compara(corpo, lido)
     cmp_preco = _compara({k: v for k, v in preco_mandado.items() if k not in ("codProduto",)}, lido_preco)

@@ -1471,3 +1471,8 @@ com `codProdutoTributado`. No PDV, máximo 0 = sem limite (aqui vira o número d
   sem EAN (não reivindica o produto real), cria/completa a linha de preço com o perfil, relê e compara campo a campo.
   Nada grava no produto daqui; o resultado vai para a auditoria (`teste_criacao_pdv`). O SELECT do produto da fila
   virou `envio._SQL_PRODUTO` / `linha_do_produto`.
+  ⚠️ **1ª rodada no ar (15/12, 1.3.146): o PDV RECUSOU o `produtos/save` e a frase sumiu** — a rota respondia 502
+  e o App Platform troca o corpo de todo 502 da API pela página dele ("Error code: 502 … via_upstream", status
+  504, em 0 s). Sem log (recusa é tratada), sem auditoria (gravava só no fim) e NADA criado (espelho seguiu com 729
+  produtos). 1.3.147: recusa em qualquer etapa volta como RESULTADO (etapa, frase do PDV, corpo mandado, código se
+  já criou) e vai para a auditoria com o erro; e 502 sai como 424 no sistema todo (`main._http_erro`).

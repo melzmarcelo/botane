@@ -9,7 +9,9 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.concurrency import run_in_threadpool
 from pydantic import validate_email
 from pydantic_core import PydanticCustomError
@@ -125,7 +127,7 @@ from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
 # constante compilada no front. Um número gravado no build diz o que foi
 # COMPILADO; este diz o que está NO AR, que é a pergunta que se faz quando algo
 # não bate. É a mesma razão da `impressao`.
-VERSAO = "1.3.146"
+VERSAO = "1.3.147"
 
 
 def conferir_segredo() -> None:
@@ -425,6 +427,20 @@ async def _erro_nao_tratado(request, erro: Exception):
     return JSONResponse(status_code=500, content={
         "detail": "Erro interno do sistema"
                   + (f" (registro {numero} em Auditoria ▸ Erros)" if numero else "") + "."})
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_erro(request, erro: StarletteHTTPException):
+    """🔑 502 da API sai como **424** (15/12/2026).
+
+    ⚠️ O App Platform TROCA o corpo de um 502 vindo da API pela página genérica dele ("Error code: 502 …
+    via_upstream"), e a frase que dizia o motivo — "O PDV recusou: …", "o Omie respondeu …" — nunca chegava à
+    tela: no teste real do passo 5 o PDV recusou a gravação e só se viu um 504 em HTML, sem log nem auditoria.
+    Os 26 `status_code=502` do código ("o sistema de fora falhou") continuam escritos assim; a troca é só aqui.
+    """
+    if erro.status_code == 502:
+        erro = StarletteHTTPException(status_code=424, detail=erro.detail, headers=erro.headers)
+    return await http_exception_handler(request, erro)
 
 
 @app.exception_handler(BancoOcupado)
