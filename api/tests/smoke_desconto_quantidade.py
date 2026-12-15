@@ -229,6 +229,15 @@ try:
                       json={**corpo, "nome": f"Nome livre {MARCA}", "id_cliente": None})
             checar("desligar volta a ser nome livre", r.status_code == 200 and r.json().get("id_cliente") is None,
                    r.text[:200])
+
+    print("7. itens por lista no orçamento e no pedido (15/12/2026)")
+    r = c.post("/orcamentos/interpretar", headers=H, json={"texto": f"3 {A['nome']}", "usar_ia": False})
+    li = (r.json().get("linhas") or [{}])[0] if r.status_code == 200 else {}
+    checar("lê a lista sobre os produtos que se vendem", r.status_code == 200
+           and li.get("id_produto") == A["id"] and str(li.get("quantidade")).startswith("3"),
+           r.text[:300])
+    r = c.get(f"/orcamentos/produto/{A['id']}", headers=H)
+    checar("o produto da linha vem com o preço da loja", r.status_code == 200 and perto(r.json()["preco"], PA), r.text[:200])
 finally:
     with get_cursor() as cur:
         if criados_ped:

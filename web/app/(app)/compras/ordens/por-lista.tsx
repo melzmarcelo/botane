@@ -112,7 +112,14 @@ export type DestinoDaLista = {
   rotuloGerar: string;
   /** Sem "para quando" (a transferência sai agora). */
   semUrgencia?: boolean;
+  /** 🔑 (15/12/2026, dono) O exemplo da observação: o MESMO do "Um item por vez" de cada tela. */
+  exemploObservacao?: string;
+  /** Sem observação por item (a transferência não guarda). */
+  semObservacao?: boolean;
 };
+
+/** O exemplo da observação do "Um item por vez" da ordem de compra (`form-pedido.tsx`). */
+export const EXEMPLO_OBSERVACAO_COMPRA = "Ex.: marca preferida, para a encomenda de sábado, acabou no freezer 2…";
 
 /** O nome pelo qual a linha se ordena e se compara (produto do cadastro, senão o que foi escrito). */
 const nomeDaLinha = (l: Linha) => (l.produto?.nome ?? l.livre ?? l.termo ?? l.original ?? "").trim();
@@ -274,7 +281,7 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
       carregarApelidos();
       aoPedir(podeAprovar ? "A_COMPRAR" : "AGUARDANDO");
     } catch (e) {
-      aviso.erro(e instanceof Error ? e.message : "Não foi possível gerar a ordem de compra");
+      aviso.erro(e instanceof Error ? e.message : destino ? "Não foi possível concluir" : "Não foi possível gerar a ordem de compra");
     } finally {
       setGerando(false);
     }
@@ -426,6 +433,8 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
                                     escolher={(id, nome, rotulo) => void escolherProduto(l, id, nome, rotulo)}
                                     paraItemEscrito={destino ? undefined : () => paraItemEscrito(l)}
                                     semUrgencia={!!destino?.semUrgencia}
+                                    semObservacao={!!destino?.semObservacao}
+                                    exemplo={destino?.exemploObservacao ?? EXEMPLO_OBSERVACAO_COMPRA}
                                     remover={() => setLinhas((ls) => ls && ls.filter((x) => x.chave !== l.chave))} />
               ))}
             </ol>
@@ -473,7 +482,8 @@ function Selo({ l }: { l: Linha }) {
   return <span className="whitespace-nowrap rounded-full bg-erva-claro px-2.5 py-1 text-[12px] font-semibold text-erva">No cadastro</span>;
 }
 
-function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito, remover, semUrgencia }: {
+function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito, remover, semUrgencia, semObservacao,
+  exemplo }: {
   l: Linha;
   fonte: ReturnType<typeof fonteProdutos>;
   gerais: string[];
@@ -482,6 +492,8 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
   paraItemEscrito?: () => void;
   remover: () => void;
   semUrgencia?: boolean;
+  semObservacao?: boolean;
+  exemplo: string;
 }) {
   const unidades = l.unidades.length ? l.unidades : gerais;
   // 🔑 Uma coluna só: etiqueta e "você escreveu" em cima, o produto, e os campos embaixo. Ao lado
@@ -548,9 +560,11 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
             {URGENCIAS.map((u) => <option key={u.valor} value={u.valor}>{u.rotulo}</option>)}
           </select>
         )}
-        <input className="campo col-span-2 sm:col-span-3 xl:col-span-1" aria-label="Observação" maxLength={300}
-               placeholder="Observação (opcional)"
-               value={l.observacao} onChange={(e) => mexer({ observacao: e.target.value })} />
+        {!semObservacao && (
+          <input className="campo col-span-2 sm:col-span-3 xl:col-span-1" aria-label="Observação (opcional)" maxLength={300}
+                 placeholder={exemplo}
+                 value={l.observacao} onChange={(e) => mexer({ observacao: e.target.value })} />
+        )}
       </div>
 
       {l.avisoUnidade && <p className="text-[12.5px] text-alerta">{l.avisoUnidade}</p>}

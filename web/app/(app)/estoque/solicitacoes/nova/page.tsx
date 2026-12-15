@@ -17,6 +17,7 @@ import {
 } from "@/lib/solicitados";
 
 import PedidoPorLista, { type DestinoDaLista } from "../../../compras/ordens/por-lista";
+import { EXEMPLO_OBSERVACAO_SOLICITACAO } from "../partes/form-solicitar";
 import FormSolicitar from "../partes/form-solicitar";
 
 /**
@@ -40,6 +41,7 @@ export default function NovaSolicitacao() {
   }, []);
 
   const destino = useMemo<DestinoDaLista>(() => ({
+    exemploObservacao: EXEMPLO_OBSERVACAO_SOLICITACAO,
     filtro: "controla_estoque=true",
     rascunho: "botane.solicitacao-por-lista",
     interpretar: interpretarListaSolicitada,

@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CampoMoeda } from "@/components/ui";
 import { moedaParaNumero, numeroParaMoeda } from "@/lib/numeros";
-import { precoDoItem, produtos, type ItemEditado, type ProdutoParaEscolher } from "@/lib/orcamentos";
+import {
+  EXEMPLO_OBSERVACAO_ITEM, aprenderNaVenda, interpretarListaVenda, precoDoItem, produtoDaLista, produtos,
+  type ItemEditado, type ProdutoParaEscolher,
+} from "@/lib/orcamentos";
 import { reais } from "@/lib/pedidos";
+
+import PedidoPorLista, { type DestinoDaLista } from "../../compras/ordens/por-lista";
 
 /**
  * Os itens do orçamento e do pedido digitado (215).
@@ -18,6 +23,40 @@ export default function EditorDeItens({ itens, aoMudar }: { itens: ItemEditado[]
   const [achados, setAchados] = useState<ProdutoParaEscolher[]>([]);
   const [aberto, setAberto] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
+  // 🔑 (15/12/2026, pedido do dono) "Adicionar este padrão por lista no orçamento e pedido": escreve ou cola os itens,
+  // confere e eles ENTRAM na lista abaixo (com o preço da loja), onde se ajusta preço e quantidade como sempre.
+  const [modo, setModo] = useState<"item" | "lista">("item");
+  const atuais = useRef(itens);
+  atuais.current = itens;
+  const destino = useMemo<DestinoDaLista>(() => ({
+    filtro: "",
+    rascunho: "botane.orcamento-por-lista",
+    interpretar: interpretarListaVenda,
+    semUrgencia: true,
+    exemploObservacao: EXEMPLO_OBSERVACAO_ITEM,
+    opcoes: async (id) => {
+      const p = await produtoDaLista(id);
+      return { unidades: [p.um], um: p.um };
+    },
+    gerar: async (novos, apelidos) => {
+      const lista = [...atuais.current];
+      for (const n of novos) {
+        const p = await produtoDaLista(n.id_produto);
+        const ja = lista.findIndex((i) => i.id_produto === p.id && !i.observacao && !n.observacao);
+        if (ja >= 0) lista[ja] = { ...lista[ja], quantidade: lista[ja].quantidade + n.quantidade };
+        else lista.push({ id_produto: p.id, nome: p.nome, quantidade: n.quantidade, preco_unitario: p.preco === null ? 0 : null,
+                          preco_cadastro: p.preco, observacao: n.observacao ?? "" });
+      }
+      aoMudar(lista);
+      let aprendidos = 0;
+      if (apelidos.length) aprendidos = (await aprenderNaVenda(apelidos).catch(() => ({ aprendidos: 0 }))).aprendidos;
+      const sem = novos.length;
+      return { message: `${sem === 1 ? "1 item entrou" : `${sem} itens entraram`} na lista de itens. Confira preços e quantidades abaixo.`,
+               aprendidos };
+    },
+    pronto: (n) => `Tudo certo: ${n === 1 ? "1 item vai" : `${n} itens vão`} entrar.`,
+    rotuloGerar: "Incluir os itens",
+  }), [aoMudar]);
 
   useEffect(() => {
     if (busca.trim().length < 2) { setAchados([]); return; }
@@ -42,6 +81,18 @@ export default function EditorDeItens({ itens, aoMudar }: { itens: ItemEditado[]
 
   return (
     <div className="flex flex-col gap-3">
+      <div role="group" aria-label="Jeito de incluir" id="casa-itens-modo"
+           className="flex w-fit gap-1 rounded-lg border border-linha bg-superficie p-1">
+        <button type="button" id="casa-itens-modo-item" aria-pressed={modo === "item"}
+                className={`btn ${modo === "item" ? "btn-primario" : "border-transparent bg-transparent"}`}
+                onClick={() => setModo("item")}>Um item por vez</button>
+        <button type="button" id="casa-itens-modo-lista" aria-pressed={modo === "lista"}
+                className={`btn ${modo === "lista" ? "btn-primario" : "border-transparent bg-transparent"}`}
+                onClick={() => setModo("lista")}>Por lista</button>
+      </div>
+      {modo === "lista" ? (
+        <PedidoPorLista podeAprovar destino={destino} aoPedir={() => setModo("item")} />
+      ) : (
       <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end">
         <label className="min-w-0 flex-1">
           <span className="rotulo-campo">Incluir produto</span>
@@ -67,6 +118,7 @@ export default function EditorDeItens({ itens, aoMudar }: { itens: ItemEditado[]
           </ul>
         )}
       </div>
+      )}
 
       {!itens.length ? (
         <p className="text-[13.5px] text-suave">Nenhum item ainda. Busque um produto ou inclua um item livre.</p>
@@ -103,7 +155,7 @@ export default function EditorDeItens({ itens, aoMudar }: { itens: ItemEditado[]
                 <button type="button" className="btn btn-secundario px-3" aria-label={`Tirar ${i.nome || "o item"}`}
                         onClick={() => aoMudar(itens.filter((_, n) => n !== k))}>✕</button>
               </div>
-              <input className="campo text-[13.5px]" placeholder="observação do item (opcional)" value={i.observacao}
+              <input className="campo text-[13.5px]" aria-label="Observação do item (opcional)" placeholder={EXEMPLO_OBSERVACAO_ITEM} value={i.observacao}
                      onChange={(e) => mudar(k, { observacao: e.target.value })} />
               {i.id_produto && i.preco_unitario !== null && i.preco_cadastro != null && i.preco_unitario !== i.preco_cadastro && (
                 <span className="text-[12.5px] text-suave">

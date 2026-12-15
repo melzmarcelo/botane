@@ -984,3 +984,11 @@ quanto. Manter isto e imprimir no relatório … Não agrupar se for usuário di
   ORDER BY em subconsultas. Na tela, `Ordenavel` no cabeçalho (só no largo): 1º clique ▲, 2º ▼, 3º volta à ordem
   de sempre; fica na URL (`?ordem=`). A coluna Situação ordena por data nas abas Comprado/Recusado.
 - Cobertura: `tests/smoke_ordem_por_pessoa.py` (em processo, transação desfeita no fim; 13 checagens).
+
+## O exemplo da observação na lista = o do "Um item por vez" (15/12/2026, 1.3.129)
+🔑 Pedido do dono: *"em todos onde utiliza o padrão por lista, ao adicionar um item, no campo observação, colocar o
+mesmo exemplo que temos no campo observação de Um item por vez"*. `DestinoDaLista.exemploObservacao` (padrão
+`EXEMPLO_OBSERVACAO_COMPRA`, o de `form-pedido.tsx`, que agora usa a mesma constante); solicitação usa
+`EXEMPLO_OBSERVACAO_SOLICITACAO` (de `form-solicitar.tsx`); orçamento/pedido `EXEMPLO_OBSERVACAO_ITEM`.
+⚠️ A transferência por lista ficou SEM o campo (`semObservacao`): o envio não guarda observação por item, e o
+"Um item por vez" dela também não tem — o campo enganava.

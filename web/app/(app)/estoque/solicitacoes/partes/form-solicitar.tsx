@@ -177,7 +177,7 @@ export default function FormSolicitar({ lojas, aoPedir }: { lojas: Loja[]; aoPed
 
       <Campo rotulo="4. Alguma observação?" opcional>
         <textarea className="campo min-h-[4.5rem] resize-y" id="solic-observacao" maxLength={300} rows={2}
-                  placeholder="Ex.: para a encomenda de sábado, mandar o pacote fechado…"
+                  placeholder={EXEMPLO_OBSERVACAO_SOLICITACAO}
                   value={observacao} onChange={(e) => setObservacao(e.target.value)} onKeyDown={teclaNaObservacao} />
       </Campo>
 
@@ -212,3 +212,6 @@ export default function FormSolicitar({ lojas, aoPedir }: { lojas: Loja[]; aoPed
     </form>
   );
 }
+
+/** O exemplo da observação — o mesmo na lista (15/12/2026, dono). */
+export const EXEMPLO_OBSERVACAO_SOLICITACAO = "Ex.: para a encomenda de sábado, mandar o pacote fechado…";

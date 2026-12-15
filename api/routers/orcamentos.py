@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 import auditoria
 from database import get_cursor
+from models.solicitacoes_loja import Apelido, ListaInterpretar
 from models.orcamentos import (Aprovacao, OrcamentoAlterado, OrcamentoNovo, PreviaDeTotais, Recusa,
                                RegraDescontoQuantidade)
 from routers.reservas import _unidade
@@ -39,6 +40,37 @@ def previa_totais(body: PreviaDeTotais, ctx: Contexto = Depends(_ORC)) -> dict:
                                           for i in dq["itens"]],
             "regra": {"ativo": r["ativo"], "a_partir_de": float(r["a_partir_de"]),
                       "percentual": float(r["percentual"])}}
+
+
+@router.post("/interpretar")
+def interpretar_lista(body: ListaInterpretar, ctx: Contexto = Depends(_ORC)) -> dict:
+    """🔑 (15/12/2026, dono) Os itens POR LISTA no orçamento e no pedido digitado: a mesma leitura da ordem de compra,
+    sobre os produtos que se vendem. Não grava nada — os itens vão para a tela, que soma ao orçamento."""
+    from services import ordens_compra_lista as lista
+    with get_cursor() as cur:
+        return lista.interpretar(cur, _unidade(cur, ctx), ctx.id_usuario, body.texto, body.usar_ia, para="venda")
+
+
+@router.post("/apelidos")
+def aprender_lista(body: list[Apelido], ctx: Contexto = Depends(_ORC)) -> dict:
+    from services import ordens_compra_lista as lista
+    with get_cursor() as cur:
+        n = sum(lista.aprender(cur, ctx.id_usuario, a.termo, a.id_produto) for a in body[:200])
+    return {"aprendidos": n}
+
+
+@router.get("/produto/{id_produto}")
+def produto_da_lista(id_produto: int, ctx: Contexto = Depends(_ORC)) -> dict:
+    """Nome do cardápio, preço da loja e unidade — para a linha da lista virar item do orçamento."""
+    with get_cursor() as cur:
+        u = _unidade(cur, ctx)
+        cur.execute(f"""SELECT p.id, {pedidos_casa._NOME} AS nome, {pedidos_casa._PRECO} AS preco, p.um_estoque
+                          FROM produtos p WHERE p.id = %(id)s""", {"u": u, "id": id_produto})
+        p = cur.fetchone()
+    if not p:
+        raise HTTPException(status_code=404, detail="Produto não encontrado.")
+    return {"id": p["id"], "nome": p["nome"], "preco": float(p["preco"]) if p["preco"] is not None else None,
+            "um": p["um_estoque"] or "UN"}
 
 
 @router.get("/clientes")

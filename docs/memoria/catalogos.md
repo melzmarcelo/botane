@@ -1451,3 +1451,16 @@ podemos ter estas duas ações em um mesmo campo"*.
   antes). ⚠️ Na EDIÇÃO do orçamento o vínculo agora é regravado (antes `coalesce` mantinha o antigo — desligar não
   soltava). Continua NÃO criando cadastro: quem se cadastra é o cliente.
 - Cobertura: `smoke_desconto_quantidade` seção 6 (37 no total).
+
+## Itens POR LISTA no orçamento e no pedido digitado (15/12/2026, 1.3.129, sem migração)
+🔑 Pedido do dono: *"adicionar este padrão por lista no orçamento e pedido também"*. Em `_casa/itens.tsx` (vale para os
+dois) o seletor **Um item por vez** (a busca de sempre, padrão) / **Por lista** (`PedidoPorLista` com `destino`).
+- Leitura: `POST /orcamentos/interpretar` → `ordens_compra_lista.interpretar(..., para="venda")`; o `catalogo` novo
+  ramo "venda" usa o MESMO filtro da busca do orçamento (com preço na loja ou tipo vendável), pelo nome do cardápio,
+  e o uso conta `pedido_itens`. `POST /orcamentos/apelidos` aprende o jeito de escrever. `GET /orcamentos/produto/{id}`
+  dá nome, preço da loja e unidade.
+- "Incluir os itens" NÃO grava: soma na lista de itens da tela (mesmo produto sem observação soma a quantidade), e o
+  modo volta para "Um item por vez" para conferir preço e quantidade. Sem "para quando" (`semUrgencia`).
+- Exemplo da observação: `EXEMPLO_OBSERVACAO_ITEM` ("Ex.: sem lactose, embalar para presente…"), o mesmo na linha do
+  item e na lista.
+- Cobertura: `smoke_desconto_quantidade` seção 7 (39 no total).

@@ -198,6 +198,25 @@ def catalogo(cur, id_unidade: int, para: str = "compra") -> list[dict]:
     produtos que CONTROLAM ESTOQUE, inclusive os produzidos (a matriz produz e manda), e só na unidade de estoque —
     é nela que a remessa anda.
     """
+    if para == "venda":
+        # 🔑 (15/12/2026, pedido do dono) "Adicionar este padrão por lista no orçamento e pedido": os produtos que se
+        # VENDEM — o mesmo filtro da busca do orçamento (`pedidos_casa.produtos`: com preço na loja ou vendáveis),
+        # pelo nome do cardápio. Sem unidade de compra: no orçamento conta a quantidade.
+        from services import pedidos_casa as casa
+        cur.execute(
+            f"""SELECT * FROM (
+                  SELECT p.id, {casa._NOME} AS nome, p.codigo, p.um_estoque, p.tipo, {casa._PRECO} AS preco,
+                         coalesce((SELECT count(*) FROM pedido_itens pi WHERE pi.id_produto = p.id), 0) AS uso
+                    FROM produtos p
+                   WHERE p.ativo AND p.fundido_em IS NULL AND p.status <> 'ARQUIVADO') x
+                 WHERE x.preco IS NOT NULL OR x.tipo = ANY(%(v)s)""",
+            {"u": id_unidade, "v": list(casa._VENDAVEIS)})
+        produtos = [dict(r) for r in cur.fetchall()]
+        for p in produtos:
+            p["unidades"] = [p["um_estoque"] or "UN"]
+            p["normal"] = normalizar(p["nome"])
+            p["raizes"] = [r for r in (raiz(w) for w in p["normal"].split() if w not in _LIGA) if r]
+        return produtos
     if para == "solicitacao":
         cur.execute(
             """SELECT p.id, p.nome, p.codigo, p.um_estoque,

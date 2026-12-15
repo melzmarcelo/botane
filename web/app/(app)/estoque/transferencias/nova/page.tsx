@@ -52,6 +52,8 @@ export default function PaginaNovaTransferencia() {
     rascunho: "botane.transferencia-por-lista",
     interpretar: interpretarListaTransferencia,
     semUrgencia: true,
+    // A transferência não guarda observação por item (o "Um item por vez" também não tem).
+    semObservacao: true,
     opcoes: async (id) => {
       const o = await unidadeNaTransferencia(id);
       return { unidades: [o.um], um: o.um };

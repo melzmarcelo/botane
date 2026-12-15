@@ -7,6 +7,8 @@ import BuscaCadastro from "@/components/busca-cadastro";
 import { Aviso, Campo, Modal } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
 import { useSessao } from "@/lib/sessao";
+
+import { EXEMPLO_OBSERVACAO_COMPRA } from "./por-lista";
 import { qtd, textoParaNumero } from "@/lib/numeros";
 import {
   AbaOrdem,
@@ -227,7 +229,7 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
 
       <Campo rotulo="4. Alguma observação?" opcional>
         <textarea className="campo min-h-[4.5rem] resize-y" id="ordem-observacao" maxLength={300}
-                  rows={2} placeholder="Ex.: marca preferida, para a encomenda de sábado, acabou no freezer 2…"
+                  rows={2} placeholder={EXEMPLO_OBSERVACAO_COMPRA}
                   value={observacao} onChange={(e) => setObservacao(e.target.value)}
                   onKeyDown={teclaNaObservacao} />
       </Campo>

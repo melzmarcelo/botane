@@ -198,3 +198,13 @@ export const salvarRegraDesconto = (r: RegraDesconto) => api.put<RegraDesconto>(
 export type ClienteDaBase = { id: number; nome: string; telefone: string; cidade: string | null; loja: string };
 export const buscarClientes = (busca: string) =>
   api.get<ClienteDaBase[]>(`/orcamentos/clientes?busca=${encodeURIComponent(busca)}`);
+
+/** 🔑 (15/12/2026, dono) Os itens POR LISTA no orçamento e no pedido digitado (a mesma leitura da ordem de compra). */
+export const interpretarListaVenda = (texto: string) =>
+  api.post<import("@/lib/ordens-compra").LeituraDaLista>("/orcamentos/interpretar", { texto });
+export const aprenderNaVenda = (apelidos: { termo: string; id_produto: number }[]) =>
+  api.post<{ aprendidos: number }>("/orcamentos/apelidos", apelidos);
+export const produtoDaLista = (id: number) =>
+  api.get<{ id: number; nome: string; preco: number | null; um: string }>(`/orcamentos/produto/${id}`);
+/** O exemplo da observação do item — o mesmo no "Um item por vez" e na lista. */
+export const EXEMPLO_OBSERVACAO_ITEM = "Ex.: sem lactose, embalar para presente, vela de 60 anos…";
