@@ -90,7 +90,9 @@ POR_RECURSO = {r["recurso"]: r for r in RECURSOS}
 GRUPOS = {"produto": "Cadastros do produto", "preco": "Preço e impostos",
           "financeiro": "Financeiro", "operacao": "Operação"}
 
-_SENSIVEL = re.compile(r"(senha|password|passwd|token|secret|segredo)", re.I)
+# ⚠️ `chave` entrou depois da primeira puxada no ar (15/12/2026): `filial/get` traz `chaveproducao` e
+# `chavehomologacao` (o CSC da NFC-e), que o filtro só de senha/token deixou passar. Cortado agora, e repuxado.
+_SENSIVEL = re.compile(r"(senha|password|passwd|token|secret|segredo|chave|key|csc|certificado|pin$)", re.I)
 _TEXTO_MAX = 2000
 _CODIGOS = ("codigo", "codProduto", "cod", "id", "Codigo", "Id", "codigoVenda", "mac", "valor")
 _NOMES = ("nome", "descr", "descricao", "descricaoDetalhada", "descricaoCupom", "Nome", "Descricao",
@@ -171,7 +173,8 @@ def puxar(cur, cliente: ClientePdv, recurso: str, id_unidade: int, filial: str |
                VALUES (%s, %s, now(), 0, %s, NULL)
                ON CONFLICT (recurso, id_unidade) DO UPDATE
                   SET puxado_em = now(), erro = EXCLUDED.erro""",
-            (recurso, unidade, f"{e.mensagem} (HTTP {getattr(e, 'status', '') or '?'})"[:500]))
+            (recurso, unidade, (e.mensagem if "HTTP" in e.mensagem
+                                else f"{e.mensagem} (HTTP {e.status or '?'})")[:500]))
         return {"recurso": recurso, "registros": 0, "erro": e.mensagem,
                 "message": f"{r['titulo']}: o PDV recusou ({e.mensagem})."}
 
@@ -344,9 +347,12 @@ def ler_modelos(cur, cliente: ClientePdv, rotas: list[str], http_get=None, pausa
     lidas, erros = 0, 0
     for rota in rotas:
         try:
-            secoes = ler_tabelas(baixar(f"Api/{rota}"))
+            secoes = {k: v for k, v in ler_tabelas(baixar(f"Api/{rota}")).items()
+                      if not (rota.startswith(("POST", "PUT")) and k.startswith("Response"))}
             sub: dict[str, list[dict]] = {}
-            modelos = {c["modelo"] for cs in secoes.values() for c in cs if c["modelo"]}
+            # ⚠️ Os `System.*` (HttpResponseMessage da resposta) são ruído do ASP.NET, não campo do PDV.
+            modelos = {c["modelo"] for cs in secoes.values() for c in cs
+                       if c["modelo"] and not c["modelo"].startswith("System.")}
             for nome in sorted(modelos)[:12]:
                 time.sleep(pausa)
                 try:

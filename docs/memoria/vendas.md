@@ -1402,4 +1402,9 @@ centralizado … tentar manter tudo igual em ambos os sistemas"*.
 - ⚠️ Feito sem a credencial (local quebrada): os nomes das rotas batem com o catálogo de agosto, mas o FORMATO das
   respostas de várias (modificador com data, oem/configuracoes, tools/*) só se conhece na primeira puxada no ar.
 - `smoke_pdv_espelho` 21/21 (PDV falso, transação desfeita).
+- ⚠️ **1.3.140 (15/12/2026)**: a primeira puxada no ar mostrou que `filial/get` traz `chaveproducao` e
+  `chavehomologacao` (CSC da NFC-e), que o filtro só de senha/token deixou passar. `_SENSIVEL` agora corta
+  também `chave|key|csc|certificado`. Depois de promover, **repuxar Filiais** para apagar os valores do espelho.
+  Também: sub-modelos `System.*` (ruído do ASP.NET) fora dos Campos da API.
+- Análise dos campos feita com a primeira puxada: [`docs/pdv-campos-analise.md`](../pdv-campos-analise.md).
 

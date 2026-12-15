@@ -49,7 +49,8 @@ class Falso(ClientePdv):
         return r
 
 
-USUARIOS = [{"codigo": 1, "nome": "CAIXA 1", "senha": "1234", "ativo": True, "logo": "x" * 5000},
+USUARIOS = [{"codigo": 1, "nome": "CAIXA 1", "senha": "1234", "ativo": True, "logo": "x" * 5000,
+             "chaveproducao": "abc", "tokenH": "t"},
             {"codigo": 2, "nome": "GERENTE", "Password": "abc", "ativo": False}]
 
 print("1. puxar (PDV falso, transação desfeita)")
@@ -69,6 +70,8 @@ with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute("SELECT * FROM pdv_espelho WHERE recurso = 'usuarios' AND id_unidade = 0 ORDER BY codigo")
         us = cur.fetchall()
         checar("senha cortada", us[0]["dados"]["senha"] == "(cortado)" and us[1]["dados"]["Password"] == "(cortado)")
+        checar("chave fiscal e token cortados", us[0]["dados"]["chaveproducao"] == "(cortado)"
+               and us[0]["dados"]["tokenH"] == "(cortado)")
         checar("texto gigante omitido", us[0]["dados"]["logo"].startswith("(omitido"))
         checar("nome/ativo/codigo", us[0]["nome"] == "CAIXA 1" and us[1]["ativo"] is False and us[0]["codigo"] == "1")
         cur.execute("SELECT * FROM pdv_espelho_puxadas WHERE recurso = 'usuarios' AND id_unidade = 0")
