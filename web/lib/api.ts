@@ -161,13 +161,14 @@ export const urlArquivo = (u?: string | null) =>
 
 export const temSessao = () => !!lerSessao(CHAVE_ACCESS);
 
-async function bruto(metodo: string, caminho: string, corpo?: unknown, token?: string | null) {
+async function bruto(metodo: string, caminho: string, corpo?: unknown, token?: string | null, unidade?: string) {
+  const loja = unidade ?? unidadeAtual();
   const r = await fetch(BASE + caminho, {
     method: metodo,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(unidadeAtual() ? { "X-Unidade": unidadeAtual()! } : {}),
+      ...(loja ? { "X-Unidade": loja } : {}),
     },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
     cache: "no-store",
@@ -260,13 +261,13 @@ async function renovar(): Promise<boolean> {
   return renovacaoEmCurso;
 }
 
-async function pedir<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+async function pedir<T>(metodo: string, caminho: string, corpo?: unknown, unidade?: string): Promise<T> {
   let token = lerSessao(CHAVE_ACCESS);
-  let r = await bruto(metodo, caminho, corpo, token);
+  let r = await bruto(metodo, caminho, corpo, token, unidade);
 
   if (r.status === 401 && (await renovar())) {
     token = lerSessao(CHAVE_ACCESS);
-    r = await bruto(metodo, caminho, corpo, token);
+    r = await bruto(metodo, caminho, corpo, token, unidade);
   }
 
   if (r.status === 401) {
@@ -308,6 +309,10 @@ export const api = {
     return { itens: dados as T[], total: cabecalho === null ? null : Number(cabecalho) };
   },
   post: <T,>(caminho: string, corpo?: unknown) => pedir<T>("POST", caminho, corpo ?? {}),
+  /** 🔑 (15/12/2026) POST numa loja que NÃO é a do seletor — o "Buscar no PDV" do painel de vendas, que segue o "Ver".
+      O servidor confere a loja como confere o seletor (`ve_unidade` + a permissão naquela loja). */
+  postNaLoja: <T,>(unidade: number, caminho: string, corpo?: unknown) =>
+    pedir<T>("POST", caminho, corpo ?? {}, String(unidade)),
   put: <T,>(caminho: string, corpo?: unknown) => pedir<T>("PUT", caminho, corpo ?? {}),
   delete: <T,>(caminho: string) => pedir<T>("DELETE", caminho),
 

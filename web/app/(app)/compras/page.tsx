@@ -518,7 +518,9 @@ export default function PaginaCompras() {
 
       <Cartao
         titulo={notas
-          ? `${plural(pag.total, "nota", "notas")}${resumo && resumo.notas === pag.total ? ` · ${reais(resumo.valor)}` : ""}`
+          // 🔑 (15/12/2026, pedido do dono) Sem o total em reais no cabeçalho — só a contagem. O valor de cada nota
+          // segue na linha; o resumo continua pedido por causa do aviso de canceladas/não encontradas, logo abaixo.
+          ? plural(pag.total, "nota", "notas")
           : "Notas"}
         acao={
           <input

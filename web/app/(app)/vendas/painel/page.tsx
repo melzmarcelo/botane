@@ -2,12 +2,16 @@
 
 import { useEffect, useState } from "react";
 
+import { useAviso } from "@/components/aviso-flutuante";
+
 import CabecalhoTela from "@/components/cabecalho-tela";
 import ComparacaoPorLoja from "@/components/comparacao-por-loja";
 import EscolhaDeLojas from "@/components/escolha-de-lojas";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
+import { api } from "@/lib/api";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
+import { useSessao } from "@/lib/sessao";
 import { reais } from "@/lib/numeros";
 import {
   pedirCategorias, pedirPainel, pedirSetores,
@@ -48,6 +52,44 @@ export default function PainelDeVendas() {
   const [carregando, setCarregando] = useState(true);
   const [categorias, setCategorias] = useState<Opcao[]>([]);
   const [setores, setSetores] = useState<Opcao[]>([]);
+  const { eu, unidade, pode } = useSessao();
+  const aviso = useAviso();
+  const [buscando, setBuscando] = useState(false);
+  const [recarga, setRecarga] = useState(0);
+
+  /**
+   * 🔑 (15/12/2026, pedido do dono) "Buscar no PDV" no painel, seguindo o "Ver": a loja escolhida ali, ou TODAS as
+   * lojas da consulta na Rede (`p.lojas`, que o servidor já resolveu). Uma loja por vez, cada uma pela própria
+   * integração (`api.postNaLoja` manda a loja no cabeçalho, conferida como o seletor).
+   * ⚠️ `so_configurada`: loja sem o PDV é PULADA — sem isso o servidor cairia no modo simulado e gravaria vendas de
+   * demonstração numa loja real. Uma loja que falha não para as outras.
+   */
+  async function buscarNoPdv() {
+    const ids = lojas === "" ? [unidade] : (p?.lojas?.length ? p.lojas : lojas.split(",").map(Number));
+    const alvo = ids.filter((x): x is number => typeof x === "number" && !Number.isNaN(x));
+    if (!alvo.length) return;
+    const nome = (id: number) => {
+      const l = eu?.unidades.find((u) => u.id === id);
+      return l ? (l.apelido ?? l.nome) : `Loja ${id}`;
+    };
+    setBuscando(true);
+    const frases: string[] = [];
+    let falhou = false;
+    for (const id of alvo) {
+      try {
+        const r = await api.postNaLoja<{ message: string; pulada?: boolean; falhas?: unknown[] }>(
+          id, "/pdv/sincronizar?so_configurada=true");
+        if (r.falhas?.length) falhou = true;
+        frases.push(alvo.length > 1 ? `${nome(id)}: ${r.message}` : r.message);
+      } catch (e) {
+        falhou = true;
+        frases.push(`${alvo.length > 1 ? `${nome(id)}: ` : ""}${e instanceof Error ? e.message : "não foi possível buscar"}`);
+      }
+    }
+    setBuscando(false);
+    (falhou ? aviso.erro : aviso.sucesso)(frases.join(" · "));
+    setRecarga((n) => n + 1);
+  }
 
   useEffect(() => {
     pedirCategorias().then(setCategorias).catch(() => setCategorias([]));
@@ -69,7 +111,7 @@ export default function PainelDeVendas() {
     return () => {
       vivo = false;
     };
-  }, [de, ate, agrupar, ordem, limite, cat, setor, lojas]);
+  }, [de, ate, agrupar, ordem, limite, cat, setor, lojas, recarga]);
 
   const m = (MODOS.some((x) => x.valor === modo) ? modo : "dia") as Modo;
   // O recorte EM VIGOR: o da URL, ou o que o servidor escolheu (o dia da última venda).
@@ -107,7 +149,17 @@ export default function PainelDeVendas() {
             produtos.
           </>
         }
-        acoes={inicio && (
+        acoes={(inicio || pode("integracao.pdv")) && (
+          <div className="flex flex-wrap items-center gap-2">
+          {pode("integracao.pdv") && (
+            <button type="button" id="painel-vendas-buscar-pdv" className="btn btn-secundario"
+                    disabled={buscando || (lojas !== "" && !p)} onClick={buscarNoPdv}
+                    title={lojas === "todas" ? "Busca as vendas no PDV de cada loja da rede"
+                                             : "Busca as vendas no PDV da loja escolhida em Ver"}>
+              {buscando ? "Buscando…" : "Buscar no PDV"}
+            </button>
+          )}
+          {inicio && (
           <BotaoExportar
             relatorio="vendas"
             iniciais={{
@@ -116,6 +168,8 @@ export default function PainelDeVendas() {
               ...(setor ? { setores: [Number(setor)] } : {}),
             }}
           />
+          )}
+          </div>
         )}
       />
 

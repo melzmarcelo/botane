@@ -992,3 +992,7 @@ mesmo exemplo que temos no campo observação de Um item por vez"*. `DestinoDaLi
 `EXEMPLO_OBSERVACAO_SOLICITACAO` (de `form-solicitar.tsx`); orçamento/pedido `EXEMPLO_OBSERVACAO_ITEM`.
 ⚠️ A transferência por lista ficou SEM o campo (`semObservacao`): o envio não guarda observação por item, e o
 "Um item por vez" dela também não tem — o campo enganava.
+
+## Notas de entrada sem o total em reais no cabeçalho (15/12/2026, 1.3.132)
+🔑 Pedido do dono: *"na tela de nota de entrada, retirar o totalizador no cabeçalho"*. O título do quadro mostra só
+a contagem ("N notas"). O `resumoNotas` continua sendo pedido: alimenta o aviso de canceladas/não encontradas.

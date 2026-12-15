@@ -418,9 +418,14 @@ def sincronizar(
     dias: int | None = None,
     desde: date | None = None,
     ate: date | None = None,
+    so_configurada: bool = False,
     ctx: Contexto = Depends(requer_permissao("integracao.pdv")),
 ) -> dict:
     """Busca as vendas do PDV Legal e as grava pelo caminho de sempre.
+
+    🔑 `so_configurada` (15/12/2026, "Buscar no PDV" do painel de vendas, que na REDE passa loja por loja): loja sem a
+    integração do PDV é PULADA (`pulada: true`) — sem isso cairia no modo simulado e gravaria vendas de demonstração
+    numa loja real.
 
     🔑 `desde` + `ate` (06/12/2026) releem um período do passado — é o que a Conferência com o PDV
     usa para trazer o cupom que falta e o desconto que não tinha sido gravado. Até 60 dias, e o
@@ -450,6 +455,9 @@ def sincronizar(
             (id_unidade, SERVICO),
         )
         linha = cur.fetchone()
+        if so_configurada and (not linha or linha["modo"] == "simulado"):
+            return {"pulada": True, "importadas": 0, "itens_sem_vinculo": 0, "modo": "nenhum",
+                    "message": "Sem o PDV configurado nesta loja."}
         cred = segredos.decifrar(linha["credenciais"]) if linha else {}
         cliente = _cliente(cur, id_unidade)
         filiais = _filiais_da_busca(cred, cliente)

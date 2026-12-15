@@ -1365,3 +1365,14 @@ Exemplo: Ter - Sáb, das 9 às 18."*
 
 - ➡️ **Contas a receber: forma combinada e chave Pix na geração do lote** (1.3.105, migração 212, 13/12/2026) —
   regra em `financeiro.md`. `consumo_lotes.forma_prevista` é separada de `forma_pagamento` (a da baixa).
+
+## "Buscar no PDV" no painel de vendas, seguindo o "Ver" (15/12/2026, 1.3.132, sem migração)
+🔑 Pedido do dono: *"no painel de vendas, incluir o botão Buscar no PDV, puxar da filial selecionada no Ver, ou de
+todas se tiver selecionado Rede"*. Botão `#painel-vendas-buscar-pdv` (só com `integracao.pdv`). Loja do Ver = uma
+busca; Rede = uma por loja de `p.lojas` (o que o servidor resolveu), em sequência, cada uma com a própria integração.
+- `api.postNaLoja(id, ...)` manda `X-Unidade` de outra loja; o servidor confere como o seletor (`ve_unidade` + a
+  permissão naquela loja).
+- ⚠️ `POST /pdv/sincronizar?so_configurada=true`: loja SEM integração (ou em modo simulado) é PULADA com
+  `pulada: true` — sem isso o `_cliente` cairia no modo simulado e gravaria vendas de DEMONSTRAÇÃO numa loja real.
+  A busca de Vendas (lista) continua sem o parâmetro. Uma loja que falha não para as outras; o aviso junta as frases.
+- ⚠️ Não testado: o pular (toda loja local tem PDV) e o botão no navegador.
