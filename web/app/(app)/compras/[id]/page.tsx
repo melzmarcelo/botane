@@ -20,7 +20,7 @@ import {
   Vazio,
 } from "@/components/ui";
 import { desfazerRecebimento, marcarRecebida } from "@/lib/compras";
-import { CORES, rotuloStatus, dataBr, ItemNota, NotaDetalhe, ORIGENS } from "../tipos";
+import { CORES, rotuloStatus, dataBr, ItemNota, NotaDetalhe, ORIGENS, nomeDoFornecedor } from "../tipos";
 import ConversaoDoItem from "./conversao-do-item";
 import Voltar from "@/components/voltar";
 
@@ -355,7 +355,7 @@ export default function PaginaNota() {
           </p>
         )}
         <p className="mt-2 max-w-[70ch] prosa text-suave">
-          {nota.fornecedor ?? nota.nome_emitente ?? "sem fornecedor"}
+          {nomeDoFornecedor(nota)}
           {nota.cnpj_emitente && ` · ${nota.cnpj_emitente}`}
         </p>
         {cancelada && (
@@ -460,7 +460,7 @@ export default function PaginaNota() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Campo rotulo="Fornecedor">
             <p className="mt-1.5 text-[15px]">
-              {nota.fornecedor ?? nota.nome_emitente ?? "—"}
+              {nomeDoFornecedor(nota, "—")}
             </p>
           </Campo>
           <Campo rotulo="Número">
@@ -878,7 +878,7 @@ export default function PaginaNota() {
         >
           <p>
             Estornar a <b>NF {nota.numero ?? "—"}</b> de{" "}
-            <b>{nota.fornecedor ?? nota.nome_emitente ?? "—"}</b>?
+            <b>{nomeDoFornecedor(nota, "—")}</b>?
           </p>
           <p className="mt-3 text-[13.5px] text-suave">
             Cada entrada ganha uma contrapartida no razão e o custo médio volta a ser
@@ -893,7 +893,7 @@ export default function PaginaNota() {
           <form id="form-recebida" onSubmit={(e) => { e.preventDefault(); void receber(); }}>
             <p className="text-[15px] leading-snug">
               A mercadoria da <b>NF {nota.numero ?? "—"}</b> de{" "}
-              <b>{nota.fornecedor ?? nota.nome_emitente ?? "—"}</b> chegou. Depois, alguém
+              <b>{nomeDoFornecedor(nota, "—")}</b> chegou. Depois, alguém
               confere as recebidas e dá o recebimento no Omie — e ela volta lançada.
             </p>
             <Campo rotulo="Quem recebeu" erro={erroRecebido} className="mt-4">

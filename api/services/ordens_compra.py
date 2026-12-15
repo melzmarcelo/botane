@@ -59,7 +59,11 @@ _COLUNAS = """
          THEN coalesce(f.nome_fantasia, f.nome) ELSE fp.nome END AS fornecedor_principal,
     (i.status IN ('AGUARDANDO', 'A_COMPRAR') AND i.id_fornecedor IS NOT NULL) AS fornecedor_escolhido,
     -- 216: quem alterou o item (produto, fornecedor…) por último, e por quê.
-    i.alterado_em, i.alterado_motivo, ual.nome AS alterado_por_nome"""
+    i.alterado_em, i.alterado_motivo, ual.nome AS alterado_por_nome,
+    -- 🔑 (15/12/2026, pedido do dono) "Recebida na nota K": o item COMPRADO de um fornecedor, e a primeira nota
+    -- DAQUELE fornecedor, na mesma loja, com aquele produto, emitida no dia do pedido ou depois. Calculado na
+    -- leitura (nada gravado): nota que chega ou é vinculada depois aparece sozinha.
+    nr.id_nota AS recebida_id_nota, nr.numero AS recebida_nota_numero, nr.data AS recebida_nota_data"""
 
 _JUNTAS = """
     FROM ordem_compra_itens i
@@ -74,7 +78,16 @@ _JUNTAS = """
         SELECT pf.id_fornecedor, coalesce(fx.nome_fantasia, fx.nome) AS nome
           FROM produto_fornecedor pf JOIN fornecedores fx ON fx.id = pf.id_fornecedor
          WHERE pf.id_produto = i.id_produto AND fx.ativo
-         ORDER BY pf.preferencial DESC, fx.nome LIMIT 1) fp ON true"""
+         ORDER BY pf.preferencial DESC, fx.nome LIMIT 1) fp ON true
+    LEFT JOIN LATERAL (
+        SELECT n.id AS id_nota, n.numero, coalesce(n.data_emissao, n.data_entrada) AS data
+          FROM notas_entrada n
+         WHERE i.status = 'COMPRADO' AND i.id_produto IS NOT NULL AND i.id_fornecedor IS NOT NULL
+           AND n.id_fornecedor = i.id_fornecedor AND n.id_unidade = i.id_unidade
+           AND n.status <> 'CANCELADA'
+           AND coalesce(n.data_emissao, n.data_entrada) >= i.criado_em::date
+           AND EXISTS (SELECT 1 FROM nota_itens ni WHERE ni.id_nota = n.id AND ni.id_produto = i.id_produto)
+         ORDER BY coalesce(n.data_emissao, n.data_entrada), n.id LIMIT 1) nr ON true"""
 
 
 _ORDENS = {

@@ -996,3 +996,15 @@ mesmo exemplo que temos no campo observação de Um item por vez"*. `DestinoDaLi
 ## Notas de entrada sem o total em reais no cabeçalho (15/12/2026, 1.3.132)
 🔑 Pedido do dono: *"na tela de nota de entrada, retirar o totalizador no cabeçalho"*. O título do quadro mostra só
 a contagem ("N notas"). O `resumoNotas` continua sendo pedido: alimenta o aviso de canceladas/não encontradas.
+
+## Recebida na nota + nome fantasia (15/12/2026, 1.3.141)
+
+- 🔑 Pedido do dono: ordem COMPRADA do produto X com o fornecedor Y; entrando nota posterior desse fornecedor com esse
+  produto, mostrar "recebida na nota K". **Calculado na leitura** (LATERAL em `ordens_compra._JUNTAS`, nada gravado):
+  a primeira nota não cancelada do `id_fornecedor` do item, mesma loja, com o produto em `nota_itens`, e emissão
+  (ou entrada) **≥ a data do pedido** (`criado_em::date`). Item sem fornecedor informado na compra ou fora do
+  cadastro não casa. Uma nota pode responder a mais de uma ordem (não há "consumo"). Coluna só na aba Comprado
+  (`TRILHOS_COMPRADO`) e no relatório completo ("Recebida na nota").
+- Notas de entrada: `fornecedor_fantasia` na lista, no resumo e no detalhe; a tela mostra "FANTASIA (razão social)"
+  (`nomeDoFornecedor` em `compras/tipos.ts`); a busca também acha pelo fantasia.
+

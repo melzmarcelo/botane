@@ -12,7 +12,7 @@ import { useSessao } from "@/lib/sessao";
 import { reais } from "@/lib/cadastros";
 import { Aviso, Carregando, Cartao, Confirmacao, Etiqueta, Modal, Vazio } from "@/components/ui";
 import { concorda, plural, qtd } from "@/lib/numeros";
-import { CORES, dataBr, Nota, rotuloStatus } from "./tipos";
+import { CORES, dataBr, Nota, nomeDoFornecedor, rotuloStatus } from "./tipos";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import ExplicaTela from "@/components/explica-tela";
 import LancarLote from "./lote";
@@ -573,7 +573,7 @@ export default function PaginaCompras() {
                 </span>
                 <Link href={`/compras/${n.id}`} className="min-w-0 text-left">
                   <span className="link-registro">
-                    NF {n.numero ?? "—"} · {n.fornecedor ?? n.nome_emitente ?? "sem fornecedor"}
+                    NF {n.numero ?? "—"} · {nomeDoFornecedor(n)}
                   </span>
                   <span className="block text-[13px] text-suave sm:hidden">
                     {n.data_emissao ? dataBr(n.data_emissao) : "sem data"} · {plural(n.itens, "item", "itens")} ·{" "}

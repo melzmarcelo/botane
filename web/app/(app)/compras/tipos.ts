@@ -11,6 +11,8 @@ export type Nota = {
   numero: string | null;
   nome_emitente: string | null;
   fornecedor: string | null;
+  /** 🔑 (15/12/2026, pedido do dono) O nome fantasia do fornecedor — o nome pelo qual a casa o conhece. */
+  fornecedor_fantasia?: string | null;
   data_emissao: string | null;
   valor_total: number;
   status: string;
@@ -139,3 +141,12 @@ export const ORIGENS: Record<string, string> = {
 
 export const dataBr = (d: string | null | undefined) =>
   d ? new Date(d.slice(0, 10) + "T12:00:00").toLocaleDateString("pt-BR") : "—";
+
+/** O nome do fornecedor na nota: o FANTASIA na frente (como a casa o chama) e a razão social depois. */
+export const nomeDoFornecedor = (n: { fornecedor?: string | null; fornecedor_fantasia?: string | null;
+                                      nome_emitente?: string | null }, vazio = "sem fornecedor") => {
+  const razao = n.fornecedor ?? n.nome_emitente ?? null;
+  const fantasia = n.fornecedor_fantasia?.trim();
+  if (fantasia && razao && fantasia.toUpperCase() !== razao.toUpperCase()) return `${fantasia} (${razao})`;
+  return fantasia || razao || vazio;
+};

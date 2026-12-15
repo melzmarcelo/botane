@@ -64,6 +64,10 @@ export type OrdemItem = {
   recusado_em: string | null;
   recusado_por_nome: string | null;
   motivo_recusa: string | null;
+  /** 🔑 (15/12/2026) Comprado: a primeira nota do mesmo fornecedor, com o produto, do dia do pedido em diante. */
+  recebida_id_nota?: number | null;
+  recebida_nota_numero?: string | null;
+  recebida_nota_data?: string | null;
 };
 
 export type OpcoesDoProduto = {

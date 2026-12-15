@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import AtalhosDeData from "@/components/atalhos-de-data";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
@@ -102,7 +104,11 @@ function quando(iso: string) {
 // receita, e a coluna de ações é `auto`: vazia no cabeçalho (zero) e com os botões nas linhas
 // (~250px). As frações saíam diferentes e "Quantidade" ficava 100px fora do número (24/11/2026).
 const TRILHOS = "md:grid md:grid-cols-[1.75rem_minmax(0,1.7fr)_minmax(4.75rem,0.7fr)_minmax(7.75rem,0.9fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(8.75rem,1fr)_auto] md:gap-x-3";
+// 🔑 (15/12/2026, pedido do dono) Na aba Comprado, uma coluna a mais: "Recebida na nota".
+const TRILHOS_COMPRADO = "md:grid md:grid-cols-[1.75rem_minmax(0,1.7fr)_minmax(4.75rem,0.7fr)_minmax(7.75rem,0.9fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(8.75rem,1fr)_minmax(7rem,0.9fr)_auto] md:gap-x-3";
 const LINHA = "md:col-span-full md:grid md:grid-cols-subgrid md:items-center";
+
+const dataCurta = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
 export default function PaginaOrdemDeCompra() {
   const { pode, eu, unidade } = useSessao();
@@ -469,7 +475,7 @@ export default function PaginaOrdemDeCompra() {
             </Vazio>
           </div>
         ) : (
-          <div className={`mt-3 ${TRILHOS}`}>
+          <div className={`mt-3 ${abaAtual === "COMPRADO" ? TRILHOS_COMPRADO : TRILHOS}`}>
             <div className={`hidden border-b border-linha pb-2 text-[12.5px] font-semibold text-suave ${LINHA}`}
                  id="ordem-cabecalho">
               <span />
@@ -482,6 +488,7 @@ export default function PaginaOrdemDeCompra() {
                 {abaAtual === "COMPRADO" ? "Comprado de" : "Fornecedor"}
               </Ordenavel>
               <Ordenavel k={comData ? "data" : "situacao"} ordem={ordem} aoOrdenar={ordenarPor}>Situação</Ordenavel>
+              {abaAtual === "COMPRADO" && <span>Recebida na nota</span>}
               <span />
             </div>
             <ul className={`flex flex-col divide-y divide-[var(--borda)] ${LINHA}`} id="ordem-lista">
@@ -580,6 +587,19 @@ export default function PaginaOrdemDeCompra() {
                       </span>
                     )}
                   </span>
+                  {abaAtual === "COMPRADO" && (
+                    <span className="text-[13.5px]" data-recebida-nota={i.recebida_id_nota ?? ""}>
+                      <span className="text-suave md:hidden">Recebida na nota </span>
+                      {i.recebida_id_nota ? (
+                        <Link className="link-registro" href={`/compras/${i.recebida_id_nota}`}>
+                          NF {i.recebida_nota_numero ?? i.recebida_id_nota}
+                        </Link>
+                      ) : <span className="text-suave">ainda não</span>}
+                      {i.recebida_nota_data && (
+                        <span className="block text-[12.5px] text-suave">{dataCurta(i.recebida_nota_data)}</span>
+                      )}
+                    </span>
+                  )}
                   {/* Comprei em destaque; corrigir e cancelar, que são raros, sem peso. */}
                   <div className="flex w-full flex-wrap items-center gap-1 md:w-auto md:justify-end">
                     {aberta ? (

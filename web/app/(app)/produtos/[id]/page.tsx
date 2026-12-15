@@ -1117,6 +1117,8 @@ export default function FormularioProduto() {
             />
           </Campo>
 
+          {/* 🔑 (15/12/2026, pedido do dono) Tipo e Setor numa linha; Categoria e Categoria do PDV na outra. */}
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-4">
           {/* 🔑 **Passar o mouse explica** (pedido do dono, 25/10/2026): o Tipo mostra o
               uso operacional, a Categoria os exemplos/abrangência e o Setor o uso
               previsto — textos editados em Tabelas de apoio ▸ Descrições. O `title` vai
@@ -1141,41 +1143,6 @@ export default function FormularioProduto() {
               {TIPOS_PRODUTO.find((t) => t.valor === f.tipo)?.ajuda}
             </span>
           </Campo>
-          <Campo rotulo="Categoria">
-            <select
-              id="produto-categoria"
-              className="campo"
-              disabled={!podeEditar}
-              value={f.id_categoria}
-              title={categorias.find((c) => String(c.id) === f.id_categoria)?.descricao
-                ?? undefined}
-              onChange={(e) => set("id_categoria", e.target.value)}
-            >
-              <option value="">—</option>
-              {categorias.map((c) => (
-                <option key={c.id} value={c.id} title={c.descricao ?? undefined}>
-                  {c.caminho}
-                </option>
-              ))}
-            </select>
-          </Campo>
-          {(categoriasPdv.length > 0 || f.id_pdv_categoria) && (
-            <Campo rotulo="Categoria do PDV" opcional
-                   dica="O grupo deste item no cardápio do PDV. É diferente da categoria daqui e vem do PDV (menu PDV ▸ Categorias).">
-              <select
-                id="produto-categoria-pdv"
-                className="campo"
-                disabled={!podeEditar}
-                value={f.id_pdv_categoria}
-                onChange={(e) => set("id_pdv_categoria", e.target.value)}
-              >
-                <option value="">—</option>
-                {categoriasPdv.filter((c) => c.ativo || String(c.id) === f.id_pdv_categoria).map((c) => (
-                  <option key={c.id} value={c.id}>{c.nome}{c.ativo ? "" : " (inativa no PDV)"}</option>
-                ))}
-              </select>
-            </Campo>
-          )}
           <Campo rotulo="Setor" dica="cozinha, bar, confeitaria">
             <select
               id="produto-setor"
@@ -1194,6 +1161,40 @@ export default function FormularioProduto() {
               ))}
             </select>
           </Campo>
+          <Campo rotulo="Categoria">
+            <select
+              id="produto-categoria"
+              className="campo"
+              disabled={!podeEditar}
+              value={f.id_categoria}
+              title={categorias.find((c) => String(c.id) === f.id_categoria)?.descricao
+                ?? undefined}
+              onChange={(e) => set("id_categoria", e.target.value)}
+            >
+              <option value="">—</option>
+              {categorias.map((c) => (
+                <option key={c.id} value={c.id} title={c.descricao ?? undefined}>
+                  {c.caminho}
+                </option>
+              ))}
+            </select>
+          </Campo>
+            <Campo rotulo="Categoria do PDV" opcional
+                   dica="O grupo deste item no cardápio do PDV. É diferente da categoria daqui e vem do PDV (menu PDV ▸ Categorias).">
+              <select
+                id="produto-categoria-pdv"
+                className="campo"
+                disabled={!podeEditar}
+                value={f.id_pdv_categoria}
+                onChange={(e) => set("id_pdv_categoria", e.target.value)}
+              >
+                <option value="">—</option>
+                {categoriasPdv.filter((c) => c.ativo || String(c.id) === f.id_pdv_categoria).map((c) => (
+                  <option key={c.id} value={c.id}>{c.nome}{c.ativo ? "" : " (inativa no PDV)"}</option>
+                ))}
+              </select>
+            </Campo>
+          </div>
         </div>
       </Cartao>
 

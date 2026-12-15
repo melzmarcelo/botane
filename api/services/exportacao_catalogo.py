@@ -4090,7 +4090,12 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
                          # 216 (14/12/2026, dono): quem alterou o item e por quê.
                          "alteracao": (f"{r['alterado_por_nome'] or '—'} em {quando(r['alterado_em'])}"
                                        + (f": {r['alterado_motivo']}" if r["alterado_motivo"] else "")
-                                       if r["alterado_em"] else "")}
+                                       if r["alterado_em"] else ""),
+                         # 🔑 (15/12/2026, dono) a nota em que o comprado chegou (mesmo fornecedor e produto).
+                         "recebida_nota": (f"NF {r['recebida_nota_numero'] or r['recebida_id_nota']}"
+                                           + (f" de {r['recebida_nota_data']:%d/%m/%Y}"
+                                              if r.get("recebida_nota_data") else "")
+                                           if r.get("recebida_id_nota") else "")}
               for r in rows]
     resumo: list[tuple[str, object]] = [("Itens", len(linhas))]
     if inicio and fim:
@@ -4104,7 +4109,8 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
          ("comprado_por_nome", "Comprado por"),
          ("comprado_quando", "Comprado em"), ("fornecedor", "Fornecedor"),
          # 26/11/2026: o fornecedor principal do produto, o que a tela mostra nas abas abertas.
-         ("fornecedor_principal", "Fornecedor principal"), ("alteracao", "Alterado por")],
+         ("fornecedor_principal", "Fornecedor principal"), ("alteracao", "Alterado por"),
+         ("recebida_nota", "Recebida na nota")],
         "Ordem de compra", resumo, inicio, fim)
 
 

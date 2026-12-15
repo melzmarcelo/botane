@@ -120,7 +120,7 @@ class NotaManual(BaseModel):
 def _resumo(cur, id_nota: int) -> dict:
     cur.execute(
         """SELECT n.id, n.chave_nfe, n.numero, n.serie, n.nome_emitente, n.data_emissao,
-                  n.valor_total, n.status, n.origem, f.nome AS fornecedor,
+                  n.valor_total, n.status, n.origem, f.nome AS fornecedor, f.nome_fantasia AS fornecedor_fantasia,
                   (SELECT count(*) FROM nota_itens i WHERE i.id_nota = n.id) AS itens,
                   (SELECT count(*) FROM nota_itens i
                     WHERE i.id_nota = n.id AND i.id_produto IS NULL AND NOT i.ignorado)
@@ -433,7 +433,8 @@ class FiltroNotas:
                        OR coalesce(n.data_entrada, n.data_emissao) <= %(fim)s)
                   AND (%(like)s::varchar IS NULL
                        OR n.numero ILIKE %(like)s OR n.nome_emitente ILIKE %(like)s
-                       OR f.nome ILIKE %(like)s OR n.chave_nfe ILIKE %(like)s)
+                       OR f.nome ILIKE %(like)s OR f.nome_fantasia ILIKE %(like)s
+                       OR n.chave_nfe ILIKE %(like)s)
                   AND (NOT %(pend)s OR EXISTS (
                        SELECT 1 FROM nota_itens i
                         WHERE i.id_nota = n.id AND i.id_produto IS NULL AND NOT i.ignorado))""",
@@ -493,7 +494,7 @@ def listar(filtro: FiltroNotas = Depends(),
             cur,
             """SELECT n.id, n.chave_nfe, n.numero, n.serie, n.nome_emitente, n.cnpj_emitente,
                       n.data_emissao, n.data_entrada, n.valor_total, n.status, n.origem,
-                      n.recebido_por, n.recebido_em, f.nome AS fornecedor,
+                      n.recebido_por, n.recebido_em, f.nome AS fornecedor, f.nome_fantasia AS fornecedor_fantasia,
                       (SELECT count(*) FROM nota_itens i WHERE i.id_nota = n.id) AS itens,
                       (SELECT count(*) FROM nota_itens i
                         WHERE i.id_nota = n.id AND i.id_produto IS NULL AND NOT i.ignorado)
@@ -655,7 +656,7 @@ def obter(id_nota: int,
     _conferir_loja_da_nota(ctx, id_nota)
     with get_cursor() as cur:
         cur.execute(
-            """SELECT n.*, f.nome AS fornecedor, ur.nome AS recebido_marcado_por
+            """SELECT n.*, f.nome AS fornecedor, f.nome_fantasia AS fornecedor_fantasia, ur.nome AS recebido_marcado_por
                  FROM notas_entrada n
                  LEFT JOIN fornecedores f ON f.id = n.id_fornecedor
                  LEFT JOIN usuarios ur ON ur.id = n.recebido_id_usuario
