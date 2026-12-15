@@ -41,6 +41,14 @@ def previa_totais(body: PreviaDeTotais, ctx: Contexto = Depends(_ORC)) -> dict:
                       "percentual": float(r["percentual"])}}
 
 
+@router.get("/clientes")
+def clientes(busca: str = Query("", max_length=80), ctx: Contexto = Depends(_ORC)) -> list[dict]:
+    """A base de clientes para o campo Cliente do orçamento e do pedido digitado (15/12/2026): das lojas que a
+    pessoa enxerga."""
+    with get_cursor() as cur:
+        return pedidos_casa.buscar_clientes(cur, None if ctx.todas_unidades else sorted(ctx.unidades), busca)
+
+
 @router.get("/regra-desconto")
 def ver_regra(ctx: Contexto = Depends(_ORC)) -> dict:
     """🔑 221: o desconto por quantidade da loja do seletor."""

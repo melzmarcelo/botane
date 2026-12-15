@@ -193,3 +193,8 @@ export const previaTotais = (v: Valores, entrega: boolean) => {
 export type RegraDesconto = { ativo: boolean; a_partir_de: number; percentual: number; categorias_excluidas: number[] };
 export const regraDesconto = () => api.get<RegraDesconto>("/orcamentos/regra-desconto");
 export const salvarRegraDesconto = (r: RegraDesconto) => api.put<RegraDesconto>("/orcamentos/regra-desconto", r);
+
+/** 🔑 (15/12/2026, dono) O campo Cliente: nome livre OU um cliente da base, escolhido na lista que aparece ao digitar. */
+export type ClienteDaBase = { id: number; nome: string; telefone: string; cidade: string | null; loja: string };
+export const buscarClientes = (busca: string) =>
+  api.get<ClienteDaBase[]>(`/orcamentos/clientes?busca=${encodeURIComponent(busca)}`);

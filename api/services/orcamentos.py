@@ -139,7 +139,7 @@ def criar(cur, id_unidade: int, id_usuario: int, dados: dict) -> dict:
         """INSERT INTO orcamentos (id_unidade, numero, id_cliente, nome, telefone, ocasiao, canal, modo, endereco,
                                    para_quando, chave, criado_por)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-        (id_unidade, numero, dados.get("id_cliente") or casa.id_cliente_pelo_telefone(cur, cab["telefone"]),
+        (id_unidade, numero, casa.cliente_valido(cur, dados.get("id_cliente")) or casa.id_cliente_pelo_telefone(cur, cab["telefone"]),
          cab["nome"], cab["telefone"], cab["ocasiao"], cab["canal"], cab["modo"], cab["endereco"],
          cab["para_quando"], dados["chave"], id_usuario))
     id_orc = cur.fetchone()["id"]
@@ -239,10 +239,13 @@ def alterar(cur, id_unidade: int, id_orc: int, id_usuario: int, dados: dict) -> 
     _aberto(o)
     cab = _cabecalho_valido(dados)
     cur.execute("""UPDATE orcamentos SET nome = %s, telefone = %s, ocasiao = %s, canal = %s, modo = %s, endereco = %s,
-                          para_quando = %s, id_cliente = coalesce(id_cliente, %s), atualizado_em = now()
+                          para_quando = %s, id_cliente = %s, atualizado_em = now()
                     WHERE id = %s""",
                 (cab["nome"], cab["telefone"], cab["ocasiao"], cab["canal"], cab["modo"], cab["endereco"],
-                 cab["para_quando"], casa.id_cliente_pelo_telefone(cur, cab["telefone"]), id_orc))
+                 cab["para_quando"],
+                 # 15/12/2026: o cliente escolhido na lista manda; sem escolha, o do telefone (como antes).
+                 casa.cliente_valido(cur, dados.get("id_cliente")) or casa.id_cliente_pelo_telefone(cur, cab["telefone"]),
+                 id_orc))
     atual = _versao(cur, id_orc, o["versao_atual"])
     if atual["enviada_em"] is None:
         _gravar_versao(cur, id_unidade, id_orc, atual["versao"], dados["versao"], id_usuario, atual["id"])

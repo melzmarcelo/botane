@@ -223,6 +223,33 @@ def id_cliente_pelo_telefone(cur, telefone: str | None) -> int | None:
     return r["id"] if r else None
 
 
+def buscar_clientes(cur, unidades: list[int] | None, termo: str) -> list[dict]:
+    """🔑 (15/12/2026, pedido do dono) "O cliente no orçamento e pedido pode ser uma descrição livre ou um cliente já
+    cadastrado — as duas ações no mesmo campo". A lista que aparece enquanto se digita: por nome (palavras soltas,
+    sem acento) ou pelos dígitos do telefone. `unidades` None = todas (quem enxerga a rede)."""
+    termo = (termo or "").strip()
+    digitos = "".join(ch for ch in termo if ch.isdigit())
+    if len(termo) < 2:
+        return []
+    cur.execute(
+        """SELECT c.id, c.nome, c.telefone, c.cidade, u.nome AS loja
+             FROM reserva_clientes c JOIN unidades u ON u.id = c.id_unidade
+            WHERE (%(u)s::int[] IS NULL OR c.id_unidade = ANY(%(u)s))
+              AND (busca_norm(c.nome) LIKE ALL (busca_padroes(%(t)s))
+                   OR (length(%(d)s) >= 4 AND c.telefone LIKE '%%' || %(d)s || '%%'))
+            ORDER BY lower(c.nome), c.id LIMIT 10""",
+        {"u": unidades, "t": termo, "d": digitos})
+    return [dict(r) for r in cur.fetchall()]
+
+
+def cliente_valido(cur, id_cliente: int | None) -> int | None:
+    """O cliente escolhido na lista, se existe (cadastro apagado no meio vira só o nome digitado)."""
+    if not id_cliente:
+        return None
+    cur.execute("SELECT id FROM reserva_clientes WHERE id = %s", (id_cliente,))
+    return id_cliente if cur.fetchone() else None
+
+
 def telefone_ou_nada(telefone: str | None) -> str | None:
     from services.reserva_clientes import sem_o_55
     if not (telefone or "").strip():
@@ -259,7 +286,7 @@ def criar_pedido(cur, id_unidade: int, id_usuario: int, cab: dict, linhas: list[
     if not nome:
         raise HTTPException(status_code=400, detail="Informe o nome do cliente.")
     telefone = telefone_ou_nada(cab.get("telefone"))
-    id_cliente = cab.get("id_cliente") or id_cliente_pelo_telefone(cur, telefone)
+    id_cliente = cliente_valido(cur, cab.get("id_cliente")) or id_cliente_pelo_telefone(cur, telefone)
     numero = pedidos._proximo_numero(cur, id_unidade)
     cur.execute(
         """INSERT INTO pedidos (id_unidade, numero, id_cliente, nome, telefone, modo, endereco, para_quando,

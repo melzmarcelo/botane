@@ -1,6 +1,8 @@
 "use client";
 
-import { CANAIS, type Cliente } from "@/lib/orcamentos";
+import { useEffect, useRef, useState } from "react";
+
+import { CANAIS, buscarClientes, type Cliente, type ClienteDaBase } from "@/lib/orcamentos";
 
 /**
  * Cliente, canal, retirada/entrega e o dia (215). No orçamento o dia é a data PRETENDIDA e pode ficar em branco;
@@ -13,9 +15,7 @@ export default function EditorDeCliente({ c, aoMudar, comOcasiao, diaObrigatorio
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <label><span className="rotulo-campo">Cliente</span>
-        <input id="casa-nome" className="campo mt-1.5" value={c.nome} maxLength={120}
-               onChange={(e) => aoMudar({ nome: e.target.value })} /></label>
+      <CampoCliente c={c} aoMudar={aoMudar} />
       <label><span className="rotulo-campo">Telefone<span className="rotulo-opcional">opcional</span></span>
         <input id="casa-telefone" className="campo mono mt-1.5" inputMode="tel" placeholder="(47) 99910-5033"
                value={c.telefone} maxLength={20} onChange={(e) => aoMudar({ telefone: e.target.value })} /></label>
@@ -71,3 +71,85 @@ export function diaEHora(iso: string | null): { dia: string; hora: string } {
 export const CLIENTE_VAZIO: ClienteEditado = {
   nome: "", telefone: "", canal: "WHATSAPP", modo: "RETIRADA", endereco: "", ocasiao: "", dia: "", hora: "",
 };
+
+/** O telefone guardado só com dígitos → "(47) 99910-5033". */
+function foneBonito(d: string) {
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return d;
+}
+
+/**
+ * 🔑 (15/12/2026, pedido do dono) "O cliente no orçamento e pedido pode ser uma descrição livre ou um cliente já
+ * cadastrado na base — as duas ações em um mesmo campo". Digita-se à vontade (vale como nome livre); a partir de 2
+ * letras (ou 4 dígitos do telefone) aparece a lista da base, e escolher alguém liga o cadastro e traz o telefone.
+ * Mexer no nome depois desliga o cadastro (volta a ser livre). Setas + Enter escolhem; Esc fecha.
+ */
+function CampoCliente({ c, aoMudar }: { c: ClienteEditado; aoMudar: (p: Partial<ClienteEditado>) => void }) {
+  const [lista, setLista] = useState<ClienteDaBase[]>([]);
+  const [aberta, setAberta] = useState(false);
+  const [foco, setFoco] = useState(-1);
+  const ultimo = useRef(0);
+  const ligado = !!c.id_cliente;
+
+  useEffect(() => {
+    if (ligado || c.nome.trim().length < 2) { setLista([]); return; }
+    const n = ++ultimo.current;
+    const t = setTimeout(() => {
+      buscarClientes(c.nome.trim()).then((r) => { if (n === ultimo.current) { setLista(r); setFoco(-1); } })
+        .catch(() => setLista([]));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [c.nome, ligado]);
+
+  function escolher(x: ClienteDaBase) {
+    aoMudar({ id_cliente: x.id, nome: x.nome, telefone: foneBonito(x.telefone) });
+    setAberta(false);
+    setLista([]);
+  }
+
+  return (
+    <div className="relative">
+      <label htmlFor="casa-nome" className="rotulo-campo">Cliente
+        <span className="rotulo-opcional">digite o nome, ou escolha da base</span></label>
+      <div className="relative mt-1.5">
+        <input id="casa-nome" className={`campo ${ligado ? "pr-28" : ""}`} value={c.nome} maxLength={120} autoComplete="off"
+               role="combobox" aria-expanded={aberta && lista.length > 0} aria-controls="casa-nome-lista"
+               onChange={(e) => { aoMudar({ nome: e.target.value, ...(ligado ? { id_cliente: null } : {}) }); setAberta(true); }}
+               onFocus={() => setAberta(true)}
+               onBlur={() => setTimeout(() => setAberta(false), 150)}
+               onKeyDown={(e) => {
+                 if (!aberta || !lista.length) return;
+                 if (e.key === "ArrowDown") { e.preventDefault(); setFoco((f) => Math.min(f + 1, lista.length - 1)); }
+                 else if (e.key === "ArrowUp") { e.preventDefault(); setFoco((f) => Math.max(f - 1, 0)); }
+                 else if (e.key === "Enter" && foco >= 0) { e.preventDefault(); escolher(lista[foco]); }
+                 else if (e.key === "Escape") setAberta(false);
+               }} />
+        {ligado && (
+          <span className="absolute inset-y-0 right-2 flex items-center gap-1 text-[12px]" id="casa-cliente-ligado">
+            <span className="rounded bg-erva/15 px-1.5 py-0.5 text-erva">da base</span>
+            <button type="button" className="link-acao" title="usar como nome livre"
+                    onClick={() => aoMudar({ id_cliente: null })}>desligar</button>
+          </span>
+        )}
+      </div>
+      {aberta && !ligado && lista.length > 0 && (
+        <ul id="casa-nome-lista" role="listbox"
+            className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-linha bg-superficie shadow-lg">
+          {lista.map((x, k) => (
+            <li key={x.id} role="option" aria-selected={k === foco} data-cliente={x.id}
+                className={`cursor-pointer px-3 py-2 text-[14px] ${k === foco ? "bg-superficie2" : "hover:bg-superficie2"}`}
+                onMouseDown={(e) => { e.preventDefault(); escolher(x); }}>
+              <span className="font-semibold">{x.nome}</span>
+              <span className="mono ml-2 text-[12.5px] text-suave">{foneBonito(x.telefone)}</span>
+              {x.cidade && <span className="ml-2 text-[12.5px] text-suave">{x.cidade}</span>}
+            </li>
+          ))}
+          <li className="border-t border-linha px-3 py-1.5 text-[12.5px] text-suave">
+            Não é nenhum destes? Continue digitando — vale como nome livre.
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -1437,3 +1437,17 @@ data de entrega, que pode ser alterada, mas não pode ser em branco. Esta data p
   (sinal e faturado têm data própria). Histórico "DATA" com de/para no DETALHE (⚠️ `de`/`para` da tabela têm 12
   letras). Na tela: link "trocar" ao lado de "Para", `JanelaDeData` em `pedidos/[id]/janelas.tsx`.
 - Cobertura: `smoke_desconto_quantidade` seção 5 (32 checagens no total; o PDF é lido com pypdf).
+
+## Cliente: nome livre OU da base, no mesmo campo (15/12/2026, 1.3.128, sem migração)
+🔑 Pedido do dono: *"o cliente no orçamento e pedido pode ser uma descrição livre ou um cliente já cadastrado na base.
+podemos ter estas duas ações em um mesmo campo"*.
+- `CampoCliente` em `pedidos/_casa/cliente.tsx` (vale para orçamento e pedido digitado): o texto digitado é o nome
+  livre; com 2+ letras (ou 4+ dígitos) a lista da base aparece embaixo (setas/Enter/Esc). Escolher liga `id_cliente`
+  e traz o telefone; a etiqueta "da base" tem "desligar"; mexer no nome também desliga.
+- `GET /orcamentos/clientes?busca=` (`pedidos.orcamentos`): `reserva_clientes` das lojas que a pessoa enxerga
+  (`ctx.unidades`, ou todas), por nome (`busca_norm`/`busca_padroes`, palavras soltas sem acento) ou dígitos do
+  telefone; 10 no máximo.
+- Gravar: `cliente_valido` (o escolhido, se ainda existe) senão o do telefone (`id_cliente_pelo_telefone`, como
+  antes). ⚠️ Na EDIÇÃO do orçamento o vínculo agora é regravado (antes `coalesce` mantinha o antigo — desligar não
+  soltava). Continua NÃO criando cadastro: quem se cadastra é o cliente.
+- Cobertura: `smoke_desconto_quantidade` seção 6 (37 no total).

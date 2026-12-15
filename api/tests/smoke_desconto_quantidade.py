@@ -204,6 +204,31 @@ try:
         checar("data vazia é recusada", r.status_code == 422, r.status_code)
         h = c.get(f"/pedidos/{id5}", headers=H).json()["historico"]
         checar("o histórico registra a troca", any(x["acao"] == "DATA" for x in h), [x["acao"] for x in h])
+
+    print("6. cliente: nome livre ou da base, no mesmo campo (15/12/2026)")
+    with get_cursor() as cur:
+        cur.execute("SELECT id, nome, telefone FROM reserva_clientes WHERE length(nome) >= 4 ORDER BY id LIMIT 1")
+        cli = cur.fetchone()
+    if cli:
+        r = c.get("/orcamentos/clientes", params={"busca": cli["nome"][:12]}, headers=H)
+        checar("acha o cliente pelo nome", r.status_code == 200 and any(x["id"] == cli["id"] for x in r.json()), r.text[:200])
+        r = c.get("/orcamentos/clientes", params={"busca": cli["telefone"][-6:]}, headers=H)
+        checar("acha o cliente pelo telefone", r.status_code == 200 and any(x["id"] == cli["id"] for x in r.json()), r.text[:200])
+        r = c.get("/orcamentos/clientes", params={"busca": "x"}, headers=H)
+        checar("uma letra só não busca", r.status_code == 200 and r.json() == [], r.text[:100])
+        corpo = {"chave": f"smoke-dq-cli-{MARCA}", "nome": cli["nome"], "telefone": "", "id_cliente": cli["id"],
+                 "canal": "WHATSAPP", "modo": "RETIRADA", "endereco": "",
+                 "versao": {"itens": [{"id_produto": A["id"], "quantidade": 1}], "condicao_pagamento": "NA_ENTREGA"}}
+        r = c.post("/orcamentos", headers=H, json=corpo)
+        o6 = r.json()
+        checar("o orçamento guarda o cliente escolhido (mesmo sem telefone)",
+               r.status_code == 200 and o6.get("id_cliente") == cli["id"], r.text[:200])
+        if o6.get("id"):
+            criados_orc.append(o6["id"])
+            r = c.put(f"/orcamentos/{o6['id']}", headers=H,
+                      json={**corpo, "nome": f"Nome livre {MARCA}", "id_cliente": None})
+            checar("desligar volta a ser nome livre", r.status_code == 200 and r.json().get("id_cliente") is None,
+                   r.text[:200])
 finally:
     with get_cursor() as cur:
         if criados_ped:
