@@ -917,6 +917,51 @@ def _ninguem_le(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> int:
     return 1
 
 
+# 🔑 (15/12/2026, pedido do dono) Quem recebe os parabéns responde "obrigada!" — e levava de volta o "este número
+# não recebe mensagens". Agradecimento puro não tem resposta. A regra é estreita de propósito: TODAS as palavras
+# precisam estar nesta lista, e ao menos uma ser de agradecimento/carinho (ou a mensagem ser só emoji). Qualquer
+# palavra de fora, número, "?" ou texto longo → responde como sempre; na dúvida, o cliente recebe o caminho.
+# A mensagem continua guardada em Recebidos.
+_AGRADECE = {
+    "obrigado", "obrigada", "obrigadu", "obrigadao", "obrigadinho", "obrigadinha", "obg", "obgd", "obgda", "obgdo",
+    "brigado", "brigada", "brigadao", "brigadu", "valeu", "vlw", "valew", "gratidao", "grato", "grata", "agradeco",
+    "agradecemos", "agradecida", "agradecido", "thanks", "thank", "thx", "amei", "amo", "adorei", "lindo", "linda",
+    "lindos", "lindas", "fofo", "fofa", "fofos", "fofas", "carinho", "carinhosos", "lembranca", "lembrar", "lembrado",
+    "lembrada", "lembraram", "querido", "querida", "queridos", "queridas", "abencoe", "abencoado", "abencoada",
+    "amem", "igualmente", "parabens", "felicidades", "beijo", "beijos", "bj", "bjs", "bjo", "bjos", "bjss", "abraco",
+    "abracos", "abs", "top", "show", "demais", "maravilhoso", "maravilhosa", "maravilhosos", "maravilha", "perfeito",
+    "gentileza", "gentis", "gentil", "atenciosos", "atencao", "you",
+}
+_CORTESIA = _AGRADECE | {
+    "muito", "muita", "muitos", "mto", "mt", "mta", "mtos", "mtoo", "muuito", "super", "mais", "pela", "pelo",
+    "pelas", "pelos", "por", "a", "o", "as", "os", "e", "de", "da", "do", "das", "dos", "um", "uma", "que", "q",
+    "vc", "vcs", "voce", "voces", "ti", "te", "todos", "todas", "tudo", "toda", "todo", "equipe", "pessoal",
+    "gente", "nossa", "ah", "aah", "ahh", "oi", "ola", "bom", "boa", "dia", "tarde", "noite", "tbm", "tb",
+    "tambem", "pra", "para", "vida", "sempre", "ok", "okay", "certo", "sim", "deus", "abencoar", "s2", "kk",
+    "kkk", "kkkk", "kkkkk", "rs", "rsrs", "haha", "hahaha", "hehe", "much", "so", "very", "minha", "meu", "nosso",
+    "com", "ser", "sao", "esta", "estou", "fiquei", "feliz", "felizes", "contente", "linda", "mensagem",
+    "botane", "cafe", "deli", "aniversario", "dias", "tmj", "juntos", "sucesso", "amor",
+}
+
+
+def so_agradecimento(texto: str | None) -> bool:
+    """True quando a mensagem é só um "obrigado" (com carinho, emoji e cortesia em volta) — não pede nada."""
+    import unicodedata
+    t = (texto or "").strip()
+    if not t or len(t) > 160 or "?" in t or re.search(r"\d", t):
+        return False
+    sem_acento = "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+    palavras = re.findall(r"[a-z0-9]+", sem_acento)
+    if not palavras:
+        return True  # só emoji/pontuação: "🙏❤️", "😍😍"
+    # "obrigadaaa", "valeeeu", "muitooo": letra repetida no fim/meio vira uma só antes de comparar
+    palavras = [p if p in _CORTESIA else re.sub(r"(.)\1{2,}", r"\1", p) for p in palavras]
+    palavras = [p if p in _CORTESIA else re.sub(r"(.)\1+$", r"\1", p) for p in palavras]
+    if len(palavras) > 20 or any(p not in _CORTESIA for p in palavras):
+        return False
+    return any(p in _AGRADECE for p in palavras)
+
+
 _TIPOS_MIDIA = {"image": "uma foto", "audio": "um áudio", "video": "um vídeo", "document": "um documento",
                 "sticker": "uma figurinha", "location": "uma localização", "contacts": "um contato"}
 
@@ -982,8 +1027,12 @@ def _resposta(cur, id_unidade: int, msg: dict, id_whatsapp: int) -> int:
                                AND whatsapp_optout_em IS NULL""",
                         (chave_do_fone(fone),))
             return 1
+        if so_agradecimento((msg.get("text") or {}).get("body")):
+            return 0  # 🔑 só um "obrigado": fica em Recebidos, sem a resposta de "número que ninguém lê"
         return _ninguem_le(cur, id_unidade, msg, id_whatsapp)
-    elif msg.get("type") in ("audio", "image", "video", "document", "sticker", "location"):
+    elif msg.get("type") == "sticker":
+        return 0  # figurinha é reação (quase sempre ao parabéns), não pergunta
+    elif msg.get("type") in ("audio", "image", "video", "document", "location"):
         return _ninguem_le(cur, id_unidade, msg, id_whatsapp)
     if not payload or ":" not in payload:
         return 0

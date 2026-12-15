@@ -1036,6 +1036,12 @@ clientes; as **reservas do dia no bom dia**.
   tela (o cliente recebe "confirmada" e o lembrete).
 - **Cliente que ESCREVE para um número da Cloud API** recebe UMA resposta por dia
   (`whatsapp._ninguem_le`): o número não é lido; indica o principal da loja se for outro número.
+  🔑 **1.3.135 (15/12/2026, pedido do dono): agradecimento puro não recebe essa resposta** — quem ganha os
+  parabéns responde "obrigada!" e levava de volta o "não recebe mensagens". `whatsapp.so_agradecimento`:
+  TODAS as palavras numa lista de cortesia e ao menos uma de agradecimento/carinho (ou só emoji); qualquer
+  palavra de fora, número, "?" ou texto acima de 160 caracteres → responde como antes. Figurinha também
+  não recebe resposta. A mensagem continua em Recebidos e o aviso à equipe não mudou. Como a resposta é
+  uma por dia, quem agradece e depois pergunta recebe a resposta na pergunta. `smoke_so_agradecimento` 36/36.
 - **Bom dia**: `TEXTO_DO_MODELO` virou "Bom dia, {{1}}! Para hoje: {{2}}. Toque em Ver pendências
   para os detalhes." ({{2}} = `resumo(produção, reservas, pessoas)`; reservas PENDENTE/CONFIRMADA
   do dia nas lojas em que a pessoa tem `reservas.ver`). ⚠️ O modelo ainda não estava na Meta: se já
