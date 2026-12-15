@@ -1445,3 +1445,9 @@ autorização).
   (`impedimento_para_criar`) trava o CRIAR na fila — sem isso o item nasceria lá pedindo ajuste.
 - Rotas: `GET/PUT /pdv/padroes`, `GET /pdv/setores-impressoras`, `PUT /pdv/setores/{id}/impressora`,
   `GET /pdv/pronto/{id}`, `PUT /pdv/produtos/{id}/caixa`. `smoke_pdv_preparo` 22/22 (sem rede, transação desfeita).
+- ⚠️ **228 (mesmo dia): a impressora do produto mora em `setores.impressora_pdv`, NÃO em `setores.codigo_pdv`.** O
+  `codigo_pdv` (042) é o de-para do setor ENVIADO como impressora — único, e o envio escreve o nome do setor nela. Ao
+  gravar no ar, 3 de 7 setores deram 500 (índice único: ADMINISTRATIVO/ALMOXARIFADO/CATERING saem todos em NENHUM) e
+  CONFEITARIA → VITRINE faria o envio renomear a impressora VITRINE. A 228 cria a coluna (não única, nunca enviada) e
+  move para ela o que a tela do 227 tinha gravado (só setor sem envio em `pdv_envios`). Leitura: `coalesce(impressora_pdv,
+  codigo_pdv)`.

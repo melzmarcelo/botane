@@ -242,7 +242,9 @@ def _registros(cur, id_unidade: int) -> list[dict]:
     cur.execute(
         """SELECT p.id, p.nome, p.nome_curto, p.ativo, p.integrado_pdv, p.codigo_pdv,
                   p.id_categoria, p.id_setor, p.um_estoque, p.ncm, p.cest,
-                  p.codigo_barras, s.codigo_pdv AS setor_codigo_pdv,
+                  -- 228: a impressora do produto é a do setor (`impressora_pdv`); o `codigo_pdv` só se o setor
+                  -- foi enviado como impressora.
+                  p.codigo_barras, coalesce(s.impressora_pdv, s.codigo_pdv) AS setor_codigo_pdv,
                   c.nome AS categoria_nome, c.integrado_pdv AS categoria_integrada,
                   -- 🔑 227 (15/12/2026): o grupo vai pela CATEGORIA DO PDV (224) e os impostos pelo PERFIL (226).
                   pdc.codigo AS pdv_grupo_codigo, pdc.nome AS pdv_grupo_nome, p.pdv_caixa,

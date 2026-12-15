@@ -3,7 +3,7 @@
 🔑 *"Quando habilitar para exportar para o pdv, todo este processo já está preparado para criar um produto sem
 precisar ajustar nada no pdv?"* — não estava. Aqui ficam as peças que faltavam, e o envio (`envio.py`) as usa:
 
-1. **Setor ↔ impressora** (`setores.codigo_pdv`): a impressora em que o produto do setor sai. Com sugestão tirada do
+1. **Setor ↔ impressora** (`setores.impressora_pdv`, 228 — NÃO o `codigo_pdv`, que é o envio do setor como impressora): a impressora em que o produto do setor sai. Com sugestão tirada do
    próprio PDV (a impressora mais usada pelos produtos daquele setor no espelho).
 2. **Padrões da casa** (`pdv_padroes`): os campos de comportamento no caixa que o Botané não tinha. Sugeridos pelo
    que a MAIORIA dos produtos usa hoje no PDV. O produto pode fazer diferente (`produtos.pdv_caixa`).
@@ -107,7 +107,7 @@ def setores_e_impressoras(cur, id_unidade: int) -> dict:
     for r in cur.fetchall():
         uso.setdefault(r["id_setor"], Counter())[r["impressora"]] = r["n"]
     cur.execute("""
-        SELECT s.id, s.nome, s.ativo, s.codigo_pdv,
+        SELECT s.id, s.nome, s.ativo, coalesce(s.impressora_pdv, s.codigo_pdv) AS codigo_pdv,
                (SELECT count(*) FROM produtos p WHERE p.id_setor = s.id AND p.ativo) AS produtos,
                (SELECT count(*) FROM produtos p WHERE p.id_setor = s.id AND p.ativo
                    AND (p.integrado_pdv OR p.codigo_pdv IS NOT NULL)) AS no_pdv
@@ -135,7 +135,8 @@ def definir_impressora(cur, id_setor: int, codigo: str | None) -> dict:
                     (str(codigo),))
         if not cur.fetchone():
             raise ValueError("Essa impressora não está no espelho do PDV. Puxe as Impressoras antes.")
-    cur.execute("UPDATE setores SET codigo_pdv = %s WHERE id = %s RETURNING id", (codigo or None, id_setor))
+    # ⚠️ 228: `impressora_pdv`, não `codigo_pdv` (único, e o envio do setor renomearia a impressora).
+    cur.execute("UPDATE setores SET impressora_pdv = %s WHERE id = %s RETURNING id", (codigo or None, id_setor))
     if not cur.fetchone():
         raise LookupError("Setor não encontrado.")
     return {"message": "Impressora do setor gravada." if codigo else "Setor sem impressora."}
@@ -149,7 +150,7 @@ def pronto(cur, id_produto: int, id_unidade: int) -> dict:
         SELECT p.id, p.nome, p.nome_curto, p.ativo, p.ncm, p.cest, p.um_estoque, p.codigo_pdv, p.integrado_pdv,
                p.id_pdv_categoria, pc.nome AS pdv_categoria, pc.ativo AS pdv_categoria_ativa,
                p.id_perfil_tributario, pt.nome AS perfil, pt.cfop, pt.csosn,
-               p.id_setor, s.nome AS setor, s.codigo_pdv AS impressora,
+               p.id_setor, s.nome AS setor, coalesce(s.impressora_pdv, s.codigo_pdv) AS impressora,
                (SELECT pp.preco_venda FROM produto_precos pp
                  WHERE pp.id_produto = p.id AND pp.vigente_ate IS NULL
                    AND (pp.id_unidade = %(u)s OR pp.id_unidade IS NULL)

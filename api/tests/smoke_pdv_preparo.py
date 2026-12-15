@@ -123,8 +123,15 @@ with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
         s0 = next(x for x in si["setores"] if x["id"] == ids)
         checar("sugestão pela impressora usada no PDV", s0["sugestao"] and s0["sugestao"]["codigo"] == "38552", s0)
         preparo.definir_impressora(cur, ids, "38552")
-        cur.execute("SELECT codigo_pdv FROM setores WHERE id = %s", (ids,))
-        checar("impressora gravada no setor", str(cur.fetchone()["codigo_pdv"]) == "38552")
+        cur.execute("SELECT codigo_pdv, impressora_pdv FROM setores WHERE id = %s", (ids,))
+        checar("impressora gravada no setor (impressora_pdv)", str(cur.fetchone()["impressora_pdv"]) == "38552")
+        cur.execute("SELECT id FROM setores WHERE id <> %s ORDER BY id LIMIT 1", (ids,))
+        outro = cur.fetchone()["id"]
+        preparo.definir_impressora(cur, outro, "38552")
+        checar("dois setores na mesma impressora", True)
+        pr2 = preparo.pronto(cur, idp, 1)
+        checar("pronto enxerga a impressora do setor",
+               next(i for i in pr2["itens"] if i["chave"] == "impressora")["ok"], pr2)
         try:
             preparo.definir_impressora(cur, ids, "999")
             checar("impressora desconhecida recusada", False)
