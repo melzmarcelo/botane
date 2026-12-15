@@ -13,6 +13,7 @@ import {
 } from "@/lib/pdv-espelho";
 import { useSessao } from "@/lib/sessao";
 import CategoriasPdv from "./categorias-pdv";
+import PerfisTributarios from "./perfis-tributarios";
 
 /**
  * O menu PDV (migração 225, 15/12/2026). 🔑 Pedido do dono: *"a ponte entre o botane e o pdv … todo o cadastro de
@@ -25,6 +26,7 @@ const ABAS = [
   { id: "categorias", nome: "Categorias" },
   { id: "produto", nome: "Cadastros do produto" },
   { id: "preco", nome: "Preço e impostos" },
+  { id: "perfis", nome: "Perfis tributários" },
   { id: "financeiro", nome: "Financeiro" },
   { id: "operacao", nome: "Operação" },
   { id: "modelos", nome: "Campos da API" },
@@ -145,6 +147,12 @@ export default function PdvPage() {
           <p className="mb-3 max-w-2xl text-[14px] text-suave">Os grupos do cardápio do PDV, diferentes das categorias
             daqui. Cada produto aponta para o seu no campo Categoria do PDV, ligado pelo código do PDV.</p>
           <CategoriasPdv />
+        </Cartao>
+      )}
+
+      {aba === "perfis" && (
+        <Cartao titulo="Perfis tributários">
+          <PerfisTributarios podeMontar={podePuxar} />
         </Cartao>
       )}
 

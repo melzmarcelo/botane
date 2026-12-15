@@ -1408,3 +1408,19 @@ centralizado … tentar manter tudo igual em ambos os sistemas"*.
   Também: sub-modelos `System.*` (ruído do ASP.NET) fora dos Campos da API.
 - Análise dos campos feita com a primeira puxada: [`docs/pdv-campos-analise.md`](../pdv-campos-analise.md).
 
+## Perfil tributário (migração 226, 15/12/2026, 1.3.142)
+
+🔑 Pedido do dono: *"cria o perfil tributário puxado do PDV"* (saiu da análise `docs/pdv-campos-analise.md`).
+- `perfis_tributarios` (cfop, csosn, cst, icms, pis_cofins, servico, reforma jsonb, `assinatura` única = a
+  combinação normalizada) e `produtos.id_perfil_tributario`.
+- `services/pdv/perfis_tributarios.montar`: lê o ESPELHO `tabelapreco` (as duas lojas; nada chamado no PDV), cada
+  combinação não vazia vira perfil, produto ligado pelo código do PDV (`vinculo.de_para`). Mesmo produto com
+  combinações diferentes nas lojas: vale a de menor `id_unidade` (matriz) e conta `conflitos`. Montar de novo não
+  duplica e MANTÉM o nome dado (renomear é `PUT /pdv/perfis-tributarios/{id}`). Montar sobrescreve o vínculo do
+  produto (o PDV manda). Nomes dos códigos vêm das tabelas fiscais do espelho (cfop, csosn, cst, icms, piscofins).
+- Fica fora do perfil o que é POR PRODUTO: NCM, CEST (`produtos.cest` já existia), origem, % IBPT.
+- Tela: menu PDV ▸ Perfis tributários (`pdv/perfis-tributarios.tsx`); no produto, campo Perfil tributário; planilha
+  de produtos (larga) com Categoria do PDV e Perfil tributário.
+- ⚠️ O envio ao PDV continua sem mandar imposto nenhum (`envio.py`). Quando for usar, o perfil é a fonte.
+- `smoke_perfis_tributarios` 12/12.
+

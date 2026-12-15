@@ -609,11 +609,15 @@ def _produtos(cur, _id_unidade: int, f: dict) -> Saida:
                   p.nome_catalogo, p.informacao_adicional,
                   array_to_string(p.restricoes, ', ') AS restricoes,
                   p.custo_referencia, p.custo_referencia_em, p.custo_referencia_origem,
-                  p.observacao, fz.fornecedores""" if largo else ""
+                  p.observacao, fz.fornecedores,
+                  pdc.nome AS pdv_categoria, ptr.nome AS perfil_tributario""" if largo else ""
     juncoes = """
              LEFT JOIN locais_estoque lp ON lp.id = p.id_local_padrao
              LEFT JOIN locais_estoque lv ON lv.id = p.id_local_venda
              LEFT JOIN setores sp ON sp.id = p.id_setor_producao
+             -- 224/226 (15/12/2026): os campos do produto que vêm do PDV.
+             LEFT JOIN pdv_categorias pdc ON pdc.id = p.id_pdv_categoria
+             LEFT JOIN perfis_tributarios ptr ON ptr.id = p.id_perfil_tributario
              -- Agregado UMA vez, não por linha.
              LEFT JOIN (SELECT pf.id_produto,
                                string_agg(f.nome, ' / ' ORDER BY pf.preferencial DESC,
@@ -674,6 +678,7 @@ def _produtos(cur, _id_unidade: int, f: dict) -> Saida:
         colunas = [
             ("codigo", "Código"), ("produto", "Produto"), ("nome_curto", "Nome curto"),
             ("tipo", "Tipo"), ("categoria", "Categoria"), ("setor", "Setor"),
+            ("pdv_categoria", "Categoria do PDV"), ("perfil_tributario", "Perfil tributário"),
             ("status", "Situação"), ("ativo", "Ativo"),
             ("um_estoque", "Un. estoque"), ("um_compra", "Un. compra"),
             ("fator_compra", "Fator de compra"),

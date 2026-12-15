@@ -32,6 +32,7 @@ from services import conferencia_pdv, segredos, venda_pagamentos
 from services.pdv import cardapio, envio, importador, mapeadores, vinculo
 from services.pdv import categorias as categorias_pdv
 from services.pdv import espelho
+from services.pdv import perfis_tributarios
 from services.pdv.cliente import ClientePdv, ErroPdv
 
 router = APIRouter(prefix="/pdv", tags=["PDV Legal"])
@@ -985,6 +986,39 @@ def espelho_puxar(recurso: str, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
                             depois={"recurso": recurso, "registros": r["registros"], "erro": r["erro"]},
                             id_unidade=id_unidade)
     return r
+
+
+
+# ------------------------------------------------------------ perfil tributário (226, 15/12/2026)
+# 🔑 Pedido do dono: "cria o perfil tributário puxado do PDV". Montado do ESPELHO da tabela de preço (nada é
+# chamado no PDV). Regra em `services/pdv/perfis_tributarios.py`.
+class PerfilNome(BaseModel):
+    nome: str = Field(min_length=2, max_length=120)
+
+
+@router.get("/perfis-tributarios")
+def listar_perfis(ctx: Contexto = Depends(requer_permissao("pdv.consultar", "integracao.pdv", "admin.integracoes",
+                                                          "cadastros.produtos"))) -> dict:
+    with get_cursor() as cur:
+        return {"itens": perfis_tributarios.listar(cur), "resumo": perfis_tributarios.resumo(cur)}
+
+
+@router.post("/perfis-tributarios/montar")
+def montar_perfis(ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    with get_cursor() as cur:
+        r = perfis_tributarios.montar(cur)
+        auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "perfis_tributarios",
+                            depois={k: v for k, v in r.items() if k != "message"})
+    return r
+
+
+@router.put("/perfis-tributarios/{id_perfil}")
+def renomear_perfil(id_perfil: int, body: PerfilNome, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    with get_cursor() as cur:
+        try:
+            return perfis_tributarios.renomear(cur, id_perfil, body.nome)
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post("/cardapio")

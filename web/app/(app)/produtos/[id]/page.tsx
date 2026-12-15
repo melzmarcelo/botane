@@ -21,6 +21,7 @@ import {
   TIPOS_PRODUTO,
   UnidadeMedida,
 } from "@/lib/cadastros";
+import { listarPerfisTributarios, type PerfilTributario } from "@/lib/pdv-espelho";
 import BotaoExportar from "@/components/exportar";
 import {
   Aviso,
@@ -67,6 +68,8 @@ type Form = {
   id_categoria: string;
   /** 224: o grupo do cardápio do PDV — não é a categoria daqui. */
   id_pdv_categoria: string;
+  /** 226: o perfil tributário puxado do PDV (CFOP, CSOSN, CST…). */
+  id_perfil_tributario: string;
   id_setor: string;
   producao_propria: boolean;
   modo_producao: string;
@@ -107,7 +110,7 @@ type Form = {
 };
 
 const VAZIO: Form = {
-  codigo: "", nome: "", nome_curto: "", tipo: "INSUMO", id_categoria: "", id_pdv_categoria: "", id_setor: "",
+  codigo: "", nome: "", nome_curto: "", tipo: "INSUMO", id_categoria: "", id_pdv_categoria: "", id_perfil_tributario: "", id_setor: "",
   producao_propria: false, modo_producao: "PARA_ESTOQUE", controla_estoque: true, um_estoque: "", um_compra: "",
   fator_compra: "1", id_local_padrao: "", id_local_venda: "", id_setor_producao: "", perecivel: false, validade_dias: "", controla_lote: false,
   integrado_pdv: false,
@@ -230,6 +233,7 @@ export default function FormularioProduto() {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   // 🔑 224 (15/12/2026): os grupos do cardápio do PDV (Tabelas de apoio ▸ Categorias do PDV).
   const [categoriasPdv, setCategoriasPdv] = useState<CategoriaPdv[]>([]);
+  const [perfisTrib, setPerfisTrib] = useState<PerfilTributario[]>([]);
   const [setores, setSetores] = useState<Setor[]>([]);
   // A explicação de cada tipo, editada em Tabelas de apoio ▸ Descrições (133).
   const [descTipos, setDescTipos] = useState<TipoDescricao[]>([]);
@@ -274,6 +278,7 @@ export default function FormularioProduto() {
     listarDescricoesDeTipo().then(setDescTipos).catch(() => setDescTipos([]));
     // ⚠️ Também por fora: sem a permissão (ou sem a 224) o campo some, e o cadastro segue.
     listarCategoriasPdv().then((r) => setCategoriasPdv(r.itens)).catch(() => setCategoriasPdv([]));
+    listarPerfisTributarios().then((r) => setPerfisTrib(r.itens)).catch(() => setPerfisTrib([]));
   }, []);
 
   // 🔑 Os códigos de fora que caem neste produto — o de-para que a fusão e o
@@ -527,6 +532,7 @@ export default function FormularioProduto() {
       tipo: f.tipo,
       id_categoria: num(f.id_categoria),
       id_pdv_categoria: num(f.id_pdv_categoria),
+      id_perfil_tributario: num(f.id_perfil_tributario),
       id_setor: num(f.id_setor),
       producao_propria: f.producao_propria,
       modo_producao: f.modo_producao,
@@ -1191,6 +1197,21 @@ export default function FormularioProduto() {
                 <option value="">—</option>
                 {categoriasPdv.filter((c) => c.ativo || String(c.id) === f.id_pdv_categoria).map((c) => (
                   <option key={c.id} value={c.id}>{c.nome}{c.ativo ? "" : " (inativa no PDV)"}</option>
+                ))}
+              </select>
+            </Campo>
+            <Campo rotulo="Perfil tributário" opcional
+                   dica="CFOP, CSOSN, CST, ICMS e PIS/COFINS deste item na nota — vem do PDV (menu PDV ▸ Perfis tributários).">
+              <select
+                id="produto-perfil-tributario"
+                className="campo"
+                disabled={!podeEditar}
+                value={f.id_perfil_tributario}
+                onChange={(e) => set("id_perfil_tributario", e.target.value)}
+              >
+                <option value="">—</option>
+                {perfisTrib.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nome}</option>
                 ))}
               </select>
             </Campo>

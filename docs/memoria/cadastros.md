@@ -1599,4 +1599,5 @@ campo"* — pensando num envio futuro de cadastro ao PDV.
   (b) o envio ao PDV (`services/pdv/envio.py`) continua mandando a CATEGORIA DAQUI como grupo; quando o envio for
   usado, trocar para `id_pdv_categoria`. Assume uma conta só do PDV para as lojas (grupo é da conta, não da filial).
 - `smoke_categorias_pdv` 14/14 (simulado, transação desfeita).
+- 🔑 **Perfil tributário** no produto (226, 15/12/2026): `produtos.id_perfil_tributario`, montado do PDV. Regra em `vendas.md` ("Perfil tributário").
 

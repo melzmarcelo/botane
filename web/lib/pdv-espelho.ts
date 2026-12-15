@@ -56,3 +56,20 @@ export const lerModelosPdv = (inicio: number) =>
 
 export const quandoPdv = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+
+/** 🔑 226 (15/12/2026): o perfil tributário — uma combinação de impostos da tabela de preço do PDV. */
+export type PerfilTributario = {
+  id: number; nome: string; cfop: string | null; csosn: string | null; cst: string | null; icms: string | null;
+  pis_cofins: string | null; servico: string | null; reforma: Record<string, unknown> | null; ativo: boolean;
+  puxado_em: string | null; produtos: number; produtos_ativos: number; descricoes: Record<string, string | null>;
+};
+export type ResumoPerfis = {
+  perfis: number; puxado_em: string | null; com_perfil: number; sem_perfil: number; tabela_puxada_em: string | null;
+};
+export const listarPerfisTributarios = () =>
+  api.get<{ itens: PerfilTributario[]; resumo: ResumoPerfis }>("/pdv/perfis-tributarios");
+export const montarPerfisTributarios = () =>
+  api.post<{ message: string; perfis: number; novos: number; vinculados: number; mudaram: number; conflitos: number }>(
+    "/pdv/perfis-tributarios/montar");
+export const renomearPerfilTributario = (id: number, nome: string) =>
+  api.put<{ message: string }>(`/pdv/perfis-tributarios/${id}`, { nome });

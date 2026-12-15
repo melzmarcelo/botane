@@ -54,6 +54,8 @@ class ProdutoBase(BaseModel):
     id_categoria: int | None = None
     # 🔑 224 (15/12/2026): o grupo do cardápio do PDV — não é a categoria daqui. Ver `services/pdv/categorias.py`.
     id_pdv_categoria: int | None = None
+    # 🔑 226 (15/12/2026): o perfil tributário (CFOP, CSOSN, CST…) puxado do PDV.
+    id_perfil_tributario: int | None = None
     id_setor: int | None = None
     producao_propria: bool = False
     controla_estoque: bool = True
@@ -381,6 +383,8 @@ class ProdutoResponse(BaseModel):
     categoria: str | None = None
     id_pdv_categoria: int | None = None
     pdv_categoria: str | None = None
+    id_perfil_tributario: int | None = None
+    perfil_tributario: str | None = None
     id_setor: int | None = None
     setor: str | None = None
     producao_propria: bool

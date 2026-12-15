@@ -125,7 +125,7 @@ as decisões estão na memória de Estoque.
 
 - **Rotas:** `vendas.py`, `consumo.py` (Meu consumo), `receber.py`, `pdv.py`, `caixa.py` (conferência do caixa e taxas por forma, suíte `smoke_caixa.py`)
 - **Serviços:** `consumo_pessoa.py`, `receber.py`, `painel_vendas.py`, `vendas_motivos.py`, `venda_pagamentos.py` (as finalizadoras do PDV, suíte `smoke_venda_pagamentos.py`), `services/pdv/`
-- **Telas:** `vendas/`, `vendas/painel/`, `vendas/motivos/` (roteiro `verificar-motivos.mjs`), `vendas/[id]/`, `vendas/caixa/`, `vendas/lancar/`, `vendas/por-pessoa/`, `vendas/sem-vinculo/`, `receber/`, `receber/lotes/[id]/`, `meu-consumo/` (`consumo/` só redireciona), `pdv/` (menu PDV: espelho só leitura dos cadastros do PDV, `services/pdv/espelho.py`, suíte `smoke_pdv_espelho.py`)
+- **Telas:** `vendas/`, `vendas/painel/`, `vendas/motivos/` (roteiro `verificar-motivos.mjs`), `vendas/[id]/`, `vendas/caixa/`, `vendas/lancar/`, `vendas/por-pessoa/`, `vendas/sem-vinculo/`, `receber/`, `receber/lotes/[id]/`, `meu-consumo/` (`consumo/` só redireciona), `pdv/` (menu PDV: espelho só leitura dos cadastros do PDV, `services/pdv/espelho.py`, suíte `smoke_pdv_espelho.py`; perfis tributários, `services/pdv/perfis_tributarios.py`, suíte `smoke_perfis_tributarios.py`)
 - **Permissões:** `cmv.painel`, `cmv.relatorios`, `cmv.fechamento`, `consumo.periodos`, `vendas.caixa`, `pdv.consultar`
 
 🔑 **Contas a receber (22/10/2026, migração 129) substituiu o período de consumo.**
