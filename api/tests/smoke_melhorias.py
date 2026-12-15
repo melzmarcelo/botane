@@ -8,6 +8,8 @@ apaga só eles (e os arquivos deles) no fim.
 - Comentário pelo conector fica marcado; foto volta ao Claude como bloco de imagem (`routers/mcp.py`).
 - Quem só abre não muda situação, a não ser cancelar o próprio pedido ABERTO e confirmar o que está NO_AR.
 - Quem abriu responde enquanto o pedido está AGUARDANDO → volta para EM_ANALISE sozinho.
+- Pedido novo entra na fila de e-mail do aviso "melhoria_nova" (a configuração de Notificações da loja é guardada e
+  devolvida no fim), com o título no texto e a descrição no corpo.
 """
 
 import base64
@@ -71,6 +73,18 @@ def foto() -> bytes:
     return b.getvalue()
 
 
+with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    cur.execute("SELECT id FROM unidades WHERE ativo ORDER BY matriz DESC, id LIMIT 1")
+    LOJA = cur.fetchone()["id"]
+    cur.execute("SELECT tipos, emails, destinos_email FROM loja_notificacoes WHERE id_unidade = %s", (LOJA,))
+    notif_antes = cur.fetchone()
+    notif_antes = dict(notif_antes) if notif_antes else None
+    cur.execute("""INSERT INTO loja_notificacoes (id_unidade, tipos, emails) VALUES (%s, %s, %s)
+                   ON CONFLICT (id_unidade) DO UPDATE SET tipos = EXCLUDED.tipos, emails = EXCLUDED.emails,
+                          destinos_email = '{}'::jsonb""",
+                (LOJA, ["melhoria_nova"], ["teste-melhorias@exemplo.com.br"]))
+    conn.commit()
+
 c = TestClient(app)
 criados: list[int] = []
 try:
@@ -85,6 +99,14 @@ try:
     checar("abre o pedido", r.status_code == 201, r.text)
     mid = r.json()["id"]
     criados.append(mid)
+
+    with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute("SELECT assunto, texto FROM notificacao_emails WHERE chave LIKE %s", (f"melhoria_nova:melhoria{mid}:%",))
+        avisos = cur.fetchall()
+    checar("pedido novo avisa por e-mail", len(avisos) == 1, avisos)
+    checar("o aviso traz número, título e a descrição", avisos and f"nº {mid}" in avisos[0]["texto"]
+           and "SMOKE botão não salva" in avisos[0]["texto"] and "nada aconteceu" in avisos[0]["texto"],
+           avisos and avisos[0]["texto"])
 
     r = c.get("/melhorias", params={"busca": str(mid)})
     itens = r.json()["itens"]
@@ -150,6 +172,15 @@ try:
     checar("tipo inválido: 422", r.status_code == 422, r.status_code)
 finally:
     app.dependency_overrides.clear()
+    with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute("DELETE FROM notificacao_emails WHERE para = 'teste-melhorias@exemplo.com.br'")
+        if notif_antes:
+            cur.execute("UPDATE loja_notificacoes SET tipos = %s, emails = %s, destinos_email = %s WHERE id_unidade = %s",
+                        (notif_antes["tipos"], notif_antes["emails"], json.dumps(notif_antes["destinos_email"] or {}),
+                         LOJA))
+        else:
+            cur.execute("DELETE FROM loja_notificacoes WHERE id_unidade = %s", (LOJA,))
+        conn.commit()
     if criados:
         with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute("SELECT arquivo FROM melhoria_anexos WHERE id_melhoria = ANY(%s)", (criados,))

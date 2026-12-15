@@ -1351,6 +1351,10 @@ claude já pode analisar diretamente de la"*. Administração ▸ **Melhorias** 
   `_imagem_mcp` e `routers/mcp._conteudo` o converte; o corte de 60 mil caracteres não vale para ela),
   `abrir_melhoria`, `comentar_melhoria`, `mudar_situacao_da_melhoria`, `anexar_na_melhoria`. O assistente do
   WhatsApp NÃO tem essas ferramentas (lista `_PERMITIDAS`).
-- `smoke_melhorias` 20/20 (TestClient com contexto trocado). Sem notificação de pedido novo ainda — próximo passo
-  natural (aviso por e-mail/WhatsApp a quem gere).
+- `smoke_melhorias` 22/22 (TestClient com contexto trocado).
+- 🔑 **1.3.137 (15/12/2026, pedido do dono): aviso "Pedido de melhoria aberto"** (`melhoria_nova` em
+  `notificacoes_loja.NA_HORA`), por e-mail (corpo com tela, prioridade e a descrição) e WhatsApp (modelo
+  `botane_loja_melhoria_nova`, Utilidade — ⚠️ **ainda NÃO submetido à Meta**: por e-mail funciona já; telefone só depois
+  de aprovado). Destinatários: os da loja de onde se abriu; se lá o aviso não está marcado/sem ninguém, os da MATRIZ
+  (`melhorias._avisar`) — configurar na matriz basta para receber de todas.
 

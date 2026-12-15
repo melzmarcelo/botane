@@ -102,7 +102,35 @@ def criar(cur, id_usuario: int, id_unidade: int | None, dados: dict) -> dict:
                 (dados["tipo"], dados["titulo"].strip(), dados["descricao"].strip(), dados.get("tela") or None,
                  dados.get("tela_nome") or None, dados.get("prioridade") or "NORMAL", id_unidade, id_usuario))
     novo = cur.fetchone()["id"]
+    _avisar(cur, novo, id_usuario, id_unidade, dados)
     return {"id": novo, "message": f"Pedido nº {novo} aberto."}
+
+
+_NOME_TIPO = {"ERRO": "erro", "AJUSTE": "ajuste", "MELHORIA": "melhoria", "PROCESSO": "processo novo"}
+
+
+def _avisar(cur, id_melhoria: int, id_usuario: int, id_unidade: int | None, dados: dict) -> None:
+    """🔑 (15/12/2026, pedido do dono) Aviso "Pedido de melhoria aberto" por e-mail e WhatsApp (Notificações).
+
+    A lista de melhorias é da EMPRESA, mas os destinatários dos avisos são por LOJA: vai pelos da loja de onde se abriu;
+    se lá o aviso não está marcado (ou não tem ninguém), vai pelos da MATRIZ — quem configura só na matriz recebe de
+    todas as lojas. ⚠️ `avisar` nunca levanta: o pedido nasce mesmo se o aviso falhar."""
+    from services import notificacoes_loja as nl
+    cur.execute("SELECT nome FROM usuarios WHERE id = %s", (id_usuario,))
+    u = cur.fetchone()
+    quem = (u and u["nome"]) or "alguém"
+    tela = dados.get("tela_nome") or ("processo novo" if dados["tipo"] == "PROCESSO" else "sem tela")
+    detalhe = (f"Tela: {tela}\nPrioridade: {(dados.get('prioridade') or 'NORMAL').lower()}\n\n"
+               f"{dados['descricao'].strip()}\n\nPara ver as fotos e responder: Administração ▸ Melhorias ▸ nº "
+               f"{id_melhoria}.")
+    cur.execute("SELECT id FROM unidades WHERE ativo ORDER BY matriz DESC, id LIMIT 1")
+    matriz = cur.fetchone()
+    lojas = [x for x in dict.fromkeys([id_unidade, matriz and matriz["id"]]) if x]
+    for loja in lojas:
+        variaveis = [id_melhoria, _NOME_TIPO[dados["tipo"]], nl.loja(cur, id_unidade or loja), quem,
+                     dados["titulo"].strip()]
+        if nl.avisar(cur, loja, "melhoria_nova", variaveis, f"melhoria{id_melhoria}", detalhe=detalhe):
+            return
 
 
 def comentar(cur, id_melhoria: int, id_usuario: int, texto: str, pelo_conector: bool) -> dict:

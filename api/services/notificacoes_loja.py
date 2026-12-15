@@ -45,6 +45,8 @@ NA_HORA = {
     # 🔑 219 (14/12/2026, etapa 4 dos pedidos): a ordem de serviço nova e o pedido pronto.
     "os_nova": "Ordem de serviço nova (pedido para produzir)",
     "pedido_pronto": "Pedido pronto (OS concluída)",
+    # 🔑 223 (15/12/2026, pedido do dono): "faz o aviso de pedido novo por e-mail e WhatsApp" — Administração ▸ Melhorias.
+    "melhoria_nova": "Pedido de melhoria aberto (Administração ▸ Melhorias)",
 }
 # Os da central de alertas (a chave é a de `alertas.levantar`).
 DA_CENTRAL = {
@@ -157,6 +159,10 @@ MODELOS: dict[str, dict] = {
     "pedido_pronto": {"modelo": "botane_loja_pedido_pronto", "variaveis": ["numero", "loja", "cliente", "quando"],
                       "texto": "O pedido nº {{1}} da loja {{2}} está pronto: cliente {{3}}, {{4}}. Confira no painel "
                                "de pedidos do sistema."},
+    # 🔑 223: ⚠️ precisa ser submetido e aprovado na Meta (Utilidade) antes de marcar com telefone; por e-mail funciona já.
+    "melhoria_nova": {"modelo": "botane_loja_melhoria_nova", "variaveis": ["numero", "tipo", "loja", "quem", "titulo"],
+                      "texto": "Novo pedido de melhoria nº {{1}} ({{2}}) aberto na loja {{3}} por {{4}}: {{5}}. Veja e "
+                               "responda em Administração, Melhorias, no sistema."},
     "pedidos.os_atrasada": {"modelo": "botane_loja_os_atrasada",
                             "texto": _ALERTA + "ordem(ns) de serviço com entrega até amanhã ainda não começaram. "
                                                "Confira a produção no sistema."},
