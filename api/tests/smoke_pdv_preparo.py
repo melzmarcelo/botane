@@ -1,0 +1,159 @@
+"""Preparo do envio ao PDV (migração 227, 15/12/2026, pedido do dono).
+
+    python tests/smoke_pdv_preparo.py
+
+Sem a 9200 e sem o PDV (um cliente FALSO grava as chamadas); transação DESFEITA no fim.
+- Padrões da casa: sugestão pela maioria do espelho; gravar e ler.
+- Corpo do produto: grupo pela Categoria do PDV (codGrupo); padrões só ao CRIAR; exceção do produto sempre.
+- Preço de produto NOVO: cria a linha da tabela de preço com os impostos do perfil; com linha, só troca o valor.
+- Trava do CRIAR e "pronto para o PDV?": diz o que falta.
+- Setor ↔ impressora: sugestão pelo uso no PDV; impressora desconhecida recusada.
+- Rotas: padrões, setores, pronto, caixa do produto (404/403).
+"""
+import sys
+
+sys.path.insert(0, ".")
+
+from fastapi.testclient import TestClient  # noqa: E402
+from psycopg2.extras import Json, RealDictCursor  # noqa: E402
+
+from database import get_conn, init_pool  # noqa: E402
+from main import app  # noqa: E402
+from seguranca import Contexto, contexto_atual  # noqa: E402
+from services.pdv import envio, preparo  # noqa: E402
+
+init_pool()
+ok = 0
+falhas: list[str] = []
+
+
+def checar(nome, condicao, detalhe=""):
+    global ok
+    if condicao:
+        ok += 1
+        print(f"  ok   {nome}")
+    else:
+        falhas.append(nome)
+        print(f"  FALHA {nome} {detalhe}")
+
+
+class Falso:
+    modo = "real"
+
+    def __init__(self, tabela):
+        self.tabela, self.chamadas = tabela, []
+
+    def get(self, caminho, *a, **k):
+        return self.tabela if caminho.startswith("/tabelapreco") else []
+
+    def enviar(self, metodo, caminho, corpo):
+        self.chamadas.append((metodo, caminho, corpo))
+        return {"id": 1, "erro": False}
+
+
+print("1. padrões e corpo")
+with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    try:
+        cur.execute("DELETE FROM pdv_espelho WHERE recurso IN ('produtos', 'impressoras', 'unidades')")
+        for i, (st, desc, imp) in enumerate([(True, True, "38552"), (True, True, "38552"), (True, False, "38550"),
+                                             (False, False, "0")]):
+            cur.execute("INSERT INTO pdv_espelho (recurso, codigo, dados) VALUES ('produtos', %s, %s)",
+                        (f"88800{i}", Json({"status": st, "permiteDesconto": desc, "origem": "N",
+                                            "codigoImpressora": imp})))
+        cur.execute("INSERT INTO pdv_espelho (recurso, codigo, nome, dados) VALUES "
+                    "('impressoras', '38552', 'BAR', '{}'), ('impressoras', '38550', 'COZINHA', '{}'), "
+                    "('unidades', 'UN', 'UN', '{}')")
+        sug = preparo.sugestao_de_padroes(cur)
+        checar("sugestão pela maioria dos ativos", sug["permiteDesconto"]["valor"] is True
+               and sug["permiteDesconto"]["de"] == 2 and sug["permiteDesconto"]["total"] == 3, sug)
+        preparo.gravar_padroes(cur, {"permiteDesconto": True, "origem": "N", "inventado": 1}, 1)
+        checar("padrões gravados (sem chave estranha)", preparo.padroes(cur)["valores"] == {"permiteDesconto": True,
+                                                                                            "origem": "N"})
+        linha = {"id": 9, "nome": "BOLO X", "nome_curto": "BOLO", "ativo": True, "pdv_grupo_codigo": "328940",
+                 "id_categoria": 5, "um_estoque": "UN", "ncm": "19059090", "setor_codigo_pdv": "38550",
+                 "pdv_padroes": {"permiteDesconto": True, "origem": "N"}, "pdv_caixa": {"chamaQuantidade": True}}
+        novo = envio.corpo_do_produto(linha)
+        checar("grupo pela Categoria do PDV", novo.get("codGrupo") == 328940 and "codGrupoExterno" not in novo, novo)
+        checar("criar leva padrões + exceção", novo.get("permiteDesconto") is True and novo.get("origem") == "N"
+               and novo.get("chamaQuantidade") is True and novo.get("descrTabletQrCodeMesa") == "BOLO", novo)
+        upd = envio.corpo_do_produto(linha, remoto={"codigo": 77})
+        checar("atualizar NÃO leva padrões, só a exceção", "permiteDesconto" not in upd
+               and upd.get("chamaQuantidade") is True, upd)
+        checar("difere compara codGrupo", envio._difere(envio.PRODUTO, upd, {**upd, "codGrupo": 1}, 328940)
+               and not envio._difere(envio.PRODUTO, upd, {**upd, "codGrupo": 328940}, 328940))
+
+        print("2. preço e perfil")
+        perfil = envio.perfil_da_linha({"perfil_cfop": "5102", "perfil_csosn": "102", "perfil_cst": "00",
+                                        "perfil_icms": "5", "perfil_pis_cofins": "99", "perfil_servico": "",
+                                        "perfil_reforma": {"pCbs": 0.9}})
+        checar("perfil vira campos da tabela de preço", perfil == {"codCFOP": "5102", "codCSOSN": "102",
+               "codCST": "00", "codICMS_ISS": "5", "codPisCofins": "99", "reformaTributaria": {"pCbs": 0.9}}, perfil)
+        f = Falso([])
+        envio.enviar_preco(f, 30638, "123", 12.5, perfil)
+        checar("produto novo: cria a linha com os impostos", f.chamadas and f.chamadas[0][:2] == ("POST",
+               "/tabelapreco/save") and f.chamadas[0][2]["codCFOP"] == "5102" and f.chamadas[0][2]["valor"] == 12.5,
+               f.chamadas)
+        f2 = Falso([{"codProduto": 123, "valor": 10, "codCFOP": "5405"}])
+        envio.enviar_preco(f2, 30638, "123", 12.5, perfil)
+        checar("com linha: só troca o valor (impostos de lá ficam)", f2.chamadas[0][1] == "/tabelapreco/update"
+               and f2.chamadas[0][2]["codCFOP"] == "5405" and f2.chamadas[0][2]["valor"] == 12.5, f2.chamadas)
+        try:
+            envio.enviar_preco(Falso([]), 30638, "123", 12.5, None)
+            checar("sem perfil e sem linha: recusa", False)
+        except envio.ErroPdv:
+            checar("sem perfil e sem linha: recusa", True)
+
+        print("3. trava e pronto")
+        checar("trava diz o que falta", "Perfil tributário" in (preparo.impedimento_para_criar(linha) or "")
+               and "NCM" not in preparo.impedimento_para_criar(linha))
+        completo = {**linha, "perfil_cfop": "5102", "perfil_csosn": "102"}
+        checar("completo não trava", preparo.impedimento_para_criar(completo) is None)
+        cur.execute("SELECT id FROM produtos WHERE ativo ORDER BY id LIMIT 1")
+        idp = cur.fetchone()["id"]
+        cur.execute("UPDATE produtos SET id_pdv_categoria = NULL, id_perfil_tributario = NULL WHERE id = %s", (idp,))
+        pr = preparo.pronto(cur, idp, 1)
+        faltando = {i["chave"] for i in pr["itens"] if not i["ok"]}
+        checar("pronto aponta categoria e perfil", not pr["pronto"] and {"categoria", "perfil"} <= faltando, pr)
+
+        print("4. setor ↔ impressora")
+        cur.execute("SELECT id FROM setores ORDER BY id LIMIT 1")
+        ids = cur.fetchone()["id"]
+        cur.execute("UPDATE produtos SET codigo_pdv = '888000', id_setor = %s WHERE id = %s", (ids, idp))
+        si = preparo.setores_e_impressoras(cur, 1)
+        s0 = next(x for x in si["setores"] if x["id"] == ids)
+        checar("sugestão pela impressora usada no PDV", s0["sugestao"] and s0["sugestao"]["codigo"] == "38552", s0)
+        preparo.definir_impressora(cur, ids, "38552")
+        cur.execute("SELECT codigo_pdv FROM setores WHERE id = %s", (ids,))
+        checar("impressora gravada no setor", str(cur.fetchone()["codigo_pdv"]) == "38552")
+        try:
+            preparo.definir_impressora(cur, ids, "999")
+            checar("impressora desconhecida recusada", False)
+        except ValueError:
+            checar("impressora desconhecida recusada", True)
+    finally:
+        conn.rollback()
+
+print("5. rotas")
+cli = TestClient(app)
+app.dependency_overrides[contexto_atual] = lambda: Contexto(
+    id_usuario=1, email="t@t", nome="T", permissoes={"integracao.pdv", "cadastros.produtos"}, unidades=[1],
+    todas_unidades=True, unidade_pedida=1)
+try:
+    r = cli.get("/pdv/padroes")
+    checar("padrões pela rota", r.status_code == 200 and len(r.json()["campos"]) == len(preparo.CAMPOS_CAIXA))
+    checar("setores pela rota", cli.get("/pdv/setores-impressoras").status_code == 200)
+    checar("setor inexistente (404)", cli.put("/pdv/setores/999999/impressora", json={"codigo": None}).status_code
+           == 404)
+    checar("pronto inexistente (404)", cli.get("/pdv/pronto/999999999").status_code == 404)
+    checar("caixa de produto inexistente (404)",
+           cli.put("/pdv/produtos/999999999/caixa", json={"valores": {"permiteDesconto": False}}).status_code == 404)
+    app.dependency_overrides[contexto_atual] = lambda: Contexto(
+        id_usuario=1, email="t@t", nome="T", permissoes={"pdv.consultar"}, unidades=[1], todas_unidades=True,
+        unidade_pedida=1)
+    checar("consultar não grava padrões (403)",
+           cli.put("/pdv/padroes", json={"valores": {"origem": "N"}}).status_code == 403)
+finally:
+    app.dependency_overrides.clear()
+
+print(f"\n{ok}/{ok + len(falhas)}")
+sys.exit(1 if falhas else 0)

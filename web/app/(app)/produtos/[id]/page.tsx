@@ -48,6 +48,7 @@ import MovimentacaoDoProduto from "./movimentacao";
 import ValidadesDoProduto from "./validades";
 import Vincular from "./vincular";
 import ResumoDoProduto from "./resumo";
+import ProntoParaOPdv from "./pronto-pdv";
 import Voltar from "@/components/voltar";
 
 type VinculoFornecedor = {
@@ -1742,6 +1743,9 @@ export default function FormularioProduto() {
           onChange={(e) => set("observacao", e.target.value)}
         />
       </Cartao>
+      {!novo && vaiAoPdv && (pode("cadastros.produtos") || pode("pdv.consultar") || pode("integracao.pdv")) && (
+        <ProntoParaOPdv idProduto={Number(id)} podeEditar={podeEditar} recarga={recarga} />
+      )}
       </div>
       {!novo && (
         <div className="order-first xl:order-none xl:sticky xl:top-20">

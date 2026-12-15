@@ -1424,3 +1424,24 @@ centralizado … tentar manter tudo igual em ambos os sistemas"*.
 - ⚠️ O envio ao PDV continua sem mandar imposto nenhum (`envio.py`). Quando for usar, o perfil é a fonte.
 - `smoke_perfis_tributarios` 12/12.
 
+
+## Preparo do envio ao PDV — criar produto sem ajuste lá (migração 227, 15/12/2026)
+Pergunta do dono: *"quando habilitar para exportar para o pdv, todo este processo já está preparado para criar um
+produto sem precisar ajustar nada no pdv?"* — não estava. Passos 1 a 4 feitos (o 5, gravação real de teste, espera
+autorização).
+- **Grupo pela Categoria do PDV** (224): `corpo_do_produto` manda `codGrupo` = código do grupo lá, sem depender da
+  categoria daqui ter sido adotada. Sem Categoria do PDV, cai no caminho antigo (`codGrupoExterno`).
+- **Impostos pelo perfil** (226): produto NOVO sem linha na tabela de preço → `enviar_preco` faz `POST
+  /tabelapreco/save` com o preço + os campos do perfil (`perfil_da_linha`). ⚠️ Com linha existente continua só trocando
+  o `valor` (os impostos de lá ficam). ⚠️ Rota/corpo do `save` NÃO testados contra a conta real — é o passo 5.
+- **Padrões da casa** (`pdv_padroes`, linha única): permiteDesconto, incideAcrescimo, chamaQuantidade, pedePrecoVenda,
+  chamaModificadores, autoAtendimento, baixaEstoque, tipoBaixaEstoque, localEstoque, origem. Sugestão = valor da maioria
+  dos produtos ATIVOS no espelho. ⚠️ Só vão no CRIAR — num update apagariam o ajuste feito à mão lá. A exceção do
+  produto (`produtos.pdv_caixa`, só os 6 do dia a dia) vai sempre. No CRIAR vai também `descrTabletQrCodeMesa`.
+- **Setor ↔ impressora**: `setores.codigo_pdv` editável no menu PDV ▸ Preparo do envio, com sugestão pela impressora
+  mais usada pelos produtos daquele setor que já estão no PDV.
+- **Pronto para o PDV?** (`preparo.pronto`, card no produto quando ele vai ao PDV): Categoria do PDV, perfil completo
+  (CFOP+CSOSN), NCM com 8 dígitos, impressora pelo setor, preço na loja, unidade aceita pelo PDV. A MESMA regra
+  (`impedimento_para_criar`) trava o CRIAR na fila — sem isso o item nasceria lá pedindo ajuste.
+- Rotas: `GET/PUT /pdv/padroes`, `GET /pdv/setores-impressoras`, `PUT /pdv/setores/{id}/impressora`,
+  `GET /pdv/pronto/{id}`, `PUT /pdv/produtos/{id}/caixa`. `smoke_pdv_preparo` 22/22 (sem rede, transação desfeita).

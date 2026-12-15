@@ -33,6 +33,7 @@ from services.pdv import cardapio, envio, importador, mapeadores, vinculo
 from services.pdv import categorias as categorias_pdv
 from services.pdv import espelho
 from services.pdv import perfis_tributarios
+from services.pdv import preparo
 from services.pdv.cliente import ClientePdv, ErroPdv
 
 router = APIRouter(prefix="/pdv", tags=["PDV Legal"])
@@ -1019,6 +1020,86 @@ def renomear_perfil(id_perfil: int, body: PerfilNome, ctx: Contexto = Depends(_P
             return perfis_tributarios.renomear(cur, id_perfil, body.nome)
         except LookupError as e:
             raise HTTPException(status_code=404, detail=str(e))
+
+
+
+# ------------------------------------------------------------ preparo do envio (227, 15/12/2026)
+# 🔑 Pedido do dono: deixar o envio pronto para CRIAR produto no PDV sem ajuste lá. `services/pdv/preparo.py`.
+class PadroesPdv(BaseModel):
+    valores: dict[str, bool | int | str | None]
+
+
+class ImpressoraDoSetor(BaseModel):
+    codigo: str | None = Field(default=None, max_length=20)
+
+
+class CaixaDoProduto(BaseModel):
+    # Só os campos que o produto pode mudar; nulo = segue o padrão da casa.
+    valores: dict[str, bool | None]
+
+
+@router.get("/padroes")
+def ver_padroes(ctx: Contexto = Depends(_VER_PDV)) -> dict:
+    with get_cursor() as cur:
+        return {**preparo.padroes(cur), "sugestao": preparo.sugestao_de_padroes(cur),
+                "campos": [{"chave": k, "rotulo": r, "tipo": t, "explica": e, "do_produto": k in preparo.DO_PRODUTO}
+                           for k, (r, t, e) in preparo.CAMPOS_CAIXA.items()]}
+
+
+@router.put("/padroes")
+def gravar_padroes(body: PadroesPdv, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    with get_cursor() as cur:
+        r = preparo.gravar_padroes(cur, body.valores, ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "padroes_pdv", depois=r["valores"])
+    return r
+
+
+@router.get("/setores-impressoras")
+def setores_impressoras(ctx: Contexto = Depends(_VER_PDV)) -> dict:
+    with get_cursor() as cur:
+        return preparo.setores_e_impressoras(cur, unidade_atual(cur, ctx))
+
+
+@router.put("/setores/{id_setor}/impressora")
+def impressora_do_setor(id_setor: int, body: ImpressoraDoSetor, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    with get_cursor() as cur:
+        try:
+            r = preparo.definir_impressora(cur, id_setor, (body.codigo or "").strip() or None)
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        auditoria.registrar(cur, ctx.id_usuario, "setor", id_setor, "impressora_pdv", depois={"codigo": body.codigo})
+    return r
+
+
+@router.get("/pronto/{id_produto}")
+def pronto_para_o_pdv(id_produto: int, ctx: Contexto = Depends(requer_permissao(
+        "cadastros.produtos", "pdv.consultar", "integracao.pdv"))) -> dict:
+    with get_cursor() as cur:
+        try:
+            r = preparo.pronto(cur, id_produto, unidade_atual(cur, ctx))
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        cur.execute("SELECT pdv_caixa FROM produtos WHERE id = %s", (id_produto,))
+        r["caixa"] = (cur.fetchone() or {}).get("pdv_caixa") or {}
+        r["padroes"] = preparo.padroes(cur)["valores"]
+        r["campos_caixa"] = [{"chave": k, "rotulo": preparo.CAMPOS_CAIXA[k][0], "explica": preparo.CAMPOS_CAIXA[k][2]}
+                             for k in preparo.DO_PRODUTO]
+    return r
+
+
+@router.put("/produtos/{id_produto}/caixa")
+def caixa_do_produto(id_produto: int, body: CaixaDoProduto,
+                     ctx: Contexto = Depends(requer_permissao("cadastros.produtos"))) -> dict:
+    valores = {k: v for k, v in body.valores.items() if k in preparo.DO_PRODUTO and v is not None}
+    with get_cursor() as cur:
+        cur.execute("UPDATE produtos SET pdv_caixa = %s WHERE id = %s RETURNING id",
+                    (Json(valores) if valores else None, id_produto))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="Produto não encontrado.")
+        auditoria.registrar(cur, ctx.id_usuario, "produto", id_produto, "caixa_pdv", depois=valores)
+    return {"valores": valores, "message": "Comportamento no caixa gravado."}
 
 
 @router.post("/cardapio")

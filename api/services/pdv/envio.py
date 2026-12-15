@@ -35,6 +35,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from services.pdv import preparo
 from services.pdv.cliente import ClientePdv, ErroPdv
 
 CATEGORIA = "CATEGORIA"
@@ -149,7 +150,11 @@ def corpo_do_produto(linha: dict, remoto: dict | None = None,
         "descricaoDetalhada": (linha["nome"] or "").strip(),
         "status": bool(linha["ativo"]),
     }
-    if linha.get("id_categoria"):
+    if linha.get("pdv_grupo_codigo"):
+        # 🔑 227 (15/12/2026): **a Categoria do PDV manda.** Ela É o grupo de lá (o código dele), então vai direto em
+        # `codGrupo` — sem depender da categoria daqui ter sido adotada. A categoria do Botané fica para o CMV.
+        corpo["codGrupo"] = int(linha["pdv_grupo_codigo"])
+    elif linha.get("id_categoria"):
         # 🔑 **Quando a categoria já foi adotada, vai o código DELES.** O
         # `codGrupoExterno` obriga o PDV a resolver o nosso id, e ele só resolve
         # o que já foi adotado — mandar o número real é mais firme e não depende
@@ -164,6 +169,12 @@ def corpo_do_produto(linha: dict, remoto: dict | None = None,
                          ("cest", "codigoCest"), ("codigo_barras", "codigoEAN")):
         if linha.get(nosso):
             corpo[deles] = str(linha[nosso])
+    # 🔑 227: os campos de comportamento no caixa. Padrão da casa SÓ ao criar (num update apagaria o ajuste feito
+    # lá); a exceção escolhida no produto vai sempre.
+    criar = not remoto and not adotar
+    corpo.update(preparo.campos_do_caixa(linha.get("pdv_padroes") or {}, linha.get("pdv_caixa"), criar))
+    if criar:
+        corpo["descrTabletQrCodeMesa"] = corpo["descricaoCupom"]
     return corpo
 
 
@@ -233,6 +244,11 @@ def _registros(cur, id_unidade: int) -> list[dict]:
                   p.id_categoria, p.id_setor, p.um_estoque, p.ncm, p.cest,
                   p.codigo_barras, s.codigo_pdv AS setor_codigo_pdv,
                   c.nome AS categoria_nome, c.integrado_pdv AS categoria_integrada,
+                  -- 🔑 227 (15/12/2026): o grupo vai pela CATEGORIA DO PDV (224) e os impostos pelo PERFIL (226).
+                  pdc.codigo AS pdv_grupo_codigo, pdc.nome AS pdv_grupo_nome, p.pdv_caixa,
+                  ptr.cfop AS perfil_cfop, ptr.csosn AS perfil_csosn, ptr.cst AS perfil_cst,
+                  ptr.icms AS perfil_icms, ptr.pis_cofins AS perfil_pis_cofins, ptr.servico AS perfil_servico,
+                  ptr.reforma AS perfil_reforma,
                   (SELECT pp.preco_venda FROM produto_precos pp
                     WHERE pp.id_produto = p.id AND pp.vigente_ate IS NULL
                       AND (pp.id_unidade = %(uni)s OR pp.id_unidade IS NULL)
@@ -240,13 +256,18 @@ def _registros(cur, id_unidade: int) -> list[dict]:
              FROM produtos p
              LEFT JOIN setores s ON s.id = p.id_setor
              LEFT JOIN categorias c ON c.id = p.id_categoria
+             LEFT JOIN pdv_categorias pdc ON pdc.id = p.id_pdv_categoria
+             LEFT JOIN perfis_tributarios ptr ON ptr.id = p.id_perfil_tributario
             WHERE p.integrado_pdv
                OR EXISTS (SELECT 1 FROM pdv_pendencias q
                            WHERE q.tipo = 'PRODUTO' AND q.id_registro = p.id
                              AND q.resolvido_em IS NULL)
             ORDER BY p.nome""", {"uni": id_unidade})
-    linhas += [{**dict(r), "tipo": PRODUTO} for r in cur.fetchall()]
-    return linhas
+    produtos = [{**dict(r), "tipo": PRODUTO} for r in cur.fetchall()]
+    padrao = preparo.padroes(cur)["valores"] if produtos else {}
+    for linha in produtos:
+        linha["pdv_padroes"] = padrao
+    return linhas + produtos
 
 
 def _o_que_existe_la(cliente, filial: int | None = None) -> dict[str, dict]:
@@ -430,6 +451,8 @@ def fila(cur, id_unidade: int, cliente=None, filial: int | None = None
 
     def grupo_do(linha: dict) -> int | None:
         """O código do grupo do PDV em que a categoria deste produto foi adotada."""
+        if linha.get("pdv_grupo_codigo"):
+            return int(linha["pdv_grupo_codigo"])
         if not la or not linha.get("id_categoria"):
             return None
         g = la[CATEGORIA]["por_ref"].get(linha["id_categoria"])
@@ -455,6 +478,8 @@ def fila(cur, id_unidade: int, cliente=None, filial: int | None = None
         frase DELES, que não nomeia a categoria nem diz o caminho.
         """
         if linha["tipo"] != PRODUTO:
+            return None
+        if linha.get("pdv_grupo_codigo"):
             return None
         # 🔑 **Produto SEM categoria não entra no cardápio — o grupo é
         # obrigatório lá.** A versão anterior só travava quando a categoria
@@ -577,7 +602,9 @@ def fila(cur, id_unidade: int, cliente=None, filial: int | None = None
                                         anterior, None))
                 continue
         corpo = montar(linha)
-        pendentes.append(_item(linha, CRIAR, corpo, anterior, None, trava(linha)))
+        # 🔑 227: CRIAR só com tudo o que o PDV precisa — senão o item nasce lá pedindo ajuste.
+        impedido = (preparo.impedimento_para_criar(linha) if tipo == PRODUTO else None) or trava(linha)
+        pendentes.append(_item(linha, CRIAR, corpo, anterior, None, impedido))
 
     em_erro = []
     for chave, e in erros.items():
@@ -765,7 +792,7 @@ def _difere(tipo: str, corpo: dict, remoto: dict, grupo_la: int | None = None) -
         # não devolve não serve de comparação.**
         # A pergunta certa é: o grupo que o produto tem LÁ é o mesmo em que a
         # nossa categoria foi adotada?
-        if "codGrupoExterno" in corpo:
+        if "codGrupoExterno" in corpo or "codGrupo" in corpo:
             return grupo_la is None or int(remoto.get("codGrupo") or 0) != int(grupo_la)
         return False
     campos = ("nome",)
@@ -791,6 +818,8 @@ def _item(linha: dict, acao: str, corpo: dict, anterior: dict | None,
         # rota própria. Misturá-lo ali mandaria um campo que `produtos/update`
         # ignora — e a tela diria que o preço saiu.
         "preco": linha.get("preco_venda"),
+        # 🔑 227: os impostos do PERFIL, para criar a linha da tabela de preço de um produto NOVO.
+        "perfil": perfil_da_linha(linha),
         # ⚠️ Os DOIS lado a lado. Dizer só "atualizar" faria quem confere abrir o
         # PDV para descobrir qual dos dois valores está velho.
         "preco_no_pdv": preco_no_pdv,
@@ -821,7 +850,20 @@ ROTAS = {
 PRECO = "PRECO"
 
 
-def enviar_preco(cliente, filial: int, codigo_pdv: str, valor) -> dict:
+def perfil_da_linha(linha: dict) -> dict | None:
+    """Os campos de imposto da tabela de preço do PDV, a partir do perfil tributário do produto (226)."""
+    if not (linha.get("perfil_cfop") and linha.get("perfil_csosn")):
+        return None
+    perfil = {"codCFOP": linha.get("perfil_cfop"), "codCSOSN": linha.get("perfil_csosn"),
+              "codCST": linha.get("perfil_cst"), "codICMS_ISS": linha.get("perfil_icms"),
+              "codPisCofins": linha.get("perfil_pis_cofins"), "codServico": linha.get("perfil_servico")}
+    perfil = {k: v for k, v in perfil.items() if v not in (None, "")}
+    if linha.get("perfil_reforma"):
+        perfil["reformaTributaria"] = linha["perfil_reforma"]
+    return perfil
+
+
+def enviar_preco(cliente, filial: int, codigo_pdv: str, valor, perfil: dict | None = None) -> dict:
     """Muda SÓ o preço na linha da tabela do PDV, preservando o resto.
 
     🔑 **Os impostos moram no PDV e o Botané não tem nenhum deles.** Medido na
@@ -841,6 +883,12 @@ def enviar_preco(cliente, filial: int, codigo_pdv: str, valor) -> dict:
     """
     linhas = cliente.get(f"/tabelapreco/get/{filial}") or []
     atual = next((l for l in linhas if str(l.get("codProduto")) == str(codigo_pdv)), None)
+    if atual is None and perfil:
+        # 🔑 227 (15/12/2026): produto NOVO — a linha nasce com os impostos do PERFIL TRIBUTÁRIO (que veio do
+        # próprio PDV), não inventados. É o que faltava para criar sem ajuste lá.
+        return cliente.enviar("POST", "/tabelapreco/save",
+                              {"codProduto": int(codigo_pdv), "codFilial": int(filial), "valor": float(valor),
+                               **perfil})
     if atual is None:
         raise ErroPdv(
             f"O produto {codigo_pdv} não tem linha na tabela de preços da filial {filial}. "
@@ -939,7 +987,8 @@ def enviar_um(cliente: ClientePdv, item: dict, filial: int | None = None) -> dic
         if codigo:
             try:
                 resposta = {**corpo_resposta,
-                            "preco": enviar_preco(cliente, filial, codigo, item["preco"])}
+                            "preco": enviar_preco(cliente, filial, codigo, item["preco"],
+                                                  item.get("perfil"))}
             except ErroPdv as e:
                 # ⚠️ O cadastro FOI. Estourar aqui faria o item inteiro contar
                 # como erro e voltar para a fila, e o próximo envio repetiria um

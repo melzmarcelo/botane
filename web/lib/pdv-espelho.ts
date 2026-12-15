@@ -73,3 +73,33 @@ export const montarPerfisTributarios = () =>
     "/pdv/perfis-tributarios/montar");
 export const renomearPerfilTributario = (id: number, nome: string) =>
   api.put<{ message: string }>(`/pdv/perfis-tributarios/${id}`, { nome });
+
+// ------------------------------------------------------------ preparo do envio (227, 15/12/2026)
+export type CampoCaixa = { chave: string; rotulo: string; tipo?: string; explica: string; do_produto?: boolean };
+export type ValoresCaixa = Record<string, boolean | number | string | null>;
+export type PadroesPdv = {
+  valores: ValoresCaixa; atualizado_em: string | null; campos: CampoCaixa[];
+  sugestao: Record<string, { valor: boolean | number | string; de: number; total: number }>;
+};
+export const padroesPdv = () => api.get<PadroesPdv>("/pdv/padroes");
+export const gravarPadroesPdv = (valores: ValoresCaixa) =>
+  api.put<{ message: string; valores: ValoresCaixa }>("/pdv/padroes", { valores });
+
+export type ImpressoraPdv = { codigo: string; nome: string; kds: boolean };
+export type SetorImpressora = {
+  id: number; nome: string; ativo: boolean; codigo_pdv: string | null; impressora: string | null;
+  produtos: number; no_pdv: number; sugestao: { codigo: string; nome: string; de: number; total: number } | null;
+};
+export const setoresImpressoras = () =>
+  api.get<{ impressoras: ImpressoraPdv[]; setores: SetorImpressora[] }>("/pdv/setores-impressoras");
+export const definirImpressoraDoSetor = (id: number, codigo: string | null) =>
+  api.put<{ message: string }>(`/pdv/setores/${id}/impressora`, { codigo });
+
+export type ProntoPdv = {
+  id_produto: number; pronto: boolean; faltam: number; ja_no_pdv: boolean;
+  itens: { chave: string; rotulo: string; ok: boolean; detalhe: string }[];
+  caixa: Record<string, boolean>; padroes: ValoresCaixa; campos_caixa: CampoCaixa[];
+};
+export const prontoParaOPdv = (idProduto: number) => api.get<ProntoPdv>(`/pdv/pronto/${idProduto}`);
+export const gravarCaixaDoProduto = (idProduto: number, valores: Record<string, boolean | null>) =>
+  api.put<{ message: string }>(`/pdv/produtos/${idProduto}/caixa`, { valores });
