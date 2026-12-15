@@ -4078,7 +4078,8 @@ def _ordens_compra(cur, id_unidade: int, f: dict) -> Saida:
     linhas = [dict(r) | {"um": nomes_um.get((r["um"] or "").upper(), r["um"]),
                          "situacao": ordens_compra.SITUACOES[r["status"]],
                          "para_quando": ordens_compra.URGENCIAS.get(r["urgencia"], ""),
-                         "pedido_quem": r["setor_pedido"] or r["pedido_por"],
+                         # 15/12/2026 (dono): o NOME de quem pediu sempre; o setor junto, quando tem.
+                         "pedido_quem": " · ".join(x for x in (r["pedido_por"], r["setor_pedido"]) if x),
                          "pedido_em": quando(r["criado_em"]),
                          "comprado_quando": quando(r["comprado_em"]),
                          # A aprovação (165): quem aprovou, ou quem recusou e por quê.
@@ -4130,17 +4131,25 @@ def _ordens_compra_simples(cur, id_unidade: int, f: dict) -> Saida:
         t = f"{Decimal(str(v or 0)).normalize():f}"
         return t.replace(".", ",")
 
-    # 🔑 (15/12/2026, pedido do dono) "Imprimir no relatório para, quando receber, saber o que cada um pediu": a
-    # linha de cada pessoa sai separada, com quem pediu (e o setor dela, quando tem).
-    linhas = [{"item": r["item"],
-               "quantidade": f"{num(r['quantidade'])} {nomes_um.get((r['um'] or '').upper(), r['um'] or '')}".strip(),
-               "pedido_por": r["pedido_por"] or "",
-               "setor": r["setor_pedido"] or "",
-               "observacao": r["observacao"] or ""}
-              for r in rows if not cats or r["id_categoria"] in cats]
-    linhas.sort(key=lambda x: ((x["item"] or "").lower(), x["pedido_por"].lower()))
-    return Saida(linhas, [("item", "Produto"), ("quantidade", "Quantidade"), ("pedido_por", "Pedido por"),
-                          ("setor", "Setor"), ("observacao", "Observação")],
+    # 🔑 (15/12/2026, pedido do dono) A lista simples VAI PARA O FORNECEDOR: sem quem pediu. Desde a 1.3.125 cada
+    # pessoa tem a sua linha (não se soma mais entre pessoas), então aqui o MESMO produto na MESMA unidade volta a
+    # ser uma linha só, com o total e as observações juntas. Quem pediu quanto fica na tela e no relatório completo.
+    juntas: dict[tuple, dict] = {}
+    for r in rows:
+        if cats and r["id_categoria"] not in cats:
+            continue
+        um = (r["um"] or "").upper()
+        k = (r["id_produto"] or f"livre:{(r['item'] or '').lower()}", um)
+        j = juntas.setdefault(k, {"item": r["item"], "um": um, "q": Decimal(0), "obs": []})
+        j["q"] += Decimal(str(r["quantidade"] or 0))
+        if r["observacao"] and r["observacao"] not in j["obs"]:
+            j["obs"].append(r["observacao"])
+    linhas = [{"item": j["item"],
+               "quantidade": f"{num(j['q'])} {nomes_um.get(j['um'], j['um'])}".strip(),
+               "observacao": " · ".join(j["obs"])}
+              for j in juntas.values()]
+    linhas.sort(key=lambda x: (x["item"] or "").lower())
+    return Saida(linhas, [("item", "Produto"), ("quantidade", "Quantidade"), ("observacao", "Observação")],
                  "Ordem de compra — lista simples", [("Itens", len(linhas))], None, None)
 
 

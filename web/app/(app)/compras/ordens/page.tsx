@@ -539,7 +539,11 @@ export default function PaginaOrdemDeCompra() {
                   <span><SeloUrgencia urgencia={i.urgencia} /></span>
                   <span className="min-w-0 text-[13.5px]" title={i.pedido_por ?? undefined}>
                     {/* Nome comprido corta com reticências (o inteiro fica no title), e não no meio. */}
-                    <span className="md:block md:truncate">{i.setor_pedido ?? i.pedido_por ?? "—"}</span>
+                    {/* 15/12/2026 (dono): o NOME de quem pediu sempre (antes, com setor, só o setor aparecia). */}
+                    <span className="md:block md:truncate" data-pedido-por>{i.pedido_por ?? "—"}</span>
+                    {i.setor_pedido && (
+                      <span className="text-suave md:block md:truncate"><span className="md:hidden"> · </span>{i.setor_pedido}</span>
+                    )}
                     <span className="text-suave md:block"><span className="md:hidden"> · </span>{quando(i.criado_em)}</span>
                   </span>
                   {/* ⚠️ Duas linhas no máximo: nome de distribuidora é comprido e empurrava a linha. */}

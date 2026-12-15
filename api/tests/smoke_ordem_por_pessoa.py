@@ -4,7 +4,7 @@
 
 ⚠️ Roda DENTRO do processo e numa transação que é DESFEITA no fim: não precisa da 9200 e não deixa nada na base.
 - 10 limões de um e 5 de outro ficam em DUAS linhas (antes somavam em 15); do mesmo usuário, soma.
-- O relatório "lista simples" traz quem pediu cada linha.
+- A lista simples (vai ao fornecedor) soma por produto e não mostra quem pediu; o relatório completo mostra.
 - A lista aceita `ordem` só das colunas conhecidas (o resto é ignorado, nada entra no SQL).
 - As rotas novas da transferência por lista respondem.
 """
@@ -71,9 +71,13 @@ with get_conn() as conn:
 
         saida = exp._ordens_compra_simples(cur, u, {})
         minhas = [l for l in saida.linhas if l["item"] == p["nome"]]
-        checar("lista simples: uma linha por pessoa, com Pedido por",
-               len(minhas) >= 2 and all(l["pedido_por"] for l in minhas)
-               and any(c[0] == "pedido_por" for c in saida.colunas), minhas)
+        checar("lista simples (vai ao fornecedor): UMA linha com o total, sem quem pediu",
+               len(minhas) == 1 and minhas[0]["quantidade"].startswith("18")
+               and not any(c[0] in ("pedido_por", "setor") for c in saida.colunas), (minhas, saida.colunas))
+        completo = exp._ordens_compra(cur, u, {})
+        dele = [l for l in completo.linhas if l["item"] == p["nome"]]
+        checar("relatório completo: uma linha por pessoa, com o nome de quem pediu",
+               len(dele) == 3 and all(l["pedido_quem"] for l in dele), dele)
 
         for ordem in ("produto", "-produto", "quantidade", "-pedido_por", "fornecedor", "urgencia", "data", "situacao"):
             sql, prm = oc.consulta_da_lista(u, ["A_COMPRAR"], ordem=ordem)

@@ -965,8 +965,14 @@ quanto. Manter isto e imprimir no relatório … Não agrupar se for usuário di
   `opcoes_do_produto` devolve `criado_por` em `abertos`, e o "Somar ao pedido" do Um item por vez só aparece para a
   linha da própria pessoa ("Você já pediu…"); o "Já na lista" continua mostrando a de todos.
   ⚠️ O inventário (`smoke_inventario_pedir`) e as tarefas somam sempre com a mesma pessoa — não mudaram.
-- **Lista simples** (relatório): colunas Produto, Quantidade, **Pedido por**, **Setor**, Observação; uma linha por
-  pessoa, ordenada por produto e depois por quem pediu.
+- **Lista simples** (relatório): ~~Pedido por/Setor~~ — revertido na 1.3.126 (15/12, dono: *"a lista simples não
+  precisa mostrar quem pediu, pois esta vai para o fornecedor. Quem pediu fica na lista normal e na tela"*). Ela
+  agora SOMA o mesmo produto na mesma unidade (as linhas por pessoa voltam a ser uma, com as observações juntas).
+  O relatório completo mostra "nome · setor" em Pedido por, e a tela mostra o NOME (antes, com setor, só o setor).
+- 🔎 **Histórico antes da 1.3.125**: a soma entre pessoas aconteceu UMA vez no ar — item 31 LIMÃO TAITI, Angélica
+  2 kg (10/12 19:07) + Estela 8 kg somados (10/12 20:22) = 10 kg, comprado 10/12 20:35. As outras "somar" da
+  auditoria (57 mussarela, 40 tônica rosé) foram da mesma pessoa, na mesma lista. A divisão fica na AUDITORIA
+  (`acao = 'somar'`, com usuário e quantidade); a linha não foi desmembrada.
 - **Conferência da lista em ordem alfabética** (`por-lista.tsx`, ao ler) — vale também para a solicitação e a
   transferência, que usam o mesmo componente.
 - **Item repetido ao gerar**: `repetidosDa(linhas)` (mesmo produto, ou mesmo texto do item escrito) abre a
