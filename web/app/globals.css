@@ -860,6 +860,18 @@ h1, h2, h3, h4, th, button, label, input, select, textarea {
 .tabela tbody tr:first-child td { border-top: 0; }
 .tabela tbody tr:hover td { background: #f8faf7; }
 
+/* 🔑 (15/12/2026, pedido do dono) "Nos grids com valores, no computador, o título fica à esquerda e o valor à
+   direita — não dá para entender qual é o valor". Duas causas, uma regra:
+   1. `.tabela th { text-align: left }` está FORA de camada, e CSS fora de camada vence qualquer utilitário do
+      Tailwind (que mora em `@layer utilities`) — o `text-right` do `<th>` nunca valeu, só o do `<td>`.
+   2. A classe `num`, usada em ~450 células de valor, NUNCA foi definida: o valor ficava à esquerda, e o título
+      `text-right`… também à esquerda, pelo item 1. Onde o `<td>` era `text-right`, desalinhava.
+   Agora: coluna de valor (`num` ou `text-right`) alinha à direita no título E na célula; `text-center` idem.
+   ⚠️ Antes da regra do celular (`.tabela-empilha`), que vem depois e continua mandando lá. */
+.tabela th.num, .tabela td.num, .tabela th.text-right, .tabela td.text-right { text-align: right; }
+.tabela th.text-center, .tabela td.text-center { text-align: center; }
+.tabela td.num { font-variant-numeric: tabular-nums; }
+
 /* 🔑 **Tabela de DIGITAR que empilha no celular** (auditoria de 29/10/2026). Em Vendas ▸
    Lançar, a linha do item tinha produto, quantidade, valor e total lado a lado: no celular
    a tabela rolava para o lado e a quantidade nascia fora da tela — quem lança em pé, no

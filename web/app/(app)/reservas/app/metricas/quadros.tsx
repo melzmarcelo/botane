@@ -103,8 +103,8 @@ export function Origens({ m }: P) {
         <div className="overflow-x-auto">
           <table className="tabela w-full text-[13.5px]">
             <thead>
-              <tr><th className="text-left">Origem</th><th>Visitas</th><th>%</th><th>Pessoas</th>
-                <th>Abriram cardápio</th><th>Reservas</th><th>Pedidos</th><th>Conversão</th></tr>
+              <tr><th className="text-left">Origem</th><th className="num">Visitas</th><th className="num">%</th><th className="num">Pessoas</th>
+                <th className="num">Abriram cardápio</th><th className="num">Reservas</th><th className="num">Pedidos</th><th className="num">Conversão</th></tr>
             </thead>
             <tbody>
               {m.origens.map((o) => (
@@ -141,8 +141,8 @@ export function Catalogos({ m }: P) {
         <div className="overflow-x-auto" id="metricas-catalogos">
           <table className="tabela w-full text-[13.5px]">
             <thead>
-              <tr><th className="text-left">Cardápio</th><th>Aberturas</th><th>Visitas</th><th>Pessoas</th>
-                <th>% das visitas</th><th>Pelo QR</th><th>Leituras do QR dele</th><th>Pedidos</th></tr>
+              <tr><th className="text-left">Cardápio</th><th className="num">Aberturas</th><th className="num">Visitas</th><th className="num">Pessoas</th>
+                <th className="num">% das visitas</th><th className="num">Pelo QR</th><th className="num">Leituras do QR dele</th><th className="num">Pedidos</th></tr>
             </thead>
             <tbody>
               {m.catalogos.map((c) => (

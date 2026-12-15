@@ -130,13 +130,15 @@ export default function PainelDePedidos() {
     { t: "Confirmados — lançar no PDV", l: dados.sem_pdv, vazio: "Tudo lançado no PDV.",
       acao: (p: PedidoResumo) => operar && (
         <button className="btn btn-secundario btn-pequeno self-start" onClick={() => setLancando(p)}>Lançar no PDV</button>) },
-    { t: "Mesas", l: dados.mesas, vazio: "Nenhum pedido de mesa em aberto.",
+    // 🔑 (15/12/2026, pedido do dono) A coluna Mesas sai: o pedido pela mesa ainda não é usado na casa. Ela só volta
+    // sozinha se aparecer um pedido de mesa — assim nenhum pedido some do painel.
+    ...(dados.mesas.length ? [{ t: "Mesas", l: dados.mesas, vazio: "Nenhum pedido de mesa em aberto.",
       acao: (p: PedidoResumo) => operar && (p.situacao === "NOVO" ? (
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-primario btn-pequeno" onClick={() => void confirmarRapido(p)}>confirmar</button>
           <Link className="btn btn-secundario btn-pequeno" href={`/pedidos/${p.id}`}>trocar / recusar</Link>
         </div>) : (
-        <span className="text-[12px] text-suave">confirmado{p.lancado_pdv_em ? " · no PDV" : " · falta lançar no PDV"}</span>)) },
+        <span className="text-[12px] text-suave">confirmado{p.lancado_pdv_em ? " · no PDV" : " · falta lançar no PDV"}</span>)) }] : []),
     { t: "Para quando", l: dados.confirmados, vazio: "Nenhum pedido confirmado em aberto.",
       acao: (p: PedidoResumo) => !p.lancado_pdv_em && <span className="text-[12px] text-[var(--color-alerta)]">falta lançar no PDV</span> },
   ] : [];
@@ -146,7 +148,7 @@ export default function PainelDePedidos() {
       <CabecalhoTela
         caminho="Pedidos"
         titulo="Painel de pedidos"
-        explica="Os pedidos do site e das mesas: o que confirmar, o que falta lançar no PDV, as mesas e o que é para quando. Os chamados das mesas aparecem no topo. Atualiza sozinho."
+        explica="Os pedidos do site: o que confirmar, o que falta lançar no PDV e o que é para quando. Atualiza sozinho."
         acoes={<>
           <label className="linha-interruptor text-[14px]">
             <input type="checkbox" className="interruptor" checked={som} onChange={(e) => setSom(e.target.checked)} /> Som de pedido e chamado
@@ -168,7 +170,7 @@ export default function PainelDePedidos() {
         </section>
       )}
       {!dados ? <Carregando /> : (
-        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+        <div className={`grid gap-4 lg:grid-cols-2 ${colunas.length > 3 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
           {colunas.map((c) => (
             <section key={c.t} className="flex flex-col gap-2">
               <h2 className="text-[15px] font-semibold">{c.t} <span className="mono text-suave">({c.l.length})</span></h2>

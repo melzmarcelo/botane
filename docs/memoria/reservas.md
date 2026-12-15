@@ -1889,3 +1889,8 @@ lista para seleção."*
 - 🔑 Dono: *"permitir ajustar a data de nascimento do cliente"*. `PUT /reservas/clientes/{id}/nascimento`
   com `reservas.editar` (a data decide o parabéns do WhatsApp), régua `_nascimento_valido` do site,
   auditoria `reserva_cliente`/`corrigir_nascimento` com antes e depois. Na ficha: "corrigir" ao lado da data.
+
+## Painel de pedidos sem a coluna Mesas (15/12/2026, 1.3.133)
+🔑 Pedido do dono: *"tirar a coluna Mesas, pois este processo ainda não temos no sistema"*. Em `pedidos/painel` a
+coluna só aparece se houver pedido de mesa em aberto (para nenhum pedido sumir do painel); sem ela, a grade é de 3.
+Os chamados das mesas no topo continuam (só aparecem se houver chamado). Texto do cabeçalho sem "mesas".

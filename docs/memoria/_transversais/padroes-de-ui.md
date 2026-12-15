@@ -1153,3 +1153,15 @@ grava e pula para o próximo produto**, `enterKeyHint="next"`; só nos campos da
   dois `FiltrosRecolhidos` na mesma linha dão dois "Filtros").
 - Notas de entrada: as ações em `acoes-tela` (o Sincronizar desce).
 - Estoque ▸ Saldos (por produto e por prateleira) em `tabela-cartoes`: produto no alto, saldo grande.
+
+## Coluna de valor: título e valor à DIREITA, juntos (15/12/2026, 1.3.133)
+🔑 Pedido do dono: *"temos muitos grids com valores que no computador as colunas estão desalinhadas, o título à
+esquerda e o valor à direita"*. Causa: `.tabela th { text-align: left }` está FORA de camada em `globals.css`, e CSS
+fora de camada vence os utilitários do Tailwind (em `@layer utilities`) — o `text-right` do `<th>` nunca valia, só o
+do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
+- Agora `.tabela th/td.num` e `.tabela th/td.text-right` alinham à direita (`text-center` centraliza), logo depois
+  da regra do `.tabela`; o celular (`.tabela-empilha`) vem depois e continua mandando lá.
+- 🔑 **Coluna de número = `className="num"` no `<th>` E no `<td>`.** Título sem classe sobre valor à direita é o
+  desalinho de volta (as Métricas do app eram assim e foram corrigidas).
+- Só vale em `<table className="tabela">`; as poucas tabelas sem a classe (fluxo de caixa, locais do produto) usam o
+  Tailwind direto e já estavam alinhadas.
