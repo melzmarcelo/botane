@@ -1588,7 +1588,7 @@ de apoio, criar o cadastro de categorias do pdv, que neste momento serão puxada
 campo"* — pensando num envio futuro de cadastro ao PDV.
 - `pdv_categorias` (codigo = código do GRUPO no PDV, único; nome; ativo; puxada_em) e `produtos.id_pdv_categoria`.
   Não confundir com `categorias` (a árvore daqui, CMV/ABC) nem com `categorias.integrado_pdv`.
-- Tabelas de apoio ▸ **Categorias do PDV** (`cadastros/categorias-pdv.tsx`): só leitura + **Puxar do PDV**
+- Menu **PDV ▸ Categorias** (`pdv/categorias-pdv.tsx`; nasceu em Tabelas de apoio e foi para o menu PDV na 1.3.139, antes de ir ao ar): só leitura + **Puxar do PDV**
   (`POST /pdv/categorias/puxar`, chave `cadastros.categorias` ou `integracao.pdv`). Puxar = `grupoprodutos/get`
   (cria/atualiza nome e ativo; o que sumiu fica INATIVO, não apaga) + `produtos/get` (`codGrupo`) → produto pelo
   código do PDV (`vinculo.de_para`, coluna e apelidos). Produto sem código do PDV não muda. Puxar SOBRESCREVE a

@@ -1,0 +1,58 @@
+import { api } from "./api";
+
+/**
+ * 🔑 O espelho do PDV (migração 225, 15/12/2026, pedido do dono): o menu PDV, a ponte entre o Botané e o PDV Legal.
+ * SÓ LEITURA no PDV — "Puxar" lê lá e guarda aqui. Nada é enviado.
+ */
+export type RecursoPdv = {
+  grupo: "produto" | "preco" | "financeiro" | "operacao";
+  grupo_nome: string;
+  recurso: string;
+  titulo: string;
+  escopo: "conta" | "filial";
+  explica: string;
+  puxado_em: string | null;
+  registros: number | null;
+  erro: string | null;
+  campos: number | null;
+};
+export type CampoRaioX = {
+  preenchidos: number; zerados: number; distintos: number; exemplo: string | null; tipo: string | null;
+};
+export type RegistroPdv = {
+  codigo: string; nome: string | null; ativo: boolean | null; dados: Record<string, unknown>;
+  id_produto?: number | null; preco_botane?: string | number | null; diferente?: boolean;
+};
+export type RegistrosPdv = {
+  recurso: Omit<RecursoPdv, "puxado_em" | "registros" | "erro" | "campos">;
+  puxado_em: string | null; erro: string | null; campos: Record<string, CampoRaioX>;
+  total: number; itens: RegistroPdv[];
+};
+export type CampoModelo = { nome: string; descricao: string; tipo: string; info: string; modelo: string | null };
+export type ModeloPdv = {
+  rota: string; erro: string | null; lido_em: string;
+  campos: { secoes?: Record<string, CampoModelo[]>; submodelos?: Record<string, CampoModelo[]> };
+};
+
+export const visaoPdv = () =>
+  api.get<{ recursos: RecursoPdv[]; grupos: Record<string, string>; pdv_na_loja: boolean }>("/pdv/espelho");
+
+export const registrosPdv = (recurso: string, o: { busca?: string; soDiferentes?: boolean; deslocamento?: number } = {}) => {
+  const q = new URLSearchParams({ limite: "100", deslocamento: String(o.deslocamento ?? 0) });
+  if (o.busca?.trim()) q.set("busca", o.busca.trim());
+  if (o.soDiferentes) q.set("so_diferentes", "true");
+  return api.get<RegistrosPdv>(`/pdv/espelho/${recurso}?${q}`);
+};
+
+export const puxarRecursoPdv = (recurso: string) =>
+  api.post<{ recurso: string; registros: number; erro: string | null; message: string }>(
+    `/pdv/espelho/${recurso}/puxar`);
+
+export const modelosPdv = () => api.get<{ itens: ModeloPdv[]; rotas: string[] }>("/pdv/espelho/modelos");
+
+export const lerModelosPdv = (inicio: number) =>
+  api.post<{ lidas: number; erros: number; message: string; proximo: number | null; total: number }>(
+    `/pdv/espelho/modelos/ler?inicio=${inicio}&quantos=4`);
+
+export const quandoPdv = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";

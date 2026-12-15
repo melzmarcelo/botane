@@ -1378,3 +1378,28 @@ busca; Rede = uma por loja de `p.lojas` (o que o servidor resolveu), em sequênc
 - ⚠️ Não testado: o pular (toda loja local tem PDV) e o botão no navegador.
 
 - 🔑 **Categorias do PDV** (224, 15/12/2026): o grupo do cardápio do PDV espelhado em Tabelas de apoio e ligado ao produto (`id_pdv_categoria`). Regra e pendências em `cadastros.md` (seção "Categorias do PDV").
+
+## Menu PDV — o espelho dos cadastros do PDV (migração 225, 15/12/2026, 1.3.139)
+
+🔑 Pedido do dono: *"criar um menu PDV, onde este será a ponte entre o botane e o pdv … categorias, todo o cadastro
+de operação, financeiro, preço e impostos e cadastros que serão utilizados no produto … somente para leitura e ter tudo
+centralizado … tentar manter tudo igual em ambos os sistemas"*.
+- `services/pdv/espelho.py`: `RECURSOS` (22 leituras do PDV, cada uma com escopo `conta` → `id_unidade 0` ou `filial` →
+  a loja). `pdv_espelho` guarda cada registro como veio (jsonb); `pdv_espelho_puxadas` a última puxada + o RAIO-X dos
+  campos (preenchidos/zerados/distintos/exemplo) — é a análise de "que campos o PDV usa de fato".
+- **Só `cliente.get`**: nada escreve no PDV. Puxar é UM recurso por chamada (a tela faz o laço) — produto e tabela de
+  preço têm milhares de linhas, e tudo numa requisição estouraria o tempo no ar. Puxar substitui o espelho do recurso.
+- ⚠️ Corta campo de senha/token/segredo e texto > 2.000 caracteres (logotipo base64) antes de gravar.
+- ⚠️ Erro do PDV num recurso fica registrado (`erro`) e não derruba os outros — rota inexistente/sem permissão na conta
+  aparece na Visão geral.
+- Tabela de preço: preço do PDV × preço vigente daqui (da loja, ou da casa) e filtro "só onde difere".
+- **Campos da API**: lê as páginas `/Help/Api/<rota>` (e os sub-modelos `ResourceModel`, um nível) — campo, tipo,
+  descrição, obrigatório. Em lotes de 4 com pausa (`/pdv/espelho/modelos/ler?inicio=`). As rotas em `ROTAS_MODELO`.
+- Recusa (409) loja sem PDV ou simulada. Permissões: ver = `pdv.consultar` (nova, Administrador e Gerente) ou
+  `integracao.pdv`; puxar = `integracao.pdv`/`admin.integracoes`.
+- Menu: grupo **PDV** (seção Sistema) com Ponte com o PDV, Categorias do PDV e a Exportação (que saiu de Cadastros e
+  continua só com o envio ligado).
+- ⚠️ Feito sem a credencial (local quebrada): os nomes das rotas batem com o catálogo de agosto, mas o FORMATO das
+  respostas de várias (modificador com data, oem/configuracoes, tools/*) só se conhece na primeira puxada no ar.
+- `smoke_pdv_espelho` 21/21 (PDV falso, transação desfeita).
+

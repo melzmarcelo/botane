@@ -70,15 +70,6 @@ export const MENU: GrupoMenu[] = [
         chave: ["cadastros.setores", "cadastros.locais", "cadastros.categorias",
                 "cadastros.unidades_medida", "cmv.grupos"],
       },
-      // ⚠️ Só aparece com o envio ao PDV LIGADO. Item de menu para um recurso
-      // desligado é uma porta que abre numa tela que explica que não faz nada.
-      {
-        href: "/exportacao",
-        nome: "Exportação para o PDV",
-        icone: "exportar",
-        chave: ["integracao.pdv", "admin.integracoes"],
-        soComEnvioAoPdv: true,
-      },
     ],
   },
   {
@@ -567,6 +558,27 @@ export const MENU: GrupoMenu[] = [
     ],
   },
   {
+    // 🔑 225 (15/12/2026, pedido do dono): a ponte entre o Botané e o PDV — o espelho SÓ LEITURA dos cadastros de lá
+    // (categorias, cadastros do produto, preço e impostos, financeiro, operação) e, quando ligada, a exportação.
+    grupo: "PDV",
+    icone: "tomada",
+    itens: [
+      { href: "/pdv", nome: "Ponte com o PDV", icone: "tomada",
+        chave: ["pdv.consultar", "integracao.pdv", "admin.integracoes"] },
+      { href: "/pdv?aba=categorias", nome: "Categorias do PDV", icone: "tabelas",
+        chave: ["pdv.consultar", "integracao.pdv", "cadastros.categorias"] },
+      // ⚠️ Só aparece com o envio ao PDV LIGADO. Item de menu para um recurso
+      // desligado é uma porta que abre numa tela que explica que não faz nada.
+      {
+        href: "/exportacao",
+        nome: "Exportação para o PDV",
+        icone: "exportar",
+        chave: ["integracao.pdv", "admin.integracoes"],
+        soComEnvioAoPdv: true,
+      },
+    ],
+  },
+  {
     grupo: "Administração",
     icone: "predio",
     itens: [
@@ -608,6 +620,7 @@ export const SECAO_DO_GRUPO: Record<string, string> = {
   CMV: "Gestão", Financeiro: "Gestão", "Precificação": "Gestão", "Portal de Clientes": "Gestão", Pedidos: "Gestão", Etiquetas: "Gestão",
   Rede: "Gestão",
   "Análise": "Análise",
+  PDV: "Sistema",
   "Administração": "Sistema",
 };
 /** Grupo cujos itens vão SOLTOS sob o título da seção (o protótipo: Relatórios e Estúdio BI). */

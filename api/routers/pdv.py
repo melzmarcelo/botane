@@ -31,6 +31,7 @@ from routers import vendas as rota_vendas
 from services import conferencia_pdv, segredos, venda_pagamentos
 from services.pdv import cardapio, envio, importador, mapeadores, vinculo
 from services.pdv import categorias as categorias_pdv
+from services.pdv import espelho
 from services.pdv.cliente import ClientePdv, ErroPdv
 
 router = APIRouter(prefix="/pdv", tags=["PDV Legal"])
@@ -887,7 +888,7 @@ def importar_produtos_novos(
 @router.get("/categorias")
 def listar_categorias_pdv(busca: str | None = None, so_ativas: bool = False,
                           ctx: Contexto = Depends(requer_permissao("cadastros.categorias", "cadastros.produtos",
-                                                                   "integracao.pdv"))) -> dict:
+                                                                   "integracao.pdv", "pdv.consultar"))) -> dict:
     with get_cursor() as cur:
         return {"itens": categorias_pdv.listar(cur, busca, so_ativas), "resumo": categorias_pdv.resumo(cur)}
 
@@ -910,6 +911,79 @@ def puxar_categorias_pdv(ctx: Contexto = Depends(requer_permissao("cadastros.cat
             raise HTTPException(status_code=502, detail=f"PDV Legal: {e.mensagem}")
         auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "categorias_pdv",
                             depois={k: v for k, v in r.items() if k != "message"}, id_unidade=id_unidade)
+    return r
+
+
+# ------------------------------------------------------------ o espelho do PDV (225, 15/12/2026)
+# 🔑 Pedido do dono: o menu PDV, a ponte entre os dois sistemas. SÓ LEITURA no PDV — `services/pdv/espelho.py`.
+_VER_PDV = requer_permissao("pdv.consultar", "integracao.pdv", "admin.integracoes")
+_PUXAR_PDV = requer_permissao("integracao.pdv", "admin.integracoes")
+
+
+def _cliente_real(cur, id_unidade: int) -> tuple[ClientePdv, dict]:
+    """O cliente da loja, recusando loja sem PDV ou simulada (o espelho de demonstração viraria dado)."""
+    cur.execute("SELECT modo, credenciais FROM integracoes WHERE id_unidade = %s AND servico = %s",
+                (id_unidade, SERVICO))
+    linha = cur.fetchone()
+    if not linha or linha["modo"] == "simulado":
+        raise HTTPException(status_code=409, detail="O PDV não está configurado nesta loja (Integrações ▸ PDV). "
+                                                    "Escolha a loja que tem o PDV ligado e tente de novo.")
+    return _cliente(cur, id_unidade), segredos.decifrar(linha["credenciais"])
+
+
+@router.get("/espelho")
+def espelho_visao(ctx: Contexto = Depends(_VER_PDV)) -> dict:
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        cur.execute("SELECT modo FROM integracoes WHERE id_unidade = %s AND servico = %s", (id_unidade, SERVICO))
+        linha = cur.fetchone()
+        return {"recursos": espelho.visao(cur, id_unidade), "grupos": espelho.GRUPOS,
+                "pdv_na_loja": bool(linha and linha["modo"] != "simulado")}
+
+
+@router.get("/espelho/modelos")
+def espelho_modelos(ctx: Contexto = Depends(_VER_PDV)) -> dict:
+    with get_cursor() as cur:
+        return {"itens": espelho.modelos(cur), "rotas": espelho.ROTAS_MODELO}
+
+
+@router.post("/espelho/modelos/ler")
+def espelho_ler_modelos(inicio: int = 0, quantos: int = 5, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    """Lê as páginas de ajuda da API (campos, tipos, obrigatórios) em lotes pequenos — a tela chama até acabar."""
+    with get_cursor() as cur:
+        cliente, _ = _cliente_real(cur, unidade_atual(cur, ctx))
+        rotas = espelho.ROTAS_MODELO[max(0, inicio):max(0, inicio) + max(1, min(quantos, 8))]
+        r = espelho.ler_modelos(cur, cliente, rotas)
+    proximo = inicio + len(rotas)
+    return {**r, "proximo": proximo if proximo < len(espelho.ROTAS_MODELO) else None,
+            "total": len(espelho.ROTAS_MODELO)}
+
+
+@router.get("/espelho/{recurso}")
+def espelho_registros(recurso: str, busca: str = "", so_diferentes: bool = False, limite: int = 200,
+                      deslocamento: int = 0, ctx: Contexto = Depends(_VER_PDV)) -> dict:
+    if recurso not in espelho.POR_RECURSO:
+        raise HTTPException(status_code=404, detail="Recurso do PDV desconhecido.")
+    with get_cursor() as cur:
+        return espelho.registros(cur, recurso, unidade_atual(cur, ctx), busca, so_diferentes,
+                                 max(1, min(limite, 1000)), max(0, deslocamento))
+
+
+@router.post("/espelho/{recurso}/puxar")
+def espelho_puxar(recurso: str, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    """Lê UM recurso do PDV (só leitura lá) e atualiza o espelho. A tela chama um por um."""
+    if recurso not in espelho.POR_RECURSO:
+        raise HTTPException(status_code=404, detail="Recurso do PDV desconhecido.")
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        cliente, cred = _cliente_real(cur, id_unidade)
+        filial = None
+        if espelho.POR_RECURSO[recurso]["escopo"] == "filial":
+            filial = _filiais_da_busca(cred, cliente).split(",")[0].strip()
+        r = espelho.puxar(cur, cliente, recurso, id_unidade, filial)
+        auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "espelho_pdv",
+                            depois={"recurso": recurso, "registros": r["registros"], "erro": r["erro"]},
+                            id_unidade=id_unidade)
     return r
 
 

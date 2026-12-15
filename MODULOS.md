@@ -37,7 +37,7 @@ entregue.
 Produtos, pessoas e as tabelas de apoio — o que todo o resto referencia.
 
 - **Rotas:** `produtos.py`, `fornecedores.py`, `cadastros.py`
-- **Serviços:** `produtos_vinculo.py`, `kits.py`, `precos.py`, `troca_de_unidade.py`, `openfoodfacts.py`, `pdv/categorias.py` (Categorias do PDV, rota em `pdv.py`)
+- **Serviços:** `produtos_vinculo.py`, `kits.py`, `precos.py`, `troca_de_unidade.py`, `openfoodfacts.py`, `pdv/categorias.py` (Categorias do PDV — tela no menu PDV, rota em `pdv.py`)
 - **Telas:** `produtos/`, `produtos/[id]/`, `produtos/duplicados/`, `produtos/ean-das-notas/`, `fornecedores/`, `cadastros/`
 - **Permissões:** `cadastros.produtos`, `cadastros.fornecedores`, `cadastros.categorias`, `cadastros.setores`, `cadastros.locais`, `cadastros.unidades_medida`
 
@@ -125,8 +125,8 @@ as decisões estão na memória de Estoque.
 
 - **Rotas:** `vendas.py`, `consumo.py` (Meu consumo), `receber.py`, `pdv.py`, `caixa.py` (conferência do caixa e taxas por forma, suíte `smoke_caixa.py`)
 - **Serviços:** `consumo_pessoa.py`, `receber.py`, `painel_vendas.py`, `vendas_motivos.py`, `venda_pagamentos.py` (as finalizadoras do PDV, suíte `smoke_venda_pagamentos.py`), `services/pdv/`
-- **Telas:** `vendas/`, `vendas/painel/`, `vendas/motivos/` (roteiro `verificar-motivos.mjs`), `vendas/[id]/`, `vendas/caixa/`, `vendas/lancar/`, `vendas/por-pessoa/`, `vendas/sem-vinculo/`, `receber/`, `receber/lotes/[id]/`, `meu-consumo/` (`consumo/` só redireciona)
-- **Permissões:** `cmv.painel`, `cmv.relatorios`, `cmv.fechamento`, `consumo.periodos`, `vendas.caixa`
+- **Telas:** `vendas/`, `vendas/painel/`, `vendas/motivos/` (roteiro `verificar-motivos.mjs`), `vendas/[id]/`, `vendas/caixa/`, `vendas/lancar/`, `vendas/por-pessoa/`, `vendas/sem-vinculo/`, `receber/`, `receber/lotes/[id]/`, `meu-consumo/` (`consumo/` só redireciona), `pdv/` (menu PDV: espelho só leitura dos cadastros do PDV, `services/pdv/espelho.py`, suíte `smoke_pdv_espelho.py`)
+- **Permissões:** `cmv.painel`, `cmv.relatorios`, `cmv.fechamento`, `consumo.periodos`, `vendas.caixa`, `pdv.consultar`
 
 🔑 **Contas a receber (22/10/2026, migração 129) substituiu o período de consumo.**
 "Em aberto" é a venda com pessoa SEM lote (`vendas.id_consumo_lote`), nunca uma

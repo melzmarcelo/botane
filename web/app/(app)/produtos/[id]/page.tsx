@@ -1161,7 +1161,7 @@ export default function FormularioProduto() {
           </Campo>
           {(categoriasPdv.length > 0 || f.id_pdv_categoria) && (
             <Campo rotulo="Categoria do PDV" opcional
-                   dica="O grupo deste item no cardápio do PDV. É diferente da categoria daqui e vem do PDV em Tabelas de apoio.">
+                   dica="O grupo deste item no cardápio do PDV. É diferente da categoria daqui e vem do PDV (menu PDV ▸ Categorias).">
               <select
                 id="produto-categoria-pdv"
                 className="campo"
