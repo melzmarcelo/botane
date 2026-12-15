@@ -140,6 +140,9 @@ export type PedidoCompleto = Omit<PedidoResumo, "itens"> & {
   taxa_entrega: number;
   /** 215 */
   desconto?: number;
+  /** 221 */
+  taxa_montagem?: number;
+  desconto_quantidade?: number;
   faturado_vencimento?: string | null;
   meio_pagamento?: string | null;
   orcamento_versao?: number | null;

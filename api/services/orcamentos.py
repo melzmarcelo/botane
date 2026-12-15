@@ -76,24 +76,26 @@ def _historico(cur, id_orc: int, acao: str, versao: int | None, detalhe: str | N
 
 def _gravar_versao(cur, id_unidade: int, id_orc: int, versao: int, dados: dict, id_usuario: int,
                    id_existente: int | None = None) -> None:
-    linhas = casa.montar_linhas(cur, id_unidade, dados["itens"])
-    tot = casa.totais(linhas, dados.get("taxa_entrega"), dados.get("desconto"))
+    linhas, tot, _dq = casa.calcular(cur, id_unidade, dados)
     cond = casa.conferir_condicao(dados, tot["total"], _hoje(cur))
     valores = (tot["subtotal"], tot["taxa_entrega"], tot["desconto"], tot["total"], cond["condicao_pagamento"],
                cond["sinal_valor"], cond["meio_pagamento"], cond["faturado_vencimento"], dados.get("validade"),
-               (dados.get("observacao") or "").strip()[:1000] or None, (dados.get("nota") or "").strip()[:300] or None)
+               (dados.get("observacao") or "").strip()[:1000] or None, (dados.get("nota") or "").strip()[:300] or None,
+               tot["taxa_montagem"], tot["desconto_quantidade"], bool(dados.get("aplicar_desconto_quantidade", True)))
     if id_existente:
         cur.execute("""UPDATE orcamento_versoes SET subtotal = %s, taxa_entrega = %s, desconto = %s, total = %s,
                               condicao_pagamento = %s, sinal_valor = %s, meio_pagamento = %s,
-                              faturado_vencimento = %s, validade = %s, observacao = %s, nota = %s
+                              faturado_vencimento = %s, validade = %s, observacao = %s, nota = %s,
+                              taxa_montagem = %s, desconto_quantidade = %s, aplicar_desconto_quantidade = %s
                         WHERE id = %s""", valores + (id_existente,))
         id_v = id_existente
         cur.execute("DELETE FROM orcamento_itens WHERE id_versao = %s", (id_v,))
     else:
         cur.execute("""INSERT INTO orcamento_versoes (subtotal, taxa_entrega, desconto, total, condicao_pagamento,
                               sinal_valor, meio_pagamento, faturado_vencimento, validade, observacao, nota,
+                              taxa_montagem, desconto_quantidade, aplicar_desconto_quantidade,
                               id_orcamento, versao, criado_por)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                     valores + (id_orc, versao, id_usuario))
         id_v = cur.fetchone()["id"]
     for l in linhas:
@@ -147,6 +149,9 @@ def criar(cur, id_unidade: int, id_usuario: int, dados: dict) -> dict:
 def _versao_completa(cur, v: dict) -> dict:
     return {"versao": v["versao"], "nota": v["nota"], "subtotal": _num(v["subtotal"]),
             "taxa_entrega": _num(v["taxa_entrega"]), "desconto": _num(v["desconto"]), "total": _num(v["total"]),
+            # 🔑 221: a montagem do espaço e o desconto por quantidade (com a caixinha de cada versão).
+            "taxa_montagem": _num(v["taxa_montagem"]), "desconto_quantidade": _num(v["desconto_quantidade"]),
+            "aplicar_desconto_quantidade": v["aplicar_desconto_quantidade"],
             "condicao_pagamento": v["condicao_pagamento"],
             "condicao_rotulo": casa.CONDICOES[v["condicao_pagamento"]],
             "sinal_valor": _num(v["sinal_valor"]), "meio_pagamento": v["meio_pagamento"],
@@ -279,6 +284,7 @@ def aprovar(cur, id_unidade: int, id_orc: int, id_usuario: int, observacao: str 
     itens = _itens(cur, v["id"])
     linhas = [{**i, "ordem": n} for n, i in enumerate(itens)]
     tot = {"subtotal": v["subtotal"], "taxa_entrega": v["taxa_entrega"], "desconto": v["desconto"],
+           "taxa_montagem": v["taxa_montagem"], "desconto_quantidade": v["desconto_quantidade"],
            "total": v["total"]}
     cond = {"condicao_pagamento": v["condicao_pagamento"], "sinal_valor": v["sinal_valor"],
             "meio_pagamento": v["meio_pagamento"], "faturado_vencimento": v["faturado_vencimento"]}
@@ -411,6 +417,10 @@ def pdf(cur, id_unidade: int, id_orc: int, versao: int | None = None) -> tuple[b
         linhas.append([_qtd(i["quantidade"]), item, _brl(i["preco_unitario"]), _brl(i["total"])])
     if v["taxa_entrega"]:
         linhas.append(["", Paragraph("Taxa de entrega", base), "", _brl(v["taxa_entrega"])])
+    if v.get("taxa_montagem"):
+        linhas.append(["", Paragraph("Montagem do espaço", base), "", _brl(v["taxa_montagem"])])
+    if v.get("desconto_quantidade"):
+        linhas.append(["", Paragraph("Desconto por quantidade", base), "", "− " + _brl(v["desconto_quantidade"])])
     if v["desconto"]:
         linhas.append(["", Paragraph("Desconto", base), "", "− " + _brl(v["desconto"])])
     tab = Table(linhas, colWidths=[16 * mm, largura - 16 * mm - 56 * mm, 26 * mm, 30 * mm], repeatRows=1)

@@ -6,7 +6,7 @@ digitado dividem (uma regra só, para o orçamento aprovado virar exatamente o p
 - **As linhas**: produto do cadastro com o preço vigente da loja (a mesma cascata do cardápio), ou com um preço
   combinado; e o **item livre** (decisão 10: bolo temático, sob medida) — sem produto, nome e preço digitados.
 - **A condição de pagamento** (decisões 2, 3 e 6): tudo no pedido, sinal + restante, tudo na entrega, ou faturado.
-- **Os totais**: subtotal + taxa − desconto, em `Decimal`.
+- **Os totais**: subtotal + entrega + montagem − desconto por quantidade − desconto, em `Decimal` (221).
 
 ⚠️ O pedido da casa nasce **CONFIRMADO**: foi a própria casa que o aceitou. Ele não passa pelo "Confirmar / Recusar"
 do pedido do site, e não dispara o WhatsApp "pedido confirmado" (os avisos ao cliente são a etapa 4 do estudo).
@@ -104,15 +104,82 @@ def montar_linhas(cur, id_unidade: int, itens: list[dict]) -> list[dict]:
     return linhas
 
 
-def totais(linhas: list[dict], taxa, desconto) -> dict:
+def regra_desconto(cur, id_unidade: int) -> dict:
+    """🔑 221: o desconto por quantidade da loja. Sem linha (loja criada depois da 221) = desligado."""
+    cur.execute("""SELECT ativo, a_partir_de, percentual, categorias_excluidas
+                     FROM regra_desconto_quantidade WHERE id_unidade = %s""", (id_unidade,))
+    r = cur.fetchone()
+    if not r:
+        return {"ativo": False, "a_partir_de": Decimal(50), "percentual": Decimal(10), "categorias_excluidas": []}
+    return {**dict(r), "categorias_excluidas": list(r["categorias_excluidas"] or [])}
+
+
+def desconto_por_quantidade(cur, id_unidade: int, linhas: list[dict], aplicar: bool = True) -> dict:
+    """🔑 221 (regra da casa, 15/12/2026): produto acima de N unidades ganha P% — SÓ nas unidades que passam de N.
+
+    - Conta por PRODUTO: o mesmo produto em duas linhas soma (60 + 10 = 70 → 20 com desconto), pelo preço médio
+      das linhas dele. Item livre (sem cadastro) conta por linha.
+    - Fica de fora o produto de categoria excluída (ou filha dela) — as bebidas e os serviços/entregas.
+    - Entrega e montagem nunca entram: o desconto só olha os itens.
+    Devolve o valor e as linhas que ganharam (para a tela e o PDF explicarem de onde veio).
+    """
+    r = regra_desconto(cur, id_unidade)
+    vazio = {"valor": Decimal(0), "itens": [], "regra": r}
+    if not aplicar or not r["ativo"]:
+        return vazio
+    limite, pct = dec(r["a_partir_de"]), dec(r["percentual"])
+    fora: set[int] = set()
+    ids = sorted({l["id_produto"] for l in linhas if l.get("id_produto")})
+    if ids and r["categorias_excluidas"]:
+        cur.execute("""WITH RECURSIVE arvore AS (
+                           SELECT id FROM categorias WHERE id = ANY(%(exc)s)
+                           UNION SELECT c.id FROM categorias c JOIN arvore a ON c.id_pai = a.id)
+                       SELECT p.id FROM produtos p WHERE p.id = ANY(%(ids)s)
+                          AND p.id_categoria IN (SELECT id FROM arvore)""",
+                    {"exc": r["categorias_excluidas"], "ids": ids})
+        fora = {x["id"] for x in cur.fetchall()}
+    grupos: dict = {}
+    for n, l in enumerate(linhas):
+        if l.get("id_produto") in fora:
+            continue
+        chave = ("p", l["id_produto"]) if l.get("id_produto") else ("l", n)
+        g = grupos.setdefault(chave, {"nome": l["nome"], "qtd": Decimal(0), "valor": Decimal(0)})
+        g["qtd"] += dec(l["quantidade"])
+        g["valor"] += dec(l["total"])
+    total, itens = Decimal(0), []
+    for g in grupos.values():
+        acima = g["qtd"] - limite
+        if acima <= 0 or g["qtd"] <= 0:
+            continue
+        d = (acima * (g["valor"] / g["qtd"]) * pct / 100).quantize(_CENTAVO)
+        if d > 0:
+            total += d
+            itens.append({"nome": g["nome"], "quantidade": g["qtd"], "com_desconto": acima, "valor": d})
+    return {"valor": total, "itens": itens, "regra": r}
+
+
+def totais(linhas: list[dict], taxa, desconto, montagem=0, desconto_quantidade=0) -> dict:
+    """subtotal + entrega + montagem − desconto por quantidade − desconto, em `Decimal`."""
     sub = sum((l["total"] for l in linhas), Decimal(0)).quantize(_CENTAVO)
     taxa = dec(taxa or 0).quantize(_CENTAVO)
+    montagem = dec(montagem or 0).quantize(_CENTAVO)
     desconto = dec(desconto or 0).quantize(_CENTAVO)
-    if taxa < 0 or desconto < 0:
-        raise HTTPException(status_code=400, detail="Taxa e desconto não podem ser negativos.")
-    if desconto > sub + taxa:
+    dq = dec(desconto_quantidade or 0).quantize(_CENTAVO)
+    if taxa < 0 or desconto < 0 or montagem < 0:
+        raise HTTPException(status_code=400, detail="Taxas e desconto não podem ser negativos.")
+    if desconto + dq > sub + taxa + montagem:
         raise HTTPException(status_code=400, detail="O desconto é maior que o pedido.")
-    return {"subtotal": sub, "taxa_entrega": taxa, "desconto": desconto, "total": sub + taxa - desconto}
+    return {"subtotal": sub, "taxa_entrega": taxa, "taxa_montagem": montagem, "desconto_quantidade": dq,
+            "desconto": desconto, "total": sub + taxa + montagem - dq - desconto}
+
+
+def calcular(cur, id_unidade: int, dados: dict) -> tuple[list[dict], dict, dict]:
+    """As linhas, os totais e o detalhe do desconto por quantidade — o mesmo cálculo para o orçamento, o pedido
+    digitado e a prévia da tela (que só mostra: quem decide é isto aqui)."""
+    linhas = montar_linhas(cur, id_unidade, dados["itens"])
+    dq = desconto_por_quantidade(cur, id_unidade, linhas, dados.get("aplicar_desconto_quantidade", True))
+    tot = totais(linhas, dados.get("taxa_entrega"), dados.get("desconto"), dados.get("taxa_montagem"), dq["valor"])
+    return linhas, tot, dq
 
 
 def conferir_condicao(dados: dict, total: Decimal, hoje: date) -> dict:
@@ -197,15 +264,16 @@ def criar_pedido(cur, id_unidade: int, id_usuario: int, cab: dict, linhas: list[
                                 observacao, subtotal, taxa_entrega, desconto, total, chave, origem, canal,
                                 condicao_pagamento, sinal_valor, meio_pagamento, faturado_vencimento,
                                 id_orcamento, orcamento_versao, criado_por,
-                                situacao, confirmado_em, confirmado_por)
+                                situacao, confirmado_em, confirmado_por, taxa_montagem, desconto_quantidade)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                   'CONFIRMADO', now(), %s)
+                   'CONFIRMADO', now(), %s, %s, %s)
            RETURNING id""",
         (id_unidade, numero, id_cliente, nome[:120], telefone, modo, endereco if modo == "ENTREGA" else None,
          quando, (observacao or "").strip()[:500] or None, tot["subtotal"], tot["taxa_entrega"],
          tot["desconto"], tot["total"], chave, origem, cab.get("canal"),
          cond["condicao_pagamento"], cond["sinal_valor"], cond["meio_pagamento"], cond["faturado_vencimento"],
-         id_orcamento, orcamento_versao, id_usuario, id_usuario))
+         id_orcamento, orcamento_versao, id_usuario, id_usuario,
+         tot.get("taxa_montagem") or 0, tot.get("desconto_quantidade") or 0))
     id_pedido = cur.fetchone()["id"]
     pedidos._gravar_itens(cur, id_pedido, linhas)
     # 🔑 217: os títulos do contas a receber, pela condição (o pedido da casa já nasce confirmado).
@@ -223,8 +291,7 @@ def criar_pedido(cur, id_unidade: int, id_usuario: int, cab: dict, linhas: list[
 def digitar(cur, id_unidade: int, id_usuario: int, dados: dict) -> int:
     """🔑 O pedido digitado na tela (pedido do dono, 14/12/2026)."""
     from services import pedidos
-    linhas = montar_linhas(cur, id_unidade, dados["itens"])
-    tot = totais(linhas, dados.get("taxa_entrega"), dados.get("desconto"))
+    linhas, tot, _dq = calcular(cur, id_unidade, dados)
     cond = conferir_condicao(dados, tot["total"], pedidos._agora(cur).astimezone(pedidos._fuso()).date())
     id_pedido = criar_pedido(cur, id_unidade, id_usuario, dados, linhas, tot, cond, "CASA", dados["chave"],
                              dados.get("observacao"))

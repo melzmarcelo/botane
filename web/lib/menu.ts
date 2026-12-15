@@ -513,6 +513,14 @@ export const MENU: GrupoMenu[] = [
         chave: ["pedidos.ver", "pedidos.operar"],
         soComReservas: true,
       },
+      {
+        // 🔑 221 (regra da casa, 15/12/2026): acima de 50 unidades, 10% nas que passam; bebidas e entregas fora.
+        href: "/pedidos/desconto-quantidade",
+        nome: "Desconto por quantidade",
+        icone: "config",
+        chave: ["pedidos.regras", "pedidos.orcamentos"],
+        soComReservas: true,
+      },
     ],
   },
   {

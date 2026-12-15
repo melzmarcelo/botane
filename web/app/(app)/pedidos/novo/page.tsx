@@ -23,7 +23,8 @@ export default function NovoPedido() {
   const aviso = useAviso();
   const [c, setC] = useState<ClienteEditado>(CLIENTE_VAZIO);
   const [v, setV] = useState<Valores>({
-    itens: [], taxa_entrega: 0, desconto: 0, condicao_pagamento: "TUDO_NO_PEDIDO", sinal_valor: null,
+    itens: [], taxa_entrega: 0, desconto: 0, taxa_montagem: 0, aplicar_desconto_quantidade: true,
+    condicao_pagamento: "TUDO_NO_PEDIDO", sinal_valor: null,
     meio_pagamento: "PIX", faturado_vencimento: null, observacao: "",
   });
   const [chave] = useState(novaChave);
@@ -46,7 +47,8 @@ export default function NovoPedido() {
         itens: p.itens.map((i) => ({ id_produto: i.id_produto, nome: i.nome, quantidade: i.quantidade,
                                      preco_unitario: i.id_produto ? null : i.preco_unitario,
                                      preco_cadastro: i.id_produto ? i.preco_unitario : null, observacao: i.observacao ?? "" })),
-        taxa_entrega: p.taxa_entrega ?? 0, desconto: p.desconto ?? 0,
+        taxa_entrega: p.taxa_entrega ?? 0, desconto: p.desconto ?? 0, taxa_montagem: p.taxa_montagem ?? 0,
+        aplicar_desconto_quantidade: true,
         condicao_pagamento: ((p.condicao_pagamento as Condicao) || "TUDO_NO_PEDIDO"),
         sinal_valor: p.sinal_valor ?? null, meio_pagamento: ((p.meio_pagamento as Meio) || "PIX"),
         faturado_vencimento: null, observacao: p.observacao ?? "",

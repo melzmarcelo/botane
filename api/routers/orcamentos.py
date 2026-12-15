@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 import auditoria
 from database import get_cursor
-from models.orcamentos import Aprovacao, OrcamentoAlterado, OrcamentoNovo, Recusa
+from models.orcamentos import (Aprovacao, OrcamentoAlterado, OrcamentoNovo, PreviaDeTotais, Recusa,
+                               RegraDescontoQuantidade)
 from routers.reservas import _unidade
 from seguranca import Contexto, requer_permissao
 from services import orcamentos as servico
@@ -23,6 +24,57 @@ def produtos(busca: str | None = Query(None, max_length=80), ctx: Contexto = Dep
     """O que se pode pôr num orçamento ou pedido digitado, com o preço da loja."""
     with get_cursor() as cur:
         return pedidos_casa.produtos(cur, _unidade(cur, ctx), busca)
+
+
+@router.post("/previa-totais")
+def previa_totais(body: PreviaDeTotais, ctx: Contexto = Depends(_ORC)) -> dict:
+    """🔑 221: os totais do orçamento/pedido digitado antes de salvar — o MESMO cálculo de quem grava (a tela só mostra).
+    Serve também ao pedido digitado (mesma chave)."""
+    with get_cursor() as cur:
+        _linhas, tot, dq = pedidos_casa.calcular(cur, _unidade(cur, ctx), body.model_dump())
+    r = dq["regra"]
+    return {**{k: float(v) for k, v in tot.items()},
+            "desconto_quantidade_itens": [{**i, "quantidade": float(i["quantidade"]),
+                                           "com_desconto": float(i["com_desconto"]), "valor": float(i["valor"])}
+                                          for i in dq["itens"]],
+            "regra": {"ativo": r["ativo"], "a_partir_de": float(r["a_partir_de"]),
+                      "percentual": float(r["percentual"])}}
+
+
+@router.get("/regra-desconto")
+def ver_regra(ctx: Contexto = Depends(_ORC)) -> dict:
+    """🔑 221: o desconto por quantidade da loja do seletor."""
+    with get_cursor() as cur:
+        r = pedidos_casa.regra_desconto(cur, _unidade(cur, ctx))
+    return {**r, "a_partir_de": float(r["a_partir_de"]), "percentual": float(r["percentual"])}
+
+
+@router.put("/regra-desconto")
+def salvar_regra(body: RegraDescontoQuantidade,
+                 ctx: Contexto = Depends(requer_permissao("pedidos.regras"))) -> dict:
+    with get_cursor() as cur:
+        id_unidade = _unidade(cur, ctx)
+        antes = pedidos_casa.regra_desconto(cur, id_unidade)
+        exc = sorted(set(body.categorias_excluidas))
+        if exc:
+            cur.execute("SELECT id FROM categorias WHERE id = ANY(%s)", (exc,))
+            if len(cur.fetchall()) != len(exc):
+                raise HTTPException(status_code=400, detail="Uma categoria escolhida não existe.")
+        cur.execute(
+            """INSERT INTO regra_desconto_quantidade (id_unidade, ativo, a_partir_de, percentual,
+                                                     categorias_excluidas, atualizado_por, atualizado_em)
+               VALUES (%s, %s, %s, %s, %s, %s, now())
+               ON CONFLICT (id_unidade) DO UPDATE SET ativo = EXCLUDED.ativo, a_partir_de = EXCLUDED.a_partir_de,
+                   percentual = EXCLUDED.percentual, categorias_excluidas = EXCLUDED.categorias_excluidas,
+                   atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()""",
+            (id_unidade, body.ativo, body.a_partir_de, body.percentual, exc, ctx.id_usuario))
+        auditoria.registrar(cur, ctx.id_usuario, "regra_desconto_quantidade", id_unidade, "atualizar",
+                            antes={**antes, "a_partir_de": str(antes["a_partir_de"]),
+                                   "percentual": str(antes["percentual"])},
+                            depois={**body.model_dump(mode="json"), "categorias_excluidas": exc},
+                            id_unidade=id_unidade)
+        r = pedidos_casa.regra_desconto(cur, id_unidade)
+    return {**r, "a_partir_de": float(r["a_partir_de"]), "percentual": float(r["percentual"])}
 
 
 @router.get("")

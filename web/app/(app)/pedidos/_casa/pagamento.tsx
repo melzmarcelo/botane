@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { CampoMoeda } from "@/components/ui";
 import { moedaParaNumero, numeroParaMoeda } from "@/lib/numeros";
-import { CONDICOES, MEIOS, subtotalDe, type Valores } from "@/lib/orcamentos";
+import { CONDICOES, MEIOS, previaTotais, subtotalDe, type PreviaTotais, type Valores } from "@/lib/orcamentos";
 import { reais } from "@/lib/pedidos";
 
 /**
@@ -10,12 +12,25 @@ import { reais } from "@/lib/pedidos";
  *
  * 🔑 Decisões do dono (14/12/2026): o sinal é escolhido em cada pedido (valor ou % do total); o faturado (empresa paga
  * no vencimento) não trava a entrega. A prévia é só da tela: quem calcula de verdade é o servidor.
+ * 🔑 221 (15/12/2026): a MONTAGEM do espaço (ao lado da entrega, aparece sempre — o evento pode ser retirado e
+ * montado) e o DESCONTO POR QUANTIDADE da loja, com a caixinha para tirar neste caso. O resumo vem do servidor
+ * (`/orcamentos/previa-totais`, o mesmo cálculo de quem grava): a regra olha a categoria de cada produto.
  */
 export default function EditorDePagamento({ v, aoMudar, entrega }: {
   v: Valores; aoMudar: (p: Partial<Valores>) => void; entrega: boolean;
 }) {
+  const [previa, setPrevia] = useState<PreviaTotais | null>(null);
+  const chave = JSON.stringify([v.itens.map((i) => [i.id_produto, i.nome, i.quantidade, i.preco_unitario]),
+                                entrega ? v.taxa_entrega : 0, v.taxa_montagem, v.desconto, v.aplicar_desconto_quantidade]);
+  useEffect(() => {
+    if (!v.itens.length || v.itens.some((i) => !i.quantidade)) { setPrevia(null); return; }
+    const t = setTimeout(() => { previaTotais(v, entrega).then(setPrevia).catch(() => setPrevia(null)); }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave]);
   const sub = subtotalDe(v.itens);
-  const total = Math.round((sub + (entrega ? v.taxa_entrega : 0) - v.desconto) * 100) / 100;
+  const dq = previa?.desconto_quantidade ?? 0;
+  const total = Math.round((sub + (entrega ? v.taxa_entrega : 0) + (v.taxa_montagem || 0) - dq - v.desconto) * 100) / 100;
   const resto = v.condicao_pagamento === "SINAL" && v.sinal_valor ? Math.round((total - v.sinal_valor) * 100) / 100 : null;
   const pct = (p: number) => aoMudar({ sinal_valor: Math.round(total * p) / 100 });
 
@@ -27,10 +42,33 @@ export default function EditorDePagamento({ v, aoMudar, entrega }: {
             <div className="mt-1.5" id="casa-taxa"><CampoMoeda valor={numeroParaMoeda(v.taxa_entrega || null)} placeholder="0,00"
                  aoMudar={(x) => aoMudar({ taxa_entrega: moedaParaNumero(x) ?? 0 })} /></div></label>
         )}
+        <label><span className="rotulo-campo">Montagem do espaço<span className="rotulo-opcional">opcional</span></span>
+          <div className="mt-1.5" id="casa-montagem"><CampoMoeda valor={numeroParaMoeda(v.taxa_montagem || null)} placeholder="0,00"
+               aoMudar={(x) => aoMudar({ taxa_montagem: moedaParaNumero(x) ?? 0 })} /></div></label>
         <label><span className="rotulo-campo">Desconto</span>
           <div className="mt-1.5" id="casa-desconto"><CampoMoeda valor={numeroParaMoeda(v.desconto || null)} placeholder="0,00"
                aoMudar={(x) => aoMudar({ desconto: moedaParaNumero(x) ?? 0 })} /></div></label>
       </div>
+
+      {previa?.regra.ativo && (
+        <label className="flex items-start gap-2.5 rounded-lg border border-linha p-3" id="casa-desconto-quantidade">
+          <input type="checkbox" className="mt-0.5 h-5 w-5" checked={v.aplicar_desconto_quantidade}
+                 onChange={(e) => aoMudar({ aplicar_desconto_quantidade: e.target.checked })} />
+          <span className="text-[14px]">
+            <b>Desconto por quantidade</b>: {previa.regra.percentual.toLocaleString("pt-BR")}% nas unidades acima de{" "}
+            {previa.regra.a_partir_de.toLocaleString("pt-BR")} do mesmo produto (entrega, montagem e bebidas não entram)
+            {v.aplicar_desconto_quantidade && previa.desconto_quantidade_itens.length > 0 && (
+              <span className="mt-1 block text-[13px] text-suave" data-dq-itens>
+                {previa.desconto_quantidade_itens.map((i) =>
+                  `${i.nome}: ${i.com_desconto.toLocaleString("pt-BR")} un. − ${reais(i.valor)}`).join(" · ")}
+              </span>
+            )}
+            {v.aplicar_desconto_quantidade && previa.desconto_quantidade_itens.length === 0 && (
+              <span className="mt-1 block text-[13px] text-suave">nenhum produto passou do limite</span>
+            )}
+          </span>
+        </label>
+      )}
 
       <div>
         <span className="rotulo-campo">Condição de pagamento</span>
@@ -77,6 +115,8 @@ export default function EditorDePagamento({ v, aoMudar, entrega }: {
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg bg-papel p-3 text-[14px]" data-resumo-casa>
         <dt className="text-suave">Itens</dt><dd className="num">{reais(sub)}</dd>
         {entrega && v.taxa_entrega > 0 && <><dt className="text-suave">Entrega</dt><dd className="num">{reais(v.taxa_entrega)}</dd></>}
+        {v.taxa_montagem > 0 && <><dt className="text-suave">Montagem do espaço</dt><dd className="num">{reais(v.taxa_montagem)}</dd></>}
+        {dq > 0 && <><dt className="text-suave">Desconto por quantidade</dt><dd className="num" data-dq-total>− {reais(dq)}</dd></>}
         {v.desconto > 0 && <><dt className="text-suave">Desconto</dt><dd className="num">− {reais(v.desconto)}</dd></>}
         <dt className="font-semibold">Total</dt><dd className="num font-semibold" data-total-casa>{reais(total)}</dd>
       </dl>

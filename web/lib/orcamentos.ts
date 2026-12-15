@@ -47,6 +47,9 @@ export type Valores = {
   itens: ItemEditado[];
   taxa_entrega: number;
   desconto: number;
+  /** 221: a montagem do espaço e a caixinha do desconto por quantidade. */
+  taxa_montagem: number;
+  aplicar_desconto_quantidade: boolean;
   condicao_pagamento: Condicao;
   sinal_valor: number | null;
   meio_pagamento: Meio | null;
@@ -70,6 +73,7 @@ export type ItemGravado = {
 
 export type Versao = {
   versao: number; nota: string | null; subtotal: number; taxa_entrega: number; desconto: number; total: number;
+  taxa_montagem: number; desconto_quantidade: number; aplicar_desconto_quantidade: boolean;
   condicao_pagamento: Condicao; condicao_rotulo: string; sinal_valor: number | null; meio_pagamento: Meio | null;
   faturado_vencimento: string | null; validade: string | null; observacao: string | null;
   enviada_em: string | null; criado_em: string; itens: ItemGravado[];
@@ -101,6 +105,8 @@ export function corpoDosValores(v: Valores) {
     })),
     taxa_entrega: v.taxa_entrega || 0,
     desconto: v.desconto || 0,
+    taxa_montagem: v.taxa_montagem || 0,
+    aplicar_desconto_quantidade: v.aplicar_desconto_quantidade,
     condicao_pagamento: v.condicao_pagamento,
     sinal_valor: v.condicao_pagamento === "SINAL" ? v.sinal_valor : null,
     meio_pagamento: v.meio_pagamento,
@@ -160,3 +166,23 @@ export const digitarPedido = (chave: string, c: Cliente & { para_quando: string 
 
 export const novaChave = () =>
   (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
+
+/** 221: os totais calculados pelo servidor (o mesmo cálculo de quem grava). */
+export type PreviaTotais = {
+  subtotal: number; taxa_entrega: number; taxa_montagem: number; desconto_quantidade: number; desconto: number;
+  total: number;
+  desconto_quantidade_itens: { nome: string; quantidade: number; com_desconto: number; valor: number }[];
+  regra: { ativo: boolean; a_partir_de: number; percentual: number };
+};
+export const previaTotais = (v: Valores, entrega: boolean) => {
+  const c = corpoDosValores(v);
+  return api.post<PreviaTotais>("/orcamentos/previa-totais", {
+    itens: c.itens, taxa_entrega: entrega ? c.taxa_entrega : 0, taxa_montagem: c.taxa_montagem,
+    desconto: c.desconto, aplicar_desconto_quantidade: c.aplicar_desconto_quantidade,
+  });
+};
+
+/** 221: o desconto por quantidade da loja. */
+export type RegraDesconto = { ativo: boolean; a_partir_de: number; percentual: number; categorias_excluidas: number[] };
+export const regraDesconto = () => api.get<RegraDesconto>("/orcamentos/regra-desconto");
+export const salvarRegraDesconto = (r: RegraDesconto) => api.put<RegraDesconto>("/orcamentos/regra-desconto", r);

@@ -227,6 +227,8 @@ function TabelaDaVersao({ v }: { v: Versao }) {
       <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-[14px]">
         <dt className="text-suave">Itens</dt><dd className="num">{reais(v.subtotal)}</dd>
         {v.taxa_entrega > 0 && <><dt className="text-suave">Entrega</dt><dd className="num">{reais(v.taxa_entrega)}</dd></>}
+        {(v.taxa_montagem ?? 0) > 0 && <><dt className="text-suave">Montagem do espaço</dt><dd className="num">{reais(v.taxa_montagem)}</dd></>}
+        {(v.desconto_quantidade ?? 0) > 0 && <><dt className="text-suave">Desconto por quantidade</dt><dd className="num">− {reais(v.desconto_quantidade)}</dd></>}
         {v.desconto > 0 && <><dt className="text-suave">Desconto</dt><dd className="num">− {reais(v.desconto)}</dd></>}
         <dt className="font-semibold">Total</dt><dd className="num font-semibold" id="orc-total">{reais(v.total)}</dd>
       </dl>

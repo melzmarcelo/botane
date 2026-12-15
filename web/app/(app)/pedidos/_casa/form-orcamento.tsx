@@ -13,7 +13,7 @@ import EditorDeItens from "./itens";
 import EditorDePagamento from "./pagamento";
 
 const VALORES_VAZIOS: Valores = {
-  itens: [], taxa_entrega: 0, desconto: 0, condicao_pagamento: "SINAL", sinal_valor: null, meio_pagamento: "PIX",
+  itens: [], taxa_entrega: 0, desconto: 0, taxa_montagem: 0, aplicar_desconto_quantidade: true, condicao_pagamento: "SINAL", sinal_valor: null, meio_pagamento: "PIX",
   faturado_vencimento: null, observacao: "",
 };
 
@@ -27,7 +27,8 @@ function daVersao(o: Orcamento): { c: ClienteEditado; v: Valores; validade: stri
   return {
     c: { nome: o.nome, telefone: o.telefone ?? "", canal: o.canal, modo: o.modo, endereco: o.endereco ?? "",
          ocasiao: o.ocasiao ?? "", id_cliente: o.id_cliente, ...diaEHora(o.para_quando) },
-    v: { itens, taxa_entrega: a.taxa_entrega, desconto: a.desconto, condicao_pagamento: a.condicao_pagamento,
+    v: { itens, taxa_entrega: a.taxa_entrega, desconto: a.desconto, taxa_montagem: a.taxa_montagem ?? 0,
+         aplicar_desconto_quantidade: a.aplicar_desconto_quantidade ?? true, condicao_pagamento: a.condicao_pagamento,
          sinal_valor: a.sinal_valor, meio_pagamento: a.meio_pagamento, faturado_vencimento: a.faturado_vencimento,
          observacao: a.observacao ?? "" },
     validade: a.validade ?? "",

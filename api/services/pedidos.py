@@ -793,6 +793,9 @@ def obter(cur, id_unidade: int, id_pedido: int) -> dict:
                           sum(t["valor"] for t in vivos if t["situacao"] == "ABERTO" and t["trava_entrega"])),
         "subtotal": _num(p["subtotal"]), "taxa_entrega": _num(p["taxa_entrega"]),
         "desconto": _num(p.get("desconto") or 0),
+        # 🔑 221: a montagem do espaço e o desconto por quantidade.
+        "taxa_montagem": _num(p.get("taxa_montagem") or 0),
+        "desconto_quantidade": _num(p.get("desconto_quantidade") or 0),
         "itens": _itens(cur, id_pedido), "historico": historico,
         **_credito_do_pedido(cur, id_unidade, id_pedido, p.get("telefone")),
     }
@@ -1218,9 +1221,15 @@ def detalhe_para_aviso(cur, id_pedido: int) -> str:
         if (i["observacao"] or "").strip():
             linhas.append(f"      obs.: {i['observacao'].strip()}")
     linhas.append("")
-    if p["taxa_entrega"]:
+    # 🔑 221: montagem e descontos também aparecem no aviso (senão o total não fecha com as linhas).
+    extras = [("Taxa de entrega", p["taxa_entrega"], ""), ("Montagem do espaço", p.get("taxa_montagem"), ""),
+              ("Desconto por quantidade", p.get("desconto_quantidade"), "− "),
+              ("Desconto", p.get("desconto"), "− ")]
+    if any(v for _r, v, _s in extras):
         linhas.append(f"Subtotal: {_brl(p['subtotal'])}")
-        linhas.append(f"Taxa de entrega: {_brl(p['taxa_entrega'])}")
+        for rotulo, valor, sinal in extras:
+            if valor:
+                linhas.append(f"{rotulo}: {sinal}{_brl(valor)}")
     linhas.append(f"Total: {_brl(p['total'])}")
     linhas.append("")
     quando = (p["para_quando"].astimezone(ZoneInfo(FUSO_DA_CASA)).strftime("%d/%m às %H:%M")

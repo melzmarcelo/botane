@@ -1393,3 +1393,21 @@ permissões da tela): `receber_do_pedido`, `liberar_pedido`, `pedido_saiu_para_e
 para não quebrar conversa de ninguém). `pedidos` ganhou o enum das fases (em_producao, aguardando_entrega, saiu…).
 O conector NÃO cria pedido nem orçamento (fica na tela). Cobertura: `smoke_conector_claude.py` (294), com o pedido de
 ponta a ponta (sinal → OS → checklist → pronta → saiu → volta).
+
+## Montagem do espaço e desconto por quantidade (migração 221, 1.3.124, 15/12/2026)
+- 🔑 Pedido do dono: *"nos totais do orçamento e pedidos, adicionar a opção de gerar valor de serviço de montagem do
+  espaço e entrega"* + a regra da casa: *produtos pedidos acima de 50 itens têm 10% de desconto, só sobre o item que
+  ultrapassou 50; não entram em descontos entregas e bebidas*. Decidido sem perguntar (autonomia do dono):
+  - `taxa_montagem` em `pedidos` e `orcamento_versoes`, ao lado da entrega; aparece SEMPRE (não só com entrega).
+  - `desconto_quantidade` separado do `desconto` manual (os dois existem). Total = itens + entrega + montagem −
+    desconto por quantidade − desconto. Entrega e montagem nunca entram no desconto.
+  - Regra por LOJA em `regra_desconto_quantidade` (ativo, `a_partir_de`, `percentual`, `categorias_excluidas`
+    — vale com as filhas). A 221 já a criou LIGADA (50, 10%) com as categorias BEBIDAS*, VINHOS E ESPUMANTES,
+    CERVEJAS E DESTILADOS e SERVIÇOS de fora (pelo nome, categorias raiz). Loja sem linha = desligada.
+  - Conta por PRODUTO (duas linhas do mesmo produto somam, preço médio); item livre conta por linha e ENTRA.
+  - Caixinha por orçamento/pedido (`aplicar_desconto_quantidade`, guardada na versão). Versão antiga não muda.
+  - A tela não calcula: chama `POST /orcamentos/previa-totais` (`pedidos_casa.calcular`, o mesmo de quem grava).
+  - Tela Pedidos ▸ Desconto por quantidade; editar só com `pedidos.regras` (Administrador e Gerente na 221).
+  - Aparecem no PDF do orçamento, nos detalhes e no texto do aviso do pedido (`detalhe_para_aviso`).
+  - ⚠️ A confirmação do pedido do SITE recalcula `subtotal + taxa` ao trocar itens — não sabe de montagem nem
+    desconto (site não tem os dois; pedido da casa já nasce confirmado e não passa por ali).

@@ -170,6 +170,8 @@ export default function DetalheDoPedido() {
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-[14px]">
             <dt className="text-suave">Subtotal</dt><dd className="num">{reais(p.subtotal)}</dd>
             {p.taxa_entrega > 0 && <><dt className="text-suave">Entrega</dt><dd className="num">{reais(p.taxa_entrega)}</dd></>}
+            {(p.taxa_montagem ?? 0) > 0 && <><dt className="text-suave">Montagem do espaço</dt><dd className="num">{reais(p.taxa_montagem ?? 0)}</dd></>}
+            {(p.desconto_quantidade ?? 0) > 0 && <><dt className="text-suave">Desconto por quantidade</dt><dd className="num">− {reais(p.desconto_quantidade ?? 0)}</dd></>}
             {(p.desconto ?? 0) > 0 && <><dt className="text-suave">Desconto</dt><dd className="num">− {reais(p.desconto ?? 0)}</dd></>}
             <dt className="font-semibold">Total</dt><dd className="num font-semibold">{reais(p.total)}</dd>
           </dl>

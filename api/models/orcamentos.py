@@ -24,6 +24,9 @@ class Valores(BaseModel):
     itens: list[ItemDaCasa] = Field(min_length=1, max_length=80)
     taxa_entrega: Decimal = Field(default=Decimal(0), ge=0, le=100000)
     desconto: Decimal = Field(default=Decimal(0), ge=0, le=1000000)
+    # 🔑 221: a montagem do espaço (não entra em desconto) e a caixinha do desconto por quantidade da loja.
+    taxa_montagem: Decimal = Field(default=Decimal(0), ge=0, le=100000)
+    aplicar_desconto_quantidade: bool = True
     condicao_pagamento: Condicao = "TUDO_NO_PEDIDO"
     sinal_valor: Decimal | None = Field(default=None, gt=0)
     meio_pagamento: Meio | None = None
@@ -78,3 +81,20 @@ class PedidoDigitado(Cliente, Valores):
     para_quando: datetime
     # 🔑 217: o sinal (ou o tudo-no-pedido) já foi recebido — o título nasce baixado, com a forma escolhida.
     recebido_agora: bool = False
+
+
+class PreviaDeTotais(BaseModel):
+    """221: o que a tela manda para ver os totais antes de salvar (o mesmo cálculo de quem grava)."""
+    itens: list[ItemDaCasa] = Field(min_length=1, max_length=80)
+    taxa_entrega: Decimal = Field(default=Decimal(0), ge=0, le=100000)
+    taxa_montagem: Decimal = Field(default=Decimal(0), ge=0, le=100000)
+    desconto: Decimal = Field(default=Decimal(0), ge=0, le=1000000)
+    aplicar_desconto_quantidade: bool = True
+
+
+class RegraDescontoQuantidade(BaseModel):
+    """221: a regra da loja — acima de `a_partir_de` unidades do mesmo produto, `percentual` nas que passam."""
+    ativo: bool
+    a_partir_de: Decimal = Field(ge=0, le=100000)
+    percentual: Decimal = Field(gt=0, le=100)
+    categorias_excluidas: list[int] = Field(default_factory=list, max_length=200)
