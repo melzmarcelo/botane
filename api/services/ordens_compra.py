@@ -77,11 +77,23 @@ _JUNTAS = """
          ORDER BY pf.preferencial DESC, fx.nome LIMIT 1) fp ON true"""
 
 
+_ORDENS = {
+    "produto": "lower(coalesce(p.nome, i.descricao_livre))",
+    "quantidade": "i.quantidade",
+    "urgencia": "CASE i.urgencia WHEN 'HOJE' THEN 0 WHEN 'SEMANA' THEN 1 ELSE 2 END",
+    "pedido_por": "lower(uc.nome)",
+    "fornecedor": ("lower(CASE WHEN i.status = 'COMPRADO' OR i.id_fornecedor IS NOT NULL "
+                   "THEN coalesce(f.nome_fantasia, f.nome) ELSE fp.nome END)"),
+    "situacao": "i.status",
+    "data": "coalesce(i.comprado_em, i.recusado_em, i.criado_em)",
+}
+
+
 def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None,
                       ate: date | None = None, busca: str | None = None,
                       criado_por: int | None = None,
                       agrupar_fornecedor: bool = False,
-                      pedido_por: int | None = None) -> tuple[str, dict]:
+                      pedido_por: int | None = None, ordem: str | None = None) -> tuple[str, dict]:
     """A consulta da tela e do relatório — uma só, para os dois não divergirem.
 
     O período é pela data da compra (ou da recusa) e, no que está aberto, pela do pedido.
@@ -95,6 +107,12 @@ def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None
     agrupar só a página deixaria o mesmo fornecedor espalhado por várias.
     """
     termo = (busca or "").strip() or None
+    # 🔑 (15/12/2026, pedido do dono) "No grid das ordens lançadas, permitir a ordenação clicando no cabeçalho".
+    # `ordem` = chave da coluna, com "-" na frente para a ordem inversa. ⚠️ Só as chaves de `_ORDENS` — nada do
+    # usuário entra no SQL. No BANCO, porque a lista é paginada. O agrupar por fornecedor continua mandando primeiro.
+    escolhida = None
+    if ordem and ordem.lstrip("-") in _ORDENS:
+        escolhida = f"{_ORDENS[ordem.lstrip('-')]} {'DESC' if ordem.startswith('-') else 'ASC'} NULLS LAST, i.id DESC"
     sql = f"""SELECT {_COLUNAS} {_JUNTAS}
         WHERE i.id_unidade = %(u)s AND i.status = ANY(%(status)s)
           AND (%(quem)s::int IS NULL OR i.criado_por = %(quem)s)
@@ -114,6 +132,9 @@ def consulta_da_lista(id_unidade: int, status: list[str], de: date | None = None
     # 216: no aberto com fornecedor escolhido, ele manda (o `f` é o do próprio item).
     grupo = ("lower(CASE WHEN i.status = 'COMPRADO' OR i.id_fornecedor IS NOT NULL "
              "THEN coalesce(f.nome_fantasia, f.nome) ELSE fp.nome END) NULLS LAST," if agrupar_fornecedor else "")
+    if escolhida:
+        # ⚠️ O ORDER BY PRINCIPAL: as colunas e as junções têm outros dentro de subconsultas.
+        sql = sql[:sql.index("ORDER BY (i.status NOT IN")] + "ORDER BY __GRUPO__ " + escolhida
     return sql.replace("__GRUPO__", grupo), {
         "u": id_unidade, "status": status, "de": de, "ate": ate, "busca": termo, "quem": criado_por,
         "pedido_por": pedido_por}
@@ -197,7 +218,7 @@ def opcoes_do_produto(cur, id_unidade: int, id_produto: int,
     _exigir_comprado(p)
     unidades = _unidades_do_produto(cur, p)
     cur.execute(
-        """SELECT i.id, i.quantidade, i.um, i.observacao, i.status, u.nome AS pedido_por
+        """SELECT i.id, i.quantidade, i.um, i.observacao, i.status, u.nome AS pedido_por, i.criado_por
              FROM ordem_compra_itens i LEFT JOIN usuarios u ON u.id = i.criado_por
             WHERE i.id_unidade = %s AND i.id_produto = %s
               AND i.status IN ('AGUARDANDO', 'A_COMPRAR')
@@ -323,6 +344,11 @@ def adicionar(cur, id_unidade: int, id_usuario: int, dados: dict, pode_aprovar: 
                                 detail="Só dá para somar no mesmo produto e na mesma unidade.")
         if alvo["status"] != situacao:
             alvo = None  # vira linha nova, na situação de quem pede (ver a docstring)
+        # 🔑 (15/12/2026, pedido do dono) "Não agrupar se for usuário diferente": 10 limões de um e 5 de outro
+        # viravam UMA linha de 15, e no recebimento ninguém sabia o que era de quem. Pedido de outra pessoa
+        # vira linha nova — cada um com a sua, no relatório e na tela.
+        elif alvo["criado_por"] != id_usuario:
+            alvo = None
     if alvo:
         juntas = " · ".join(x for x in (alvo["observacao"], observacao) if x) or None
         # Somar nunca deixa o pedido menos urgente: vale o mais urgente dos dois.
@@ -754,7 +780,7 @@ def adicionar_lote(cur, id_unidade: int, id_usuario: int, itens: list[dict],
                    pode_aprovar: bool) -> dict:
     """Vários itens de uma vez (as sugestões), tudo ou nada.
 
-    🔑 **O que já tem linha aberta no mesmo produto e unidade SOMA nela**, sem perguntar: a
+    🔑 **O que já tem linha aberta no mesmo produto e unidade, DA MESMA PESSOA, SOMA nela**, sem perguntar: a
     sugestão já descontou o que estava na lista, e duas linhas de farinha confundem quem compra.
     ⚠️ Só na linha da situação de quem pede (ver `adicionar`).
     """
@@ -765,9 +791,9 @@ def adicionar_lote(cur, id_unidade: int, id_usuario: int, itens: list[dict],
             cur.execute(
                 """SELECT id FROM ordem_compra_itens
                     WHERE id_unidade = %s AND id_produto = %s AND status = %s
-                      AND upper(um) = upper(%s)
+                      AND upper(um) = upper(%s) AND criado_por = %s
                     ORDER BY criado_em LIMIT 1""",
-                (id_unidade, dados["id_produto"], situacao, dados["um"].strip()))
+                (id_unidade, dados["id_produto"], situacao, dados["um"].strip(), id_usuario))
             ja = cur.fetchone()
             if ja:
                 dados = {**dados, "somar_em": ja["id"]}

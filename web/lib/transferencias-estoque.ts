@@ -63,3 +63,11 @@ export const excluirRemessa = (id: number) => api.delete<{ id: number; message: 
 /** 03/12/2026: cancela pela lista — a remessa em trânsito, ou a interna (estorna as duas pontas). */
 export const cancelarTransferencia = (idEnvio: number) =>
   api.post<{ id: number; message: string }>(`/tarefas/transferencias/${idEnvio}/cancelar`, {});
+
+/** 🔑 (15/12/2026, dono) A transferência POR LISTA: a mesma leitura da ordem de compra e da solicitação. */
+export const interpretarListaTransferencia = (texto: string) =>
+  api.post<import("@/lib/ordens-compra").LeituraDaLista>("/transferencias/interpretar", { texto });
+export const aprenderNaTransferencia = (apelidos: { termo: string; id_produto: number }[]) =>
+  api.post<{ aprendidos: number }>("/transferencias/apelidos", apelidos);
+export const unidadeNaTransferencia = (idProduto: number) =>
+  api.get<{ id: number; nome: string; um: string }>(`/transferencias/produto/${idProduto}`);

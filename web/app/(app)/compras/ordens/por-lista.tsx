@@ -5,7 +5,7 @@ import { KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react"
 import { useAviso } from "@/components/aviso-flutuante";
 import BotaoDitado, { juntarFala } from "@/components/ditado";
 import BuscaCadastro from "@/components/busca-cadastro";
-import { Aviso } from "@/components/ui";
+import { Aviso, Confirmacao } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
 import { textoParaNumero } from "@/lib/numeros";
 import {
@@ -110,7 +110,28 @@ export type DestinoDaLista = {
   /** Frase quando está tudo certo, e o rótulo do botão. */
   pronto: (n: number) => string;
   rotuloGerar: string;
+  /** Sem "para quando" (a transferência sai agora). */
+  semUrgencia?: boolean;
 };
+
+/** O nome pelo qual a linha se ordena e se compara (produto do cadastro, senão o que foi escrito). */
+const nomeDaLinha = (l: Linha) => (l.produto?.nome ?? l.livre ?? l.termo ?? l.original ?? "").trim();
+const chaveDaLinha = (l: Linha) => (l.produto ? `p${l.produto.id}` : `l${nomeDaLinha(l).toLocaleLowerCase("pt-BR")}`);
+
+/**
+ * 🔑 (15/12/2026, pedido do dono) "Ao clicar em gerar, apresentar uma mensagem caso exista algum item duplicado":
+ * o mesmo produto (ou o mesmo item escrito) em mais de uma linha. Não impede: a pessoa decide.
+ */
+export function repetidosDa(linhas: Linha[]): { nome: string; quantidades: string[] }[] {
+  const grupos = new Map<string, Linha[]>();
+  for (const l of linhas) {
+    if (!l.produto && !l.livre.trim()) continue;
+    const k = chaveDaLinha(l);
+    grupos.set(k, [...(grupos.get(k) ?? []), l]);
+  }
+  return [...grupos.values()].filter((g) => g.length > 1)
+    .map((g) => ({ nome: nomeDaLinha(g[0]), quantidades: g.map((l) => `${l.quantidade || "?"} ${l.um}`.trim()) }));
+}
 
 const faltaQuantidade = (l: Linha) => !((textoParaNumero(l.quantidade) ?? 0) > 0);
 const faltaItem = (l: Linha) => !l.produto && !l.livre.trim();
@@ -133,6 +154,7 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
   const [erro, setErro] = useState("");
   const [lendo, setLendo] = useState(false);
   const [gerando, setGerando] = useState(false);
+  const [repetidos, setRepetidos] = useState<{ nome: string; quantidades: string[] }[] | null>(null);
 
   useEffect(() => {
     try { setTexto(localStorage.getItem(RASCUNHO) ?? ""); } catch { /* navegador sem armazenamento */ }
@@ -161,8 +183,10 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
     try {
       const r = destino ? await destino.interpretar(texto) : await interpretarLista(texto);
       // Na solicitação não há item fora do cadastro: a linha sem produto fica "Falta o item" até escolher.
+      // 🔑 (15/12/2026, dono) A conferência em ORDEM ALFABÉTICA: fica fácil achar o item e ver o repetido.
       setLinhas(r.linhas.map(daLeitura).map((l) =>
-        (destino && !l.produto ? { ...l, livre: "", situacao: "CONFIRA" as const, unidades: [] } : l)));
+        (destino && !l.produto ? { ...l, livre: "", situacao: "CONFIRA" as const, unidades: [] } : l))
+        .sort((a, b) => nomeDaLinha(a).localeCompare(nomeDaLinha(b), "pt-BR", { sensitivity: "base" })));
       setIa(r.ia);
       setGerais(r.unidades_gerais);
       setConferido(texto);
@@ -214,8 +238,17 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
     });
   }
 
+  /** O botão Gerar: com item repetido, pergunta antes. */
+  function pedirGerar() {
+    if (!linhas?.length) return;
+    const r = repetidosDa(linhas);
+    if (r.length) { setRepetidos(r); return; }
+    void gerar();
+  }
+
   async function gerar() {
     if (!linhas?.length) return;
+    setRepetidos(null);
     setGerando(true);
     try {
       const itens: NovoItem[] = linhas.map((l) => ({
@@ -282,6 +315,18 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
   return (
     <div className="flex flex-col gap-4" id="ordem-por-lista">
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      {repetidos && (
+        <Confirmacao titulo="Há item repetido na lista" rotuloConfirmar="Gerar assim mesmo" rotuloCancelar="Voltar e ajustar"
+                     aoConfirmar={() => void gerar()} aoCancelar={() => setRepetidos(null)} ocupado={gerando}>
+          <p>Estes itens aparecem em mais de uma linha:</p>
+          <ul className="mt-2 flex flex-col gap-1" id="ordem-lista-repetidos">
+            {repetidos.map((r) => (
+              <li key={r.nome}><strong>{r.nome}</strong>: {r.quantidades.join(" + ")}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[14px] text-suave">Se foi sem querer, volte e tire ou junte as linhas.</p>
+        </Confirmacao>
+      )}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         {/* ── a lista, como a pessoa escreve ── */}
         <div className="flex flex-col gap-3 lg:w-[22rem] lg:shrink-0 xl:w-[26rem]">
@@ -380,6 +425,7 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
                                     mexer={(m) => mexer(l.chave, m)}
                                     escolher={(id, nome, rotulo) => void escolherProduto(l, id, nome, rotulo)}
                                     paraItemEscrito={destino ? undefined : () => paraItemEscrito(l)}
+                                    semUrgencia={!!destino?.semUrgencia}
                                     remover={() => setLinhas((ls) => ls && ls.filter((x) => x.chave !== l.chave))} />
               ))}
             </ol>
@@ -401,7 +447,7 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
                     : <>Tudo certo: {n === 1 ? "1 item vai" : `${n} itens vão`} {podeAprovar ? "para A comprar" : "para aprovação"}.</>}
               </p>
               <button type="button" className="btn btn-primario shrink-0" id="ordem-lista-gerar"
-                      disabled={gerando || nFalta > 0} onClick={() => void gerar()}>
+                      disabled={gerando || nFalta > 0} onClick={pedirGerar}>
                 {gerando ? "Gerando…" : destino?.rotuloGerar ?? "Gerar ordem de compra"}
               </button>
             </div>
@@ -427,7 +473,7 @@ function Selo({ l }: { l: Linha }) {
   return <span className="whitespace-nowrap rounded-full bg-erva-claro px-2.5 py-1 text-[12px] font-semibold text-erva">No cadastro</span>;
 }
 
-function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito, remover }: {
+function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito, remover, semUrgencia }: {
   l: Linha;
   fonte: ReturnType<typeof fonteProdutos>;
   gerais: string[];
@@ -435,6 +481,7 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
   escolher: (id: number, nome: string, rotulo: string) => void;
   paraItemEscrito?: () => void;
   remover: () => void;
+  semUrgencia?: boolean;
 }) {
   const unidades = l.unidades.length ? l.unidades : gerais;
   // 🔑 Uma coluna só: etiqueta e "você escreveu" em cima, o produto, e os campos embaixo. Ao lado
@@ -495,10 +542,12 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
           {!unidades.includes(l.um) && <option value={l.um}>{l.um || "Unidade"}</option>}
           {unidades.map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
-        <select className="campo col-span-2 sm:col-span-1" aria-label="Para quando" value={l.urgencia}
-                onChange={(e) => mexer({ urgencia: e.target.value as Urgencia })}>
-          {URGENCIAS.map((u) => <option key={u.valor} value={u.valor}>{u.rotulo}</option>)}
-        </select>
+        {!semUrgencia && (
+          <select className="campo col-span-2 sm:col-span-1" aria-label="Para quando" value={l.urgencia}
+                  onChange={(e) => mexer({ urgencia: e.target.value as Urgencia })}>
+            {URGENCIAS.map((u) => <option key={u.valor} value={u.valor}>{u.rotulo}</option>)}
+          </select>
+        )}
         <input className="campo col-span-2 sm:col-span-3 xl:col-span-1" aria-label="Observação" maxLength={300}
                placeholder="Observação (opcional)"
                value={l.observacao} onChange={(e) => mexer({ observacao: e.target.value })} />

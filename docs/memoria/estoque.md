@@ -1134,3 +1134,16 @@ vira EM_TRANSITO no "Enviar"; o **recebimento também** é pela tela única.
 - ⚠️ (1.3.110) A ORDEM do servidor estava certa e o dono disse que "não estava aplicada": sem setor/categoria
   na tela, a troca de categoria parecia produto fora de ordem. As duas listas (inventário e tarefa Contar)
   ganharam título por grupo (local · setor · categoria). Lição: ordenação por campo invisível precisa mostrar o campo.
+
+## Transferência POR LISTA (15/12/2026, 1.3.125, sem migração)
+🔑 Pedido do dono: *"na tela de transferência, colocar o mesmo layout de lista que temos na ordem de compra e
+solicitações"*. A Nova transferência ganhou o seletor **Por lista** (padrão) / **Um item por vez** (o quadro de antes,
+`TransferenciaEmLote`), na URL `?modo=`.
+- Por lista: "Vai para" (local desta loja ou outra loja, que escolhe o local ao receber) e "Sai de" (um local, ou
+  "onde tiver mais saldo" — produto a produto, pelo `ondeTemSaldo`, sem contar o destino; sem saldo em lugar
+  nenhum, para com o nome do produto). Depois o `PedidoPorLista` com `destino` próprio e `semUrgencia`.
+- Rotas novas em `routers/transferencias.py` (permissão `estoque.transferencias`): `POST /transferencias/interpretar`
+  (o mesmo leitor da ordem/solicitação, `para="solicitacao"`), `POST /transferencias/apelidos` (aprende o jeito de
+  escrever) e `GET /transferencias/produto/{id}` (unidade de estoque). Gravar continua `POST /tarefas/transferir`
+  com chave nova (tudo ou nada; saldo negativo avisado na mensagem).
+- ⚠️ Sem teste de navegador ainda (servidores parados); as rotas estão em `smoke_ordem_por_pessoa`.

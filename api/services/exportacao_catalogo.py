@@ -4130,12 +4130,17 @@ def _ordens_compra_simples(cur, id_unidade: int, f: dict) -> Saida:
         t = f"{Decimal(str(v or 0)).normalize():f}"
         return t.replace(".", ",")
 
+    # 🔑 (15/12/2026, pedido do dono) "Imprimir no relatório para, quando receber, saber o que cada um pediu": a
+    # linha de cada pessoa sai separada, com quem pediu (e o setor dela, quando tem).
     linhas = [{"item": r["item"],
                "quantidade": f"{num(r['quantidade'])} {nomes_um.get((r['um'] or '').upper(), r['um'] or '')}".strip(),
+               "pedido_por": r["pedido_por"] or "",
+               "setor": r["setor_pedido"] or "",
                "observacao": r["observacao"] or ""}
               for r in rows if not cats or r["id_categoria"] in cats]
-    linhas.sort(key=lambda x: (x["item"] or "").lower())
-    return Saida(linhas, [("item", "Produto"), ("quantidade", "Quantidade"), ("observacao", "Observação")],
+    linhas.sort(key=lambda x: ((x["item"] or "").lower(), x["pedido_por"].lower()))
+    return Saida(linhas, [("item", "Produto"), ("quantidade", "Quantidade"), ("pedido_por", "Pedido por"),
+                          ("setor", "Setor"), ("observacao", "Observação")],
                  "Ordem de compra — lista simples", [("Itens", len(linhas))], None, None)
 
 

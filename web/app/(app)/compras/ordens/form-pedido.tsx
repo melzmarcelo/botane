@@ -6,6 +6,7 @@ import { useAviso } from "@/components/aviso-flutuante";
 import BuscaCadastro from "@/components/busca-cadastro";
 import { Aviso, Campo, Modal } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
+import { useSessao } from "@/lib/sessao";
 import { qtd, textoParaNumero } from "@/lib/numeros";
 import {
   AbaOrdem,
@@ -35,6 +36,7 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
   podeAprovar: boolean;
 }) {
   const aviso = useAviso();
+  const { eu } = useSessao();
   const fonte = useMemo(() => fonteProdutos(FILTRO_COMPRADOS), []);
   const [produto, setProduto] = useState<{ id: number; rotulo: string; nome: string } | null>(null);
   const [opcoes, setOpcoes] = useState<OpcoesDoProduto | null>(null);
@@ -120,13 +122,15 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
     };
     // ⚠️ Avisa e não bloqueia: pode ser para outro uso, e a observação diz qual.
     const minhaSituacao = podeAprovar ? "A_COMPRAR" : "AGUARDANDO";
+    // 🔑 (15/12/2026, dono) "Não agrupar se for usuário diferente": só se oferece somar no pedido da PRÓPRIA pessoa
+    // (a API repete a regra). O de outra pessoa vira linha separada, e cada um aparece no relatório.
     const igual = !foraDoCadastro &&
-      opcoes?.abertos.find((a) => a.um === um && a.status === minhaSituacao);
+      opcoes?.abertos.find((a) => a.um === um && a.status === minhaSituacao && a.criado_por === eu?.id);
     if (igual) {
       setRepetido({
         corpo,
         id: igual.id,
-        frase: `Já tem ${qtd(igual.quantidade)} ${igual.um} pedidos por ${igual.pedido_por ?? "alguém"}.`,
+        frase: `Você já pediu ${qtd(igual.quantidade)} ${igual.um} deste item.`,
       });
       return;
     }

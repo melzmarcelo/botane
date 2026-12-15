@@ -74,6 +74,8 @@ export type OpcoesDoProduto = {
   abertos: {
     id: number; quantidade: number | string; um: string; pedido_por: string | null;
     status: "AGUARDANDO" | "A_COMPRAR";
+    /** 15/12/2026: só se soma na linha da MESMA pessoa. */
+    criado_por?: number | null;
   }[];
 };
 

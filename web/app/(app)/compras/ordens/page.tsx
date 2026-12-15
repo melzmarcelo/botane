@@ -122,6 +122,9 @@ export default function PaginaOrdemDeCompra() {
   // 🔑 Na URL para o painel de estoque e os alertas abrirem direto nas sugestões (etapa 2).
   const [sugestoes, setSugestoes] = useEstadoNaUrl<boolean>("sugestoes", false);
   const [agrupar, setAgrupar] = useEstadoNaUrl<boolean>("agrupar", false, { atraso: 0 });
+  // 🔑 (15/12/2026, dono) Ordenar clicando no cabeçalho: "produto", "-produto"… Vazio = a ordem de sempre (urgência).
+  const [ordem, setOrdem] = useEstadoNaUrl<string>("ordem", "", { atraso: 0 });
+  const ordenarPor = (k: string) => setOrdem(ordem === k ? `-${k}` : ordem === `-${k}` ? "" : k);
   // 🔑 Pedir POR LISTA é o padrão (pedido do dono, 10/12/2026: "pode implementar assim. e deixa
   // padrão por lista"); um item por vez continua a um clique, e fica na URL (`?modo=item`).
   const [modo, setModo] = useEstadoNaUrl<string>("modo", "lista", { atraso: 0 });
@@ -143,7 +146,7 @@ export default function PaginaOrdemDeCompra() {
   // 175: o item fora do cadastro que está sendo ligado a um produto.
   const [vinculando, setVinculando] = useState<OrdemItem | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const pag = usePaginacao("ordens-compra", { filtros: [abaAtual, busca, pedidoPor, de, ate, unidade, agrupar] });
+  const pag = usePaginacao("ordens-compra", { filtros: [abaAtual, busca, pedidoPor, de, ate, unidade, agrupar, ordem] });
   useEffect(() => {
     if (!veTodos) return;
     solicitantesOrdens().then(setSolicitantes).catch(() => setSolicitantes([]));
@@ -167,6 +170,7 @@ export default function PaginaOrdemDeCompra() {
       if (comData && de) q.de = de;
       if (comData && ate) q.ate = ate;
       if (agrupar) q.agrupar_fornecedor = "true";
+      if (ordem) q.ordem = ordem;
       const [l, r] = await Promise.all([listarOrdens(abaAtual, q), resumoOrdens()]);
       if (pedido !== ultimoPedido.current) return;
       setLista(l.itens);
@@ -182,7 +186,7 @@ export default function PaginaOrdemDeCompra() {
       setErro(e instanceof Error ? e.message : "Falha ao carregar a lista");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pag.pronto, abaAtual, comData, busca, pedidoPor, de, ate, agrupar, unidade, pag.offset, pag.porPagina]);
+  }, [pag.pronto, abaAtual, comData, busca, pedidoPor, de, ate, agrupar, ordem, unidade, pag.offset, pag.porPagina]);
 
   useEffect(() => { void carregar(); }, [carregar]);
 
@@ -467,16 +471,17 @@ export default function PaginaOrdemDeCompra() {
         ) : (
           <div className={`mt-3 ${TRILHOS}`}>
             <div className={`hidden border-b border-linha pb-2 text-[12.5px] font-semibold text-suave ${LINHA}`}
-                 aria-hidden>
+                 id="ordem-cabecalho">
               <span />
-              <span>Produto</span>
-              <span>Quantidade</span>
-              <span>Urgência</span>
-              <span>Pedido por</span>
-              <span title={abaAtual === "COMPRADO" ? undefined : "o fornecedor principal do produto"}>
+              <Ordenavel k="produto" ordem={ordem} aoOrdenar={ordenarPor}>Produto</Ordenavel>
+              <Ordenavel k="quantidade" ordem={ordem} aoOrdenar={ordenarPor}>Quantidade</Ordenavel>
+              <Ordenavel k="urgencia" ordem={ordem} aoOrdenar={ordenarPor}>Urgência</Ordenavel>
+              <Ordenavel k="pedido_por" ordem={ordem} aoOrdenar={ordenarPor}>Pedido por</Ordenavel>
+              <Ordenavel k="fornecedor" ordem={ordem} aoOrdenar={ordenarPor}
+                         dica={abaAtual === "COMPRADO" ? undefined : "o fornecedor principal do produto"}>
                 {abaAtual === "COMPRADO" ? "Comprado de" : "Fornecedor"}
-              </span>
-              <span>Situação</span>
+              </Ordenavel>
+              <Ordenavel k={comData ? "data" : "situacao"} ordem={ordem} aoOrdenar={ordenarPor}>Situação</Ordenavel>
               <span />
             </div>
             <ul className={`flex flex-col divide-y divide-[var(--borda)] ${LINHA}`} id="ordem-lista">
@@ -684,5 +689,23 @@ export default function PaginaOrdemDeCompra() {
         </Confirmacao>
       )}
     </div>
+  );
+}
+
+
+/** 🔑 (15/12/2026, dono) O cabeçalho que ordena: 1º clique crescente, 2º decrescente, 3º volta à ordem de sempre. */
+function Ordenavel({ k, ordem, aoOrdenar, dica, children }: {
+  k: string; ordem: string; aoOrdenar: (k: string) => void; dica?: string; children: React.ReactNode;
+}) {
+  const sobe = ordem === k;
+  const desce = ordem === `-${k}`;
+  return (
+    <button type="button" data-ordenar={k} title={dica ?? "ordenar por esta coluna"}
+            aria-sort={sobe ? "ascending" : desce ? "descending" : "none"}
+            className={`flex items-center gap-1 text-left hover:text-tinta ${sobe || desce ? "text-tinta" : ""}`}
+            onClick={() => aoOrdenar(k)}>
+      {children}
+      <span aria-hidden className="text-[11px]">{sobe ? "▲" : desce ? "▼" : "↕"}</span>
+    </button>
   );
 }

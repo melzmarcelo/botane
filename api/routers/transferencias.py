@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 import auditoria
 from database import get_cursor
 from models.estoque import RecebimentoRequest, RemessaCreate
+from models.solicitacoes_loja import Apelido, ListaInterpretar
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao, unidade_atual
 from services import licenca
@@ -24,6 +25,37 @@ router = APIRouter(prefix="/transferencias", tags=["transferências"])
 _ver = requer_permissao("estoque.transferencias", "estoque.transferencia_receber")
 _enviar = requer_permissao("estoque.transferencias")
 _receber = requer_permissao("estoque.transferencia_receber")
+
+
+# 🔑 (15/12/2026, pedido do dono) A transferência POR LISTA, no padrão da ordem de compra e da solicitação: a MESMA
+# leitura (regras, o jeito da pessoa, a IA só no que sobrou) sobre os produtos que controlam estoque. Gravar continua
+# sendo o `POST /tarefas/transferir` de sempre (tudo ou nada); aqui só se lê, se aprende o apelido e se dá a unidade.
+@router.post("/interpretar")
+def interpretar(body: ListaInterpretar, ctx: Contexto = Depends(_enviar)) -> dict:
+    from services import ordens_compra_lista as lista
+    with get_cursor() as cur:
+        return lista.interpretar(cur, unidade_atual(cur, ctx), ctx.id_usuario, body.texto, body.usar_ia,
+                                 para="solicitacao")
+
+
+@router.post("/apelidos")
+def aprender(body: list[Apelido], ctx: Contexto = Depends(_enviar)) -> dict:
+    """O jeito de escrever que a pessoa confirmou na conferência (como no `POST /lote` da ordem e da solicitação)."""
+    from services import ordens_compra_lista as lista
+    with get_cursor() as cur:
+        n = sum(lista.aprender(cur, ctx.id_usuario, a.termo, a.id_produto) for a in body[:200])
+    return {"aprendidos": n}
+
+
+@router.get("/produto/{id_produto}")
+def unidade_do_produto(id_produto: int, ctx: Contexto = Depends(_enviar)) -> dict:
+    """A unidade de estoque (a transferência é sempre nela)."""
+    with get_cursor() as cur:
+        cur.execute("SELECT id, nome, um_estoque FROM produtos WHERE id = %s", (id_produto,))
+        p = cur.fetchone()
+    if not p:
+        raise HTTPException(status_code=404, detail="Produto não encontrado.")
+    return {"id": p["id"], "nome": p["nome"], "um": p["um_estoque"] or "UN"}
 
 
 def _exigir_loja(cur, ctx: Contexto, id_esperada: int, nome: str, papel: str) -> None:

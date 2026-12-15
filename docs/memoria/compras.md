@@ -956,3 +956,25 @@ solicitar o motivo e gravar a informação que este item foi alterado por tal pe
   solicitação de outra loja (`solicitacao_itens.id_ordem_item`, 209) não troca de produto: 409.
 - Lista: "alterado por … · data" com o motivo; relatório da ordem de compra: coluna "Alterado por".
 - Suítes: `smoke_ordens_compra.py` (seção 216) e `verificar-ordem-corrigir.mjs` (6).
+
+## Ordem de compra por PESSOA, aviso de repetido, conferência A-Z e grid ordenável (15/12/2026, 1.3.125, sem migração)
+🔑 Pedido do dono: *"se uma pessoa pede 10 limões e outra 5, a compra vai de 15 e perdemos o histórico de quem pediu
+quanto. Manter isto e imprimir no relatório … Não agrupar se for usuário diferente"*.
+- **Somar só na linha da MESMA pessoa** (`ordens_compra.adicionar` e `adicionar_lote`): além da mesma situação
+  (regra de 165), agora o mesmo `criado_por`. `somar_em` apontando para a linha de outro vira linha nova, sem erro.
+  `opcoes_do_produto` devolve `criado_por` em `abertos`, e o "Somar ao pedido" do Um item por vez só aparece para a
+  linha da própria pessoa ("Você já pediu…"); o "Já na lista" continua mostrando a de todos.
+  ⚠️ O inventário (`smoke_inventario_pedir`) e as tarefas somam sempre com a mesma pessoa — não mudaram.
+- **Lista simples** (relatório): colunas Produto, Quantidade, **Pedido por**, **Setor**, Observação; uma linha por
+  pessoa, ordenada por produto e depois por quem pediu.
+- **Conferência da lista em ordem alfabética** (`por-lista.tsx`, ao ler) — vale também para a solicitação e a
+  transferência, que usam o mesmo componente.
+- **Item repetido ao gerar**: `repetidosDa(linhas)` (mesmo produto, ou mesmo texto do item escrito) abre a
+  `Confirmacao` "Há item repetido na lista" com "Gerar assim mesmo" / "Voltar e ajustar" (`#ordem-lista-repetidos`).
+  Avisa, não bloqueia.
+- **Grid ordenável**: `GET /ordens-compra?ordem=produto|-produto|quantidade|urgencia|pedido_por|fornecedor|situacao|data`.
+  ⚠️ No BANCO (a lista é paginada) e só por chave de `_ORDENS` — o texto do usuário nunca entra no SQL. O agrupar por
+  fornecedor continua antes. ⚠️ O corte é no `ORDER BY (i.status NOT IN` principal: colunas e junções têm outros
+  ORDER BY em subconsultas. Na tela, `Ordenavel` no cabeçalho (só no largo): 1º clique ▲, 2º ▼, 3º volta à ordem
+  de sempre; fica na URL (`?ordem=`). A coluna Situação ordena por data nas abas Comprado/Recusado.
+- Cobertura: `tests/smoke_ordem_por_pessoa.py` (em processo, transação desfeita no fim; 13 checagens).
