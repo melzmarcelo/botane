@@ -12,6 +12,7 @@ import {
 } from "@/lib/orcamentos";
 import { fone, quando, reais } from "@/lib/pedidos";
 
+import { diaEHora } from "../../_casa/cliente";
 import FormularioDeOrcamento from "../../_casa/form-orcamento";
 
 /**
@@ -35,6 +36,8 @@ export default function DetalheDoOrcamento() {
   // 🔑 217: na aprovação, o sinal (ou o tudo-no-pedido) já pode ter sido pago.
   const [recebido, setRecebido] = useState(false);
   const [formaRecebida, setFormaRecebida] = useState("");
+  // 🔑 (15/12/2026, dono) A data de entrega na aprovação: vem a do orçamento, pode trocar, nunca vazia.
+  const [dataEntrega, setDataEntrega] = useState({ dia: "", hora: "" });
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(() => {
@@ -99,7 +102,8 @@ export default function DetalheDoOrcamento() {
           {aberto && !enviada && <button className="btn btn-secundario" id="orc-enviado" disabled={ocupado}
             onClick={() => void agir(() => marcarEnviado(o.id), `Versão ${a.versao} marcada como enviada.`)}>Marcar enviado</button>}
           {aberto && <button className="btn btn-secundario" id="orc-recusar" onClick={() => setJanela("recusar")}>Recusado</button>}
-          {aberto && <button className="btn btn-primario" id="orc-aprovar" onClick={() => setJanela("aprovar")}>Aprovado → pedido</button>}
+          {aberto && <button className="btn btn-primario" id="orc-aprovar"
+                             onClick={() => { setDataEntrega(diaEHora(o.para_quando)); setJanela("aprovar"); }}>Aprovado → pedido</button>}
           {o.situacao === "RECUSADO" && <button className="btn btn-secundario" disabled={ocupado}
             onClick={() => void agir(() => reabrir(o.id), "Orçamento reaberto.")}>Reabrir</button>}
           {o.pedido && <Link className="btn btn-primario" href={`/pedidos/${o.pedido.id}`}>Abrir o pedido {o.pedido.numero}</Link>}
@@ -159,12 +163,23 @@ export default function DetalheDoOrcamento() {
                descricao={`Vira o pedido com estes itens, ${reais(a.total)}, ${a.condicao_rotulo.toLowerCase()}.`}
                rodape={<div className="flex justify-end gap-2">
                  <button className="btn btn-secundario" onClick={() => setJanela("")}>Voltar</button>
-                 <button className="btn btn-primario" id="orc-aprovar-confirmar" disabled={ocupado}
+                 <button className="btn btn-primario" id="orc-aprovar-confirmar" disabled={ocupado || !dataEntrega.dia || !dataEntrega.hora}
                          onClick={() => void agir(() => aprovar(o.id, texto,
-                                 recebido && pagaAntes ? { forma: formaRecebida || a.meio_pagamento || "PIX" } : null), (r) => `Aprovado: pedido ${r.pedido?.numero} criado.`)
+                                 recebido && pagaAntes ? { forma: formaRecebida || a.meio_pagamento || "PIX" } : null,
+                                 `${dataEntrega.dia}T${dataEntrega.hora}:00`), (r) => `Aprovado: pedido ${r.pedido?.numero} criado.`)
                            .then((r) => { if (r?.pedido) router.push(`/pedidos/${r.pedido.id}`); })}>
                    {ocupado ? "…" : "Aprovar e criar o pedido"}</button></div>}>
-          {!o.para_quando && <Aviso tipo="erro">Falta o dia da entrega ou retirada: edite o orçamento antes de aprovar.</Aviso>}
+          <div className="grid grid-cols-2 gap-3" id="orc-aprovar-data">
+            <label><span className="rotulo-campo">{o.modo === "ENTREGA" ? "Dia da entrega" : "Dia da retirada"}</span>
+              <input id="orc-aprovar-dia" className="campo mono mt-1.5" type="date" required value={dataEntrega.dia}
+                     onChange={(e) => setDataEntrega((d) => ({ ...d, dia: e.target.value }))} /></label>
+            <label><span className="rotulo-campo">Hora</span>
+              <input id="orc-aprovar-hora" className="campo mono mt-1.5" type="time" required value={dataEntrega.hora}
+                     onChange={(e) => setDataEntrega((d) => ({ ...d, hora: e.target.value }))} /></label>
+          </div>
+          {(!dataEntrega.dia || !dataEntrega.hora) && (
+            <p className="mt-1.5 text-[13px] text-erro">Informe o dia e a hora: o pedido não nasce sem data.</p>
+          )}
           <label className="mt-3 block"><span className="rotulo-campo">Observação<span className="rotulo-opcional">opcional</span></span>
             <input className="campo mt-1.5" placeholder="ex.: aprovado pelo WhatsApp às 15h" maxLength={300}
                    value={texto} onChange={(e) => setTexto(e.target.value)} /></label>

@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import type { PedidoCompleto } from "@/lib/pedidos";
 
 export type Condicao = "TUDO_NO_PEDIDO" | "SINAL" | "NA_ENTREGA" | "FATURADO";
-export type Meio = "PIX" | "CARTAO" | "DINHEIRO" | "TRANSFERENCIA" | "LINK" | "BOLETO";
+export type Meio = "PIX" | "CARTAO" | "DINHEIRO" | "TRANSFERENCIA" | "LINK" | "BOLETO" | "OUTRO";
 export type Canal = "WHATSAPP" | "TELEFONE" | "EMAIL" | "BALCAO" | "OUTRO";
 export type SituacaoOrc = "RASCUNHO" | "ENVIADO" | "AJUSTE" | "APROVADO" | "RECUSADO" | "VENCIDO";
 
@@ -20,6 +20,8 @@ export const CONDICOES: { v: Condicao; r: string; dica: string }[] = [
 export const MEIOS: { v: Meio; r: string }[] = [
   { v: "PIX", r: "Pix" }, { v: "CARTAO", r: "Cartão" }, { v: "DINHEIRO", r: "Dinheiro" },
   { v: "TRANSFERENCIA", r: "Transferência" }, { v: "LINK", r: "Link de pagamento" }, { v: "BOLETO", r: "Boleto" },
+  // 222 (15/12/2026, dono): "Outro", com uma descrição opcional.
+  { v: "OUTRO", r: "Outro" },
 ];
 export const CANAIS: { v: Canal; r: string }[] = [
   { v: "WHATSAPP", r: "WhatsApp" }, { v: "TELEFONE", r: "Telefone" }, { v: "EMAIL", r: "E-mail" },
@@ -53,6 +55,8 @@ export type Valores = {
   condicao_pagamento: Condicao;
   sinal_valor: number | null;
   meio_pagamento: Meio | null;
+  /** 222: a descrição do "Outro" (opcional). */
+  meio_pagamento_descricao?: string | null;
   faturado_vencimento: string | null;
   observacao: string;
 };
@@ -75,6 +79,7 @@ export type Versao = {
   versao: number; nota: string | null; subtotal: number; taxa_entrega: number; desconto: number; total: number;
   taxa_montagem: number; desconto_quantidade: number; aplicar_desconto_quantidade: boolean;
   condicao_pagamento: Condicao; condicao_rotulo: string; sinal_valor: number | null; meio_pagamento: Meio | null;
+  meio_pagamento_descricao?: string | null;
   faturado_vencimento: string | null; validade: string | null; observacao: string | null;
   enviada_em: string | null; criado_em: string; itens: ItemGravado[];
 };
@@ -110,6 +115,7 @@ export function corpoDosValores(v: Valores) {
     condicao_pagamento: v.condicao_pagamento,
     sinal_valor: v.condicao_pagamento === "SINAL" ? v.sinal_valor : null,
     meio_pagamento: v.meio_pagamento,
+    meio_pagamento_descricao: v.meio_pagamento === "OUTRO" ? (v.meio_pagamento_descricao?.trim() || null) : null,
     faturado_vencimento: v.condicao_pagamento === "FATURADO" ? v.faturado_vencimento : null,
     observacao: v.observacao || null,
   };
@@ -145,9 +151,10 @@ export const alterar = (id: number, c: Cabecalho, v: VersaoEditada) =>
   api.put<Orcamento>(`/orcamentos/${id}`, { ...corpoDoCabecalho(c), versao: corpoDaVersao(v) });
 export const marcarEnviado = (id: number) => api.post<Orcamento>(`/orcamentos/${id}/enviado`);
 /** 217: `recebido` = o sinal (ou o tudo-no-pedido) já foi pago — o título nasce baixado nessa forma. */
-export const aprovar = (id: number, observacao: string, recebido?: { forma: string } | null) =>
+/** 🔑 (15/12/2026, dono) A data de entrega vai junto (vista e trocável na aprovação; nunca vazia). */
+export const aprovar = (id: number, observacao: string, recebido: { forma: string } | null, paraQuando: string) =>
   api.post<Orcamento>(`/orcamentos/${id}/aprovar`, {
-    observacao: observacao || null, recebido_agora: !!recebido, forma: recebido?.forma ?? null,
+    observacao: observacao || null, recebido_agora: !!recebido, forma: recebido?.forma ?? null, para_quando: paraQuando,
   });
 export const recusar = (id: number, motivo: string) => api.post<Orcamento>(`/orcamentos/${id}/recusar`, { motivo });
 export const reabrir = (id: number) => api.post<Orcamento>(`/orcamentos/${id}/reabrir`);

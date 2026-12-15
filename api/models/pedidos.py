@@ -182,6 +182,11 @@ class Motivo(BaseModel):
     motivo: str = Field(min_length=3, max_length=300)
 
 
+class NovaData(BaseModel):
+    """🔑 (15/12/2026, dono) A data de entrega/retirada trocada no pedido. Obrigatória: pedido sem data não existe."""
+    para_quando: datetime
+
+
 class LancadoNoPdv(BaseModel):
     cupom: str | None = Field(default=None, max_length=40)
 

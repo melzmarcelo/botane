@@ -1418,3 +1418,22 @@ ponta a ponta (sinal → OS → checklist → pronta → saiu → volta).
   taxa), faixa verde do TOTAL. Pagamento/validade/observações continuam embaixo. ⚠️ A "ocasião" do orçamento é
   o campo livre que vira pílula ("15 a 20 pessoas"); não há campo de nº de pessoas nem hora de término.
   ⚠️ Nome do arquivo sem acento (cabeçalho HTTP é latin-1: "Diagnóstico" dava 500 — já acontecia no ar).
+
+## Orçamento: sem "Para aprovar…", meio "Outro" e data de entrega na aprovação e no pedido (15/12/2026, 1.3.127, migração 222)
+🔑 Pedido do dono: *"no layout de orçamento, pode tirar a frase Pra aprovar, é só… Nos meios de pagamento adicionar a
+opção outros que adiciona um campo opcional descrição. Ao aprovar um orçamento, na tela de aprovação disponibiliza a
+data de entrega, que pode ser alterada, mas não pode ser em branco. Esta data pode ser alterada no pedido"*.
+- PDF: a frase final "Para aprovar, é só responder 'aprovado'…" saiu (o bloco Pagamento/Validade/Observações fecha o papel).
+- Meio **OUTRO** (`pedidos_casa.MEIOS`, `Meio` do modelo, `MEIOS` do web) com `meio_pagamento_descricao` (≤ 80,
+  opcional, só vale com OUTRO — `conferir_condicao` zera nos outros). Coluna nova em `orcamento_versoes` e `pedidos`
+  (migração 222, só ADD COLUMN). O PDF e o detalhe do pedido mostram a descrição no lugar de "Outro". No "já
+  recebido", a descrição vai como observação da baixa do título.
+- **Aprovação com data**: a janela traz dia e hora do orçamento, trocáveis, e o botão só habilita com os dois.
+  `Aprovacao.para_quando` (opcional na API: vazio = a do orçamento; o `criar_pedido` recusa pedido sem data).
+  Trocada, grava também no orçamento e no histórico dele ("DATA").
+- **Trocar a data no pedido**: `POST /pedidos/{id}/data` (`pedidos.operar`, `NovaData.para_quando` obrigatório),
+  `pedidos_casa.trocar_data`. Só NOVO/CONFIRMADO. Leva junto: `ordens_servico.produzir_em` (se estava no dia antigo
+  ou depois do novo) e o vencimento dos títulos ABERTOS que não são `pagar_antes` com parcela SALDO/TOTAL
+  (sinal e faturado têm data própria). Histórico "DATA" com de/para no DETALHE (⚠️ `de`/`para` da tabela têm 12
+  letras). Na tela: link "trocar" ao lado de "Para", `JanelaDeData` em `pedidos/[id]/janelas.tsx`.
+- Cobertura: `smoke_desconto_quantidade` seção 5 (32 checagens no total; o PDF é lido com pypdf).

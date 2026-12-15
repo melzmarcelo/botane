@@ -14,7 +14,7 @@ import {
 import { gerarOs, imprimirOs } from "@/lib/ordens-servico";
 import { useSessao } from "@/lib/sessao";
 
-import { JanelaDeCupom, JanelaDeEntrega, JanelaDeLiberar, JanelaDeMotivo, JanelaDePagamento, JanelaDeRecebimento, JanelaDeSaida } from "./janelas";
+import { JanelaDeCupom, JanelaDeData, JanelaDeEntrega, JanelaDeLiberar, JanelaDeMotivo, JanelaDePagamento, JanelaDeRecebimento, JanelaDeSaida } from "./janelas";
 import TrocarProdutos from "./troca";
 
 /**
@@ -33,7 +33,7 @@ export default function DetalheDoPedido() {
   const [recebendo, setRecebendo] = useState<Titulo | null>(null);
   const [p, setP] = useState<PedidoCompleto | null>(null);
   const [erro, setErro] = useState("");
-  const [janela, setJanela] = useState<"" | "troca" | "recusar" | "cancelar" | "cupom" | "pago" | "entregar" | "liberar" | "saiu">("");
+  const [janela, setJanela] = useState<"" | "troca" | "recusar" | "cancelar" | "cupom" | "pago" | "entregar" | "liberar" | "saiu" | "data">("");
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(() => {
@@ -185,7 +185,12 @@ export default function DetalheDoPedido() {
               {/* Etapa 2 do celular: ligar direto, no balcão. */}
               <a className="link-acao" href={`tel:${p.telefone}`}>ligar</a></dd></>}
             <dt className="text-suave">Como</dt><dd>{p.modo_rotulo}</dd>
-            <dt className="text-suave">Para</dt><dd className="mono">{quando(p.para_quando)}</dd>
+            <dt className="text-suave">Para</dt><dd className="mono">{quando(p.para_quando)}
+              {/* 15/12/2026 (dono): a data pode ser trocada enquanto o pedido está aberto. */}
+              {podeOperar && (p.situacao === "NOVO" || p.situacao === "CONFIRMADO") && (
+                <button type="button" className="link-acao ml-2 font-sans text-[13px]" id="pedido-trocar-data"
+                        onClick={() => setJanela("data")}>trocar</button>
+              )}</dd>
             {p.endereco && <><dt className="text-suave">Endereço</dt><dd>{p.endereco}</dd></>}
             <dt className="text-suave">Pagamento</dt><dd>{p.pagamento_rotulo}
               {/* 215: a condição combinada pela casa. */}
@@ -193,7 +198,8 @@ export default function DetalheDoPedido() {
                 <span className="block text-[12.5px] text-suave">sinal {reais(p.sinal_valor)} · restante {reais(p.total - p.sinal_valor)}</span>) : null}
               {p.condicao_pagamento === "FATURADO" && p.faturado_vencimento ? (
                 <span className="block text-[12.5px] text-suave">vence {p.faturado_vencimento.split("-").reverse().join("/")}</span>) : null}
-              {p.meio_pagamento ? <span className="block text-[12.5px] text-suave">{p.meio_pagamento.toLowerCase()}</span> : null}
+              {p.meio_pagamento ? <span className="block text-[12.5px] text-suave">
+                {p.meio_pagamento === "OUTRO" && p.meio_pagamento_descricao ? p.meio_pagamento_descricao : p.meio_pagamento.toLowerCase()}</span> : null}
               {/* 🔑 188: o Pix pelo app — a casa confere o comprovante e confirma (o pedido fica pago). */}
               {p.forma_pagamento === "PIX" && (
                 <span className="block text-[12.5px]" id="pedido-comprovante">
@@ -315,6 +321,9 @@ export default function DetalheDoPedido() {
               )}
               {h.detalhe && typeof h.detalhe.motivo === "string" && <span className="text-suave"> — {h.detalhe.motivo}</span>}
               {h.detalhe && typeof h.detalhe.cupom === "string" && <span className="text-suave"> — cupom {h.detalhe.cupom}</span>}
+              {h.acao === "DATA" && h.detalhe && (
+                <span className="text-suave"> — de {String(h.detalhe.de ?? "—")} para {String(h.detalhe.para ?? "—")}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -337,6 +346,7 @@ export default function DetalheDoPedido() {
                                                 aoFeito={(r) => { setP(r); setJanela(""); }} />}
       {janela === "saiu" && <JanelaDeSaida pedido={p} aoFechar={() => setJanela("")}
                                            aoFeito={(r) => { setP(r); setJanela(""); }} />}
+      {janela === "data" && <JanelaDeData pedido={p} aoFechar={() => setJanela("")} aoFeito={(r) => { setP(r); setJanela(""); }} />}
       {janela === "pago" && <JanelaDePagamento pedido={p} aoFechar={() => setJanela("")} aoFeito={(r) => { setP(r); setJanela(""); }} />}
     </div>
   );

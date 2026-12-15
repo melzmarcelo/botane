@@ -28,7 +28,7 @@ CONDICOES = {"TUDO_NO_PEDIDO": "Tudo pago no pedido",
              "NA_ENTREGA": "Tudo na entrega/retirada",
              "FATURADO": "Faturado"}
 MEIOS = {"PIX": "Pix", "CARTAO": "Cartão", "DINHEIRO": "Dinheiro", "TRANSFERENCIA": "Transferência",
-         "LINK": "Link de pagamento", "BOLETO": "Boleto"}
+         "LINK": "Link de pagamento", "BOLETO": "Boleto", "OUTRO": "Outro"}
 CANAIS = {"WHATSAPP": "WhatsApp", "TELEFONE": "Telefone", "EMAIL": "E-mail", "BALCAO": "Balcão", "OUTRO": "Outro"}
 
 # O preço vigente: o da LOJA primeiro, o da casa depois — a mesma cascata de `pedidos._PRECO`.
@@ -190,6 +190,8 @@ def conferir_condicao(dados: dict, total: Decimal, hoje: date) -> dict:
     meio = dados.get("meio_pagamento") or None
     if meio and meio not in MEIOS:
         raise HTTPException(status_code=400, detail="Meio de pagamento inválido.")
+    # 🔑 222 (15/12/2026, dono): "Outro" leva uma descrição OPCIONAL (vale-refeição, permuta…); só nele.
+    descricao = ((dados.get("meio_pagamento_descricao") or "").strip()[:80] or None) if meio == "OUTRO" else None
     sinal, venc = None, None
     if cond == "SINAL":
         # 🔑 Decisão 3 do dono: o sinal é escolhido em cada pedido (sem padrão obrigatório).
@@ -207,7 +209,7 @@ def conferir_condicao(dados: dict, total: Decimal, hoje: date) -> dict:
         if venc < hoje:
             raise HTTPException(status_code=400, detail="O vencimento do faturado não pode ser no passado.")
     return {"condicao_pagamento": cond, "sinal_valor": sinal, "meio_pagamento": meio,
-            "faturado_vencimento": venc}
+            "meio_pagamento_descricao": descricao, "faturado_vencimento": venc}
 
 
 def id_cliente_pelo_telefone(cur, telefone: str | None) -> int | None:
@@ -264,16 +266,17 @@ def criar_pedido(cur, id_unidade: int, id_usuario: int, cab: dict, linhas: list[
                                 observacao, subtotal, taxa_entrega, desconto, total, chave, origem, canal,
                                 condicao_pagamento, sinal_valor, meio_pagamento, faturado_vencimento,
                                 id_orcamento, orcamento_versao, criado_por,
-                                situacao, confirmado_em, confirmado_por, taxa_montagem, desconto_quantidade)
+                                situacao, confirmado_em, confirmado_por, taxa_montagem, desconto_quantidade,
+                                meio_pagamento_descricao)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                   'CONFIRMADO', now(), %s, %s, %s)
+                   'CONFIRMADO', now(), %s, %s, %s, %s)
            RETURNING id""",
         (id_unidade, numero, id_cliente, nome[:120], telefone, modo, endereco if modo == "ENTREGA" else None,
          quando, (observacao or "").strip()[:500] or None, tot["subtotal"], tot["taxa_entrega"],
          tot["desconto"], tot["total"], chave, origem, cab.get("canal"),
          cond["condicao_pagamento"], cond["sinal_valor"], cond["meio_pagamento"], cond["faturado_vencimento"],
          id_orcamento, orcamento_versao, id_usuario, id_usuario,
-         tot.get("taxa_montagem") or 0, tot.get("desconto_quantidade") or 0))
+         tot.get("taxa_montagem") or 0, tot.get("desconto_quantidade") or 0, cond.get("meio_pagamento_descricao")))
     id_pedido = cur.fetchone()["id"]
     pedidos._gravar_itens(cur, id_pedido, linhas)
     # 🔑 217: os títulos do contas a receber, pela condição (o pedido da casa já nasce confirmado).
@@ -315,4 +318,38 @@ def receber_na_hora(cur, id_unidade: int, id_pedido: int, id_usuario: int, cond:
     ids = [r["id"] for r in cur.fetchall()]
     if ids:
         from services import contas_receber
-        contas_receber.receber(cur, id_unidade, id_usuario, ids, cond["meio_pagamento"])
+        contas_receber.receber(cur, id_unidade, id_usuario, ids, cond["meio_pagamento"],
+                               observacao=cond.get("meio_pagamento_descricao") if cond["meio_pagamento"] == "OUTRO" else None)
+
+
+def trocar_data(cur, id_unidade: int, id_pedido: int, id_usuario: int, para_quando: datetime) -> dict:
+    """🔑 (15/12/2026, pedido do dono) "Esta data pode ser alterada no pedido": a data de entrega/retirada.
+
+    Junto vão o dia de produção da OS (se ainda estava no dia antigo, ou depois do novo) e o vencimento dos títulos
+    que se pagam NA entrega e seguem em aberto (o sinal e o faturado têm data própria e não mudam).
+    ⚠️ Pedido entregue, cancelado ou recusado não muda: é história.
+    """
+    from services import pedidos
+    from services.contas_receber import _dia_do_pedido
+    p = pedidos._pedido(cur, id_unidade, id_pedido, travar=True)
+    if p["situacao"] not in ("NOVO", "CONFIRMADO"):
+        raise HTTPException(status_code=409, detail="Pedido entregue, cancelado ou recusado não muda de data.")
+    if para_quando.tzinfo is None:
+        para_quando = para_quando.replace(tzinfo=pedidos._fuso())
+    antes = p["para_quando"]
+    if antes == para_quando:
+        return pedidos.obter(cur, id_unidade, id_pedido)
+    dia_antes = _dia_do_pedido(p) if antes else None
+    dia_novo = para_quando.astimezone(pedidos._fuso()).date()
+    cur.execute("UPDATE pedidos SET para_quando = %s WHERE id = %s", (para_quando, id_pedido))
+    cur.execute("""UPDATE ordens_servico SET produzir_em = %s
+                    WHERE id_pedido = %s AND (produzir_em = %s OR produzir_em > %s)""",
+                (dia_novo, id_pedido, dia_antes, dia_novo))
+    hoje = pedidos._agora(cur).astimezone(pedidos._fuso()).date()
+    cur.execute("""UPDATE contas_receber SET vencimento = %s
+                    WHERE id_pedido = %s AND situacao = 'ABERTO' AND NOT pagar_antes
+                      AND parcela IN ('SALDO', 'TOTAL')""", (max(dia_novo, hoje), id_pedido))
+    fmt = lambda q: q.astimezone(pedidos._fuso()).strftime("%d/%m/%Y %H:%M") if q else None
+    # ⚠️ `de`/`para` do histórico têm 12 letras: a data vai no detalhe.
+    pedidos._historico(cur, id_pedido, "DATA", None, None, {"de": fmt(antes), "para": fmt(para_quando)}, id_usuario)
+    return pedidos.obter(cur, id_unidade, id_pedido)

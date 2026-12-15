@@ -145,6 +145,7 @@ export type PedidoCompleto = Omit<PedidoResumo, "itens"> & {
   desconto_quantidade?: number;
   faturado_vencimento?: string | null;
   meio_pagamento?: string | null;
+  meio_pagamento_descricao?: string | null;
   orcamento_versao?: number | null;
   itens: ItemDoPedido[];
   /** 217 */
@@ -269,3 +270,8 @@ export const devolverCredito = (telefone: string, valor: number, motivo: string)
   api.post<{ message: string; saldo: number }>("/pedidos/creditos/devolver", { telefone, valor, motivo });
 export const usarCredito = (id: number) =>
   api.post<PedidoCompleto & { message: string }>(`/pedidos/${id}/usar-credito`, {});
+
+
+/** 🔑 (15/12/2026, dono) A data de entrega/retirada trocada no pedido (leva junto a OS e o vencimento na entrega). */
+export const trocarData = (id: number, paraQuando: string) =>
+  api.post<PedidoCompleto & { message: string }>(`/pedidos/${id}/data`, { para_quando: paraQuando });

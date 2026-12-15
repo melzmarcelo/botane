@@ -4,8 +4,10 @@ import { useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import { Campo, Modal } from "@/components/ui";
+
+import { diaEHora } from "../_casa/cliente";
 import {
-  FORMAS_RECEBIDAS, cancelar, entregar, lancadoNoPdv, liberar, pago, reais, receber, recusar, saiu, type PedidoCompleto, type Titulo,
+  FORMAS_RECEBIDAS, cancelar, entregar, trocarData, lancadoNoPdv, liberar, pago, reais, receber, recusar, saiu, type PedidoCompleto, type Titulo,
 } from "@/lib/pedidos";
 
 /**
@@ -204,6 +206,31 @@ export function JanelaDeSaida({ pedido, aoFechar, aoFeito }: Props) {
         <input className="campo" id="pedido-entregador" autoFocus maxLength={80} value={entregador}
                onChange={(e) => setEntregador(e.target.value)} placeholder="ex.: João (moto), Uber Flash" />
       </Campo>
+    </Modal>
+  );
+}
+
+
+/** 🔑 (15/12/2026, pedido do dono) A data de entrega/retirada do pedido — trocável, nunca vazia. A OS e o vencimento
+ * do que se paga na entrega acompanham (no servidor). */
+export function JanelaDeData({ pedido, aoFechar, aoFeito }: Props & { pedido: { para_quando: string; modo: string } }) {
+  const [d, setD] = useState(() => diaEHora(pedido.para_quando));
+  const { ocupado, rodar } = useAcao(aoFeito);
+  return (
+    <Modal titulo={`Data do pedido ${pedido.numero}`} aoFechar={aoFechar} largura="440px"
+           descricao="A ordem de serviço e o vencimento do que se paga na entrega acompanham a data nova."
+           rodape={<Rodape aoFechar={aoFechar} ocupado={ocupado} rotulo="Trocar a data" desabilitado={!d.dia || !d.hora}
+                           aoConfirmar={() => void rodar(() => trocarData(pedido.id, `${d.dia}T${d.hora}:00`))} />}>
+      <div className="grid grid-cols-2 gap-3" id="pedido-data">
+        <Campo rotulo={pedido.modo === "ENTREGA" ? "Dia da entrega" : "Dia"}>
+          <input id="pedido-data-dia" className="campo mono" type="date" required value={d.dia}
+                 onChange={(e) => setD((x) => ({ ...x, dia: e.target.value }))} />
+        </Campo>
+        <Campo rotulo="Hora">
+          <input id="pedido-data-hora" className="campo mono" type="time" required value={d.hora}
+                 onChange={(e) => setD((x) => ({ ...x, hora: e.target.value }))} />
+        </Campo>
+      </div>
     </Modal>
   );
 }

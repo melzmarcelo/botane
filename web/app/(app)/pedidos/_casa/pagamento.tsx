@@ -107,6 +107,11 @@ export default function EditorDePagamento({ v, aoMudar, entrega }: {
           <option value="">a combinar</option>
           {MEIOS.map((m) => <option key={m.v} value={m.v}>{m.r}</option>)}
         </select></label>
+      {v.meio_pagamento === "OUTRO" && (
+        <label><span className="rotulo-campo">Descrição do meio<span className="rotulo-opcional">opcional</span></span>
+          <input id="casa-meio-descricao" className="campo mt-1.5" maxLength={80} placeholder="ex.: vale-refeição, permuta"
+                 value={v.meio_pagamento_descricao ?? ""} onChange={(e) => aoMudar({ meio_pagamento_descricao: e.target.value })} /></label>
+      )}
 
       <label><span className="rotulo-campo">Observações<span className="rotulo-opcional">opcional</span></span>
         <textarea className="campo mt-1.5 min-h-[70px]" value={v.observacao} maxLength={1000}

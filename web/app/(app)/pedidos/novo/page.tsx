@@ -51,6 +51,7 @@ export default function NovoPedido() {
         aplicar_desconto_quantidade: true,
         condicao_pagamento: ((p.condicao_pagamento as Condicao) || "TUDO_NO_PEDIDO"),
         sinal_valor: p.sinal_valor ?? null, meio_pagamento: ((p.meio_pagamento as Meio) || "PIX"),
+        meio_pagamento_descricao: p.meio_pagamento_descricao ?? null,
         faturado_vencimento: null, observacao: p.observacao ?? "",
       });
       setOrigem(p.numero);

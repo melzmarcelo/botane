@@ -81,12 +81,14 @@ def _gravar_versao(cur, id_unidade: int, id_orc: int, versao: int, dados: dict, 
     valores = (tot["subtotal"], tot["taxa_entrega"], tot["desconto"], tot["total"], cond["condicao_pagamento"],
                cond["sinal_valor"], cond["meio_pagamento"], cond["faturado_vencimento"], dados.get("validade"),
                (dados.get("observacao") or "").strip()[:1000] or None, (dados.get("nota") or "").strip()[:300] or None,
-               tot["taxa_montagem"], tot["desconto_quantidade"], bool(dados.get("aplicar_desconto_quantidade", True)))
+               tot["taxa_montagem"], tot["desconto_quantidade"], bool(dados.get("aplicar_desconto_quantidade", True)),
+               cond["meio_pagamento_descricao"])
     if id_existente:
         cur.execute("""UPDATE orcamento_versoes SET subtotal = %s, taxa_entrega = %s, desconto = %s, total = %s,
                               condicao_pagamento = %s, sinal_valor = %s, meio_pagamento = %s,
                               faturado_vencimento = %s, validade = %s, observacao = %s, nota = %s,
-                              taxa_montagem = %s, desconto_quantidade = %s, aplicar_desconto_quantidade = %s
+                              taxa_montagem = %s, desconto_quantidade = %s, aplicar_desconto_quantidade = %s,
+                              meio_pagamento_descricao = %s
                         WHERE id = %s""", valores + (id_existente,))
         id_v = id_existente
         cur.execute("DELETE FROM orcamento_itens WHERE id_versao = %s", (id_v,))
@@ -94,8 +96,8 @@ def _gravar_versao(cur, id_unidade: int, id_orc: int, versao: int, dados: dict, 
         cur.execute("""INSERT INTO orcamento_versoes (subtotal, taxa_entrega, desconto, total, condicao_pagamento,
                               sinal_valor, meio_pagamento, faturado_vencimento, validade, observacao, nota,
                               taxa_montagem, desconto_quantidade, aplicar_desconto_quantidade,
-                              id_orcamento, versao, criado_por)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                              meio_pagamento_descricao, id_orcamento, versao, criado_por)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                     valores + (id_orc, versao, id_usuario))
         id_v = cur.fetchone()["id"]
     for l in linhas:
@@ -155,6 +157,7 @@ def _versao_completa(cur, v: dict) -> dict:
             "condicao_pagamento": v["condicao_pagamento"],
             "condicao_rotulo": casa.CONDICOES[v["condicao_pagamento"]],
             "sinal_valor": _num(v["sinal_valor"]), "meio_pagamento": v["meio_pagamento"],
+            "meio_pagamento_descricao": v.get("meio_pagamento_descricao"),
             "faturado_vencimento": v["faturado_vencimento"], "validade": v["validade"],
             "observacao": v["observacao"], "enviada_em": v["enviada_em"], "criado_em": v["criado_em"],
             "itens": [{**i, "quantidade": _num(i["quantidade"]), "preco_unitario": _num(i["preco_unitario"]),
@@ -265,7 +268,7 @@ def enviado(cur, id_unidade: int, id_orc: int, id_usuario: int) -> dict:
 
 
 def aprovar(cur, id_unidade: int, id_orc: int, id_usuario: int, observacao: str | None = None,
-            recebido_agora: bool = False, forma: str | None = None) -> dict:
+            recebido_agora: bool = False, forma: str | None = None, para_quando=None) -> dict:
     """🔑 Decisão 9 do dono: o cliente aprova pela conversa e o USUÁRIO aponta. A versão atual vira o pedido,
     com os mesmos itens, preços, data e condição — e o pedido entra no fluxo (CONFIRMADO).
 
@@ -287,14 +290,25 @@ def aprovar(cur, id_unidade: int, id_orc: int, id_usuario: int, observacao: str 
            "taxa_montagem": v["taxa_montagem"], "desconto_quantidade": v["desconto_quantidade"],
            "total": v["total"]}
     cond = {"condicao_pagamento": v["condicao_pagamento"], "sinal_valor": v["sinal_valor"],
-            "meio_pagamento": v["meio_pagamento"], "faturado_vencimento": v["faturado_vencimento"]}
+            "meio_pagamento": v["meio_pagamento"], "meio_pagamento_descricao": v.get("meio_pagamento_descricao"),
+            "faturado_vencimento": v["faturado_vencimento"]}
+    # 🔑 (15/12/2026, pedido do dono) A aprovação mostra a data de entrega e deixa trocar (nunca em branco: o
+    # `criar_pedido` recusa). Trocada, ela vale também para o orçamento, que é o que o pedido carrega.
+    if para_quando and para_quando.tzinfo is None:
+        from services.pedidos import _fuso
+        para_quando = para_quando.replace(tzinfo=_fuso())
+    quando = para_quando or o["para_quando"]
+    if para_quando and para_quando != o["para_quando"]:
+        cur.execute("UPDATE orcamentos SET para_quando = %s WHERE id = %s", (para_quando, id_orc))
+        _historico(cur, id_orc, "DATA", v["versao"],
+                   f"data de entrega trocada na aprovação para {para_quando:%d/%m/%Y %H:%M}", id_usuario)
     if cond["condicao_pagamento"] == "FATURADO" and cond["faturado_vencimento"] and cond["faturado_vencimento"] < hoje:
         raise HTTPException(status_code=409, detail="O vencimento do faturado já passou. Edite antes de aprovar.")
     obs = "\n".join(x for x in (v["observacao"], (observacao or "").strip() or None) if x) or None
     id_pedido = casa.criar_pedido(
         cur, id_unidade, id_usuario,
         {"nome": o["nome"], "telefone": o["telefone"], "id_cliente": o["id_cliente"], "modo": o["modo"],
-         "endereco": o["endereco"], "para_quando": o["para_quando"], "canal": o["canal"]},
+         "endereco": o["endereco"], "para_quando": quando, "canal": o["canal"]},
         linhas, tot, cond, "ORCAMENTO", f"orcamento-{id_orc}", obs, id_orc, v["versao"])
     if recebido_agora:
         casa.receber_na_hora(cur, id_unidade, id_pedido, id_usuario,
@@ -531,7 +545,10 @@ def pdf(cur, id_unidade: int, id_orc: int, versao: int | None = None) -> tuple[b
     corpo += [FaixaTotal(), Spacer(1, 7 * mm)]
 
     # ---------------------------------------------------------------- pagamento, validade, observações
-    meio = f" ({casa.MEIOS[v['meio_pagamento']]})" if v["meio_pagamento"] else ""
+    nome_meio = casa.MEIOS.get(v["meio_pagamento"] or "", "")
+    if v["meio_pagamento"] == "OUTRO" and v.get("meio_pagamento_descricao"):
+        nome_meio = _escapar(v["meio_pagamento_descricao"])
+    meio = f" ({nome_meio})" if nome_meio else ""
     cond = v["condicao_pagamento"]
     if cond == "SINAL":
         resto = Decimal(str(v["total"])) - Decimal(str(v["sinal_valor"]))
@@ -561,10 +578,8 @@ def pdf(cur, id_unidade: int, id_orc: int, versao: int | None = None) -> tuple[b
     info.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.4, fio),
                               ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
                               ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-    contato = loja["whatsapp"] or loja["telefone"]
-    aprovar = Paragraph("Para aprovar, é só responder <b>“aprovado”</b> na nossa conversa"
-                        + (f" ou falar com a gente: {_escapar(contato)}." if contato else "."), base)
-    corpo += [KeepTogether([info, Spacer(1, 6 * mm), aprovar])]
+    # 15/12/2026 (dono): sem a frase "Para aprovar, é só responder…" no fim.
+    corpo += [KeepTogether([info])]
 
     def fundo(c, _doc):
         c.saveState()

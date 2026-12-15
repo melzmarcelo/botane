@@ -13,7 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 import auditoria
 from database import get_cursor
 from models.orcamentos import PedidoDigitado
-from models.pedidos import (Confirmacao, ConfigPedidos, CreditoDevolvido, Entrega, LancadoNoPdv, Motivo, PagamentoFeito,
+from models.pedidos import (Confirmacao, ConfigPedidos, CreditoDevolvido, Entrega, LancadoNoPdv, Motivo, NovaData,
+                            PagamentoFeito,
                             RecebimentoDoPedido, Saida)
 from routers.reservas import _unidade
 from seguranca import Contexto, lojas_da_consulta, requer_permissao
@@ -200,6 +201,17 @@ def confirmar(id_pedido: int, body: Confirmacao, ctx: Contexto = Depends(_OPERAR
               {"trocado": bool(dados.get("itens"))})
     return p | {"message": (f"Pedido {p['numero']} confirmado"
                             + (" com os produtos trocados." if p["alterado"] else "."))}
+
+
+@router.post("/{id_pedido}/data")
+def trocar_data(id_pedido: int, body: NovaData, ctx: Contexto = Depends(_OPERAR)) -> dict:
+    """A data de entrega/retirada (15/12/2026, pedido do dono). Leva junto a OS e o vencimento do que se paga na
+    entrega."""
+    from services import pedidos_casa
+    p = _acao(ctx, id_pedido, "trocar_data",
+              lambda cur, u: pedidos_casa.trocar_data(cur, u, id_pedido, ctx.id_usuario, body.para_quando),
+              {"para_quando": body.para_quando.isoformat()})
+    return p | {"message": f"Pedido {p['numero']}: data trocada."}
 
 
 @router.post("/{id_pedido}/recusar")

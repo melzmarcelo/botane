@@ -155,6 +155,55 @@ try:
         dq = round(10 * PA * 0.10, 2)
         checar("só A ganha (B é da categoria de fora)", perto(ped.get("desconto_quantidade", 0), dq), ped)
         checar("total com a montagem", perto(ped["total"], round(60 * PA + 60 * PB + 80 - dq, 2)), ped["total"])
+
+    print("5. meio Outro com descrição, data na aprovação e no pedido (15/12/2026)")
+    base_q = (datetime.now() + timedelta(days=5)).replace(hour=10, minute=0, second=0, microsecond=0)
+    corpo = {"chave": f"smoke-dq-outro-{MARCA}", "nome": f"Cliente Outro {MARCA}", "telefone": "(47) 99120-5502",
+             "canal": "WHATSAPP", "modo": "RETIRADA", "endereco": "", "para_quando": base_q.isoformat(),
+             "versao": {"itens": [{"id_produto": A["id"], "quantidade": 2}], "condicao_pagamento": "NA_ENTREGA",
+                        "meio_pagamento": "OUTRO", "meio_pagamento_descricao": "Vale-refeição"}}
+    r = c.post("/orcamentos", headers=H, json=corpo)
+    o5 = r.json()
+    checar("orçamento com meio Outro e descrição", r.status_code == 200
+           and o5["atual"]["meio_pagamento"] == "OUTRO"
+           and o5["atual"]["meio_pagamento_descricao"] == "Vale-refeição", r.text[:300])
+    criados_orc.append(o5["id"])
+    pdf = c.get(f"/orcamentos/{o5['id']}/pdf", headers=H)
+    try:
+        import io
+        from pypdf import PdfReader
+        txt = " ".join(pg.extract_text() for pg in PdfReader(io.BytesIO(pdf.content)).pages)
+        checar("PDF sem a frase 'Para aprovar' e com a descrição do meio",
+               "Para aprovar" not in txt and "Vale-refei" in txt, txt[-400:])
+    except ImportError:
+        checar("PDF sai (sem pypdf para ler o texto)", pdf.status_code == 200)
+    nova = base_q + timedelta(days=2, hours=3)
+    r = c.post(f"/orcamentos/{o5['id']}/aprovar", headers=H, json={"observacao": "", "para_quando": nova.isoformat()})
+    ap = r.json()
+    checar("aprova com a data trocada na aprovação", r.status_code == 200 and ap.get("pedido"), r.text[:300])
+    id5 = (ap.get("pedido") or {}).get("id")
+    if id5:
+        criados_ped.append(id5)
+        ped = c.get(f"/pedidos/{id5}", headers=H).json()
+        checar("o pedido nasce com a data da aprovação",
+               datetime.fromisoformat(ped["para_quando"]).replace(tzinfo=None) == nova, ped["para_quando"])
+        checar("e com o meio Outro e a descrição",
+               ped.get("meio_pagamento") == "OUTRO" and ped.get("meio_pagamento_descricao") == "Vale-refeição", ped)
+        outra = nova + timedelta(days=1)
+        r = c.post(f"/pedidos/{id5}/data", headers=H, json={"para_quando": outra.isoformat()})
+        checar("troca a data no pedido", r.status_code == 200
+               and datetime.fromisoformat(r.json()["para_quando"]).replace(tzinfo=None) == outra, r.text[:300])
+        with get_cursor() as cur:
+            cur.execute("SELECT vencimento FROM contas_receber WHERE id_pedido = %s AND situacao = 'ABERTO'", (id5,))
+            vs = [x["vencimento"] for x in cur.fetchall()]
+            cur.execute("SELECT produzir_em FROM ordens_servico WHERE id_pedido = %s", (id5,))
+            os_ = cur.fetchone()
+        checar("o vencimento do que se paga na entrega acompanha", vs and all(v == outra.date() for v in vs), vs)
+        checar("a OS acompanha (se existe)", not os_ or os_["produzir_em"] == outra.date(), os_)
+        r = c.post(f"/pedidos/{id5}/data", headers=H, json={"para_quando": None})
+        checar("data vazia é recusada", r.status_code == 422, r.status_code)
+        h = c.get(f"/pedidos/{id5}", headers=H).json()["historico"]
+        checar("o histórico registra a troca", any(x["acao"] == "DATA" for x in h), [x["acao"] for x in h])
 finally:
     with get_cursor() as cur:
         if criados_ped:

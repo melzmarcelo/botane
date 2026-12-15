@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Condicao = Literal["TUDO_NO_PEDIDO", "SINAL", "NA_ENTREGA", "FATURADO"]
-Meio = Literal["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO"]
+Meio = Literal["PIX", "CARTAO", "DINHEIRO", "TRANSFERENCIA", "LINK", "BOLETO", "OUTRO"]
 Canal = Literal["WHATSAPP", "TELEFONE", "EMAIL", "BALCAO", "OUTRO"]
 
 
@@ -30,6 +30,8 @@ class Valores(BaseModel):
     condicao_pagamento: Condicao = "TUDO_NO_PEDIDO"
     sinal_valor: Decimal | None = Field(default=None, gt=0)
     meio_pagamento: Meio | None = None
+    # 222: o "Outro" com uma descrição opcional.
+    meio_pagamento_descricao: str | None = Field(default=None, max_length=80)
     faturado_vencimento: date | None = None
     observacao: str | None = Field(default=None, max_length=1000)
 
@@ -70,6 +72,8 @@ class Aprovacao(BaseModel):
     recebido_agora: bool = False
     # A forma do que já foi recebido (vazio = a prevista na versão).
     forma: Meio | None = None
+    # 🔑 (15/12/2026, dono) A data de entrega, vista e trocável na aprovação (vazio = a do orçamento; nunca sem data).
+    para_quando: datetime | None = None
 
 
 class Recusa(BaseModel):

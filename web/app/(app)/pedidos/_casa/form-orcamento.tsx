@@ -29,7 +29,8 @@ function daVersao(o: Orcamento): { c: ClienteEditado; v: Valores; validade: stri
          ocasiao: o.ocasiao ?? "", id_cliente: o.id_cliente, ...diaEHora(o.para_quando) },
     v: { itens, taxa_entrega: a.taxa_entrega, desconto: a.desconto, taxa_montagem: a.taxa_montagem ?? 0,
          aplicar_desconto_quantidade: a.aplicar_desconto_quantidade ?? true, condicao_pagamento: a.condicao_pagamento,
-         sinal_valor: a.sinal_valor, meio_pagamento: a.meio_pagamento, faturado_vencimento: a.faturado_vencimento,
+         sinal_valor: a.sinal_valor, meio_pagamento: a.meio_pagamento,
+         meio_pagamento_descricao: a.meio_pagamento_descricao ?? null, faturado_vencimento: a.faturado_vencimento,
          observacao: a.observacao ?? "" },
     validade: a.validade ?? "",
   };
