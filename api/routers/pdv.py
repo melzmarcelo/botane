@@ -35,6 +35,7 @@ from services.pdv import espelho
 from services.pdv import perfis_tributarios
 from services.pdv import modificadores
 from services.pdv import preparo
+from services.pdv import teste_envio
 from services.pdv.cliente import ClientePdv, ErroPdv
 
 router = APIRouter(prefix="/pdv", tags=["PDV Legal"])
@@ -1113,6 +1114,44 @@ def completar_ncm_cest(gravar: bool = False, ctx: Contexto = Depends(_PUXAR_PDV)
         if gravar:
             auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "completar_ncm_cest",
                                 depois={"ncm": r["ncm"], "cest": r["cest"]})
+    return r
+
+
+class TesteCriacao(BaseModel):
+    id_produto: int
+    confirmo: bool = False   # ⚠️ escreve no PDV da casa: sem a confirmação explícita, recusa
+
+
+@router.post("/teste-criacao")
+def teste_criacao(body: TesteCriacao, ctx: Contexto = Depends(requer_permissao("admin.integracoes"))) -> dict:
+    """Passo 5 (15/12/2026): cria UM item de teste INATIVO no PDV a partir do produto e compara o que ficou gravado.
+
+    ⚠️ Independe do interruptor do envio de propósito: ligar o envio para a casa toda deixaria "Enviar tudo" à mão de
+    qualquer um durante o teste. Só administrador, só com `confirmo`, só loja real, só na conta da casa.
+    """
+    if not body.confirmo:
+        raise HTTPException(status_code=400, detail="Este teste grava no PDV. Mande confirmo: true.")
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        cliente, _ = _cliente_real(cur, id_unidade)
+        filial = _filial(cur, id_unidade)
+        if not filial:
+            raise HTTPException(status_code=409, detail="A loja precisa ter UMA filial do PDV configurada.")
+        cur.execute("SELECT cnpj FROM empresa WHERE id = 1")
+        envio.conferir_a_conta(cliente, (cur.fetchone() or {}).get("cnpj"))
+        try:
+            r = teste_envio.rodar(cur, cliente, filial, body.id_produto, id_unidade)
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        except ErroPdv as e:
+            raise HTTPException(status_code=502, detail=f"O PDV recusou: {e}")
+        auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "teste_criacao_pdv",
+                            depois={"id_produto": body.id_produto, "codigo_pdv": r.get("codigo_pdv"),
+                                    "ok": r.get("ok"), "diferentes": r.get("diferentes"),
+                                    "etapas": [{"etapa": e["etapa"], "ok": e["ok"]} for e in r.get("etapas", [])]},
+                            id_unidade=id_unidade)
     return r
 
 # ------------------------------------------------------------ modificadores ↔ adicionais (229, 15/12/2026)

@@ -1465,3 +1465,9 @@ com `codProdutoTributado`. No PDV, máximo 0 = sem limite (aqui vira o número d
 - Tela: menu PDV ▸ Modificadores (`pdv/modificadores.tsx`), prévia + confirmação. No produto, "só no caixa do PDV".
 - ⚠️ O envio ainda NÃO manda modificadores ao PDV (só o cadastro, a impressora e o preço).
 - `smoke_pdv_modificadores` 21/21.
+- **Passo 5 — teste real (1.3.146)**: `POST /pdv/teste-criacao` {id_produto, confirmo} (só admin.integracoes),
+  `services/pdv/teste_envio.py`. NÃO depende do interruptor do envio (ligá-lo deixaria "Enviar tudo" à mão de todos).
+  Cria UMA cópia do produto como "TESTE BOTANE - NAO VENDER", `status: false` desde o início, SEM `codRefExterna` e
+  sem EAN (não reivindica o produto real), cria/completa a linha de preço com o perfil, relê e compara campo a campo.
+  Nada grava no produto daqui; o resultado vai para a auditoria (`teste_criacao_pdv`). O SELECT do produto da fila
+  virou `envio._SQL_PRODUTO` / `linha_do_produto`.

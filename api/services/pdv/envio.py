@@ -218,6 +218,39 @@ def _erros_abertos(cur, id_unidade: int) -> dict[tuple[str, int], dict]:
             for r in cur.fetchall() if r["estado"] == "ERRO"}
 
 
+# O produto como a fila o enxerga (227: com Categoria do PDV, perfil e campos do caixa) — usado também pelo teste.
+_SQL_PRODUTO = """SELECT p.id, p.nome, p.nome_curto, p.ativo, p.integrado_pdv, p.codigo_pdv,
+                  p.id_categoria, p.id_setor, p.um_estoque, p.ncm, p.cest,
+                  -- 228: a impressora do produto é a do setor (`impressora_pdv`); o `codigo_pdv` só se o setor
+                  -- foi enviado como impressora.
+                  p.codigo_barras, coalesce(s.impressora_pdv, s.codigo_pdv) AS setor_codigo_pdv,
+                  c.nome AS categoria_nome, c.integrado_pdv AS categoria_integrada,
+                  -- 🔑 227 (15/12/2026): o grupo vai pela CATEGORIA DO PDV (224) e os impostos pelo PERFIL (226).
+                  pdc.codigo AS pdv_grupo_codigo, pdc.nome AS pdv_grupo_nome, p.pdv_caixa,
+                  ptr.cfop AS perfil_cfop, ptr.csosn AS perfil_csosn, ptr.cst AS perfil_cst,
+                  ptr.icms AS perfil_icms, ptr.pis_cofins AS perfil_pis_cofins, ptr.servico AS perfil_servico,
+                  ptr.reforma AS perfil_reforma,
+                  (SELECT pp.preco_venda FROM produto_precos pp
+                    WHERE pp.id_produto = p.id AND pp.vigente_ate IS NULL
+                      AND (pp.id_unidade = %(uni)s OR pp.id_unidade IS NULL)
+                    ORDER BY pp.id_unidade NULLS LAST LIMIT 1) AS preco_venda
+             FROM produtos p
+             LEFT JOIN setores s ON s.id = p.id_setor
+             LEFT JOIN categorias c ON c.id = p.id_categoria
+             LEFT JOIN pdv_categorias pdc ON pdc.id = p.id_pdv_categoria
+             LEFT JOIN perfis_tributarios ptr ON ptr.id = p.id_perfil_tributario
+"""
+
+
+def linha_do_produto(cur, id_produto: int, id_unidade: int) -> dict | None:
+    """Um produto, com tudo o que o corpo do envio precisa (o mesmo SELECT da fila)."""
+    cur.execute(_SQL_PRODUTO + " WHERE p.id = %(id)s", {"uni": id_unidade, "id": id_produto})
+    r = cur.fetchone()
+    if not r:
+        return None
+    return {**dict(r), "tipo": PRODUTO, "pdv_padroes": preparo.padroes(cur)["valores"]}
+
+
 def _registros(cur, id_unidade: int) -> list[dict]:
     """Quem está marcado para integrar, dos dois tipos, já com o corpo montado.
 
@@ -239,28 +272,7 @@ def _registros(cur, id_unidade: int) -> list[dict]:
     # todos a cada abertura da tela seria varrer o cadastro inteiro para achar
     # 533. O desmarcado entra pela pendência aberta — é ela que carrega o
     # pedido de saída.
-    cur.execute(
-        """SELECT p.id, p.nome, p.nome_curto, p.ativo, p.integrado_pdv, p.codigo_pdv,
-                  p.id_categoria, p.id_setor, p.um_estoque, p.ncm, p.cest,
-                  -- 228: a impressora do produto é a do setor (`impressora_pdv`); o `codigo_pdv` só se o setor
-                  -- foi enviado como impressora.
-                  p.codigo_barras, coalesce(s.impressora_pdv, s.codigo_pdv) AS setor_codigo_pdv,
-                  c.nome AS categoria_nome, c.integrado_pdv AS categoria_integrada,
-                  -- 🔑 227 (15/12/2026): o grupo vai pela CATEGORIA DO PDV (224) e os impostos pelo PERFIL (226).
-                  pdc.codigo AS pdv_grupo_codigo, pdc.nome AS pdv_grupo_nome, p.pdv_caixa,
-                  ptr.cfop AS perfil_cfop, ptr.csosn AS perfil_csosn, ptr.cst AS perfil_cst,
-                  ptr.icms AS perfil_icms, ptr.pis_cofins AS perfil_pis_cofins, ptr.servico AS perfil_servico,
-                  ptr.reforma AS perfil_reforma,
-                  (SELECT pp.preco_venda FROM produto_precos pp
-                    WHERE pp.id_produto = p.id AND pp.vigente_ate IS NULL
-                      AND (pp.id_unidade = %(uni)s OR pp.id_unidade IS NULL)
-                    ORDER BY pp.id_unidade NULLS LAST LIMIT 1) AS preco_venda
-             FROM produtos p
-             LEFT JOIN setores s ON s.id = p.id_setor
-             LEFT JOIN categorias c ON c.id = p.id_categoria
-             LEFT JOIN pdv_categorias pdc ON pdc.id = p.id_pdv_categoria
-             LEFT JOIN perfis_tributarios ptr ON ptr.id = p.id_perfil_tributario
-            WHERE p.integrado_pdv
+    cur.execute(_SQL_PRODUTO + """            WHERE p.integrado_pdv
                OR EXISTS (SELECT 1 FROM pdv_pendencias q
                            WHERE q.tipo = 'PRODUTO' AND q.id_registro = p.id
                              AND q.resolvido_em IS NULL)
