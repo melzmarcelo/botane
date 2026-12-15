@@ -571,6 +571,8 @@ export const MENU: GrupoMenu[] = [
         chave: ["pdv.consultar", "integracao.pdv"] },
       { href: "/pdv?aba=preparo", nome: "Preparo do envio", icone: "ajustes",
         chave: ["pdv.consultar", "integracao.pdv"] },
+      { href: "/pdv?aba=modificadores", nome: "Modificadores do PDV", icone: "tabelas",
+        chave: ["pdv.consultar", "integracao.pdv"] },
       // ⚠️ Só aparece com o envio ao PDV LIGADO. Item de menu para um recurso
       // desligado é uma porta que abre numa tela que explica que não faz nada.
       {

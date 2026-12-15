@@ -91,6 +91,7 @@ from routers import (
     omie,
     papeis,
     pdv,
+    fiscal,
     producao_agenda,
     reservas,
     produto_cardapio,
@@ -124,7 +125,7 @@ from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
 # constante compilada no front. Um número gravado no build diz o que foi
 # COMPILADO; este diz o que está NO AR, que é a pergunta que se faz quando algo
 # não bate. É a mesma razão da `impressao`.
-VERSAO = "1.3.144"
+VERSAO = "1.3.145"
 
 
 def conferir_segredo() -> None:
@@ -556,6 +557,7 @@ app.include_router(cmv.router)
 app.include_router(notas.router)
 app.include_router(omie.router)
 app.include_router(pdv.router)
+app.include_router(fiscal.router)
 app.include_router(producao_agenda.router)
 app.include_router(inicio.router)
 app.include_router(ajustes.router)

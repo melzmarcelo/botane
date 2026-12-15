@@ -1601,3 +1601,16 @@ campo"* — pensando num envio futuro de cadastro ao PDV.
 - `smoke_categorias_pdv` 14/14 (simulado, transação desfeita).
 - 🔑 **Perfil tributário** no produto (226, 15/12/2026): `produtos.id_perfil_tributario`, montado do PDV. Regra em `vendas.md` ("Perfil tributário").
 
+
+## NCM e CEST com descrição (migração 229, 15/12/2026)
+Pedido do dono: a descrição do NCM e do CEST como no PDV. A API do PDV não tem as tabelas — vêm das oficiais:
+NCM da Receita/Siscomex (10.516 códigos de 8 dígitos, descrição com os 2 níveis de cima) e CEST do Convênio ICMS 142/18
+(1.044 vigentes), em `api/dados/fiscal/tabelas_fiscais.json.gz` (300 KB). `services/tabelas_fiscais.garantir` carrega
+na primeira consulta e de novo quando a versão do arquivo muda — não é migração (dado, não schema). Para atualizar:
+baixar as fontes e regerar (`.analise/ler_ncm.py`, `ler_cest.py`).
+- ⚠️ Busca sem acento por `translate`, não `unaccent` (extensão depende do banco do ar — ver 169).
+- O CEST do Convênio vem com NCM ou POSIÇÃO ("2103", "3815.12.10 3815.12.90"): combina pelo começo do código.
+- Rotas `GET /fiscal/ncm?busca=` e `GET /fiscal/conferir?ncm=&cest=`. No produto, `ncm-cest.tsx`: descrição, avisos
+  (não existe / CEST de outro NCM), Buscar por palavra e os CESTs do NCM a um toque.
+- Preencher pelo PDV (menu PDV ▸ Preparo do envio): só o VAZIO; o diferente fica listado. Fecha a pendência de envio
+  que a própria cópia abriu (o valor veio de lá), mas não a que já existia.

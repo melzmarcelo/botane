@@ -33,6 +33,7 @@ from services.pdv import cardapio, envio, importador, mapeadores, vinculo
 from services.pdv import categorias as categorias_pdv
 from services.pdv import espelho
 from services.pdv import perfis_tributarios
+from services.pdv import modificadores
 from services.pdv import preparo
 from services.pdv.cliente import ClientePdv, ErroPdv
 
@@ -1100,6 +1101,37 @@ def caixa_do_produto(id_produto: int, body: CaixaDoProduto,
             raise HTTPException(status_code=404, detail="Produto não encontrado.")
         auditoria.registrar(cur, ctx.id_usuario, "produto", id_produto, "caixa_pdv", depois=valores)
     return {"valores": valores, "message": "Comportamento no caixa gravado."}
+
+
+
+
+@router.post("/fiscal/completar")
+def completar_ncm_cest(gravar: bool = False, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    """NCM e CEST vazios no produto ← o que o PDV tem (229). Sem `gravar`, prévia. Nunca sobrescreve."""
+    with get_cursor() as cur:
+        r = preparo.completar_fiscal(cur, gravar)
+        if gravar:
+            auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "completar_ncm_cest",
+                                depois={"ncm": r["ncm"], "cest": r["cest"]})
+    return r
+
+# ------------------------------------------------------------ modificadores ↔ adicionais (229, 15/12/2026)
+@router.get("/modificadores/comparar")
+def modificadores_comparar(ctx: Contexto = Depends(_VER_PDV)) -> dict:
+    with get_cursor() as cur:
+        return modificadores.comparar(cur, unidade_atual(cur, ctx))
+
+
+@router.post("/modificadores/importar")
+def modificadores_importar(gravar: bool = False, ctx: Contexto = Depends(_PUXAR_PDV)) -> dict:
+    """Sem `gravar` é a PRÉVIA (conta e não grava). Lê o espelho; nada é chamado no PDV."""
+    with get_cursor() as cur:
+        id_unidade = unidade_atual(cur, ctx)
+        r = modificadores.importar(cur, id_unidade, gravar)
+        if gravar:
+            auditoria.registrar(cur, ctx.id_usuario, "integracao", SERVICO, "importar_modificadores",
+                                depois={k: r[k] for k in ("criados", "ligados", "produtos")}, id_unidade=id_unidade)
+    return r
 
 
 @router.post("/cardapio")

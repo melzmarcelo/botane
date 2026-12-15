@@ -103,3 +103,37 @@ export type ProntoPdv = {
 export const prontoParaOPdv = (idProduto: number) => api.get<ProntoPdv>(`/pdv/pronto/${idProduto}`);
 export const gravarCaixaDoProduto = (idProduto: number, valores: Record<string, boolean | null>) =>
   api.put<{ message: string }>(`/pdv/produtos/${idProduto}/caixa`, { valores });
+
+// ------------------------------------------------------------ NCM / CEST e modificadores (229, 15/12/2026)
+export type NcmItem = { codigo: string; descricao: string; completa: string };
+export type CestItem = { codigo: string; ncm: string; descricao: string };
+export type ConferenciaFiscal = { ncm: NcmItem | null; cest: CestItem | null; avisos: string[]; cests_sugeridos: CestItem[] };
+export const buscarNcm = (busca: string) =>
+  api.get<{ itens: NcmItem[] }>(`/fiscal/ncm?busca=${encodeURIComponent(busca)}`);
+export const conferirFiscal = (ncm: string, cest: string) =>
+  api.get<ConferenciaFiscal>(`/fiscal/conferir?ncm=${encodeURIComponent(ncm)}&cest=${encodeURIComponent(cest)}`);
+
+export type GrupoComparado = {
+  grupo: string; situacao: "igual" | "diferente" | "criar" | "ligar"; diferencas: string[]; observacao: boolean;
+  opcoes: number;
+};
+export type ProdutoComparado = {
+  id_produto: number; codigo_pdv: string; nome: string; ativo: boolean | null;
+  estado: "faltando" | "diferente" | "igual"; grupos: GrupoComparado[]; so_no_botane: string[];
+};
+export type ComparacaoModificadores = {
+  resumo: { produtos_pdv: number; sem_vinculo: number; iguais: number; faltando: number; diferentes: number;
+    grupos_a_criar: number; grupos_a_ligar: number };
+  produtos: ProdutoComparado[]; sem_vinculo: { codigo_pdv: string; nome: string; grupos: string[] }[];
+  puxado_em: string | null;
+};
+export const compararModificadores = () => api.get<ComparacaoModificadores>("/pdv/modificadores/comparar");
+export const importarModificadores = (gravar: boolean) =>
+  api.post<{ criados: number; ligados: number; produtos: number; pulados: string[]; message: string }>(
+    `/pdv/modificadores/importar?gravar=${gravar}`, {});
+export type CompletarFiscal = {
+  ncm: number; cest: number; total_divergentes: number; gravado: boolean; message: string;
+  divergentes: { id_produto: number; nome: string; campo: string; aqui: string; pdv: string }[];
+};
+export const completarFiscal = (gravar: boolean) =>
+  api.post<CompletarFiscal>(`/pdv/fiscal/completar?gravar=${gravar}`, {});

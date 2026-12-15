@@ -205,3 +205,54 @@ def impedimento_para_criar(linha: dict) -> str | None:
         return None
     return ("Para criar no PDV sem ajuste lá, falta " + ", ".join(falta[:-1])
             + (" e " if len(falta) > 1 else "") + falta[-1] + ". Veja “Pronto para o PDV?” no produto.")
+
+
+# ------------------------------------------------------------------ NCM e CEST pelo PDV (229)
+
+def completar_fiscal(cur, gravar: bool) -> dict:
+    """Preenche NCM e CEST VAZIOS no produto com o que o PDV tem (espelho de Produtos). Nunca sobrescreve: o que
+    difere aparece para alguém decidir.
+
+    ⚠️ Mudar NCM/CEST abre pendência de envio (gatilho do 044) — e aqui o valor VEIO do PDV, então não há nada a
+    mandar. A pendência aberta por esta gravação é fechada na mesma transação; sem isso, o primeiro envio reescreveria
+    o cadastro de centenas de produtos lá sem nada ter mudado.
+    """
+    dig = "regexp_replace({}, '\\D', '', 'g')"
+    cur.execute(f"""
+        SELECT p.id, p.nome, p.ncm, p.cest, p.codigo_pdv,
+               {dig.format("coalesce(e.dados->>'codigoNCM', '')")} AS ncm_pdv,
+               {dig.format("coalesce(e.dados->>'codigoCest', '')")} AS cest_pdv
+          FROM produtos p
+          JOIN pdv_espelho e ON e.recurso = 'produtos' AND e.id_unidade = 0 AND e.codigo = p.codigo_pdv
+         ORDER BY p.nome""")  # noqa: S608
+    so_digitos = lambda v: "".join(c for c in str(v or "") if c.isdigit())  # noqa: E731
+    ncm_novos, cest_novos, divergentes = [], [], []
+    for r in cur.fetchall():
+        n_aqui, c_aqui = so_digitos(r["ncm"]), so_digitos(r["cest"])
+        if r["ncm_pdv"] and not n_aqui:
+            ncm_novos.append((r["id"], r["ncm_pdv"]))
+        elif r["ncm_pdv"] and n_aqui != r["ncm_pdv"]:
+            divergentes.append({"id_produto": r["id"], "nome": r["nome"], "campo": "NCM", "aqui": r["ncm"],
+                                "pdv": r["ncm_pdv"]})
+        if r["cest_pdv"] and not c_aqui:
+            cest_novos.append((r["id"], r["cest_pdv"]))
+        elif r["cest_pdv"] and c_aqui != r["cest_pdv"]:
+            divergentes.append({"id_produto": r["id"], "nome": r["nome"], "campo": "CEST", "aqui": r["cest"],
+                                "pdv": r["cest_pdv"]})
+    if gravar and (ncm_novos or cest_novos):
+        ids = sorted({i for i, _ in ncm_novos + cest_novos})
+        # ⚠️ Só fecha a pendência que ESTA gravação abriu: a que já estava aberta (nome mudado, por exemplo) é
+        # mudança real e tem de continuar na fila — o gatilho a reaproveita, então se guarda antes quem já tinha.
+        cur.execute("""SELECT id_registro FROM pdv_pendencias
+                        WHERE tipo = 'PRODUTO' AND id_registro = ANY(%s) AND resolvido_em IS NULL""", (ids,))
+        ja_abertas = [r["id_registro"] for r in cur.fetchall()]
+        cur.executemany("UPDATE produtos SET ncm = %s WHERE id = %s", [(v, i) for i, v in ncm_novos])
+        cur.executemany("UPDATE produtos SET cest = %s WHERE id = %s", [(v, i) for i, v in cest_novos])
+        cur.execute("""UPDATE pdv_pendencias SET resolvido_em = now()
+                        WHERE tipo = 'PRODUTO' AND id_registro = ANY(%s) AND NOT (id_registro = ANY(%s))
+                          AND resolvido_em IS NULL""", (ids, ja_abertas))
+    return {"ncm": len(ncm_novos), "cest": len(cest_novos), "divergentes": divergentes[:200],
+            "total_divergentes": len(divergentes), "gravado": gravar,
+            "message": (f"{'Preenchidos' if gravar else 'A preencher'} pelo PDV: {len(ncm_novos)} NCM e "
+                        f"{len(cest_novos)} CEST." + (f" {len(divergentes)} diferente(s) do PDV, sem mexer."
+                                                       if divergentes else ""))}

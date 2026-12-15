@@ -192,6 +192,17 @@ export default function CardapioVivoDoProduto({ idProduto, podeEditar }: Props) 
                          onChange={(e) => mudarGrupo(n, { interno: e.target.checked })} />
                   só da casa
                 </label>
+                {/* 🔑 229: só no caixa do PDV — os modificadores importados de lá nascem assim; o cliente não vê. */}
+                <label className="flex items-center gap-1.5 text-[13px]" title="O cliente não vê no site nem na mesa: é só do caixa do PDV (ex.: observações para a cozinha).">
+                  <input type="checkbox" disabled={!podeEditar} checked={!!g.so_pdv}
+                         onChange={(e) => mudarGrupo(n, { so_pdv: e.target.checked })} />
+                  só no caixa do PDV
+                </label>
+                {(g.observacao || g.codigo_pdv) && (
+                  <span className="text-[12px] text-suave" title="Veio dos modificadores do PDV">
+                    {g.observacao ? "observação" : "adicional"}{g.codigo_pdv ? ` · PDV ${g.codigo_pdv}` : ""}
+                  </span>
+                )}
                 {!g.interno && <label className="flex items-center gap-1.5 text-[13px]">
                   <input type="checkbox" disabled={!podeEditar} checked={!!g.permite_repetir}
                          aria-label="pode repetir a mesma opção"

@@ -1451,3 +1451,17 @@ autorização).
   CONFEITARIA → VITRINE faria o envio renomear a impressora VITRINE. A 228 cria a coluna (não única, nunca enviada) e
   move para ela o que a tela do 227 tinha gravado (só setor sem envio em `pdv_envios`). Leitura: `coalesce(impressora_pdv,
   codigo_pdv)`.
+
+## Modificadores do PDV ↔ adicionais do produto (migração 229, 15/12/2026)
+PDV: 1.746 linhas, 318 produtos, 9 grupos (observação "O": MODIFICA VITRINE/COZINHA, Geladeira/Cafeteria Observação,
+PONTO CARNE; adicional "A" com preço: ADICIONAL CONFEITARIA/COZINHA, Cafeteria adicionais, ICED MATCHA SABOR). Nenhum
+com `codProdutoTributado`. No PDV, máximo 0 = sem limite (aqui vira o número de opções).
+- Colunas novas: `produto_adicionais_grupos.so_pdv` (o cliente NÃO vê — filtro em `cardapio_vivo._adicionais`, a única
+  leitura pública), `observacao`, `codigo_pdv` (codGrupo); `produto_adicionais_opcoes.codigo_pdv` (codmodificador).
+  ⚠️ `interno` (188) NÃO servia: ele põe todos os itens no pedido sozinho.
+- `services/pdv/modificadores.py`: `comparar` (faltando/diferente/igual por produto, pelo de-para do código do PDV) e
+  `importar(gravar)` — cria os grupos que faltam como `so_pdv`, e LIGA sem mudar o de mesmo nome já existente. O ligado
+  que mudou lá NÃO é sobrescrito (aparece como diferente). Lê o espelho da loja do seletor.
+- Tela: menu PDV ▸ Modificadores (`pdv/modificadores.tsx`), prévia + confirmação. No produto, "só no caixa do PDV".
+- ⚠️ O envio ainda NÃO manda modificadores ao PDV (só o cadastro, a impressora e o preço).
+- `smoke_pdv_modificadores` 21/21.

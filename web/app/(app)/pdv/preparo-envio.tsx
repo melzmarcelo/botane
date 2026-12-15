@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
-import { Aviso, Carregando, Cartao, Etiqueta, Vazio } from "@/components/ui";
+import Link from "next/link";
+
+import { Aviso, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import {
-  definirImpressoraDoSetor, gravarPadroesPdv, padroesPdv, quandoPdv, setoresImpressoras,
-  type ImpressoraPdv, type PadroesPdv, type SetorImpressora, type ValoresCaixa,
+  completarFiscal, definirImpressoraDoSetor, gravarPadroesPdv, padroesPdv, quandoPdv, setoresImpressoras,
+  type CompletarFiscal, type ImpressoraPdv, type PadroesPdv, type SetorImpressora, type ValoresCaixa,
 } from "@/lib/pdv-espelho";
 
 /**
@@ -21,6 +23,9 @@ export default function PreparoEnvio({ podeGravar }: { podeGravar: boolean }) {
       </Cartao>
       <Cartao titulo="Padrões do caixa">
         <Padroes podeGravar={podeGravar} />
+      </Cartao>
+      <Cartao titulo="NCM e CEST pelo PDV">
+        <NcmCestPeloPdv podeGravar={podeGravar} />
       </Cartao>
     </div>
   );
@@ -195,6 +200,67 @@ function Padroes({ podeGravar }: { podeGravar: boolean }) {
           <button type="button" className="btn btn-primario" id="pdv-padroes-gravar" disabled={gravando}
                   onClick={() => void gravar()}>{gravando ? "Gravando…" : "Gravar padrões"}</button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** 229: NCM e CEST vazios no produto ← o PDV (espelho de Produtos). Nunca sobrescreve; o diferente fica à vista. */
+function NcmCestPeloPdv({ podeGravar }: { podeGravar: boolean }) {
+  const aviso = useAviso();
+  const [previa, setPrevia] = useState<CompletarFiscal | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+  const [gravando, setGravando] = useState(false);
+
+  async function ver() {
+    try { setPrevia(await completarFiscal(false)); }
+    catch (e) { aviso.erro(e instanceof Error ? e.message : "Não foi possível conferir"); }
+  }
+  async function gravar() {
+    setGravando(true);
+    try {
+      const r = await completarFiscal(true);
+      aviso.sucesso(r.message);
+      setConfirmar(false);
+      setPrevia(await completarFiscal(false));
+    } catch (e) { aviso.erro(e instanceof Error ? e.message : "Não foi possível gravar"); }
+    finally { setGravando(false); }
+  }
+
+  return (
+    <div className="flex flex-col gap-3" id="pdv-ncm-cest">
+      <p className="max-w-2xl text-[14px] text-suave">
+        Preenche o NCM e o CEST que estão VAZIOS no produto com o que o PDV tem (puxe os Produtos antes). O que já
+        está preenchido e difere do PDV não é mudado — aparece aqui para conferir.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-secundario" onClick={() => void ver()}>Conferir</button>
+        {podeGravar && previa && (previa.ncm + previa.cest > 0) && (
+          <button type="button" className="btn btn-primario" onClick={() => setConfirmar(true)}>Preencher</button>
+        )}
+      </div>
+      {previa && <Aviso tipo={previa.ncm + previa.cest > 0 ? "info" : "ok"}>{previa.message}</Aviso>}
+      {previa && previa.divergentes.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="tabela">
+            <thead><tr><th>Produto</th><th>Campo</th><th>Aqui</th><th>No PDV</th></tr></thead>
+            <tbody>
+              {previa.divergentes.map((d) => (
+                <tr key={`${d.id_produto}-${d.campo}`}>
+                  <td><Link href={`/produtos/${d.id_produto}`} className="hover:underline">{d.nome}</Link></td>
+                  <td>{d.campo}</td><td className="mono">{d.aqui}</td><td className="mono">{d.pdv}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {confirmar && previa && (
+        <Confirmacao titulo="Preencher NCM e CEST pelo PDV?" rotuloConfirmar="Preencher" ocupado={gravando}
+                     aoConfirmar={() => void gravar()} aoCancelar={() => setConfirmar(false)}>
+          {previa.ncm} NCM e {previa.cest} CEST vazios recebem o valor do PDV. Nada já preenchido muda, e nada é
+          gravado no PDV.
+        </Confirmacao>
       )}
     </div>
   );

@@ -148,6 +148,8 @@ class OpcaoAdicional(BaseModel):
     ativo: bool = True
     # 🔑 142: entra por R$ 0 — o item que já vem no preço (a embalagem da cesta).
     incluso: bool = False
+    # 🔑 229: o código do modificador no PDV (importado de lá). A tela o devolve como recebeu.
+    codigo_pdv: str | None = Field(None, max_length=20)
 
 
 class GrupoAdicional(BaseModel):
@@ -159,6 +161,11 @@ class GrupoAdicional(BaseModel):
     # 🔑 188: SÓ DA CASA — o cliente não vê; todos os itens entram sozinhos no pedido (R$ 0), para o PDV (a palha, o
     # papel e o laço da cesta). Mínimo e máximo não se aplicam.
     interno: bool = False
+    # 🔑 229: só no caixa do PDV (o cliente não vê no site nem na mesa); observação (texto na comanda, sem preço);
+    # e o código do grupo de modificadores no PDV.
+    so_pdv: bool = False
+    observacao: bool = False
+    codigo_pdv: str | None = Field(None, max_length=20)
     opcoes: list[OpcaoAdicional] = Field(min_length=1, max_length=40)
 
     @model_validator(mode="after")

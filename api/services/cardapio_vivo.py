@@ -561,6 +561,8 @@ def _adicionais(cur, id_unidade: int, produtos: list[int]) -> dict[int, list[dic
              WHERE g.id_produto = ANY(%(p)s)
                -- 05/12/2026: item de produto INATIVO não se oferece (sai da lista na próxima gravação).
                AND (o.id_produto_ref IS NULL OR r.ativo)
+               -- 🔑 229: grupo SÓ DO CAIXA DO PDV (os modificadores importados de lá) não existe para o cliente.
+               AND NOT g.so_pdv
              ORDER BY g.ordem, g.id, o.ordem, o.id""",  # noqa: S608
         {"p": produtos, "u": id_unidade})
     saida: dict[int, list[dict]] = {}

@@ -294,7 +294,9 @@ export type GrupoAdicionalCadastro = {
   permite_repetir?: boolean;
   /** 188: só da casa — o cliente não vê; todos os itens vão junto no pedido (R$ 0), para o PDV. */
   interno?: boolean;
-  opcoes: { id?: number; nome: string; preco: number | null; id_produto_ref: number | null;
+  /** 229: só no caixa do PDV (o cliente não vê); observação (texto na comanda); código do grupo no PDV. */
+  so_pdv?: boolean; observacao?: boolean; codigo_pdv?: string | null;
+  opcoes: { id?: number; nome: string; preco: number | null; id_produto_ref: number | null; codigo_pdv?: string | null;
             produto_ref?: string | null; ativo: boolean;
             /** 142: entra por R$ 0 (já vem no preço do produto). */
             incluso?: boolean;

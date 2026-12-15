@@ -36,9 +36,10 @@ def _produto(cur, id_produto: int) -> dict:
 def _adicionais(cur, id_produto: int) -> list[dict]:
     cur.execute(
         """SELECT g.id, g.nome, g.minimo, g.maximo, g.permite_repetir, g.interno,
+                  g.so_pdv, g.observacao, g.codigo_pdv,
                   coalesce(json_agg(json_build_object(
                       'id', o.id, 'nome', o.nome, 'preco', o.preco, 'ativo', o.ativo,
-                      'incluso', o.incluso,
+                      'incluso', o.incluso, 'codigo_pdv', o.codigo_pdv,
                       -- 05/12/2026: o PRODUTO do item inativo (≠ `ativo`, que é a opção) — a tela o marca e ele
                       -- sai ao gravar.
                       'produto_ativo', CASE WHEN o.id_produto_ref IS NULL THEN true ELSE coalesce(r.ativo, false) END,
@@ -178,20 +179,22 @@ def gravar_adicionais(id_produto: int, body: list[GrupoAdicional],
         for ordem_g, g in enumerate(body):
             cur.execute(
                 """INSERT INTO produto_adicionais_grupos
-                       (id_produto, nome, minimo, maximo, ordem, permite_repetir, interno)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-                (id_produto, g.nome.strip(), g.minimo, g.maximo, ordem_g, g.permite_repetir, g.interno))
+                       (id_produto, nome, minimo, maximo, ordem, permite_repetir, interno,
+                        so_pdv, observacao, codigo_pdv)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                (id_produto, g.nome.strip(), g.minimo, g.maximo, ordem_g, g.permite_repetir, g.interno,
+                 g.so_pdv, g.observacao, g.codigo_pdv))
             id_grupo = cur.fetchone()["id"]
             for ordem_o, o in enumerate(g.opcoes):
                 cur.execute(
                     """INSERT INTO produto_adicionais_opcoes
-                           (id_grupo, nome, preco, id_produto_ref, ordem, ativo, incluso)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                           (id_grupo, nome, preco, id_produto_ref, ordem, ativo, incluso, codigo_pdv)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
                     (id_grupo, o.nome.strip(),
                      # ⚠️ Com produto, o preço é o DELE (cascata da loja): um preço digitado
                      # aqui seria a segunda regra de preço que a casa evita.
                      None if o.id_produto_ref else o.preco,
-                     o.id_produto_ref, ordem_o, o.ativo, o.incluso))
+                     o.id_produto_ref, ordem_o, o.ativo, o.incluso, o.codigo_pdv))
         depois = _adicionais(cur, id_produto)
         auditoria.registrar(cur, ctx.id_usuario, "produto", id_produto, "adicionais",
                             antes={"grupos": [g["nome"] for g in antes]},

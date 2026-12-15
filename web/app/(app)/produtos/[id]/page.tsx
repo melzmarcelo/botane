@@ -49,6 +49,7 @@ import ValidadesDoProduto from "./validades";
 import Vincular from "./vincular";
 import ResumoDoProduto from "./resumo";
 import ProntoParaOPdv from "./pronto-pdv";
+import NcmCest from "./ncm-cest";
 import Voltar from "@/components/voltar";
 
 type VinculoFornecedor = {
@@ -147,7 +148,7 @@ export default function FormularioProduto() {
   useEffect(() => {
     const pedida = new URLSearchParams(window.location.search).get("aba");
     if (pedida === "fornecedores" || pedida === "vinculados" || pedida === "estoque"
-        || pedida === "movimentacao" || pedida === "entrega") {
+        || pedida === "movimentacao" || pedida === "entrega" || pedida === "catalogo") {
       setAba(pedida);
     }
   }, []);
@@ -1674,22 +1675,8 @@ export default function FormularioProduto() {
                 onChange={(e) => set("codigo_barras", e.target.value)}
               />
             </Campo>
-            <Campo rotulo="NCM">
-              <input
-                className="campo mono"
-                disabled={!podeEditar}
-                value={f.ncm}
-                onChange={(e) => set("ncm", e.target.value)}
-              />
-            </Campo>
-            <Campo rotulo="CEST" dica="acompanha o NCM">
-              <input
-                className="campo mono"
-                disabled={!podeEditar}
-                value={f.cest}
-                onChange={(e) => set("cest", e.target.value)}
-              />
-            </Campo>
+            {/* 229: com a descrição oficial, busca e o CEST que combina com o NCM. */}
+            <NcmCest ncm={f.ncm} cest={f.cest} podeEditar={podeEditar} mudar={(c, v) => set(c, v)} />
             <Campo rotulo="Marca" dica="separa dois “café 500g”">
               <input
                 className="campo"

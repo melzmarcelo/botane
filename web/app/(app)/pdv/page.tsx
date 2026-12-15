@@ -15,6 +15,7 @@ import { useSessao } from "@/lib/sessao";
 import CategoriasPdv from "./categorias-pdv";
 import PerfisTributarios from "./perfis-tributarios";
 import PreparoEnvio from "./preparo-envio";
+import ModificadoresPdv from "./modificadores";
 
 /**
  * O menu PDV (migração 225, 15/12/2026). 🔑 Pedido do dono: *"a ponte entre o botane e o pdv … todo o cadastro de
@@ -29,6 +30,7 @@ const ABAS = [
   { id: "preco", nome: "Preço e impostos" },
   { id: "perfis", nome: "Perfis tributários" },
   { id: "preparo", nome: "Preparo do envio" },
+  { id: "modificadores", nome: "Modificadores" },
   { id: "financeiro", nome: "Financeiro" },
   { id: "operacao", nome: "Operação" },
   { id: "modelos", nome: "Campos da API" },
@@ -159,6 +161,9 @@ export default function PdvPage() {
       )}
 
       {aba === "preparo" && <PreparoEnvio podeGravar={podePuxar} />}
+      {aba === "modificadores" && (
+        <Cartao titulo="Modificadores × adicionais"><ModificadoresPdv podeImportar={podePuxar} /></Cartao>
+      )}
 
       {recursos && ["produto", "preco", "financeiro", "operacao"].includes(aba) && (
         <Grupo recursos={recursos.filter((r) => r.grupo === aba)} podePuxar={podePuxar && pdvNaLoja}
