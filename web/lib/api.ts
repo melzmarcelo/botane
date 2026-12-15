@@ -311,8 +311,17 @@ export const api = {
   put: <T,>(caminho: string, corpo?: unknown) => pedir<T>("PUT", caminho, corpo ?? {}),
   delete: <T,>(caminho: string) => pedir<T>("DELETE", caminho),
 
-  /** Envio de arquivo: sem Content-Type na mão — o browser monta o boundary. */
-  async upload<T>(caminho: string, corpo: FormData): Promise<T> {
+  /**
+   * Envio de arquivo: sem Content-Type na mão — o browser monta o boundary.
+   *
+   * 🔑 (15/12/2026, pedido do dono) "A cliente tira foto no celular e ela fica maior que 2 MB — precisa diminuir e
+   * depois importar". A foto JPEG acima de 2 MB é REDUZIDA aqui (1600 px, JPEG 85%) antes de subir: chega em segundos
+   * pelo 4G e cabe no que o servidor guarda. O servidor também reduz (até 15 MB) se escapar algo — PNG grande, por
+   * exemplo, que fica para ele porque o JPEG do navegador pintaria a transparência de preto.
+   * ⚠️ `reduzir: false` onde a resolução importa (a arte do vale vai para o papel).
+   */
+  async upload<T>(caminho: string, corpo: FormData, { reduzir = true }: { reduzir?: boolean } = {}): Promise<T> {
+    if (reduzir) corpo = await reduzirFotosGrandes(corpo);
     const enviar = async () =>
       fetch(BASE + caminho, {
         method: "POST",
@@ -582,3 +591,17 @@ export const api = {
     limparSessao();
   },
 };
+
+
+/** As fotos JPEG/HEIC acima de 2 MB do formulário, reduzidas no navegador (ver `api.upload`). */
+async function reduzirFotosGrandes(corpo: FormData): Promise<FormData> {
+  const grande = (v: FormDataEntryValue): v is File =>
+    typeof v !== "string" && /^image\/(jpeg|jpg|heic|heif)$/i.test(v.type) && v.size > 2 * 1024 * 1024;
+  if (![...corpo.values()].some(grande)) return corpo;
+  const { reduzirFoto } = await import("@/lib/imagem");
+  const novo = new FormData();
+  for (const [chave, valor] of corpo.entries()) {
+    novo.append(chave, grande(valor) ? await reduzirFoto(valor, 1600, 0.85) : valor);
+  }
+  return novo;
+}

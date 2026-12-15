@@ -1391,7 +1391,7 @@ export default function EditorFicha() {
                 </button>
               )}
               <span className="text-[12.5px] text-suave">
-                PNG, JPG ou WEBP, até 2 MB.
+                PNG, JPG ou WEBP. Foto grande do celular é reduzida sozinha.
                 {nova && " Ela é enviada quando a ficha for criada."}
                 {/* ⚠️ A foto vale mesmo com a ficha publicada: o prato só
                     existe para ser fotografado DEPOIS de pronto. */}

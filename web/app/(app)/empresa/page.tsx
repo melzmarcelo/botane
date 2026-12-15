@@ -283,7 +283,7 @@ export default function PaginaEmpresa() {
                     remover
                   </button>
                 )}
-                <span className="text-[12.5px] text-suave">PNG, JPG ou WEBP, até 2 MB.</span>
+                <span className="text-[12.5px] text-suave">PNG, JPG ou WEBP. Foto grande do celular é reduzida sozinha.</span>
               </div>
             )}
           </div>

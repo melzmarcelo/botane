@@ -36,6 +36,8 @@ TIPOS = {
     "image/webp": ".webp",
 }
 LIMITE_BYTES = 2 * 1024 * 1024
+# O que se aceita de uma foto de tela ANTES de reduzir (a do celular passa fácil dos 2 MB) — o mesmo da foto por link.
+LIMITE_FOTO_CELULAR = 15 * 1024 * 1024
 
 # 🔑 **O PDF do catálogo tem porta própria** (21/09/2026), e não entra em
 # `TIPOS`: aquela lista é de IMAGEM, usada pela logo e pela foto da ficha, e um
@@ -79,11 +81,26 @@ async def ler_enviada(arquivo: UploadFile, limite: int = LIMITE_BYTES) -> tuple[
         )
 
     conteudo = await arquivo.read()
-    # ⚠️ 2 MB para as fotos de tela; a arte do vale (170) vai para o papel e pede mais.
-    if len(conteudo) > limite:
-        raise HTTPException(status_code=413, detail=f"Imagem maior que {limite // (1024 * 1024)} MB.")
     if not conteudo:
         raise HTTPException(status_code=400, detail="Arquivo vazio.")
+    # 🔑 (15/12/2026, pedido do dono) "A cliente tira a foto no celular, e ela fica maior que 2 MB — ela precisa
+    # diminuir e depois importar". As fotos de TELA (o limite padrão) aceitam até 15 MB e a que passa dos 2 MB é
+    # REDUZIDA aqui (1200 px no lado maior, JPEG — ou WEBP se tem transparência), a mesma régua da foto por link.
+    # O que guardamos continua cabendo nos 2 MB. ⚠️ Só no limite padrão: a arte do vale (170) vai para o papel,
+    # tem limite próprio e NÃO pode perder resolução.
+    if limite == LIMITE_BYTES and LIMITE_BYTES < len(conteudo) <= LIMITE_FOTO_CELULAR:
+        from services.fotos_por_link import preparar_imagem
+        try:
+            reduzida, tipo, ext, _ = preparar_imagem(conteudo)
+        except HTTPException as e:
+            # As frases de lá falam de "link"; aqui o arquivo veio da tela.
+            if e.status_code == 400:
+                raise HTTPException(status_code=400, detail="O arquivo não é uma imagem válida (PNG, JPG ou WEBP).")
+            raise HTTPException(status_code=413, detail="A imagem não coube em 2 MB nem reduzida. Tente outra foto.")
+        return reduzida, tipo, ext
+    if len(conteudo) > (LIMITE_FOTO_CELULAR if limite == LIMITE_BYTES else limite):
+        maximo = LIMITE_FOTO_CELULAR if limite == LIMITE_BYTES else limite
+        raise HTTPException(status_code=413, detail=f"Imagem maior que {maximo // (1024 * 1024)} MB.")
 
     # Confere que o conteúdo é mesmo uma imagem — content-type é só o que o
     # navegador diz, não o que o arquivo é.

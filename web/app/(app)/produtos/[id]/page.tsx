@@ -1987,7 +1987,7 @@ export default function FormularioProduto() {
         <div hidden={aba !== "catalogo"} className="flex flex-col gap-6">
           <Cartao
             titulo="A foto do produto"
-            descricao="É a imagem que o catálogo mostra. PNG, JPG ou WEBP, até 2 MB."
+            descricao="É a imagem que o catálogo mostra. PNG, JPG ou WEBP — foto grande do celular é reduzida sozinha."
           >
             <div className="flex flex-wrap items-start gap-5">
               {/* ⚠️ Moldura de tamanho FIXO, com a imagem contida dentro: sem

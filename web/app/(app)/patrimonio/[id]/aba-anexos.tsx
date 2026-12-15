@@ -66,7 +66,7 @@ export default function AbaAnexos({ bem, podeAnexar, aoMudar }: {
   return (
     <div className="flex flex-col gap-6">
       {podeAnexar && (
-        <Cartao titulo="Anexar" descricao="Foto (PNG, JPG ou WEBP, até 2 MB) ou PDF (até 10 MB).">
+        <Cartao titulo="Anexar" descricao="Foto (PNG, JPG ou WEBP; a grande do celular é reduzida sozinha) ou PDF (até 10 MB).">
           <div className="flex flex-wrap items-center gap-3">
             <SeletorDeArquivo id="anexo-arquivo" accept={ACEITA} arquivo={arquivo} onEscolher={setArquivo}
                               disabled={enviando} rotulo="Escolher foto ou PDF" />

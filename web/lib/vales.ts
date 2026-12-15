@@ -96,7 +96,8 @@ export const excluir = (id: number) => api.delete<{ message: string }>(`/vales/m
 export function enviarImagem(id: number, arquivo: File) {
   const corpo = new FormData();
   corpo.append("arquivo", arquivo);
-  return api.upload<ValeModelo>(`/vales/modelos/${id}/imagem`, corpo);
+  // ⚠️ Sem reduzir: a arte vai para o papel (300 dpi).
+  return api.upload<ValeModelo>(`/vales/modelos/${id}/imagem`, corpo, { reduzir: false });
 }
 
 export const imprimirProva = (id: number) => api.abrir(`/vales/modelos/${id}/prova.pdf`);

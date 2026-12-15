@@ -445,3 +445,18 @@ dúvida do usuário."*
   atrás). As instruções do conector mandam usar a `ajuda` nas dúvidas de uso.
 - 🔴 **No ar a API só recebe `api/`: o manual tem CÓPIA em `api/ajuda.html`.** Editou o manual? Copie:
   `Copy-Item web/public/ajuda.html api/ajuda.html`. `smoke_ajuda.py` falha na primeira checagem se divergirem.
+
+## Foto do celular: sem o limite de 2 MB para quem envia (15/12/2026, 1.3.131, sem migração)
+🔑 Pedido do dono: *"a foto do catálogo precisa mesmo ser limitada em 2MB? a cliente tira foto do celular, fica maior,
+e ela precisa diminuir e depois importar — podemos aumentar ou diminuir a foto ao importar?"*. Resposta: os 2 MB
+continuam sendo o que se GUARDA, mas quem envia não precisa mais se preocupar:
+- **No navegador** (`api.upload`, vale para TODA tela que sobe arquivo): JPEG/HEIC acima de 2 MB é reduzido para
+  1600 px / JPEG 85% antes de subir (`reduzirFotosGrandes` → `lib/imagem.reduzirFoto`). Sobe em segundos pelo 4G.
+  PNG/WEBP não (o JPEG do canvas pintaria a transparência de preto) — fica para o servidor.
+  ⚠️ `upload(..., { reduzir: false })` onde a resolução importa: a arte do vale (vai para o papel, 300 dpi).
+- **No servidor** (`arquivos.ler_enviada`, a porta de todas as fotos de tela): no limite PADRÃO aceita até
+  `LIMITE_FOTO_CELULAR` (15 MB) e reduz o que passa dos 2 MB com `fotos_por_link.preparar_imagem` (1200 px, JPEG — ou
+  WEBP se transparente). Rotas com limite próprio (vale 8 MB, anexos do financeiro 8 MB, site) NÃO reduzem.
+- Textos "até 2 MB" das telas (produto, ficha, empresa, patrimônio) trocados por "foto grande do celular é reduzida
+  sozinha". O conector (base64) continua com 2 MB.
+- Cobertura: `tests/smoke_foto_grande.py` (8; sem banco). ⚠️ A redução do navegador não tem teste automático.
