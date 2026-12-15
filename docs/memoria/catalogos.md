@@ -1411,3 +1411,10 @@ ponta a ponta (sinal → OS → checklist → pronta → saiu → volta).
   - Aparecem no PDF do orçamento, nos detalhes e no texto do aviso do pedido (`detalhe_para_aviso`).
   - ⚠️ A confirmação do pedido do SITE recalcula `subtotal + taxa` ao trocar itens — não sabe de montagem nem
     desconto (site não tem os dois; pedido da casa já nasce confirmado e não passa por ali).
+- 🔑 **PDF do orçamento no padrão de catering** (pedido do dono, 15/12/2026, modelo "Orcamento_CIPAC_26-11.pdf"):
+  papel creme, cabeçalho PADRÃO dos relatórios (logo + `papel_timbrado`), "ORÇAMENTO · CLIENTE" em versalete,
+  data grande + dia da semana (Times), pílulas (hora, ocasião, montagem, entrega/retirada), "Local:", tabela
+  QTD/ITEM/UNITÁRIO/TOTAL, subtotal + montagem + entrega ("[taxa de entrega a confirmar]" quando entrega sem
+  taxa), faixa verde do TOTAL. Pagamento/validade/observações continuam embaixo. ⚠️ A "ocasião" do orçamento é
+  o campo livre que vira pílula ("15 a 20 pessoas"); não há campo de nº de pessoas nem hora de término.
+  ⚠️ Nome do arquivo sem acento (cabeçalho HTTP é latin-1: "Diagnóstico" dava 500 — já acontecia no ar).

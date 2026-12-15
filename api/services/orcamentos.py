@@ -344,15 +344,23 @@ def _qtd(v) -> str:
 
 
 def pdf(cur, id_unidade: int, id_orc: int, versao: int | None = None) -> tuple[bytes, str]:
-    """A proposta que vai ao cliente (A4). Cada versão sai sempre igual. Devolve (bytes, nome do arquivo)."""
+    """A proposta que vai ao cliente (A4). Cada versão sai sempre igual. Devolve (bytes, nome do arquivo).
+
+    🔑 (15/12/2026, pedido do dono) No padrão do orçamento de catering que a casa já mandava (o da CIPAC): papel
+    creme, "ORÇAMENTO · CLIENTE" em versalete, a DATA grande com o dia da semana, pílulas (horário, ocasião, montagem
+    ou entrega), o local, a tabela QTD/ITEM/UNITÁRIO/TOTAL, o subtotal com montagem e entrega embaixo e a faixa verde
+    do TOTAL. No alto, o cabeçalho PADRÃO dos relatórios do sistema (logo, nome da casa, CNPJ, endereço, contato).
+    ⚠️ Entrega sem taxa sai "a confirmar" (a casa ainda não calculou), não "R$ 0,00".
+    ⚠️ Fontes padrão do PDF (Helvetica/Times): o sinal de menos é o travessão curto, que elas têm.
+    """
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Flowable, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     from services import pedidos
-    from services.exportacao import _figura
+    from services.exportacao import _figura, _escapar
     from services.exportacao_catalogo import papel_timbrado
 
     d = obter(cur, id_unidade, id_orc)
@@ -364,81 +372,165 @@ def pdf(cur, id_unidade: int, id_orc: int, versao: int | None = None) -> tuple[b
     cur.execute("SELECT coalesce(apelido, nome) AS loja, telefone, whatsapp FROM unidades WHERE id = %s",
                 (id_unidade,))
     loja = cur.fetchone()
-    azul = colors.HexColor("#1F2D5C")
-    cinza = colors.HexColor("#5A5F6E")
-    base = ParagraphStyle("b", fontName="Helvetica", fontSize=10, leading=14)
-    peq = ParagraphStyle("p", parent=base, fontSize=8.5, leading=11, textColor=cinza)
-    rot = ParagraphStyle("r", parent=base, fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=cinza)
-    forte = ParagraphStyle("f", parent=base, fontName="Helvetica-Bold", fontSize=12, leading=15)
-    titulo = ParagraphStyle("t", parent=base, fontName="Helvetica-Bold", fontSize=20, leading=24, textColor=azul,
-                            alignment=2)
-    dir_ = ParagraphStyle("d", parent=base, alignment=2)
 
-    largura = A4[0] - 36 * mm
-    corpo = []
-    logo = _figura(emp.get("logo"), alta=16 * mm)
-    nome_casa = Paragraph(f"<b>{emp.get('nome') or ''}</b><br/>" + "<br/>".join(emp.get("linhas") or []), peq)
-    emitido = v["enviada_em"] or v["criado_em"]
-    direita = [Paragraph("ORÇAMENTO", titulo),
-               Paragraph(f"Nº {d['numero']} · versão {n} · {emitido.astimezone(pedidos._fuso()):%d/%m/%Y}", dir_)]
-    esquerda = nome_casa
-    if logo:
-        esquerda = Table([[logo, nome_casa]], colWidths=[logo.drawWidth + 4 * mm, largura * 0.5 - logo.drawWidth - 4 * mm])
-        esquerda.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-    cab = Table([[esquerda, direita]], colWidths=[largura * 0.5, largura * 0.5])
-    cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LINEBELOW", (0, 0), (-1, 0), 1.5, azul),
-                             ("BOTTOMPADDING", (0, 0), (-1, -1), 8), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                             ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-    corpo += [cab, Spacer(1, 6 * mm)]
+    creme = colors.HexColor("#F4F1E9")
+    verde = colors.HexColor("#223F2C")
+    pilula = colors.HexColor("#E2E8DA")
+    tinta = colors.HexColor("#1E2420")
+    suave = colors.HexColor("#6B7068")
+    fio = colors.HexColor("#DDDBD0")
+    menos = "– "
 
-    para = [Paragraph("PARA", rot), Paragraph(d["nome"], forte)]
-    if d["ocasiao"]:
-        para.append(Paragraph(d["ocasiao"], base))
-    quando = [Paragraph("ENTREGA" if d["modo"] == "ENTREGA" else "RETIRADA NA LOJA", rot)]
-    if d["para_quando"]:
-        dias = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
-        q = d["para_quando"].astimezone(pedidos._fuso())
-        quando.append(Paragraph(f"{dias[q.weekday()]}, {q:%d/%m} · {q:%H:%M}", forte))
+    def estilo(nome, **kw):
+        base = {"fontName": "Helvetica", "fontSize": 10.5, "leading": 14, "textColor": tinta}
+        return ParagraphStyle(nome, **{**base, **kw})
+
+    base = estilo("b")
+    peq = estilo("p", fontSize=8.5, leading=11, textColor=suave)
+    versal = estilo("v", fontName="Helvetica-Bold", fontSize=8.5, leading=11, textColor=suave)
+    rot = estilo("r", fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=suave)
+    dir_ = estilo("d", alignment=2)
+    forte_dir = estilo("fd", fontName="Helvetica-Bold", alignment=2)
+
+    def espacado(texto: str) -> str:
+        """Versalete espaçado: letra a letra, e um espaço largo (que não some) entre as palavras."""
+        return "&nbsp;&nbsp;&nbsp;".join(_escapar(" ".join(p)) for p in texto.upper().split())
+
+    # ⚠️ A moldura do SimpleDocTemplate tem 6 pt de folga de cada lado: com a largura da página menos as margens, a
+    # tabela vazava para fora e o resto (data, pílulas, faixa) ficava desalinhado dela.
+    largura = A4[0] - 36 * mm - 12
+    corpo: list = []
+
+    # ---------------------------------------------------------------- o cabeçalho padrão do sistema
+    if emp and emp.get("nome"):
+        texto = [Paragraph(_escapar(emp["nome"]), estilo("casa", fontName="Helvetica-Bold", fontSize=13, leading=16))]
+        texto += [Paragraph(_escapar(l), peq) for l in (emp.get("linhas") or [])]
+        logo = _figura(emp.get("logo"), alta=15 * mm)
+        lado = (logo.drawWidth + 5 * mm) if logo else 0
+        cab = Table([[logo or "", texto]], colWidths=[lado, largura - lado])
+        cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                 ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                 ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+                                 ("LINEBELOW", (0, 0), (-1, -1), 1.2, verde)]))
+        corpo += [cab, Spacer(1, 6 * mm)]
+
+    # ---------------------------------------------------------------- ORÇAMENTO · CLIENTE, e a data grande
+    emitido = (v["enviada_em"] or v["criado_em"]).astimezone(pedidos._fuso())
+    kicker = Table([[Paragraph(f"{espacado('Orçamento')} &nbsp;·&nbsp; {espacado(d['nome'])}", versal),
+                     Paragraph(f"Nº {d['numero']} · versão {n} · {emitido:%d/%m/%Y}", estilo("k", fontSize=8.5,
+                                                                                            textColor=suave,
+                                                                                            alignment=2))]],
+                   colWidths=[largura * 0.68, largura * 0.32])
+    kicker.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                ("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
+    corpo.append(kicker)
+    dias = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"]
+    q = d["para_quando"].astimezone(pedidos._fuso()) if d["para_quando"] else None
+    if q:
+        data = (f"<font name='Times-Bold' size='44' color='#223F2C'>{q:%d/%m}</font>"
+                f"&nbsp;&nbsp;<font name='Times-Roman' size='20'>{dias[q.weekday()]}</font>")
     else:
-        quando.append(Paragraph("data a combinar", forte))
-    if d["endereco"]:
-        quando.append(Paragraph(d["endereco"], base))
-    caixas = Table([[para, quando]], colWidths=[largura / 2 - 2 * mm, largura / 2 - 2 * mm], spaceBefore=0)
-    caixas.setStyle(TableStyle([("BOX", (0, 0), (0, 0), 0.6, colors.HexColor("#C9CEDD")),
-                                ("BOX", (1, 0), (1, 0), 0.6, colors.HexColor("#C9CEDD")),
-                                ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 6),
-                                ("BOTTOMPADDING", (0, 0), (-1, -1), 8), ("LEFTPADDING", (0, 0), (-1, -1), 8)]))
-    corpo += [caixas, Spacer(1, 6 * mm)]
+        data = "<font name='Times-Bold' size='30' color='#223F2C'>Data a combinar</font>"
+    corpo += [Spacer(1, 2 * mm), Paragraph(data, estilo("data", leading=50 if q else 36)), Spacer(1, 2 * mm)]
 
-    linhas = [["Qtd.", "Item", "Unitário", "Total"]]
-    for i in v["itens"]:
-        item = Paragraph(i["nome"] + (f"<br/><font size=8.5 color='#5A5F6E'>{i['observacao']}</font>"
-                                      if i["observacao"] else ""), base)
-        linhas.append([_qtd(i["quantidade"]), item, _brl(i["preco_unitario"]), _brl(i["total"])])
-    if v["taxa_entrega"]:
-        linhas.append(["", Paragraph("Taxa de entrega", base), "", _brl(v["taxa_entrega"])])
+    # ---------------------------------------------------------------- as pílulas
+    class Pilulas(Flowable):
+        def __init__(self, textos: list[str]):
+            super().__init__()
+            self.textos = textos
+
+        def wrap(self, *_a):
+            return largura, 9 * mm
+
+        def draw(self):
+            c = self.canv
+            x = 0
+            for t in self.textos:
+                w = c.stringWidth(t, "Helvetica", 9.5) + 9 * mm
+                c.setFillColor(pilula)
+                c.roundRect(x, 0, w, 7.5 * mm, 3.75 * mm, stroke=0, fill=1)
+                c.setFillColor(verde)
+                c.setFont("Helvetica", 9.5)
+                c.drawCentredString(x + w / 2, 2.55 * mm, t)
+                x += w + 2.5 * mm
+
+    textos = []
+    if q:
+        textos.append(f"{q:%H:%M}")
+    if d.get("ocasiao"):
+        textos.append(d["ocasiao"][:60])
     if v.get("taxa_montagem"):
-        linhas.append(["", Paragraph("Montagem do espaço", base), "", _brl(v["taxa_montagem"])])
-    if v.get("desconto_quantidade"):
-        linhas.append(["", Paragraph("Desconto por quantidade", base), "", "− " + _brl(v["desconto_quantidade"])])
-    if v["desconto"]:
-        linhas.append(["", Paragraph("Desconto", base), "", "− " + _brl(v["desconto"])])
-    tab = Table(linhas, colWidths=[16 * mm, largura - 16 * mm - 56 * mm, 26 * mm, 30 * mm], repeatRows=1)
+        textos.append("Montagem no espaço")
+    textos.append("Entrega" if d["modo"] == "ENTREGA" else "Retirada na loja")
+    corpo.append(Pilulas(textos))
+    local = (d["endereco"] or "[endereço a confirmar]") if d["modo"] == "ENTREGA" else f"retirada em {loja['loja']}"
+    corpo += [Spacer(1, 1.5 * mm), Paragraph(f"Local: {_escapar(local)}", estilo("l", fontSize=9.5, textColor=suave)),
+              Spacer(1, 5 * mm)]
+
+    # ---------------------------------------------------------------- os itens
+    cab_tab = estilo("ct", fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=suave)
+    cab_tab_dir = estilo("ctd", fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=suave, alignment=2)
+    linhas = [[Paragraph(espacado("Qtd"), cab_tab), Paragraph(espacado("Item"), cab_tab),
+               Paragraph(espacado("Unitário"), cab_tab_dir), Paragraph(espacado("Total"), cab_tab_dir)]]
+    for i in v["itens"]:
+        item = Paragraph(_escapar(i["nome"]) + (f"<br/><font size=8.5 color='#6B7068'>{_escapar(i['observacao'])}"
+                                                "</font>" if i["observacao"] else ""), base)
+        linhas.append([Paragraph(f"<b>{_qtd(i['quantidade'])}</b>", estilo("q", textColor=verde)), item,
+                       Paragraph(_brl(i["preco_unitario"]), estilo("u", alignment=2, textColor=suave)),
+                       Paragraph(_brl(i["total"]), forte_dir)])
+    tab = Table(linhas, colWidths=[16 * mm, largura - 16 * mm - 60 * mm, 30 * mm, 30 * mm], repeatRows=1)
     tab.setStyle(TableStyle([
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("TEXTCOLOR", (0, 0), (-1, 0), azul),
-        ("LINEBELOW", (0, 0), (-1, 0), 1, azul), ("LINEBELOW", (0, 1), (-1, -1), 0.4, colors.HexColor("#E3E1DA")),
-        ("FONTNAME", (0, 1), (0, -1), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 10),
-        ("ALIGN", (2, 0), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LINEBELOW", (0, 0), (-1, 0), 1, verde), ("LINEBELOW", (0, 1), (-1, -2), 0.4, fio),
+        ("LINEBELOW", (0, -1), (-1, -1), 1, verde), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (0, -1), 0), ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
         ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
     corpo.append(tab)
-    total = Table([["TOTAL", _brl(v["total"])]], colWidths=[24 * mm, 40 * mm], hAlign="RIGHT")
-    total.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), azul), ("TEXTCOLOR", (0, 0), (-1, -1), colors.white),
-                               ("FONTNAME", (0, 0), (-1, -1), "Helvetica-Bold"), ("FONTSIZE", (1, 0), (1, 0), 15),
-                               ("FONTSIZE", (0, 0), (0, 0), 9), ("ALIGN", (1, 0), (1, 0), "RIGHT"),
-                               ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 7),
-                               ("BOTTOMPADDING", (0, 0), (-1, -1), 9)]))
-    corpo += [Spacer(1, 4 * mm), total, Spacer(1, 6 * mm)]
 
+    # ---------------------------------------------------------------- subtotal, montagem, entrega, descontos
+    resumo = [("Subtotal (itens)", _brl(v["subtotal"]))]
+    if v.get("taxa_montagem"):
+        resumo.append(("Serviço de montagem no espaço", _brl(v["taxa_montagem"])))
+    if d["modo"] == "ENTREGA":
+        resumo.append(("Entrega", _brl(v["taxa_entrega"]) if v["taxa_entrega"] else "[taxa de entrega a confirmar]"))
+    if v.get("desconto_quantidade"):
+        resumo.append(("Desconto por quantidade", menos + _brl(v["desconto_quantidade"])))
+    if v["desconto"]:
+        resumo.append(("Desconto", menos + _brl(v["desconto"])))
+    res = Table([[Paragraph(_escapar(a), base), Paragraph(_escapar(b), dir_)] for a, b in resumo],
+                colWidths=[largura * 0.6, largura * 0.4])
+    res.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                             ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+    corpo += [Spacer(1, 2 * mm), res, Spacer(1, 6 * mm)]
+
+    # ---------------------------------------------------------------- a faixa do TOTAL
+    partes = ["Itens"] + (["montagem"] if v.get("taxa_montagem") else []) + \
+             (["entrega"] if d["modo"] == "ENTREGA" and v["taxa_entrega"] else [])
+    legenda = partes[0] if len(partes) == 1 else ", ".join(partes[:-1]) + " e " + partes[-1]
+
+    class FaixaTotal(Flowable):
+        def wrap(self, *_a):
+            return largura, 22 * mm
+
+        def draw(self):
+            c = self.canv
+            c.setFillColor(verde)
+            c.roundRect(0, 0, largura, 22 * mm, 3 * mm, stroke=0, fill=1)
+            c.setFillColor(colors.white)
+            c.setFont("Helvetica-Bold", 12)
+            x = 9 * mm
+            for letra in "TOTAL":
+                c.drawString(x, 12 * mm, letra)
+                x += c.stringWidth(letra, "Helvetica-Bold", 12) + 1.4
+            c.setFillColor(colors.HexColor("#C9D3C4"))
+            c.setFont("Helvetica", 8.5)
+            c.drawString(9 * mm, 7 * mm, legenda)
+            c.setFillColor(colors.white)
+            c.setFont("Times-Bold", 28)
+            c.drawRightString(largura - 9 * mm, 7.5 * mm, _brl(v["total"]))
+
+    corpo += [FaixaTotal(), Spacer(1, 7 * mm)]
+
+    # ---------------------------------------------------------------- pagamento, validade, observações
     meio = f" ({casa.MEIOS[v['meio_pagamento']]})" if v["meio_pagamento"] else ""
     cond = v["condicao_pagamento"]
     if cond == "SINAL":
@@ -457,26 +549,40 @@ def pdf(cur, id_unidade: int, id_orc: int, versao: int | None = None) -> tuple[b
         from services.pedidos import chave_pix_da_loja
         chave = chave_pix_da_loja(cur, id_unidade)
     if chave and chave.get("chave_pix"):
-        pag += f"<br/><font size=8.5 color='#5A5F6E'>Chave Pix: {chave['chave_pix']}</font>"
-    blocos = [[Paragraph("PAGAMENTO", rot), Paragraph(pag, base)]]
+        pag += f"<br/><font size=8.5 color='#6B7068'>Chave Pix: {_escapar(chave['chave_pix'])}</font>"
+    blocos = [[Paragraph(espacado("Pagamento"), rot), Paragraph(pag, base)]]
     if v["validade"]:
-        blocos.append([Paragraph("VALIDADE", rot),
+        blocos.append([Paragraph(espacado("Validade"), rot),
                        Paragraph(f"Valores garantidos até <b>{v['validade']:%d/%m/%Y}</b>.", base)])
     if v["observacao"]:
-        blocos.append([Paragraph("OBSERVAÇÕES", rot), Paragraph(v["observacao"].replace("\n", "<br/>"), base)])
-    info = Table(blocos, colWidths=[30 * mm, largura - 30 * mm])
-    info.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.4,
-                                                                    colors.HexColor("#E3E1DA")),
+        blocos.append([Paragraph(espacado("Observações"), rot),
+                       Paragraph(_escapar(v["observacao"]).replace("\n", "<br/>"), base)])
+    info = Table(blocos, colWidths=[34 * mm, largura - 34 * mm])
+    info.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.4, fio),
                               ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
                               ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-    corpo += [info, Spacer(1, 8 * mm)]
     contato = loja["whatsapp"] or loja["telefone"]
-    corpo.append(Paragraph("Para aprovar, é só responder <b>“aprovado”</b> na nossa conversa"
-                           + (f" ou falar com a gente: {contato}." if contato else "."), base))
+    aprovar = Paragraph("Para aprovar, é só responder <b>“aprovado”</b> na nossa conversa"
+                        + (f" ou falar com a gente: {_escapar(contato)}." if contato else "."), base)
+    corpo += [KeepTogether([info, Spacer(1, 6 * mm), aprovar])]
+
+    def fundo(c, _doc):
+        c.saveState()
+        c.setFillColor(creme)
+        c.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
+        c.setFillColor(suave)
+        c.setFont("Helvetica", 7.5)
+        c.drawRightString(A4[0] - 18 * mm - 6, 9 * mm, f"Orçamento Nº {d['numero']} · versão {n} · página {c.getPageNumber()}")
+        c.restoreState()
 
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
-                            bottomMargin=16 * mm, title=f"Orçamento {d['numero']} v{n}")
-    doc.build(corpo)
-    nome = "".join(c for c in d["nome"] if c.isalnum() or c == " ").strip().replace(" ", "_")[:40]
+                            bottomMargin=16 * mm, title=f"Orçamento {d['numero']} v{n} — {d['nome']}",
+                            author=(emp or {}).get("nome") or "")
+    doc.build(corpo, onFirstPage=fundo, onLaterPages=fundo)
+    # ⚠️ Sem acento no nome do arquivo: ele vai no cabeçalho HTTP, que só aceita latin-1 — "Diagnóstico"
+    # derrubava o download com 500 (15/12/2026).
+    import unicodedata
+    sem_acento = unicodedata.normalize("NFKD", d["nome"]).encode("ascii", "ignore").decode()
+    nome = "".join(c for c in sem_acento if c.isalnum() or c == " ").strip().replace(" ", "_")[:40]
     return buf.getvalue(), f"Orcamento_{d['numero']}_v{n}_{nome}.pdf"
