@@ -1912,3 +1912,7 @@ para o cliente realizar alguns ajustes: completar o nome, ajustar data de nascim
   auditoria sem usuário: `reserva_cliente` / `site_completar_nome` / `site_nascimento`, com antes e depois. Contam no
   limite de tentativas por origem (`marcar_tentativa`).
 - Cobertura: `tests/smoke_perfil_site.py` (12; cria e apaga um cliente de teste). ⚠️ A tela não foi aberta no navegador.
+
+## Cardápio abre em lista (1.3.152, 16/12/2026)
+
+🔑 Pedido do dono: a LISTA é a visualização padrão do cardápio no app (`escolherVisao`, `data-ver="lista"`). A escolha da pessoa continua valendo na aba (sessionStorage `botane.visao`).

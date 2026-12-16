@@ -1528,7 +1528,7 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
     </section>
 
     <!-- ================= o cardápio: dentro da categoria ================= -->
-    <section class="tela" data-tela="secao" data-ver="foto" aria-labelledby="t-secao">
+    <section class="tela" data-tela="secao" data-ver="lista" aria-labelledby="t-secao">
       <div class="barra-secao" id="barra-secao">
         <button class="voltar fora-da-busca" data-ir="cardapio">‹ cardápio</button>
         <span class="espaco fora-da-busca"></span>
@@ -1541,9 +1541,9 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
         <div class="visoes fora-da-busca" id="visoes" role="group" aria-label="Como ver os pratos">
           <button type="button" data-visao="grade" aria-pressed="false" aria-label="Grade de fotos">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg></button>
-          <button type="button" data-visao="foto" aria-pressed="true" aria-label="Fotos grandes">
+          <button type="button" data-visao="foto" aria-pressed="false" aria-label="Fotos grandes">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg></button>
-          <button type="button" data-visao="lista" aria-pressed="false" aria-label="Lista">
+          <button type="button" data-visao="lista" aria-pressed="true" aria-label="Lista">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></svg></button>
         </div>
         <div class="pilulas fixas" id="pilulas-fixas" role="group" aria-label="partes desta categoria"></div>
@@ -3661,9 +3661,10 @@ function mostrarNaFaixa(faixa, botao) {
 }
 
 const VISOES = ["grade", "foto", "lista"];
-/** A visualização escolhida vale enquanto a aba estiver aberta, como o idioma. */
+/** A visualização escolhida vale enquanto a aba estiver aberta, como o idioma.
+ * 🔑 16/12/2026 (pedido do dono): a LISTA é o padrão do cardápio. */
 function escolherVisao(visao) {
-  const v = VISOES.includes(visao) ? visao : "foto";
+  const v = VISOES.includes(visao) ? visao : "lista";
   document.querySelector('[data-tela="secao"]').dataset.ver = v;
   document.querySelectorAll("#visoes button").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.visao === v)));
