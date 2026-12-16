@@ -653,8 +653,14 @@ def varrer(cur) -> int:
                     WHERE nascimento IS NOT NULL AND whatsapp_optout_em IS NULL
                       AND extract(month FROM nascimento) = %s
                       AND extract(day FROM nascimento) = %s
-                      AND (id_unidade = %s OR id_unidade IS NULL)""",
-                (hoje.month, hoje.day, a["id_unidade"]),
+                      AND (id_unidade = %s OR id_unidade IS NULL)
+                      -- 🔑 230 (16/12/2026): cliente SEM loja entra no aniversário de TODAS as lojas, e a trava
+                      -- da fila é por loja (id_unidade, evento, chave). Com a Raiz avisando também, o mesmo
+                      -- parabéns sairia duas vezes. Um por cliente por ano, venha de que loja vier.
+                      AND NOT EXISTS (SELECT 1 FROM whatsapp_mensagens m
+                                       WHERE m.evento = 'ANIVERSARIO'
+                                         AND m.chave = reserva_clientes.id || ':' || %s)""",
+                (hoje.month, hoje.day, a["id_unidade"], str(hoje.year)),
             )
             for c in cur.fetchall():
                 n += enfileirar(cur, a["id_unidade"], "ANIVERSARIO", f"{c['id']}:{hoje.year}",

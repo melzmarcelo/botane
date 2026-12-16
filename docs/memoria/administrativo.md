@@ -1374,4 +1374,10 @@ Claude o digita). Então a loja APONTA para outra: `unidades.whatsapp_avisos_de`
 - ⚠️ A resposta do cliente chega na loja DONA do número (Recebidos da Matriz), e o "este número só envia avisos"
   indica o principal da Matriz.
 - Tela: cartão "Avisos pelos números de outra loja" (`notificacoes/partes/avisos-de.tsx`), entre números e avisos.
-- Cobertura: `smoke_whatsapp_emprestado.py` (15, transação desfeita, sem API).
+- 🔴 **Aniversário duplicado** (achado ao ligar a Raiz no ar, 16/12 08:12, antes das 09:00): cliente SEM loja
+  (`reserva_clientes.id_unidade IS NULL`) entra no aniversário de TODAS as lojas, e a trava da fila é por loja —
+  com a Raiz avisando, o parabéns sairia duas vezes. O ANIVERSARIO da Raiz foi DESLIGADO no ar na hora; 1.3.150:
+  `varrer` pula quem já tem ANIVERSARIO com a mesma chave (cliente:ano) em QUALQUER loja.
+- No ar (16/12): Raiz com `whatsapp_avisos_de` = 1 e os avisos da Matriz (8 ligados; aniversário desligado até a
+  1.3.150).
+- Cobertura: `smoke_whatsapp_emprestado.py` (17, transação desfeita, sem API).

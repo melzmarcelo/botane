@@ -92,6 +92,28 @@ with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
         checar("com número próprio conectado, sai pelo dela", wa._por_onde(cur, b, "RESERVA_RECEBIDA")["id"] == num_b)
         cur.execute("UPDATE unidade_whatsapps SET conectado = false WHERE id = %s", (num_b,))
         checar("o próprio desligado: volta ao emprestado", wa._por_onde(cur, b, "RESERVA_RECEBIDA")["id"] == num_a)
+        print("5. aniversário de cliente sem loja: um só, mesmo com as duas lojas avisando")
+        from datetime import date
+        hoje = date.today()
+        for loja in (a, b):
+            cur.execute("""INSERT INTO whatsapp_avisos (id_unidade, evento, ativo, hora_envio)
+                           VALUES (%s, 'ANIVERSARIO', true, '00:00')
+                           ON CONFLICT (id_unidade, evento) DO UPDATE SET ativo = true, hora_envio = '00:00'""",
+                        (loja,))
+        cur.execute("""INSERT INTO reserva_clientes (nome, telefone, nascimento, id_unidade)
+                       VALUES ('Smoke Aniversario', '47999990230', %s, NULL) RETURNING id""",
+                    (date(1990, hoje.month, hoje.day),))
+        id_cli = cur.fetchone()["id"]
+        wa.varrer(cur)
+        cur.execute("SELECT id_unidade FROM whatsapp_mensagens WHERE evento = 'ANIVERSARIO' AND id_cliente = %s",
+                    (id_cli,))
+        lojas = [r["id_unidade"] for r in cur.fetchall()]
+        checar("um parabéns só (antes: um por loja)", len(lojas) == 1, lojas)
+        wa.varrer(cur)
+        cur.execute("SELECT count(*) AS n FROM whatsapp_mensagens WHERE evento = 'ANIVERSARIO' AND id_cliente = %s",
+                    (id_cli,))
+        checar("varrer de novo não repete", cur.fetchone()["n"] == 1)
+
         wa.salvar(cur, b, ConfigWhatsapp(avisos_de=None, avisos=[]))
         checar("empréstimo desligado: nada", wa.avisos_de(cur, b) is None
                and wa._por_onde(cur, b, "RESERVA_RECEBIDA") is None)
