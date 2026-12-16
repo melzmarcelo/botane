@@ -1481,3 +1481,8 @@ com `codProdutoTributado`. No PDV, máximo 0 = sem limite (aqui vira o número d
   mandava: o PDV assume 0, que é do item TESTE antigo. Valeria para TODO produto criado pelo envio. 1.3.148:
   `envio.proximo_codigo_venda(cliente)` lê o maior do PDV na hora e guarda no cliente durante o lote; o CRIAR
   (e o teste) leva `codigoVenda`. Nada criado nas duas rodadas.
+  ✅ **3ª rodada (16/12, 1.3.148): CRIADO** — item de teste **11466119** (codigoVenda 729), INATIVO, na Matriz
+  (filial 30638), copiado do AFOGADO. O PDV **NÃO cria linha de preço sozinho**: `tabelapreco/save` criou com
+  R$ 29 + perfil Padrão Simples (CFOP 5102, CSOSN 102, CST 00, ICMS 5, PIS/COFINS 99, serviço 101, reforma).
+  Releitura: **0 campos diferentes** (produto e preço). O corpo do envio cria produto sem ajuste lá. Falta: o
+  envio ainda não manda modificadores; ligar o envio de verdade é decisão do dono.
