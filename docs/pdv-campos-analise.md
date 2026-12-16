@@ -96,3 +96,23 @@ Por ordem de importância para uma exportação futura:
 6. Taxas de entrega: decidir qual lado é o dono.
 
 O que **não** precisa vir: estoque do PDV (o Botané é o dono), balança, franquia, campos zerados.
+
+## Grupo tributário (investigado no admin do PDV em 16/12/2026, só leitura)
+
+🔑 Pedido do dono: *"tem um campo Grupo Tributário, devemos investigar isto pois segundo a contabilidade é isto que é
+o principal para a venda correta do produto"*.
+- No admin (Produto ▸ **Preços, Impostos e Modificadores**), cada linha produto × filial tem o seletor **Grupo
+  Tributário**. A conta tem 4 grupos: `20216042` TRIBUTADO INTEG, `20213379` 5405 BEBIDAS, `20216043` MONOFASICO,
+  `20216044` ST E MONOFASICO (+ "Nenhum"). Não há tela de cadastro de grupo no menu desta conta.
+- ⚠️ Ao abrir **Tributos** de uma linha com grupo, o PDV avisa: *alterar os tributos de forma individual EXCLUI o
+  relacionamento com o grupo*. Ou seja: o grupo é quem manda nos impostos da linha; imposto avulso = sem grupo.
+- 🔴 **A API NÃO tem o grupo**: `tabelapreco/save` e `/get` só trazem os impostos soltos (CFOP, CSOSN, CST, ICMS,
+  PIS/COFINS, serviço, reforma); `Regras`/`Beneficiario` vêm vazios em 732 linhas; nenhuma das 30 rotas fala de grupo.
+  O item de teste 11466119 (criado pela API, 1.3.148) ficou com grupo **Nenhum** nas duas filiais.
+- Amostras (Matriz) batem 1:1 com os perfis montados na 1.3.142: AFOGADO (5102/102/99) = TRIBUTADO INTEG ↔ Padrão
+  Simples; HEINEKEN 0 (5405/500/04) = ST E MONOFASICO ↔ Substituição tributária; AUTORAL (5405/500/49) = 5405 BEBIDAS
+  ↔ ST outras saídas; ÁGUA COM GÁS (5102/102/04) = MONOFASICO ↔ Monofásico (esta com grupo também na Raiz). Na Raiz a
+  maioria das linhas está com grupo **Nenhum**.
+- Consequência: produto criado pelo envio nasce com os impostos certos mas SEM grupo — se a contabilidade mudar o
+  grupo (ex.: alíquotas da reforma em 2027), ele não acompanha. Pergunta para a Tablet Cloud: há campo/rota de grupo
+  tributário na API?
