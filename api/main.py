@@ -4,6 +4,9 @@ Sobe o pool, roda as migrações e garante que exista um administrador.
 """
 
 import asyncio
+import re
+
+import psycopg2.errors
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -127,7 +130,7 @@ from seguranca import PREFIXO_TOKEN_API, decodificar_token, hash_senha
 # constante compilada no front. Um número gravado no build diz o que foi
 # COMPILADO; este diz o que está NO AR, que é a pergunta que se faz quando algo
 # não bate. É a mesma razão da `impressao`.
-VERSAO = "1.3.158"
+VERSAO = "1.3.159"
 
 
 def conferir_segredo() -> None:
@@ -426,6 +429,24 @@ async def _erro_nao_tratado(request, erro: Exception):
                                      metodo=request.method, rota=request.url.path)
     return JSONResponse(status_code=500, content={
         "detail": "Erro interno do sistema"
+                  + (f" (registro {numero} em Auditoria ▸ Erros)" if numero else "") + "."})
+
+
+@app.exception_handler(psycopg2.errors.UniqueViolation)
+async def _valor_repetido(request, erro: psycopg2.errors.UniqueViolation):
+    """🔑 (16/12/2026, varredura) Valor repetido em campo único é **409 com frase**, não 500 mudo.
+
+    O código de impressora do PDV repetido em dois setores deu "Erro interno" três vezes em 15/12, e quem estava
+    na tela não tinha como saber o que mudar. A rota que deveria conferir antes continua devendo a frase dela;
+    esta é a rede para a que esqueceu — e o registro continua indo para Auditoria ▸ Erros, para alguém conferir.
+    """
+    numero = await run_in_threadpool(erros.registrar, "api", erro,
+                                     metodo=request.method, rota=request.url.path)
+    detalhe = (getattr(erro.diag, "message_detail", None) or "")
+    m = re.search(r"(?:Key|Chave) \((.+?)\)=\((.+?)\)", detalhe)
+    oque = f" ({m.group(1)} {m.group(2)})" if m else ""
+    return JSONResponse(status_code=409, content={
+        "detail": f"Esse valor já está em uso em outro cadastro{oque}. Troque e grave de novo"
                   + (f" (registro {numero} em Auditoria ▸ Erros)" if numero else "") + "."})
 
 

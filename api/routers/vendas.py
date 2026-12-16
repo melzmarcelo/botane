@@ -1391,6 +1391,16 @@ def cancelar(id_venda: int, ctx: Contexto = Depends(_editar)) -> dict:
                           if venda["id_premio"] else "")}
 
 
+# 🔑 (16/12/2026, varredura) **Só conta a venda feita depois que o produto passou a ter estoque nesta loja.**
+# Pão de queijo, croissant e outros produzidos só passaram a controlar estoque em 15/12: a prévia dava como "nunca
+# baixadas" as 3.119 unidades vendidas desde agosto, e o botão tiraria 526 pães de queijo de uma vez (saldo −624).
+# Antes do PRIMEIRO movimento do produto na loja não havia estoque no sistema para sair — a venda daquela época
+# não deve baixa nenhuma. ⚠️ O produto que vendeu antes da primeira compra também fica de fora: troca aceita,
+# porque baixar o passado de quem nunca teve saldo só fabrica negativo. Pede `id_unidade` nos parâmetros.
+_DEPOIS_DO_PRIMEIRO_MOVIMENTO = """v.data >= (SELECT min(pm.data_movimento)::date FROM estoque_movimentos pm
+                                    WHERE pm.id_produto = vi.id_produto AND pm.id_unidade = %s)"""
+
+
 @router.get("/sem-baixa/previa")
 def previa_sem_baixa(ctx: Contexto = Depends(_ver)) -> dict:
     """Vendas de produto que controla estoque e que NUNCA saíram do razão.
@@ -1435,6 +1445,7 @@ def previa_sem_baixa(ctx: Contexto = Depends(_ver)) -> dict:
                    FROM venda_itens vi
                    JOIN vendas v ON v.id = vi.id_venda AND NOT v.cancelada
                   WHERE v.id_unidade = %s AND vi.id_produto IS NOT NULL
+                    AND """ + _DEPOIS_DO_PRIMEIRO_MOVIMENTO + """
                   GROUP BY vi.id_produto
                ), saiu AS (
                  SELECT m.id_produto, sum(abs(m.quantidade)) AS qtd
@@ -1463,7 +1474,7 @@ def previa_sem_baixa(ctx: Contexto = Depends(_ver)) -> dict:
                  LEFT JOIN locais_estoque l ON l.id = p.id_local_padrao
                 WHERE vd.qtd - coalesce(sa.qtd, 0) > 0.0001
                 ORDER BY vd.qtd - coalesce(sa.qtd, 0) DESC""",
-            (id_unidade, id_unidade),
+            (id_unidade, id_unidade, id_unidade),
         )
         linhas = [dict(r) for r in cur.fetchall()]
 
@@ -1540,6 +1551,7 @@ def baixar_sem_baixa(id_produto: int | None = None,
                    FROM venda_itens vi
                    JOIN vendas v ON v.id = vi.id_venda AND NOT v.cancelada
                   WHERE v.id_unidade = %s AND vi.id_produto IS NOT NULL
+                    AND """ + _DEPOIS_DO_PRIMEIRO_MOVIMENTO + """
                   GROUP BY vi.id_produto
                ), saiu AS (
                  SELECT m.id_produto, sum(abs(m.quantidade)) AS qtd
@@ -1564,7 +1576,7 @@ def baixar_sem_baixa(id_produto: int | None = None,
                  LEFT JOIN saiu sa ON sa.id_produto = vd.id_produto
                 WHERE vd.qtd - coalesce(sa.qtd, 0) > 0.0001
                   AND (%s::int IS NULL OR vd.id_produto = %s)""",
-            (id_unidade, id_unidade, id_produto, id_produto),
+            (id_unidade, id_unidade, id_unidade, id_produto, id_produto),
         )
         faltas = {r["id_produto"]: [float(r["falta"]), r["id_local_padrao"]]
                   for r in cur.fetchall()}
@@ -1577,8 +1589,9 @@ def baixar_sem_baixa(id_produto: int | None = None,
                      FROM venda_itens vi
                      JOIN vendas v ON v.id = vi.id_venda AND NOT v.cancelada
                     WHERE v.id_unidade = %s AND vi.id_produto = ANY(%s)
+                      AND """ + _DEPOIS_DO_PRIMEIRO_MOVIMENTO + """
                     ORDER BY v.data, v.id""",
-                (id_unidade, list(faltas)),
+                (id_unidade, list(faltas), id_unidade),
             )
             for item in cur.fetchall():
                 restante, local = faltas[item["id_produto"]]

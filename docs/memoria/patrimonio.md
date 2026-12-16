@@ -301,3 +301,11 @@
 6. (Conferência, 28/10) Não lido é MANTIDO por padrão; a baixa é escolha bem a bem.
 7. (Conferência) O "A confirmar" visto vira "Em uso" no fechamento (dá para desligar).
 8. (Conferência) Sem alerta de "bem nunca conferido" nem de conferência esquecida aberta.
+
+## A câmera da conferência nunca funcionou no ar — `camera=()` (16/12/2026, 1.3.159)
+
+🔑 Varredura: o `Permissions-Policy` de `web/next.config.mjs` (29/09, endurecimento de segurança) dizia `camera=()`
+para TODAS as páginas, e o leitor de plaquetas pela câmera (`components/leitor-qr.tsx`, 28/10) nasceu depois: no
+ar ele só dizia "Sem acesso à câmera — permita no navegador", sem ter como permitir. Agora `camera=(self)`.
+⚠️ Recurso novo que use câmera, microfone ou pagamento: conferir esse cabeçalho ANTES — local (`next dev`) ele
+também vale, mas ninguém testou o leitor com câmera de verdade.

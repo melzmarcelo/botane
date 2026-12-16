@@ -1506,3 +1506,12 @@ nasce com grupo "Nenhum".
   manda o formulário inteiro; `travar_caixa` faz o mesmo no comportamento do caixa. Quem sincroniza DO PDV (Montar,
   Preencher NCM/CEST) não passa pela trava: é o PDV escrevendo.
 - Cobertura: `smoke_pdv_preparo.py` §8 (36).
+
+## Vendas sem baixa só depois do primeiro movimento do produto (16/12/2026, 1.3.159, sem migração)
+
+🔑 Varredura: pão de queijo, croissant, brezel e outros 18 produzidos passaram a controlar estoque por volta de
+15/12, e a prévia de "vendas sem baixa" (Matriz) dava 3.119 unidades vendidas desde agosto como "nunca baixadas" —
+o botão tiraria 526 pães de queijo de uma vez (saldo −624). Agora prévia e botão (`routers/vendas.py`,
+`_DEPOIS_DO_PRIMEIRO_MOVIMENTO`) só contam a venda com `data >=` o primeiro movimento do produto NAQUELA loja:
+antes disso não havia estoque no sistema para sair. ⚠️ Troca aceita: o produto que vendeu antes da primeira compra
+também fica de fora. Suíte: `smoke_vendas_sem_baixa_inicio.py` (transação desfeita, rota pelo TestClient) 7/7.

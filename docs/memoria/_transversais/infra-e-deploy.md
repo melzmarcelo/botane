@@ -278,3 +278,13 @@ fica no texto que veio pronto do servidor, sem aviso nenhum.
   Os 26 `status_code=502` ("o sistema de fora falhou": PDV, Omie, e-mail, tradução) ficam escritos assim, e
   `main._http_erro` responde 424 com o mesmo `detail`. Local (sem gateway) o 502 aparecia normal — por isso
   ninguém viu. smoke_pdv_preparo §6.
+
+## Valor repetido vira 409 com frase; foto que não abre não derruba a rota (16/12/2026, 1.3.159)
+
+- `main.py` `_valor_repetido`: `psycopg2.errors.UniqueViolation` sem tratamento sai como **409** "Esse valor já
+  está em uso em outro cadastro (campo valor)", e continua registrado em Auditoria ▸ Erros. Era 500 mudo (3× em
+  15/12, código de impressora do PDV — esse caminho em si já tinha sido corrigido na 1.3.144). A rota que deveria
+  conferir antes continua devendo a frase dela; isto é a rede. A expressão lê `Key` e `Chave` (o Postgres local
+  responde em português).
+- `arquivos.redimensionada`: imagem que o Pillow não abre (produto 2665, 4× em 04/12) devolve `None` e a rota
+  entrega o arquivo como foi gravado.

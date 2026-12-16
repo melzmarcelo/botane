@@ -443,4 +443,9 @@ def redimensionada(url: str | None, largura: int) -> bytes | None:
     nome = _nome_da_url(url)
     if not nome:
         return None
-    return _redimensionada(nome, _largura_permitida(largura))
+    # 🔑 (16/12/2026, varredura) Foto que o Pillow não abre (arquivo truncado: a do produto 2665 deu 500 quatro
+    # vezes em 04/12) sai como foi gravada, e não derruba a rota: a tela mostra o que o navegador conseguir.
+    try:
+        return _redimensionada(nome, _largura_permitida(largura))
+    except (OSError, ValueError, SyntaxError):
+        return None
