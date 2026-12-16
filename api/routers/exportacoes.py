@@ -228,6 +228,8 @@ class _Filtros:
         # a janela mandava e a rota descartava. Achado pelo `smoke_exportacao_filtros`.
         situacao_solicitado: list[str] | None = Query(default=None),
         outra_loja: str | None = Query(default=None, max_length=12),
+        # 🔑 (16/12/2026, 1.4.02) Análise por produto: "anterior" ou "ano".
+        comparar_com: str | None = Query(default=None, max_length=12),
     ):
         self.como_dict = {
             "situacao_ordem": situacao_ordem, "busca_ordem": busca_ordem,
@@ -238,6 +240,7 @@ class _Filtros:
             "situacao_entrada": situacao_entrada, "busca_entrada": busca_entrada,
             "situacao_vale": situacao_vale,
             "situacao_solicitado": situacao_solicitado, "outra_loja": outra_loja,
+            "comparar_com": comparar_com,
             "inicio": inicio, "fim": fim, "data": data, "aba": aba,
             "locais": locais, "setores": setores,
             "categorias": categorias, "tipos_produto": tipos_produto,

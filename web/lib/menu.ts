@@ -98,6 +98,9 @@ export const MENU: GrupoMenu[] = [
       // 🔑 O estudo das vendas (21/10/2026) — a mesma chave dos documentos.
       { href: "/vendas/painel", nome: "Painel", icone: "grafico",
         chave: ["cmv.painel", "cmv.relatorios"] },
+      // 🔑 (16/12/2026, 1.4.02) Cada produto entre períodos, mês a mês, curva ABC e a evolução de um produto.
+      { href: "/vendas/analise-produtos", nome: "Análise por produto", icone: "grafico",
+        chave: ["cmv.painel", "cmv.relatorios"] },
       // Os documentos de venda (cupons do PDV e os lançados à mão) — a antiga "Vendas".
       { href: "/vendas", nome: "Documentos", icone: "vendas", chave: "cmv.painel" },
       // 🔑 05/12/2026: por que o total do Botané difere do PDV, dia a dia, com o motivo.

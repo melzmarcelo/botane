@@ -1515,3 +1515,29 @@ o botão tiraria 526 pães de queijo de uma vez (saldo −624). Agora prévia e 
 `_DEPOIS_DO_PRIMEIRO_MOVIMENTO`) só contam a venda com `data >=` o primeiro movimento do produto NAQUELA loja:
 antes disso não havia estoque no sistema para sair. ⚠️ Troca aceita: o produto que vendeu antes da primeira compra
 também fica de fora. Suíte: `smoke_vendas_sem_baixa_inicio.py` (transação desfeita, rota pelo TestClient) 7/7.
+
+## Análise por produto (1.4.02, 16/12/2026, pedido do dono)
+
+Dono: "uma tela onde podemos consultar um totalizador de vendas por produto, quanto ele representa no período, uma
+análise entre períodos do ano, meses, semana — uma análise gerencial da venda completa de produto a produto". O
+Painel já dava o produto NUM período e comparava só o TOTAL com o anterior.
+
+- Tela `Vendas ▸ Análise por produto` (`web/app/(app)/vendas/analise-produtos/`), chaves do Painel
+  (`cmv.painel`/`cmv.relatorios`), Ver loja/rede, tudo na URL. Serviço `api/services/analise_produtos.py`, rotas
+  `GET /vendas/analise-produtos/{comparar,grade,produto}` (antes de `/{id_venda}`).
+- **Comparar**: cada produto em A e B — qtd, faturado, participação, posição (e quanto andou), variação, situação
+  (novo/parou/subiu/caiu). B: "anterior" respeita o formato (mês inteiro → mês inteiro anterior; ano → ano anterior;
+  mês em andamento 1–14/12 → 1–14/11; resto → mesmo nº de dias antes), "ano" (mesmas datas −1 ano, 29/02 → 28/02) ou
+  "livre".
+- **Curva ABC** sobre A: o acumulado ANTES do produto abaixo de 80% → A (o que cruza a linha ainda é A), abaixo de 95%
+  → B, resto C. Aba própria com os três cartões filtrando a mesma tabela.
+- **Grade** produto × últimos N meses/semanas (semana de segunda). O período em andamento aparece com * e fica FORA da
+  média e da tendência (3 últimos completos × 3 anteriores).
+- **Evolução** (janela ao clicar no produto): 12 meses × os mesmos do ano anterior, últimas 13 semanas, participação
+  nos 12 meses.
+- ⚠️ As regras do Painel: faturado por produto é o BRUTO dos itens (o desconto é do cupom); o cabeçalho traz também
+  a receita líquida pela conta do Painel (`painel_vendas._totais`). Cancelado e consumo interno fora; sem vínculo
+  agrupa pelo código do PDV.
+- Relatório `vendas-produtos` (filtro novo `comparar_com`, também na rota de exportações): a comparação + a grade de
+  12 meses atrás.
+- Suíte: `api/tests/smoke_analise_produtos.py` (loja e vendas inventadas, transação desfeita).

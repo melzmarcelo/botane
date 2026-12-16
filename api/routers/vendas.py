@@ -25,6 +25,7 @@ from services import consumo_pessoa as consumo
 from services import estoque as motor_estoque
 from services import fidelidade
 from services import painel_vendas
+from services import analise_produtos
 from services import conferencia_pdv as conferencia
 from services import venda_pagamentos
 from services import vendas_motivos
@@ -1836,6 +1837,63 @@ def painel(inicio: date | None = None, fim: date | None = None,
                                 detail="O recorte passa de dois anos — estreite o período.")
         return painel_vendas.painel(cur, id_unidade, inicio, fim, agrupar, categorias,
                                     setores, produtos, ordem, limite)
+
+
+# 🔑 (16/12/2026, 1.4.02, pedido do dono) Vendas ▸ Análise por produto. ⚠️ Antes de `/{id_venda}`, como o painel.
+def _ultima_venda(cur, lojas: list[int]) -> date:
+    cur.execute("SELECT max(data) AS d FROM vendas WHERE id_unidade = ANY(%s) AND NOT cancelada "
+                "AND NOT consumo_interno", (lojas,))
+    return (cur.fetchone() or {}).get("d") or relogio.hoje_da_casa()
+
+
+def _dois_anos(inicio: date, fim: date, nome: str) -> None:
+    if fim < inicio:
+        raise HTTPException(status_code=400, detail=f"O fim do {nome} vem antes do início.")
+    if (fim - inicio).days > 731:
+        raise HTTPException(status_code=400, detail=f"O {nome} passa de dois anos — estreite as datas.")
+
+
+@router.get("/analise-produtos/comparar")
+def analise_comparar(inicio: date | None = None, fim: date | None = None,
+                     comparar_com: str = Query("anterior", pattern="^(anterior|ano|livre)$"),
+                     b_inicio: date | None = None, b_fim: date | None = None,
+                     categorias: list[int] | None = Query(None), setores: list[int] | None = Query(None),
+                     lojas: str | None = Query(None, max_length=200),
+                     ctx: Contexto = Depends(_ver)) -> dict:
+    """Cada produto em dois períodos, com a curva ABC. Sem datas: o mês da última venda."""
+    with get_cursor() as cur:
+        ids = lojas_da_consulta(cur, ctx, lojas)
+        if inicio is None or fim is None:
+            ultimo = _ultima_venda(cur, ids)
+            inicio, fim = ultimo.replace(day=1), ultimo
+        _dois_anos(inicio, fim, "período")
+        if comparar_com == "livre" and b_inicio and b_fim:
+            _dois_anos(b_inicio, b_fim, "período de comparação")
+        return analise_produtos.comparar(cur, ids, inicio, fim, comparar_com, b_inicio, b_fim, categorias, setores)
+
+
+@router.get("/analise-produtos/grade")
+def analise_grade(fim: date | None = None, agrupar: str = Query("mes", pattern="^(mes|semana)$"),
+                  periodos: int = Query(12, ge=2, le=104), medida: str = Query("receita", pattern="^(receita|quantidade)$"),
+                  limite: int = Query(100, ge=1, le=5000),
+                  categorias: list[int] | None = Query(None), setores: list[int] | None = Query(None),
+                  lojas: str | None = Query(None, max_length=200),
+                  ctx: Contexto = Depends(_ver)) -> dict:
+    """Produto × os últimos meses (ou semanas) até `fim` (sem ele, a última venda)."""
+    with get_cursor() as cur:
+        ids = lojas_da_consulta(cur, ctx, lojas)
+        return analise_produtos.grade(cur, ids, fim or _ultima_venda(cur, ids), agrupar, periodos, medida,
+                                      categorias, setores, limite)
+
+
+@router.get("/analise-produtos/produto")
+def analise_produto(id_produto: int | None = None, codigo_pdv: str | None = Query(None, max_length=200),
+                    fim: date | None = None, lojas: str | None = Query(None, max_length=200),
+                    ctx: Contexto = Depends(_ver)) -> dict:
+    """A evolução de um produto: 12 meses contra os 12 anteriores e as últimas 13 semanas."""
+    with get_cursor() as cur:
+        ids = lojas_da_consulta(cur, ctx, lojas)
+        return analise_produtos.produto(cur, ids, fim or _ultima_venda(cur, ids), id_produto, codigo_pdv)
 
 
 @router.get("/conferencia-pdv")

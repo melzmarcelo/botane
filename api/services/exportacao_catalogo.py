@@ -352,6 +352,10 @@ FILTROS: dict[str, dict] = {
                     "opcoes": _opcoes_tipo_pessoa},
     "situacao_pessoa": {"tipo": "multipla", "rotulo": "Situação", "ajuda": "ativas e inativas",
                         "opcoes": _opcoes_situacao_pessoa},
+    # 🔑 (16/12/2026, 1.4.02) A análise por produto: com que período comparar.
+    "comparar_com": {"tipo": "escolha", "rotulo": "Comparar com", "ajuda": "o período anterior",
+                     "opcoes": lambda _c, _u: [{"valor": "anterior", "nome": "O período anterior"},
+                                               {"valor": "ano", "nome": "O mesmo período do ano passado"}]},
     "agrupar": {"tipo": "escolha", "rotulo": "Evolução por",
                 "ajuda": "dia, semana ou mês", "opcoes": _opcoes_agrupar},
     "busca_pessoa": {"tipo": "texto", "rotulo": "Nome ou CNPJ contém",
@@ -1481,6 +1485,53 @@ def _consumo_pessoa(cur, id_unidade: int, f: dict) -> Saida:
                     if lote.get("forma_prevista") and lote["status"] == "ABERTO" else []))
            if lote else []),
     )
+
+
+def _vendas_produtos(cur, id_unidade: int, f: dict) -> Saida:
+    """Vendas ▸ Análise por produto em arquivo (1.4.02): a comparação produto a produto e, atrás, a grade dos
+    últimos 12 meses. 🔑 A conta é a da TELA (`analise_produtos`)."""
+    from services import analise_produtos
+    inicio, fim = _periodo(f)
+    lojas = _lista(f.get("_lojas_escolhidas")) or [id_unidade]
+    cats, sets = _lista(f.get("categorias")), _lista(f.get("setores"))
+    comparar = f.get("comparar_com") if f.get("comparar_com") in ("anterior", "ano") else "anterior"
+    c = analise_produtos.comparar(cur, lojas, inicio, fim, comparar, None, None, cats, sets)
+    g = analise_produtos.grade(cur, lojas, fim, "mes", 12, "receita", cats, sets, 5000)
+
+    def r2(v):
+        return None if v is None else round(v, 2)
+
+    linhas = [{"posicao": p["a"]["posicao"], "codigo": p["codigo"], "produto": p["produto"],
+               "categoria": p["categoria"], "classe": p["classe"], "situacao": p["situacao"],
+               "qtd": p["a"]["quantidade"], "qtd_antes": p["b"]["quantidade"],
+               "receita": r2(p["a"]["receita"]), "receita_antes": r2(p["b"]["receita"]),
+               "variacao": p["var_receita_pct"], "part": p["a"]["participacao_pct"],
+               "part_antes": p["b"]["participacao_pct"], "posicao_antes": p["b"]["posicao"]}
+              for p in c["produtos"]]
+    meses = [f"{x['inicio']:%m/%Y}" for x in g["periodos"]]
+    grade = [{"produto": p["produto"], **{f"m{k}": r2(v) for k, v in enumerate(p["valores"])},
+              "total": r2(p["total"]), "media": r2(p["media"]), "tendencia": p["tendencia_pct"]}
+             for p in g["produtos"]]
+    cur.execute("SELECT string_agg(coalesce(apelido, nome), ', ' ORDER BY matriz DESC, id) AS n FROM unidades "
+                "WHERE id = ANY(%s)", (lojas,))
+    resumo = [("Lojas" if len(lojas) > 1 else "Loja", cur.fetchone()["n"] or ""),
+              ("Comparado com", f"{c['b']['rotulo']} ({_intervalo(c['b']['inicio'], c['b']['fim'])})"),
+              ("Faturado dos itens", r2(c["a"]["bruta"])), ("Faturado dos itens antes", r2(c["b"]["bruta"])),
+              ("Variação %", c["var_bruta_pct"]), ("Cupons", c["a"]["cupons"]), ("Cupons antes", c["b"]["cupons"]),
+              *[(f"Classe {k['classe']}", f"{k['produtos']} produtos · {k['participacao_pct'] or 0:.1f}%".replace(".", ","))
+                for k in c["classes"]],
+              ("Novos no período", c["novos"]), ("Pararam de vender", c["parados"])]
+    return Saida(
+        linhas,
+        [("posicao", "#"), ("codigo", "Código"), ("produto", "Produto"), ("categoria", "Categoria"),
+         ("classe", "ABC"), ("situacao", "Situação"), ("qtd", "Qtd"), ("qtd_antes", "Qtd antes"),
+         ("receita", "Faturado"), ("receita_antes", "Faturado antes"), ("variacao", "Variação %"),
+         ("part", "Part. %"), ("part_antes", "Part. antes %"), ("posicao_antes", "# antes")],
+        "Análise por produto", resumo, inicio, fim,
+        anexos=[(grade, [("produto", "Produto"), *[(f"m{k}", m + ("*" if g["parcial"] and k == len(meses) - 1 else ""))
+                                                     for k, m in enumerate(meses)],
+                         ("total", "Total"), ("media", "Média"), ("tendencia", "Tendência %")],
+                 "Últimos 12 meses (faturado)", None)])
 
 
 def _vendas(cur, id_unidade: int, f: dict) -> Saida:
@@ -4335,6 +4386,12 @@ RELATORIOS: dict[str, Relatorio] = {
         "tudo, ou só o que escolher em \"O que listar\".",
         "cmv.relatorios", "vendas",
         ("periodo", "secoes_vendas", "agrupar", "categorias", "setores", "produtos"), _vendas),
+    "vendas-produtos": Relatorio(
+        "Análise por produto",
+        "Cada produto no período contra o anterior (ou o mesmo do ano passado): quantidade, faturado, participação, "
+        "ranking e a classe ABC; atrás, a grade dos últimos 12 meses.",
+        "cmv.relatorios", "vendas",
+        ("periodo", "comparar_com", "categorias", "setores"), _vendas_produtos),
     "consumo-pessoa": Relatorio(
         "Consumo por pessoa",
         "O que cada um consumiu, quanto custaria e quanto está sendo cobrado — "
