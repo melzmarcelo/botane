@@ -1379,5 +1379,5 @@ Claude o digita). Então a loja APONTA para outra: `unidades.whatsapp_avisos_de`
   com a Raiz avisando, o parabéns sairia duas vezes. O ANIVERSARIO da Raiz foi DESLIGADO no ar na hora; 1.3.150:
   `varrer` pula quem já tem ANIVERSARIO com a mesma chave (cliente:ano) em QUALQUER loja.
 - No ar (16/12): Raiz com `whatsapp_avisos_de` = 1 e os avisos da Matriz (8 ligados; aniversário desligado até a
-  1.3.150).
+  1.3.150). 1.3.150 no ar e aniversário religado na Raiz em 16/12 08:21 — os 9 iguais aos da Matriz.
 - Cobertura: `smoke_whatsapp_emprestado.py` (17, transação desfeita, sem API).
