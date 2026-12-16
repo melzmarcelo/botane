@@ -369,7 +369,14 @@ export default function AgendaDoDia() {
                 {agenda.reservas.map((r) => {
                   const solta = r.status === "CANCELADA" || r.status === "NAO_COMPARECEU";
                   return (
-                    <tr key={r.id} className={solta ? "text-suave" : ""}>
+                    // 🔑 16/12/2026 (pedido do dono): clicar na linha abre o detalhe, como na Linha do tempo. Os botões
+                    // de ação da linha continuam fazendo só o deles.
+                    <tr key={r.id} className={`cursor-pointer hover:bg-erva-claro/40 ${solta ? "text-suave" : ""}`}
+                        data-reserva={r.id}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest("button, a, input, select")) return;
+                          setAberta(r.id);
+                        }}>
                       <td className="num mono">{r.hora}</td>
                       <td className="num mono text-suave">
                         {r.sai_por_volta ?? "—"}
@@ -377,7 +384,8 @@ export default function AgendaDoDia() {
                         {r.duracao && <span className="block font-sans text-[12px]">{r.duracao}</span>}
                       </td>
                       <td>
-                        <span className="font-medium">{r.nome}</span>
+                        <button type="button" className="link-acao text-left font-medium" data-abrir-reserva
+                                onClick={() => setAberta(r.id)}>{r.nome}</button>
                         {r.telefone && (
                           <span className="mono block text-[12px] text-suave">
                             {r.telefone}

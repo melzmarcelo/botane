@@ -1925,3 +1925,5 @@ Horário e o salão só aparecia quando havia escolha. Agora o detalhe (`agenda/
 ("Evento especial · 2h · sai por volta de 17:30" / "pelo horário da casa") e **Salão** ("X (escolha do cliente)" /
 "sem preferência"); a lista mostra o nome do tempo sob a coluna Sai e "pref.: X" sob a Mesa. `tempoLegivel` em
 `lib/reservas.ts`.
+- 1.3.156 (16/12, pedido do dono): na LISTA do dia, clicar na linha (ou no nome) abre o mesmo detalhe da Linha do
+  tempo; clique nos botões de ação da linha não abre (`closest("button, a, input, select")`).
