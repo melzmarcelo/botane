@@ -43,8 +43,9 @@ type SemBaixa = {
 };
 
 /** As colunas da lista de documentos a partir do `sm` (documento, origem, itens, valor, etiquetas). */
+// 16/12/2026 (tablet): pela largura da LISTA (@container), não da janela — com o menu aberto, o documento ficava com 72px.
 const COLUNAS_DOC =
-  "sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_56px_130px_250px] sm:items-center sm:gap-4";
+  "@min-[46rem]:grid @min-[46rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_56px_130px_250px] @min-[46rem]:items-center @min-[46rem]:gap-4";
 
 export default function PaginaVendas() {
   const aviso = useAviso();
@@ -343,6 +344,7 @@ export default function PaginaVendas() {
         ) : (
           // 🔑 **No computador, colunas** (auditoria de 29/10/2026), como em Notas de entrada:
           // documento, origem, itens, valor à direita e as etiquetas na ponta.
+          <div className="@container">
           <ul className="flex flex-col gap-px bg-linha">
             <li className={`${COLUNAS_DOC} rotulo hidden bg-superficie pb-2`} aria-hidden>
               <span>Documento</span>
@@ -364,23 +366,23 @@ export default function PaginaVendas() {
                     {horaBr(v.hora) && ` às ${horaBr(v.hora)}`} ·{" "}
                     {v.documento ?? `venda #${v.id}`}
                   </span>
-                  <span className="block text-[13px] text-suave sm:hidden">
+                  <span className="block text-[13px] text-suave @min-[46rem]:hidden">
                     {ORIGENS[v.origem] ?? v.origem.toLowerCase()}
                     {v.canal ? ` · ${CANAIS[v.canal] ?? v.canal.toLowerCase()}` : ""} ·{" "}
                     {plural(v.itens, "item", "itens")} · {reais(Number(v.valor_total))}
                   </span>
                 </Link>
-                <span className="hidden min-w-0 truncate text-[13px] text-suave sm:block">
+                <span className="hidden min-w-0 truncate text-[13px] text-suave @min-[46rem]:block">
                   {ORIGENS[v.origem] ?? v.origem.toLowerCase()}
                   {v.canal ? ` · ${CANAIS[v.canal] ?? v.canal.toLowerCase()}` : ""}
                 </span>
-                <span className="hidden text-right text-[13px] tabular-nums text-suave sm:block">
+                <span className="hidden text-right text-[13px] tabular-nums text-suave @min-[46rem]:block">
                   {v.itens}
                 </span>
-                <span className="mono hidden text-right font-semibold sm:block">
+                <span className="mono hidden text-right font-semibold @min-[46rem]:block">
                   {reais(Number(v.valor_total))}
                 </span>
-                <span className="flex items-center gap-2 sm:justify-end">
+                <span className="flex items-center gap-2 @min-[46rem]:justify-end">
                   {v.sem_custo > 0 && (
                     <Etiqueta cor="alerta">{v.sem_custo} sem custo</Etiqueta>
                   )}
@@ -390,6 +392,7 @@ export default function PaginaVendas() {
               </li>
             ))}
           </ul>
+          </div>
         )}
         <Paginacao p={pag} rotulo="vendas" />
       </Cartao>

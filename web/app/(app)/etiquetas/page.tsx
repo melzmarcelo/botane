@@ -135,7 +135,7 @@ export default function ImprimirEtiquetas() {
       />
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Cartao>
           <div className="flex flex-col gap-5">
             {producao && (

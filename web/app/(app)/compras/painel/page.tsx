@@ -174,7 +174,7 @@ export default function PainelDeCompras() {
 
       {t && (
         <Cartao>
-          <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 ${carregando ? "opacity-60" : ""}`}
+          <div className={`grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] ${carregando ? "opacity-60" : ""}`}
                id="painel-compras-resumo">
             <Numero id="comprado" rotulo="Comprado" valor={reais(t.valor)}
                     sub={`${plural(t.notas, "nota", "notas")} · ${plural(t.produtos, "produto", "produtos")}`} />

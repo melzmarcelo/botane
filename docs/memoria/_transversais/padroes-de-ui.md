@@ -1165,3 +1165,14 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   desalinho de volta (as Métricas do app eram assim e foram corrigidas).
 - Só vale em `<table className="tabela">`; as poucas tabelas sem a classe (fluxo de caixa, locais do produto) usam o
   Tailwind direto e já estavam alinhadas.
+
+## Tablet: a grade depende da largura que SOBRA, não da janela (1.4.05, 16/12/2026)
+- 🔴 A partir de `lg` (1024px) o menu lateral aparece e toma 276px: num tablet deitado sobram ~630px. Grade que
+  ganha colunas em `lg` (`lg:grid-cols-5/6`, `lg:grid-cols-[…_340px]`) fica MAIS apertada justo quando a janela cresce
+  — a Ordem de compra tinha 9 colunas umas sobre as outras.
+- Lista em colunas (subgrade, `COLUNAS_*`): embrulhar em `<div className="@container">` e trocar `md:`/`sm:` por
+  `@min-[NNrem]:` (Ordem de compra 60rem, Notas/Vendas 46rem, Caixa 48rem). Abaixo disso, cartão.
+- Cartões de indicador: `grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]` — cabe quantos couberem.
+- Coluna lateral fixa (Início, Etiquetas): só a partir de `xl`.
+- Conferência: no ar, iframe de 1024 e 800px em cada rota medindo `scrollWidth > clientWidth` (o Chrome maximizado
+  não encolhe com resize_window).

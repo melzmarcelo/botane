@@ -38,7 +38,7 @@ export function Numeros({ p }: { p: PainelReservas }) {
     { n: inteiro(r.canceladas), r: "canceladas" },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 [&>*]:min-w-0">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] [&>*]:min-w-0">
       {itens.map((x) => (
         <div key={x.r} className="cartao px-3 py-3">
           <b className={`mono block text-[22px] leading-none ${x.alerta ? "text-[var(--color-alerta)]" : ""}`}>{x.n}</b>
@@ -163,7 +163,7 @@ export function GruposGrandes({ p, m }: { p: PainelReservas; m: Metrica }) {
     <Cartao titulo="Grupos grandes"
             descricao={`Reservas de ${p.grupo_pessoas} pessoas ou mais. Maior grupo do período: ${
               g.maior} pessoas · ${plural(g.faltas, "no-show", "no-shows")} entre eles.`}>
-      <div className="grid grid-cols-2 gap-3 px-5 pt-4 sm:grid-cols-4 [&>*]:min-w-0">
+      <div className="grid grid-cols-2 gap-3 px-5 pt-4 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] [&>*]:min-w-0">
         {itens.map((x) => (
           <div key={x.r}>
             <b className="mono block text-[20px] leading-none">{x.n}</b>

@@ -34,7 +34,7 @@ export function Resumo({ p }: { p: PainelVendas }) {
   const sobre = `${c.rotulo} (${dataBr(c.inicio)}${c.inicio !== c.fim ? ` a ${dataBr(c.fim)}` : ""})`;
   return (
     <Cartao>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5" id="painel-vendas-resumo">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]" id="painel-vendas-resumo">
         <Numero rotulo={p.bruta ? "Receita do recorte" : "Faturado"} valor={reais(t.receita)}
                 sub={<Variacao v={c.pct_receita} rotulo="o anterior" />} />
         <Numero rotulo="Cupons" valor={inteiro(t.cupons)}

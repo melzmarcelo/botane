@@ -81,7 +81,7 @@ export default function Perdas({ d, filtros, aoFiltrar, aoVerProduto }: {
   return (
     <div className="space-y-4">
       <Cartao>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5" id="painel-perdas-resumo">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]" id="painel-perdas-resumo">
           <Numero rotulo="Perdas registradas" valor={reais(t.valor)} tom={t.valor ? "alerta" : undefined}
                   sub={c.pct_valor === null ? "sem base para comparar"
                     : <span className={c.pct_valor > 0 ? "text-alerta" : "text-erva"}>

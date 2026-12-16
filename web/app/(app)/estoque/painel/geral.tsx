@@ -69,7 +69,7 @@ export default function Geral({ g, aoVerPerdas, aoVerProduto }: {
   const pm = g.perdas_mes;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" id="painel-estoque-indicadores">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]" id="painel-estoque-indicadores">
         <Indicador id="valor" rotulo="Valor em estoque" valor={reais(g.valor_estoque)}
                    sub={<>{inteiro(g.produtos_com_saldo)} produto(s) com saldo
                      {g.valor_inativos > 0 && <> · {reais(g.valor_inativos)} em produtos inativos</>}</>} />

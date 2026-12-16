@@ -59,8 +59,10 @@ type Arquivados = {
 };
 
 /** As colunas da lista de notas a partir do `sm` (data, nota, itens, valor, situação). */
+// 16/12/2026 (tablet): pela largura da LISTA (@container), não da janela — com o menu aberto, um tablet deixava
+// 66px para o nome da nota.
 const COLUNAS_NOTA =
-  "sm:grid sm:grid-cols-[92px_minmax(0,1fr)_56px_130px_220px] sm:items-center sm:gap-4";
+  "@min-[46rem]:grid @min-[46rem]:grid-cols-[92px_minmax(0,1fr)_56px_130px_220px] @min-[46rem]:items-center @min-[46rem]:gap-4";
 
 export default function PaginaCompras() {
   const router = useRouter();
@@ -554,6 +556,7 @@ export default function PaginaCompras() {
           // 🔑 **No computador, colunas** (auditoria de 29/10/2026): tudo ficava à esquerda e
           // a situação na ponta, com uma faixa vazia no meio — e o valor, que é o que se
           // compara, vinha pequeno e cinza. No celular continua a linha de antes.
+          <div className="@container">
           <ul className="flex flex-col gap-px bg-linha">
             <li className={`${COLUNAS_NOTA} rotulo hidden bg-superficie pb-2`}
                 aria-hidden>
@@ -568,25 +571,25 @@ export default function PaginaCompras() {
                 key={n.id}
                 className={`${COLUNAS_NOTA} flex flex-wrap items-center justify-between gap-3 bg-superficie py-3`}
               >
-                <span className="mono hidden text-[13px] text-suave sm:block">
+                <span className="mono hidden text-[13px] text-suave @min-[46rem]:block">
                   {n.data_emissao ? dataBr(n.data_emissao) : "sem data"}
                 </span>
                 <Link href={`/compras/${n.id}`} className="min-w-0 text-left">
                   <span className="link-registro">
                     NF {n.numero ?? "—"} · {nomeDoFornecedor(n)}
                   </span>
-                  <span className="block text-[13px] text-suave sm:hidden">
+                  <span className="block text-[13px] text-suave @min-[46rem]:hidden">
                     {n.data_emissao ? dataBr(n.data_emissao) : "sem data"} · {plural(n.itens, "item", "itens")} ·{" "}
                     {reais(Number(n.valor_total))}
                   </span>
                 </Link>
-                <span className="hidden text-right text-[13px] tabular-nums text-suave sm:block">
+                <span className="hidden text-right text-[13px] tabular-nums text-suave @min-[46rem]:block">
                   {n.itens}
                 </span>
-                <span className="mono hidden text-right font-semibold sm:block">
+                <span className="mono hidden text-right font-semibold @min-[46rem]:block">
                   {reais(Number(n.valor_total))}
                 </span>
-                <span className="flex items-center gap-2 sm:justify-end">
+                <span className="flex items-center gap-2 @min-[46rem]:justify-end">
                   {n.pendentes > 0 && <Etiqueta cor="alerta">{plural(n.pendentes, "pendente", "pendentes")}</Etiqueta>}
                   <Etiqueta cor={CORES[n.status]}>{rotuloStatus(n.status)}</Etiqueta>
                   {/* Quem recebeu, na lista das recebidas: é por ela que alguém dá o
@@ -598,6 +601,7 @@ export default function PaginaCompras() {
               </li>
             ))}
           </ul>
+          </div>
         )}
         <Paginacao p={pag} rotulo="notas" />
       </Cartao>

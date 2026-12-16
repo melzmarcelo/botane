@@ -125,5 +125,5 @@ export function larguras(blocos: Bloco[]): Map<IdBloco, Largura> {
 
 /** As classes de coluna: no Tailwind a classe tem de existir por inteiro no código. */
 export const SPAN: Record<number, string> = {
-  4: "lg:col-span-4", 6: "lg:col-span-6", 8: "lg:col-span-8", 10: "lg:col-span-10", 12: "lg:col-span-12",
+  4: "xl:col-span-4", 6: "xl:col-span-6", 8: "xl:col-span-8", 10: "xl:col-span-10", 12: "xl:col-span-12",
 };

@@ -48,7 +48,7 @@ export function ResumoComparado({ c }: { c: Comparacao }) {
         ({dataBr(c.b.inicio)} a {dataBr(c.b.fim)}). Faturado dos itens, sem o desconto do cupom
         {c.recorte ? ", só da categoria/setor escolhido" : ""}.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
         {cartao("Faturado dos itens", reais(c.a.bruta), reais(c.b.bruta), c.var_bruta_pct)}
         {cartao("Cupons", inteiro(c.a.cupons), inteiro(c.b.cupons), varCupons === null ? null : Math.round(varCupons * 10) / 10)}
         {cartao("Produtos vendidos", inteiro(c.a.produtos), inteiro(c.b.produtos))}

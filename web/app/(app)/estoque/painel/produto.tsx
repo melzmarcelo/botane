@@ -65,7 +65,7 @@ export default function Produto({ d }: { d: PainelProduto }) {
           </div>
           <Link href={razao} className="link-acao text-[13px]">ver no razão →</Link>
         </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6" id="painel-produto-numeros">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]" id="painel-produto-numeros">
           <Numero rotulo="Saldo hoje" valor={`${qtd(d.atual.saldo)} ${um}`}
                   tom={d.atual.saldo < 0 || d.atual.abaixo_do_minimo ? "alerta" : undefined}
                   sub={p.estoque_minimo !== null

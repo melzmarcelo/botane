@@ -56,13 +56,13 @@ function Linha({ d, aoGravar }: { d: DiaCaixa; aoGravar: () => void }) {
   }
 
   return (
-    <li className="grid gap-2 py-3 md:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_minmax(0,1.6fr)_auto] md:items-center md:gap-3"
+    <li className="grid gap-2 py-3 @min-[48rem]:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_minmax(0,1.6fr)_auto] @min-[48rem]:items-center @min-[48rem]:gap-3"
         data-caixa-dia={d.data}>
       <span className="font-semibold capitalize">{dataBr(d.data)}</span>
-      <span className="text-[13.5px]"><span className="text-suave md:hidden">recebido </span>{reais(d.recebido)}</span>
-      <span className="text-[13.5px]"><span className="text-suave md:hidden">troco </span>{reais(d.troco)}</span>
+      <span className="text-[13.5px]"><span className="text-suave @min-[48rem]:hidden">recebido </span>{reais(d.recebido)}</span>
+      <span className="text-[13.5px]"><span className="text-suave @min-[48rem]:hidden">troco </span>{reais(d.troco)}</span>
       <span className="font-semibold">
-        <span className="font-normal text-suave md:hidden">esperado </span>{reais(d.esperado)}
+        <span className="font-normal text-suave @min-[48rem]:hidden">esperado </span>{reais(d.esperado)}
         {d.sem_forma > 0 && (
           <span className="block text-[12px] font-normal text-alerta">
             {d.sem_forma} venda(s) sem forma: esperado incompleto
@@ -154,8 +154,9 @@ export default function PaginaCaixa() {
         ) : !dados.dias.length ? (
           <Vazio>Nenhuma venda no período.</Vazio>
         ) : (
-          <>
-            <div className="hidden border-b border-linha pb-2 text-[12.5px] font-semibold text-suave md:grid md:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_minmax(0,1.6fr)_auto] md:gap-3"
+          // 16/12/2026 (tablet): as 8 colunas dependem da largura do cartão, não da janela.
+          <div className="@container">
+            <div className="hidden border-b border-linha pb-2 text-[12.5px] font-semibold text-suave @min-[48rem]:grid @min-[48rem]:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_minmax(0,1.6fr)_auto] @min-[48rem]:gap-3"
                  aria-hidden>
               <span>Dia</span><span>Recebido</span><span>Troco</span><span>Esperado</span>
               <span>Contado</span><span>Diferença</span><span>Observação</span><span />
@@ -165,7 +166,7 @@ export default function PaginaCaixa() {
                 <Linha key={`${d.data}-${d.contado}-${d.observacao}`} d={d} aoGravar={() => void carregar()} />
               ))}
             </ul>
-          </>
+          </div>
         )}
       </Cartao>
     </div>

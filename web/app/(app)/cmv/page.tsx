@@ -472,7 +472,7 @@ export default function PaginaCmv() {
             </Aviso>
           )}
 
-          <div className="grid gap-px overflow-hidden rounded border border-linha bg-linha sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-px overflow-hidden rounded border border-linha bg-linha sm:grid-cols-2 xl:grid-cols-4">
             {[
               {
                 r: "CMV real", selo: "do razão", v: reais(a.cmv_real),

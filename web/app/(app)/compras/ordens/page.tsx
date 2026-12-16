@@ -104,10 +104,10 @@ function quando(iso: string) {
 // ⚠️ **Uma grade só, e cabeçalho e linhas em SUBGRADE.** Eram grades separadas com a mesma
 // receita, e a coluna de ações é `auto`: vazia no cabeçalho (zero) e com os botões nas linhas
 // (~250px). As frações saíam diferentes e "Quantidade" ficava 100px fora do número (24/11/2026).
-const TRILHOS = "md:grid md:grid-cols-[1.75rem_minmax(0,1.7fr)_minmax(4.75rem,0.7fr)_minmax(7.75rem,0.9fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(8.75rem,1fr)_auto] md:gap-x-3";
+const TRILHOS = "@min-[60rem]:grid @min-[60rem]:grid-cols-[1.75rem_minmax(0,1.7fr)_minmax(4.75rem,0.7fr)_minmax(7.75rem,0.9fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(8.75rem,1fr)_auto] @min-[60rem]:gap-x-3";
 // 🔑 (15/12/2026, pedido do dono) Na aba Comprado, uma coluna a mais: "Recebida na nota".
-const TRILHOS_COMPRADO = "md:grid md:grid-cols-[1.75rem_minmax(0,1.7fr)_minmax(4.75rem,0.7fr)_minmax(7.75rem,0.9fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(8.75rem,1fr)_minmax(7rem,0.9fr)_auto] md:gap-x-3";
-const LINHA = "md:col-span-full md:grid md:grid-cols-subgrid md:items-center";
+const TRILHOS_COMPRADO = "@min-[60rem]:grid @min-[60rem]:grid-cols-[1.75rem_minmax(0,1.7fr)_minmax(4.75rem,0.7fr)_minmax(7.75rem,0.9fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(8.75rem,1fr)_minmax(7rem,0.9fr)_auto] @min-[60rem]:gap-x-3";
+const LINHA = "@min-[60rem]:col-span-full @min-[60rem]:grid @min-[60rem]:grid-cols-subgrid @min-[60rem]:items-center";
 
 const dataCurta = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
@@ -476,6 +476,10 @@ export default function PaginaOrdemDeCompra() {
             </Vazio>
           </div>
         ) : (
+          // 🔑 (16/12/2026, dono: "no tablet está muito ruim") A grade depende da largura da LISTA, não da janela:
+          // com o menu lateral aberto, um tablet de 800px deixa ~550px aqui, e as 9 colunas se atropelavam.
+          // Abaixo de 60rem (~960px: o notebook de 1366 com menu aberto ainda tem grade) cada item vira cartão.
+          <div className="@container">
           <div className={`mt-3 ${abaAtual === "COMPRADO" ? TRILHOS_COMPRADO : TRILHOS}`}>
             <div className={`hidden border-b border-linha pb-2 text-[12.5px] font-semibold text-suave ${LINHA}`}
                  id="ordem-cabecalho">
@@ -502,14 +506,14 @@ export default function PaginaOrdemDeCompra() {
                 {novoGrupo && (
                   <li data-ordem-grupo={chave || "sem"}
                       className={`flex flex-wrap items-center gap-2 bg-superficie2 px-2 py-2 text-[13.5px] ${LINHA}`}>
-                    <span className="font-semibold md:col-span-6">
+                    <span className="font-semibold @min-[60rem]:col-span-6">
                       {chave || (abaAtual === "COMPRADO" ? "Sem fornecedor informado" : "Sem fornecedor principal")}
                       <span className="ml-1.5 font-normal text-suave">
                         · {doGrupo.length} {doGrupo.length === 1 ? "item" : "itens"}
                       </span>
                     </span>
                     {comCaixinha && (
-                      <span className="md:col-span-2 md:justify-self-end">
+                      <span className="@min-[60rem]:col-span-2 @min-[60rem]:justify-self-end">
                         <button type="button" className="btn btn-terciario btn-pequeno" data-acao="selecionar-grupo"
                                 onClick={() => marcarGrupo(doGrupo)}>
                           {doGrupo.every((id) => marcados.has(id)) ? "Desmarcar o grupo" : "Selecionar o grupo"}
@@ -520,7 +524,7 @@ export default function PaginaOrdemDeCompra() {
                 )}
                 <li data-ordem-item={i.id}
                     className={`flex flex-wrap items-center gap-x-3 gap-y-2 py-3 ${LINHA}`}>
-                  <span className="flex md:justify-center">
+                  <span className="flex @min-[60rem]:justify-center">
                     {comCaixinha && (
                       <input type="checkbox" className="h-5 w-5" aria-label={`selecionar ${i.item}`}
                              checked={marcados.has(i.id)} onChange={() => alternar(i.id)} />
@@ -538,7 +542,7 @@ export default function PaginaOrdemDeCompra() {
                     </p>
                     <p className="text-[13px] text-suave"><ObservacaoDoItem texto={i.observacao} /></p>
                   </div>
-                  <span className="mono w-full md:w-auto">
+                  <span className="mono w-full @min-[60rem]:w-auto">
                     {qtd(i.quantidade)} {i.um}
                     {i.quantidade_pedida && (
                       <span className="block text-[12px] text-suave">pedido: {qtd(i.quantidade_pedida)} {i.um}</span>
@@ -548,15 +552,15 @@ export default function PaginaOrdemDeCompra() {
                   <span className="min-w-0 text-[13.5px]" title={i.pedido_por ?? undefined}>
                     {/* Nome comprido corta com reticências (o inteiro fica no title), e não no meio. */}
                     {/* 15/12/2026 (dono): o NOME de quem pediu sempre (antes, com setor, só o setor aparecia). */}
-                    <span className="md:block md:truncate" data-pedido-por>{i.pedido_por ?? "—"}</span>
+                    <span className="@min-[60rem]:block @min-[60rem]:truncate" data-pedido-por>{i.pedido_por ?? "—"}</span>
                     {i.setor_pedido && (
-                      <span className="text-suave md:block md:truncate"><span className="md:hidden"> · </span>{i.setor_pedido}</span>
+                      <span className="text-suave @min-[60rem]:block @min-[60rem]:truncate"><span className="@min-[60rem]:hidden"> · </span>{i.setor_pedido}</span>
                     )}
-                    <span className="text-suave md:block"><span className="md:hidden"> · </span>{quando(i.criado_em)}</span>
+                    <span className="text-suave @min-[60rem]:block"><span className="@min-[60rem]:hidden"> · </span>{quando(i.criado_em)}</span>
                   </span>
                   {/* ⚠️ Duas linhas no máximo: nome de distribuidora é comprido e empurrava a linha. */}
-                  <span className="text-[13.5px] md:line-clamp-2" data-fornecedor title={fornecedorDe(i) ?? undefined}>
-                    <span className="text-suave md:hidden">{abaAtual === "COMPRADO" ? "Comprado de " : "Fornecedor: "}</span>
+                  <span className="text-[13.5px] @min-[60rem]:line-clamp-2" data-fornecedor title={fornecedorDe(i) ?? undefined}>
+                    <span className="text-suave @min-[60rem]:hidden">{abaAtual === "COMPRADO" ? "Comprado de " : "Fornecedor: "}</span>
                     {fornecedorDe(i) ?? "—"}
                     {/* 216: escolhido na correção, não o principal do produto. */}
                     {abaAtual !== "COMPRADO" && i.fornecedor_escolhido && (
@@ -590,7 +594,7 @@ export default function PaginaOrdemDeCompra() {
                   </span>
                   {abaAtual === "COMPRADO" && (
                     <span className="text-[13.5px]" data-recebida-nota={i.recebida_id_nota ?? ""}>
-                      <span className="text-suave md:hidden">Recebida na nota </span>
+                      <span className="text-suave @min-[60rem]:hidden">Recebida na nota </span>
                       {i.recebida_id_nota ? (
                         <Link className="link-registro" href={`/compras/${i.recebida_id_nota}`}>
                           NF {i.recebida_nota_numero ?? i.recebida_id_nota}
@@ -602,7 +606,7 @@ export default function PaginaOrdemDeCompra() {
                     </span>
                   )}
                   {/* Comprei em destaque; corrigir e cancelar, que são raros, sem peso. */}
-                  <div className="flex w-full flex-wrap items-center gap-1 md:w-auto md:justify-end">
+                  <div className="flex w-full flex-wrap items-center gap-1 @min-[60rem]:w-auto @min-[60rem]:justify-end">
                     {aberta ? (
                       <>
                         {abaAtual === "A_COMPRAR" && podeComprar && (
@@ -636,6 +640,7 @@ export default function PaginaOrdemDeCompra() {
                 );
               })}
             </ul>
+          </div>
           </div>
         )}
         <Paginacao p={pag} rotulo="itens" />

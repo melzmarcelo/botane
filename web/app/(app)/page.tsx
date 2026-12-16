@@ -207,7 +207,8 @@ export default function Inicio() {
           ⚠️ `min-w-0` em cada item (auditoria de 29/10/2026): sem ele a linha `truncate` vira a
           largura mínima e a tela rola para o lado. ⚠️ items-start: cada cartão na altura do
           PRÓPRIO conteúdo. */}
-      <div className="grid items-start gap-4 lg:grid-cols-12" data-grade-inicio>
+      {/* 16/12/2026 (tablet): 12 colunas só a partir de xl — em lg o menu lateral toma 276px e um quadro de 4 colunas ficava com ~200px. */}
+      <div className="grid items-start gap-4 xl:grid-cols-12" data-grade-inicio>
         {desenhados.map((b, i) => (
           <div key={b.id} data-bloco={b.id} className={`min-w-0 ${SPAN[spans.get(b.id) ?? b.largura]}`}>
             {editando ? (
