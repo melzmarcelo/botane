@@ -380,11 +380,17 @@ class RemessaItem(BaseModel):
     id_produto: int
     quantidade: float = Field(gt=0)
     observacao: str | None = None
+    # 🔑 (16/12/2026) Cada item pode dizer de onde sai e onde entra: uma remessa só leva produtos de vários
+    # locais para vários locais da outra loja. Sem eles, valem os do cabeçalho.
+    id_local_origem: int | None = None
+    id_local_destino: int | None = None
 
 
 class RemessaCreate(BaseModel):
-    id_local_origem: int
-    id_local_destino: int
+    id_local_origem: int | None = None
+    id_local_destino: int | None = None
+    # Para a outra loja sem local no cabeçalho (cada item diz o dele, ou a loja escolhe ao receber).
+    id_unidade_destino: int | None = None
     itens: list[RemessaItem]
     observacao: str | None = None
 

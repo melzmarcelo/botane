@@ -147,9 +147,14 @@ def remessa_pdf(id_transferencia: int, ctx: Contexto = Depends(_ver)) -> Respons
 @router.post("", status_code=201)
 def enviar(body: RemessaCreate, ctx: Contexto = Depends(_enviar)) -> dict:
     with get_cursor() as cur:
-        _ve_os_dois_lados(cur, ctx, body.id_local_origem, body.id_local_destino)
+        locais = [body.id_local_origem, body.id_local_destino,
+                  *(i.id_local_origem for i in body.itens), *(i.id_local_destino for i in body.itens)]
+        _ve_os_dois_lados(cur, ctx, *(x for x in locais if x))
+        if body.id_unidade_destino and not ctx.ve_unidade(body.id_unidade_destino):
+            raise HTTPException(status_code=403, detail="Sem acesso à loja de destino desta remessa.")
         r = servico.enviar(
             cur, id_local_origem=body.id_local_origem, id_local_destino=body.id_local_destino,
+            id_unidade_destino=body.id_unidade_destino,
             itens=[i.model_dump() for i in body.itens],
             id_usuario=ctx.id_usuario, observacao=body.observacao)
         auditoria.registrar(

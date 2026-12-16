@@ -1162,3 +1162,15 @@ Remessas — mas Estoque ▸ Transferências lê só `tarefa_envios`, que só o 
 - A que VEM de outra loja traz `vinda_de`, etiqueta "a receber" e o link "receber a remessa nº N"; cancelar só
   quem despachou (rota `/transferencias/{id}/cancelar` para `fonte = remessa`).
 - Suíte: `smoke_transferencias_todas.py` (transação desfeita, sem API) 10/10.
+
+## Remessa com origem E destino por item — o Claude junta tudo numa só (16/12/2026, 1.3.158, sem migração)
+
+🔑 Dono: "pode fazer a mudança no Claude". As 159–163 saíram em cinco porque `enviar_remessa` tinha UM local de
+origem e UM de destino. Agora `POST /transferencias` aceita, por item, `id_local_origem` e `id_local_destino`
+(o cabeçalho virou opcional; `id_unidade_destino` para a loja sem local). Sem destino no cabeçalho, a loja sai
+do primeiro item; destino de outra loja num item → 400 "uma loja só". O destino do item é gravado JÁ no envio em
+`transferencia_itens.id_local_destino` (antes só no receber), vira o `id_local_sugerido` da tela de receber e é
+onde entra quem recebe sem escolher nada (ordem: escolha > item > cabeçalho > sugerido).
+A descrição da ferramenta manda o Claude acumular a lista na conversa e enviar UMA remessa quando a pessoa disser
+que acabou. ⚠️ Conversas diferentes = remessas diferentes: o Claude não lembra de uma conversa na outra.
+Suíte: `smoke_transferencias_todas.py` 17/17; `smoke_solicitados` 35. `smoke_mcp_remessas` (pede API 9200) não rodou.

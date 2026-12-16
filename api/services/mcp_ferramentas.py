@@ -2619,22 +2619,34 @@ FERRAMENTAS: list[Ferramenta] = [
     # para enviar e atender, `estoque.solicitar` para pedir, as duas lojas visíveis, período fechado.
     Ferramenta(
         "enviar_remessa", "Enviar uma remessa para outra loja (vários itens)",
-        "Manda VÁRIOS produtos de uma vez de um local desta loja para um local de OUTRA loja: vira UMA remessa em "
-        "trânsito, que o destino confirma em `receber_transferencia`. Os locais saem de `locais` (o de destino com "
-        "`id_loja` da outra loja). O estoque só sai da origem quando o destino recebe; até lá aparece como em "
-        "trânsito e não serve para outra remessa. Desfazer é `cancelar_transferencia` enquanto não foi recebida. Confira os saldos em `saldos_estoque` e mostre a lista à "
-        "pessoa antes de enviar. Para um produto só, `transferir_estoque` também serve.",
+        "Manda VÁRIOS produtos para OUTRA loja numa remessa SÓ, em trânsito, que o destino confirma em "
+        "`receber_transferencia`. 🔑 **Junte tudo numa chamada**: cada item pode sair de um local diferente desta "
+        "loja (`id_local_origem` do item) e entrar num local diferente da outra (`id_local_destino` do item) — "
+        "câmara, geladeira e mercearia para a estante, o congelador e o DML da filial são UMA remessa, com uma folha. "
+        "Se a pessoa for pedindo aos poucos, acumule a lista na conversa e só envie quando ela disser que acabou; "
+        "não mande uma remessa por local. Os locais saem de `locais` (os de destino com o `id_loja` da outra loja); "
+        "sem local de destino em nenhum lugar, basta `id_unidade_destino` (o id da loja) e a filial escolhe ao receber. O estoque só "
+        "sai da origem quando o destino recebe; até lá aparece como em trânsito. Desfazer é "
+        "`cancelar_transferencia` enquanto não foi recebida. Confira os saldos em `saldos_estoque` e mostre a lista "
+        "à pessoa antes de enviar. Para um produto só, `transferir_estoque` também serve.",
         "/transferencias",
-        {"id_local_origem": Param("integer", "De onde sai (local desta loja, de `locais`).",
-                                  obrigatorio=True, no_corpo=True),
-         "id_local_destino": Param("integer", "Para onde vai (local da OUTRA loja, de `locais` com o `id_loja` dela).",
-                                   obrigatorio=True, no_corpo=True),
-         "itens": Param("array", "Os produtos e as quantidades.", obrigatorio=True, no_corpo=True,
+        {"id_local_origem": Param("integer", "De onde sai, para os itens que não dizem o deles (local desta loja).",
+                                  no_corpo=True),
+         "id_local_destino": Param("integer", "Para onde vai, para os itens que não dizem o deles (local da "
+                                              "OUTRA loja).", no_corpo=True),
+         "id_unidade_destino": Param("integer", "A loja que recebe (id, de `lojas`), quando nenhum local de destino "
+                                                "é dado: ela escolhe o local ao receber.", no_corpo=True),
+         "itens": Param("array", "Os produtos, as quantidades e, por item, de onde sai e para onde vai.",
+                        obrigatorio=True, no_corpo=True,
                         itens={"type": "object",
                     "properties": {
                         "id_produto": {"type": "integer", "description": "Id do produto."},
                         "quantidade": {"type": "number",
                                        "description": "Quanto, na unidade de estoque do produto."},
+                        "id_local_origem": {"type": "integer",
+                                            "description": "De onde ESTE item sai (local desta loja)."},
+                        "id_local_destino": {"type": "integer",
+                                             "description": "Onde ESTE item entra (local da outra loja)."},
                         "observacao": {"type": "string"}},
                     "required": ["id_produto", "quantidade"]}),
          "observacao": Param("string", "Recado para quem recebe.", no_corpo=True)},

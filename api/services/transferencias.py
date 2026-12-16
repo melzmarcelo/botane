@@ -80,6 +80,10 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
     """
     if not itens:
         raise HTTPException(status_code=400, detail="Informe ao menos um produto.")
+    # 🔑 (16/12/2026) O destino pode vir só nos itens: a loja sai do primeiro deles.
+    destinos_item = [int(i["id_local_destino"]) if i.get("id_local_destino") else None for i in itens]
+    if not id_local_destino and not id_unidade_destino and any(destinos_item):
+        id_unidade_destino = _local(cur, next(d for d in destinos_item if d))["id_unidade"]
     origens = [int(i.get("id_local_origem") or id_local_origem or 0) for i in itens]
     if not all(origens):
         raise HTTPException(status_code=400, detail="Diga de que local sai cada produto.")
@@ -97,6 +101,11 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
         raise HTTPException(status_code=400, detail="Diga para que loja vai a remessa.")
     if len({l["id_unidade"] for l in locais_origem.values()}) > 1:
         raise HTTPException(status_code=400, detail="Uma remessa sai de uma loja só.")
+    for d in {d for d in destinos_item if d}:
+        ld = _local(cur, d)
+        if ld["id_unidade"] != destino["id_unidade"]:
+            raise HTTPException(status_code=400,
+                                detail=f"{ld['nome']} não é da loja de destino: uma remessa vai para uma loja só.")
     if origem["id_unidade"] == destino["id_unidade"]:
         # Quem chama é que decide o caminho; chegar aqui é erro de programação,
         # e uma remessa dentro da mesma loja ficaria esperando um recebimento
@@ -115,7 +124,7 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
     id_transferencia = cur.fetchone()["id"]
 
     vistos: set[tuple[int, int]] = set()
-    for item, id_origem in zip(itens, origens):
+    for item, id_origem, id_destino_item in zip(itens, origens, destinos_item):
         id_produto, qtd = int(item["id_produto"]), dec(item["quantidade"])
         if qtd <= 0:
             raise HTTPException(status_code=400, detail="Quantidade precisa ser maior que zero.")
@@ -137,9 +146,9 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
                 detail=f"{nome} não controla estoque — não há o que transferir.")
         cur.execute(
             """INSERT INTO transferencia_itens
-                   (id_transferencia, id_produto, id_local_origem, qtd_enviada, observacao)
-               VALUES (%s, %s, %s, %s, %s)""",
-            (id_transferencia, id_produto, id_origem, qtd, item.get("observacao")))
+                   (id_transferencia, id_produto, id_local_origem, qtd_enviada, observacao, id_local_destino)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (id_transferencia, id_produto, id_origem, qtd, item.get("observacao"), id_destino_item))
 
     # 184: o WhatsApp da loja que RECEBE, se ela marcou "remessa a caminho" em Notificações da loja.
     # (209) A programada avisa só quando for enviada.
@@ -216,7 +225,8 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
         # A observação do razão nomeia a remessa: quem cai no movimento pelo
         # razão precisa chegar ao documento, não deduzir que existe um.
         nota = observacao or r["observacao"] or f"Remessa {id_transferencia}"
-        id_local_entrada = (escolha.get("id_local_destino") or r["id_local_destino"]
+        # 16/12/2026: o local que o item trouxe do envio vem antes do cabeçalho.
+        id_local_entrada = (escolha.get("id_local_destino") or item["id_local_destino"] or r["id_local_destino"]
                             or local_sugerido(cur, item["id_produto"], r["id_unidade_destino"]))
         if recebida > 0:
             if not id_local_entrada:
@@ -452,7 +462,7 @@ def obter(cur, id_transferencia: int) -> dict:
     # 🔑 182: em trânsito, cada item já vem com o local SUGERIDO para entrar — a tela de receber pré-escolhe.
     if cabecalho["status"] == ABERTA:
         for i in itens:
-            i["id_local_sugerido"] = (cabecalho["id_local_destino"]
+            i["id_local_sugerido"] = (i["id_local_destino"] or cabecalho["id_local_destino"]
                                       or local_sugerido(cur, i["id_produto"], cabecalho["id_unidade_destino"]))
     if not cabecalho.get("local_destino"):
         cabecalho["local_destino"] = ("no recebimento" if cabecalho["status"] == "RECEBIDA"
