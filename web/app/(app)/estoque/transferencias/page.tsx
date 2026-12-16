@@ -11,7 +11,7 @@ import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { plural, qtd } from "@/lib/numeros";
 import { useSessao } from "@/lib/sessao";
-import { cancelarTransferencia, excluirTransferencia, imprimirRemessa, listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
+import { cancelarRemessa, cancelarTransferencia, excluirRemessa, excluirTransferencia, imprimirRemessa, listarTransferencias, type Transferencia } from "@/lib/transferencias-estoque";
 
 /**
  * Estoque ▸ Transferências.
@@ -26,18 +26,28 @@ import { cancelarTransferencia, excluirTransferencia, imprimirRemessa, listarTra
 const quando = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-const SITUACAO: Record<string, string> = { EM_TRANSITO: "em trânsito", RECEBIDA: "recebida", CANCELADA: "cancelada" };
+const SITUACAO: Record<string, string> = {
+  EM_TRANSITO: "em trânsito", RECEBIDA: "recebida", CANCELADA: "cancelada", PROGRAMADA: "programada",
+};
+/** A chave da linha: envio e remessa têm numerações diferentes (16/12/2026). */
+const chave = (t: Transferencia) => `${t.fonte}-${t.id}`;
 
 function Situacao({ t }: { t: Transferencia }) {
-  if (t.desfeito_em) return <Etiqueta>cancelada</Etiqueta>;
+  if (t.desfeito_em || t.situacao === "CANCELADA") return <Etiqueta>cancelada</Etiqueta>;
   if (!t.outra_loja) return <Etiqueta cor="erva">feita</Etiqueta>;
+  if (t.itens.some((i) => i.situacao === "PROGRAMADA")) return <Etiqueta cor="neutro">remessa programada</Etiqueta>;
   const emTransito = t.itens.some((i) => i.situacao === "EM_TRANSITO");
-  return <Etiqueta cor={emTransito ? "alerta" : "neutro"}>{emTransito ? "remessa em trânsito" : "remessa"}</Etiqueta>;
+  if (emTransito) {
+    return <Etiqueta cor="alerta">{t.vinda_de ? "a receber" : "remessa em trânsito"}</Etiqueta>;
+  }
+  return <Etiqueta cor="neutro">remessa recebida</Etiqueta>;
 }
 
-/** Dá para cancelar? A interna (estorna) e a remessa ainda em trânsito; a recebida, não (o caminho é estornar). */
+/** Dá para cancelar? A interna (estorna) e a remessa ainda em trânsito ou programada, por quem despachou; a recebida,
+ * não (o caminho é estornar). A que vem de outra loja quem cancela é ela. */
 const cancelavel = (t: Transferencia) =>
-  !t.desfeito_em && (!t.outra_loja || t.itens.some((i) => i.situacao === "EM_TRANSITO"));
+  !t.desfeito_em && !t.vinda_de
+  && (!t.outra_loja || t.itens.some((i) => i.situacao === "EM_TRANSITO" || i.situacao === "PROGRAMADA"));
 
 function Itens({ t, aoCancelar, aoExcluir }: {
   t: Transferencia; aoCancelar?: (t: Transferencia) => void; aoExcluir?: (t: Transferencia) => void;
@@ -59,7 +69,9 @@ function Itens({ t, aoCancelar, aoExcluir }: {
         <li className="flex flex-wrap gap-x-4 gap-y-1 py-1.5 text-[13.5px]">
           {t.remessas.map((r) => (
             <Fragment key={r}>
-              <Link href={`/transferencias/${r}`} className="link-acao">ver a remessa nº {r}</Link>
+              <Link href={`/transferencias/${r}`} className="link-acao">
+                {t.vinda_de && t.itens.some((i) => i.situacao === "EM_TRANSITO") ? `receber a remessa nº ${r}` : `ver a remessa nº ${r}`}
+              </Link>
               {/* 🔑 (03/12/2026) A folha vai junto para a filial conferir pelo número. */}
               {/* (04/12/2026) O PDF no padrão do sistema, numa aba. */}
               <button type="button" className="link-acao" data-imprimir-remessa={r}
@@ -91,7 +103,7 @@ export default function PaginaTransferencias() {
   const [ate, setAte] = useEstadoNaUrl<string>("ate", "");
   const [lista, setLista] = useState<Transferencia[] | null>(null);
   const [erro, setErro] = useState("");
-  const [aberta, setAberta] = useState<number | null>(null);
+  const [aberta, setAberta] = useState<string | null>(null);
   const pag = usePaginacao("estoque-transferencias", { filtros: [de, ate] });
 
   const carregar = useCallback(async () => {
@@ -113,7 +125,7 @@ export default function PaginaTransferencias() {
     void carregar();
   }, [carregar]);
 
-  const alternar = (id: number) => setAberta((a) => (a === id ? null : id));
+  const alternar = (id: string) => setAberta((a) => (a === id ? null : id));
   // 🔑 (03/12/2026, pedido do dono: "permitir cancelar a transferência/remessa") Nada se apaga: a remessa em
   // trânsito cancela, a interna estorna, e as duas ficam na lista marcadas como canceladas.
   const aviso = useAviso();
@@ -126,7 +138,8 @@ export default function PaginaTransferencias() {
     if (!excluindo) return;
     setOcupado(true);
     try {
-      aviso.sucesso((await excluirTransferencia(excluindo.id)).message);
+      aviso.sucesso((excluindo.fonte === "remessa"
+        ? await excluirRemessa(excluindo.id) : await excluirTransferencia(excluindo.id)).message);
       setExcluindo(null);
       await carregar();
     } catch (e) {
@@ -139,7 +152,8 @@ export default function PaginaTransferencias() {
     if (!cancelando) return;
     setOcupado(true);
     try {
-      const r = await cancelarTransferencia(cancelando.id);
+      const r = cancelando.fonte === "remessa"
+        ? await cancelarRemessa(cancelando.id) : await cancelarTransferencia(cancelando.id);
       aviso.sucesso(r.message);
       setCancelando(null);
       await carregar();
@@ -158,7 +172,9 @@ export default function PaginaTransferencias() {
           <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[30px]">Transferências</h1>
           <ExplicaTela>
             Mudar de local sem mudar de dono: sai de um lado pelo custo médio e entra do outro pelo mesmo. Na mesma
-            loja anda na hora; para outra loja vira remessa, que só entra lá quando alguém confere.
+            loja anda na hora; para outra loja vira remessa, e o estoque das DUAS lojas só muda quando a loja de
+            destino confere e recebe. Aqui aparecem todas — feitas nesta tela, pela Solicitação ou pelo Claude — e as
+            que vêm de outra loja para esta.
           </ExplicaTela>
         </div>
         {pode("estoque.transferencias") && (
@@ -203,19 +219,19 @@ export default function PaginaTransferencias() {
                 </thead>
                 <tbody>
                   {lista.map((t) => (
-                    <Fragment key={t.id}>
-                      <tr data-transferencia={t.id} className="cursor-pointer" onClick={() => alternar(t.id)}>
+                    <Fragment key={chave(t)}>
+                      <tr data-transferencia={chave(t)} className="cursor-pointer" onClick={() => alternar(chave(t))}>
                         <td>
-                          <button type="button" className="link-registro font-semibold" aria-expanded={aberta === t.id}>
+                          <button type="button" className="link-registro font-semibold" aria-expanded={aberta === chave(t)}>
                             {quando(t.criado_em)}
                           </button>
                         </td>
-                        <td>{t.destino ?? "—"}</td>
+                        <td>{t.vinda_de ? <span>vinda de <b>{t.vinda_de}</b> → {t.destino ?? "—"}</span> : (t.destino ?? "—")}</td>
                         <td className="mono" style={{ textAlign: "right" }}>{t.itens.length}</td>
                         <td>{t.usuario}</td>
                         <td><Situacao t={t} /></td>
                       </tr>
-                      {aberta === t.id && (
+                      {aberta === chave(t) && (
                         <tr>
                           <td colSpan={5} className="bg-fundo">
                             <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} aoExcluir={aoExcluir} />
@@ -230,18 +246,18 @@ export default function PaginaTransferencias() {
             {/* Celular: um cartão por transferência. */}
             <ul className="flex flex-col gap-3 sm:hidden">
               {lista.map((t) => (
-                <li key={t.id} className="rounded border border-linha p-3" data-cartao-transferencia={t.id}>
+                <li key={chave(t)} className="rounded border border-linha p-3" data-cartao-transferencia={chave(t)}>
                   <button type="button" className="flex w-full flex-col items-start gap-1 text-left"
-                          aria-expanded={aberta === t.id} onClick={() => alternar(t.id)}>
+                          aria-expanded={aberta === chave(t)} onClick={() => alternar(chave(t))}>
                     <span className="flex w-full items-center justify-between gap-2">
-                      <b>{t.destino ?? "—"}</b>
+                      <b>{t.vinda_de ? `vinda de ${t.vinda_de}` : (t.destino ?? "—")}</b>
                       <Situacao t={t} />
                     </span>
                     <span className="text-[13px] text-suave">
                       {quando(t.criado_em)} · {t.usuario} · {plural(t.itens.length, "item", "itens")}
                     </span>
                   </button>
-                  {aberta === t.id && (
+                  {aberta === chave(t) && (
                     <div className="mt-2 border-t border-linha pt-1">
                       <Itens t={t} aoCancelar={podeCancelar ? setCancelando : undefined} aoExcluir={aoExcluir} />
                     </div>

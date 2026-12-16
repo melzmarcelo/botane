@@ -1147,3 +1147,18 @@ solicitações"*. A Nova transferência ganhou o seletor **Por lista** (padrão)
   escrever) e `GET /transferencias/produto/{id}` (unidade de estoque). Gravar continua `POST /tarefas/transferir`
   com chave nova (tudo ou nada; saldo negativo avisado na mensagem).
 - ⚠️ Sem teste de navegador ainda (servidores parados); as rotas estão em `smoke_ordem_por_pessoa`.
+
+## Transferências lista TODAS as remessas, de onde vierem (16/12/2026, 1.3.157, sem migração)
+
+🔑 Dono: "esta sendo feito transferencia da matriz para a filial, esta gravando a auditoria mas não esta gerando
+nada no sistema". A Josie mandou as remessas 159–163 da Matriz para a Raiz **pelo Claude** (`enviar_remessa` →
+`POST /transferencias`, auditoria com origem "claude"). Elas existiam, em trânsito, e apareciam em Solicitação ▸
+Remessas — mas Estoque ▸ Transferências lê só `tarefa_envios`, que só o `POST /tarefas/transferir` grava, e dizia
+"Nenhuma transferência ainda". E o estoque não tinha mexido porque **remessa só lança no receber** (é de projeto).
+- `consulta_transferencias` agora é um UNION: os envios + as remessas (`transferencias`) em que a loja é origem OU
+  destino, menos as que já estão num envio da origem (senão a da tela sairia duas vezes). Cada linha tem `fonte`
+  ("envio" | "remessa") — ⚠️ **as numerações se cruzam**: a chave na tela é `fonte-id`, e teste que procura por
+  `id` tem de olhar `fonte` também (ajustados `smoke_transferencias_historico` e `smoke_remessa_filial`).
+- A que VEM de outra loja traz `vinda_de`, etiqueta "a receber" e o link "receber a remessa nº N"; cancelar só
+  quem despachou (rota `/transferencias/{id}/cancelar` para `fonte = remessa`).
+- Suíte: `smoke_transferencias_todas.py` (transação desfeita, sem API) 10/10.

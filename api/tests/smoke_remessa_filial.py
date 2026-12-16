@@ -175,7 +175,7 @@ try:
     checar("cancelar a interna estorna: o ovo volta ao seco",
            st == 201 and saldo(ovo, seco_m) == antes and saldo(ovo, coz_m) == 0, (st, r))
     st, lista = chamar("GET", "/tarefas/transferencias?limite=10", token=token)
-    t3 = next((x for x in lista if x["id"] == envio3["id_envio"]), {})
+    t3 = next((x for x in lista if x["id"] == envio3["id_envio"] and x.get("fonte") == "envio"), {})
     checar("e continua na lista, marcada como cancelada", bool(t3.get("desfeito_em")), t3)
 finally:
     pass  # a limpeza é do atexit (registrado logo depois de criar a filial)

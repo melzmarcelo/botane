@@ -121,9 +121,10 @@ def historico_de_transferencias(resposta: Response, de: date | None = None, ate:
                                 ctx: Contexto = Depends(_transferir)) -> list[dict]:
     """Estoque ▸ Transferências: as da loja, de toda a equipe, cada uma com os produtos dela."""
     with get_cursor() as cur:
-        sql, params = servico.consulta_transferencias(unidade_atual(cur, ctx), de, ate)
+        u = unidade_atual(cur, ctx)
+        sql, params = servico.consulta_transferencias(u, de, ate)
         envios = pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
-        return servico.itens_das_transferencias(cur, envios)
+        return servico.itens_das_transferencias(cur, envios, u)
 
 
 @router.post("/transferencias/{id_envio}/cancelar", status_code=201)

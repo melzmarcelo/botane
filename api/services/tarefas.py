@@ -337,23 +337,49 @@ def consulta_transferencias(id_unidade: int, de=None, ate=None) -> tuple[str, li
     A fonte é `tarefa_envios`: cada envio é UMA transferência, com os produtos juntos, venha da
     tela simples ou da completa. ⚠️ A transferência de um produto só, de antes do lote, não está
     aqui (não passava por envio); continua no razão, em Saldos e movimentos.
+    🔑 (16/12/2026, dono: "esta gravando a auditoria mas não esta gerando nada no sistema") Entram também as
+    REMESSAS que não nasceram por esta tela — pelo Claude (`enviar_remessa`), pela tela de Solicitação — e as que
+    VÊM de outra loja para esta. Antes a lista dizia "Nenhuma transferência ainda" com cinco remessas no caminho.
+    `fonte`: "envio" (tarefa_envios) ou "remessa" (transferencias, id da remessa).
     """
-    filtros, params = ["e.id_unidade = %s", "e.tipo = %s", "e.resumo <> ''"], [id_unidade, TRANSFERENCIA]
+    params: list = [id_unidade, TRANSFERENCIA, id_unidade, id_unidade, id_unidade, TRANSFERENCIA]
+    sql = """SELECT * FROM (
+               SELECT e.id, 'envio' AS fonte, e.criado_em, e.desfeito_em, e.resumo, e.referencias,
+                      u.nome AS usuario
+                 FROM tarefa_envios e JOIN usuarios u ON u.id = e.id_usuario
+                WHERE e.id_unidade = %s AND e.tipo = %s AND e.resumo <> ''
+               UNION ALL
+               SELECT t.id, 'remessa' AS fonte, t.enviada_em AS criado_em, t.cancelada_em AS desfeito_em,
+                      CASE WHEN t.id_unidade_origem = %s THEN 'Remessa nº ' || t.id || ' para ' || ud.nome
+                           ELSE 'Remessa nº ' || t.id || ' vinda de ' || uo.nome END AS resumo,
+                      jsonb_build_object('remessas', jsonb_build_array(t.id)) AS referencias,
+                      coalesce(ue.nome, '—') AS usuario
+                 FROM transferencias t
+                 JOIN unidades uo ON uo.id = t.id_unidade_origem
+                 JOIN unidades ud ON ud.id = t.id_unidade_destino
+                 LEFT JOIN usuarios ue ON ue.id = t.id_usuario_envio
+                WHERE (t.id_unidade_origem = %s OR t.id_unidade_destino = %s)
+                  -- a que nasceu por esta tela já está na linha do envio dela
+                  AND NOT EXISTS (SELECT 1 FROM tarefa_envios e2
+                                   WHERE e2.id_unidade = t.id_unidade_origem AND e2.tipo = %s
+                                     AND t.id_unidade_origem = """ + "%s" + """
+                                     AND e2.referencias -> 'remessas' @> jsonb_build_array(t.id))
+             ) x"""
+    params.append(id_unidade)
+    filtros = []
     if de:
-        filtros.append("(e.criado_em AT TIME ZONE 'America/Sao_Paulo')::date >= %s")
+        filtros.append("(x.criado_em AT TIME ZONE 'America/Sao_Paulo')::date >= %s")
         params.append(de)
     if ate:
-        filtros.append("(e.criado_em AT TIME ZONE 'America/Sao_Paulo')::date <= %s")
+        filtros.append("(x.criado_em AT TIME ZONE 'America/Sao_Paulo')::date <= %s")
         params.append(ate)
-    sql = f"""SELECT e.id, e.criado_em, e.desfeito_em, e.resumo, e.referencias,
-                     u.nome AS usuario
-                FROM tarefa_envios e JOIN usuarios u ON u.id = e.id_usuario
-               WHERE {' AND '.join(filtros)}
-               ORDER BY e.criado_em DESC, e.id DESC"""
+    if filtros:
+        sql += " WHERE " + " AND ".join(filtros)
+    sql += " ORDER BY x.criado_em DESC, x.id DESC"
     return sql, params
 
 
-def itens_das_transferencias(cur, envios: list[dict]) -> list[dict]:
+def itens_das_transferencias(cur, envios: list[dict], id_unidade: int | None = None) -> list[dict]:
     """Põe em cada envio o destino e os produtos: o que saiu, de onde e quanto.
 
     Na mesma loja, pelos movimentos (a saída diz a origem, a entrada diz o destino); para outra
@@ -379,7 +405,8 @@ def itens_das_transferencias(cur, envios: list[dict]) -> list[dict]:
     por_remessa: dict[int, list[dict]] = {}
     if remessas:
         cur.execute(
-            """SELECT t.id AS id_remessa, t.status, i.id_produto, p.nome AS produto,
+            """SELECT t.id AS id_remessa, t.status, t.id_unidade_origem, uo.nome AS loja_origem,
+                      i.id_produto, p.nome AS produto,
                       p.um_estoque AS um, i.qtd_enviada AS quantidade, lo.nome AS origem,
                       ud.nome || ' · ' || coalesce(lid.nome, ld.nome, 'local a definir na filial') AS destino,
                       t.observacao
@@ -390,6 +417,7 @@ def itens_das_transferencias(cur, envios: list[dict]) -> list[dict]:
                  LEFT JOIN locais_estoque ld ON ld.id = t.id_local_destino
                  LEFT JOIN locais_estoque lid ON lid.id = i.id_local_destino
                  JOIN unidades ud ON ud.id = t.id_unidade_destino
+                 JOIN unidades uo ON uo.id = t.id_unidade_origem
                 WHERE t.id = ANY(%s) ORDER BY i.id""", (remessas,))
         for r in cur.fetchall():
             por_remessa.setdefault(r["id_remessa"], []).append(r)
@@ -399,8 +427,15 @@ def itens_das_transferencias(cur, envios: list[dict]) -> list[dict]:
         itens = [por_saida[m["saida"]] for m in (ref.get("movimentos") or []) if m["saida"] in por_saida]
         itens += [i for r in sorted(ref.get("remessas") or []) for i in por_remessa.get(r, [])]
         destinos = sorted({i["destino"] for i in itens if i.get("destino")})
+        # 16/12/2026: a remessa que VEM de outra loja diz de onde vem (quem recebe é esta loja).
+        vinda = next((i["loja_origem"] for i in itens
+                      if id_unidade and i.get("id_unidade_origem") not in (None, id_unidade)), None)
+        status = sorted({i["status"] for i in itens if i.get("status")})
         saida.append({
             **e,
+            "fonte": e.get("fonte") or "envio",
+            "vinda_de": vinda,
+            "situacao": status[0] if len(status) == 1 else None,
             "outra_loja": bool(ref.get("remessas")),
             "remessas": sorted(ref.get("remessas") or []),
             "destino": ", ".join(destinos) or None,

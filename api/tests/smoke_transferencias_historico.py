@@ -91,15 +91,15 @@ try:
     print("\n3. o filtro de datas")
     amanha = date.today() + timedelta(days=1)
     st, futuro = chamar("GET", f"/tarefas/transferencias?de={amanha}", token=token)
-    checar("de amanhã em diante: não aparece", st == 200 and all(x["id"] != t.get("id") for x in futuro), (st, futuro[:1]))
+    checar("de amanhã em diante: não aparece", st == 200 and all(x["id"] != t.get("id") or x.get("fonte") != "envio" for x in futuro), (st, futuro[:1]))
     st, hoje = chamar("GET", f"/tarefas/transferencias?de={date.today()}&ate={date.today()}", token=token)
-    checar("de hoje: aparece", st == 200 and any(x["id"] == t.get("id") for x in hoje), st)
+    checar("de hoje: aparece", st == 200 and any(x["id"] == t.get("id") and x.get("fonte") == "envio" for x in hoje), st)
 
     print("\n4. desfeita continua na lista, marcada")
     st, d = chamar("POST", f"/tarefas/{envio.get('id_envio')}/desfazer", {}, token)
     checar("desfez", st == 201, (st, d))
     st, lista = chamar("GET", "/tarefas/transferencias?limite=5", token=token)
-    t2 = next((x for x in lista if x["id"] == t.get("id")), {}) if st == 200 else {}
+    t2 = next((x for x in lista if x["id"] == t.get("id") and x.get("fonte") == "envio"), {}) if st == 200 else {}
     checar("e aparece com a data em que foi desfeita", bool(t2.get("desfeito_em")) and len(t2.get("itens", [])) == 3, t2)
 
     print("\n5. permissão")

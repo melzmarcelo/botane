@@ -28,6 +28,13 @@ export type ItemTransferido = {
 
 export type Transferencia = {
   id: number;
+  /** 16/12/2026: "envio" (feita por esta tela; `id` é o envio) ou "remessa" (pelo Claude, pela Solicitação ou vinda de
+   * outra loja; `id` é o da remessa). */
+  fonte: "envio" | "remessa";
+  /** A remessa que VEM de outra loja: o nome dela (quem recebe é esta loja). */
+  vinda_de: string | null;
+  /** A situação da remessa, quando todas as linhas estão na mesma. */
+  situacao: string | null;
   criado_em: string;
   desfeito_em: string | null;
   resumo: string;
@@ -71,3 +78,6 @@ export const aprenderNaTransferencia = (apelidos: { termo: string; id_produto: n
   api.post<{ aprendidos: number }>("/transferencias/apelidos", apelidos);
 export const unidadeNaTransferencia = (idProduto: number) =>
   api.get<{ id: number; nome: string; um: string }>(`/transferencias/produto/${idProduto}`);
+/** 16/12/2026: cancelar a remessa que não nasceu na tela de Transferências (Claude, Solicitação) — pela rota dela. */
+export const cancelarRemessa = (id: number) =>
+  api.post<{ message: string }>(`/transferencias/${id}/cancelar`, {});
