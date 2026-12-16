@@ -48,6 +48,12 @@ def rodar(cur, cliente, filial: int, id_produto: int, id_unidade: int) -> dict:
     corpo.pop("codigoEAN", None)        # o EAN é do produto real; repetido, o PDV acharia dois itens no leitor
     corpo.update({"codigo": 0, "descricaoCupom": NOME_TESTE, "descricaoDetalhada": NOME_TESTE,
                   "descrTabletQrCodeMesa": NOME_TESTE, "status": False})
+    try:
+        corpo["codigoVenda"] = envio.proximo_codigo_venda(cliente)   # único na conta; sem ele o PDV usa o 0 e recusa
+    except ErroPdv as e:
+        return {"ok": False, "codigo_pdv": None, "produto_base": linha["nome"], "corpo": corpo,
+                "etapas": [{"etapa": "ler o próximo código de venda", "ok": False, "resposta": str(e)}],
+                "message": f"Não deu para ler os códigos de venda do PDV: {e}. Nada foi criado lá."}
     perfil = envio.perfil_da_linha(linha)
     preco = float(linha.get("preco_venda") or 0)
 

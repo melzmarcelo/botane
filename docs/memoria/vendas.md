@@ -1476,3 +1476,8 @@ com `codProdutoTributado`. No PDV, máximo 0 = sem limite (aqui vira o número d
   504, em 0 s). Sem log (recusa é tratada), sem auditoria (gravava só no fim) e NADA criado (espelho seguiu com 729
   produtos). 1.3.147: recusa em qualquer etapa volta como RESULTADO (etapa, frase do PDV, corpo mandado, código se
   já criou) e vai para a auditoria com o erro; e 502 sai como 424 no sistema todo (`main._http_erro`).
+  ⚠️ **2ª rodada (16/12, 1.3.147): "O código de venda já está sendo utilizado no produto TESTE"** — o `codigoVenda`
+  (o que se digita no caixa) é ÚNICO e sequencial na conta (0 a 728 em 729, inativos inclusive) e o corpo não o
+  mandava: o PDV assume 0, que é do item TESTE antigo. Valeria para TODO produto criado pelo envio. 1.3.148:
+  `envio.proximo_codigo_venda(cliente)` lê o maior do PDV na hora e guarda no cliente durante o lote; o CRIAR
+  (e o teste) leva `codigoVenda`. Nada criado nas duas rodadas.

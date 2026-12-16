@@ -191,6 +191,21 @@ try:
             envio.linha_do_produto = orig
             preparo.impedimento_para_criar = orig_imp
             conn.rollback()
+
+    print("7. código de venda (único na conta; sem ele o PDV usa o 0 e recusa)")
+
+    class Cardapio(Falso):
+        def get(self, caminho, *a, **k):
+            self.lidas = getattr(self, "lidas", 0) + (caminho == "/produtos/get")
+            return [{"codigoVenda": 0}, {"codigoVenda": 5}, {"codigoVenda": None}] if caminho == "/produtos/get" else []
+    c = Cardapio([])
+    checar("próximo = maior + 1, e o seguinte no mesmo lote sem reler",
+           envio.proximo_codigo_venda(c) == 6 and envio.proximo_codigo_venda(c) == 7 and c.lidas == 1)
+    c2 = Cardapio([])
+    envio.enviar_um(c2, {"tipo": envio.PRODUTO, "acao": envio.CRIAR, "corpo": {"codigo": 0, "descricaoCupom": "X"}})
+    envio.enviar_um(c2, {"tipo": envio.PRODUTO, "acao": envio.ATUALIZAR, "corpo": {"codigo": 9, "descricaoCupom": "X"}})
+    checar("CRIAR leva o código de venda; ATUALIZAR não mexe",
+           c2.chamadas[0][2].get("codigoVenda") == 6 and "codigoVenda" not in c2.chamadas[1][2], c2.chamadas)
 finally:
     app.dependency_overrides.clear()
 

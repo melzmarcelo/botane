@@ -952,6 +952,22 @@ def conferir_a_conta(cliente: ClientePdv, cnpj_da_casa: str | None) -> None:
         )
 
 
+def proximo_codigo_venda(cliente: ClientePdv) -> int:
+    """O próximo `codigoVenda` livre na conta — o código que se digita no caixa (16/12/2026).
+
+    🔑 Medido na conta real: é ÚNICO e sequencial (0 a 728 em 729 produtos, nenhum repetido, inativos inclusive).
+    Sem ele o PDV assume 0 e recusa: "O código de venda já está sendo utilizado no produto TESTE" — foi o que
+    derrubou a 1ª gravação real (passo 5). Lido do PDV NA HORA (o espelho pode estar velho) e guardado no cliente
+    durante o lote: cada CRIAR seguinte pega o número de depois, sem reler o cardápio inteiro por item.
+    """
+    prox = getattr(cliente, "_proximo_codigo_venda", None)
+    if prox is None:
+        produtos = cliente.get("/produtos/get") or []
+        prox = max((int(p.get("codigoVenda") or 0) for p in produtos if isinstance(p, dict)), default=-1) + 1
+    setattr(cliente, "_proximo_codigo_venda", prox + 1)
+    return prox
+
+
 def enviar_um(cliente: ClientePdv, item: dict, filial: int | None = None) -> dict:
     """Manda UM registro. Devolve o que voltou; levanta `ErroPdv` no que falhar.
 
@@ -991,7 +1007,10 @@ def enviar_um(cliente: ClientePdv, item: dict, filial: int | None = None) -> dic
     caminho = rotas["criar" if acao == CRIAR else
                     ("desativar" if acao == DESATIVAR else "atualizar")]
     metodo = "POST" if acao == CRIAR else "PUT"
-    resposta = cliente.enviar(metodo, caminho, item["corpo"])
+    corpo = item["corpo"]
+    if item["tipo"] == PRODUTO and acao == CRIAR and not corpo.get("codigoVenda"):
+        corpo = {**corpo, "codigoVenda": proximo_codigo_venda(cliente)}   # sem ele o PDV recusa (usa o 0)
+    resposta = cliente.enviar(metodo, caminho, corpo)
 
     if (item["tipo"] == PRODUTO and acao != DESATIVAR
             and item.get("preco") is not None and filial):
