@@ -1927,3 +1927,10 @@ Horário e o salão só aparecia quando havia escolha. Agora o detalhe (`agenda/
 `lib/reservas.ts`.
 - 1.3.156 (16/12, pedido do dono): na LISTA do dia, clicar na linha (ou no nome) abre o mesmo detalhe da Linha do
   tempo; clique nos botões de ação da linha não abre (`closest("button, a, input, select")`).
+
+## Data de nascimento: o app completa, não troca (16/12/2026, 1.3.160, sem migração)
+
+🔑 Varredura: como o telefone sozinho abre "Meus dados" (decisão de 24/09), quem soubesse o telefone de alguém
+podia TROCAR a data de nascimento dele — e com a fidelidade de aniversário, ganhar o prêmio fora do dia.
+`ajustar_pelo_site` agora só grava a data que falta; trocar a que já existe é 409 "fale com a casa". No app o campo
+fica desabilitado com a dica nova (pt/en/de). Corrigir continua livre no sistema, pela casa.

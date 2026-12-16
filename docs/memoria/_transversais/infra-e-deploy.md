@@ -288,3 +288,6 @@ fica no texto que veio pronto do servidor, sem aviso nenhum.
   responde em português).
 - `arquivos.redimensionada`: imagem que o Pillow não abre (produto 2665, 4× em 04/12) devolve `None` e a rota
   entrega o arquivo como foi gravado.
+- (1.3.160) **Laço do WhatsApp com um `try` por serviço** (`whatsapp._passo`): eram oito num bloco só, e o
+  primeiro que estourasse pulava e-mails, assistente e bom dia naquele ciclo. ⚠️ O painel de pedidos NÃO pausa com
+  a aba escondida, de propósito: ele toca o som do pedido novo/chamado, e quem deixa a aba atrás conta com isso.

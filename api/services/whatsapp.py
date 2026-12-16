@@ -809,28 +809,39 @@ async def laco(parar: asyncio.Event) -> None:
             return
         except asyncio.TimeoutError:
             pass
+        # 🔑 (16/12/2026, varredura) **Cada serviço no seu `try`.** Eram oito num bloco só: o primeiro que
+        # estourasse pulava todos os de depois naquele ciclo — e, se estourasse sempre, e-mails, assistente e bom
+        # dia parariam calados, com o erro registrado em nome do WhatsApp.
+        agora = datetime.now()
+        # ⚠️ Aqui o relógio do contêiner serve: é um INTERVALO (passaram dez
+        # minutos?), não uma hora do dia — o fuso some na subtração.
+        if not _ultima_varredura or agora - _ultima_varredura > timedelta(minutes=10):
+            _ultima_varredura = agora
+            await _passo(_varrer_com_cursor)
+            await _passo(_limpar_assistente)
+        await _passo(processar_fila)
+        # 201: os e-mails das notificações da loja (o SMTP fora de transação).
+        from services import notificacoes_loja
+        await _passo(notificacoes_loja.processar_emails)
+        # 151: de reserva — a resposta do assistente costuma sair logo após o webhook.
+        from services import assistente, assistente_acoes, assistente_conversa
+        await _passo(assistente_acoes.processar_confirmadas)
+        # 155: o bom dia — não faz nada fora da janela do horário configurado.
+        from services import assistente_bomdia
+        await _passo(assistente_bomdia.varrer)
+        await _passo(assistente_conversa.processar_pendentes)
+        await _passo(assistente.processar_fila)
+
+
+async def _passo(funcao) -> None:
+    """Um serviço do laço: o erro dele fica registrado e os outros seguem."""
+    try:
+        await asyncio.to_thread(funcao)
+    except Exception as e:  # noqa: BLE001
         try:
-            # ⚠️ Aqui o relógio do contêiner serve: é um INTERVALO (passaram dez
-            # minutos?), não uma hora do dia — o fuso some na subtração.
-            agora = datetime.now()
-            if not _ultima_varredura or agora - _ultima_varredura > timedelta(minutes=10):
-                _ultima_varredura = agora
-                await asyncio.to_thread(_varrer_com_cursor)
-                await asyncio.to_thread(_limpar_assistente)
-            await asyncio.to_thread(processar_fila)
-            # 201: os e-mails das notificações da loja (o SMTP fora de transação).
-            from services import notificacoes_loja
-            await asyncio.to_thread(notificacoes_loja.processar_emails)
-            # 151: de reserva — a resposta do assistente costuma sair logo após o webhook.
-            from services import assistente, assistente_acoes, assistente_conversa
-            await asyncio.to_thread(assistente_acoes.processar_confirmadas)
-            # 155: o bom dia — não faz nada fora da janela do horário configurado.
-            from services import assistente_bomdia
-            await asyncio.to_thread(assistente_bomdia.varrer)
-            await asyncio.to_thread(assistente_conversa.processar_pendentes)
-            await asyncio.to_thread(assistente.processar_fila)
-        except Exception as e:  # noqa: BLE001
             await asyncio.to_thread(erros.registrar, "whatsapp", e)
+        except Exception:  # noqa: BLE001 — registrar não pode derrubar o laço
+            pass
 
 
 def _limpar_assistente() -> None:

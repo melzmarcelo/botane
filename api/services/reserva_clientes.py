@@ -518,6 +518,12 @@ def ajustar_pelo_site(cur, id_unidade: int, cliente: dict, nome: str | None, nas
         mudou.append("nome")
     if nascimento is not None:
         nascimento = _nascimento_valido(nascimento)
+        # 🔑 (16/12/2026, varredura) Data já gravada NÃO se troca pelo site: basta o telefone para chegar aqui
+        # (decisão de 24/09), e trocar a data de outra pessoa daria a ela — ou a quem tem o telefone — o prêmio de
+        # aniversário fora do dia. Completar a que falta continua livre; corrigir é com a casa, no sistema.
+        if atual["nascimento"] and nascimento != atual["nascimento"]:
+            raise HTTPException(status_code=409, detail=(
+                "A data de nascimento já está no cadastro. Para corrigir, fale com a casa."))
         if nascimento != atual["nascimento"]:
             cur.execute("UPDATE reserva_clientes SET nascimento = %s, atualizado_em = now() WHERE id = %s",
                         (nascimento, cliente["id"]))

@@ -2100,8 +2100,8 @@ const TRADUCOES = {
      "Ihr Name ist bereits vollständig. Zum Korrigieren den ganzen Namen eingeben, beginnend mit {nome}."],
   "Complete com o sobrenome, começando por {nome}.": ["Add your surname, starting with {nome}.",
                                                       "Ergänzen Sie den Nachnamen, beginnend mit {nome}."],
-  "Já informada. Se estiver errada, escolha a data certa.": ["Already on file. If it is wrong, pick the right date.",
-                                                             "Bereits angegeben. Falls falsch, wählen Sie das richtige Datum."],
+  "Já informada. Para corrigir, fale com a casa.": ["Already on file. To correct it, talk to us.",
+    "Bereits hinterlegt. Für eine Korrektur wenden Sie sich an uns."],
   "Para a casa lembrar do seu aniversário.": ["So we can remember your birthday.", "Damit wir an Ihren Geburtstag denken."],
   "Os endereços guardados aparecem na hora de pedir com entrega.": ["Saved addresses show up when you order for delivery.",
                                                                     "Gespeicherte Adressen erscheinen bei Bestellungen mit Lieferung."],
@@ -5004,8 +5004,11 @@ function desenharPerfil(preencher = false) {
   const data = $("#perfil-nascimento");
   data.max = new Date().toISOString().slice(0, 10);
   if (preencher) data.value = "";
+  // 🔑 (16/12/2026, varredura) Data já gravada não se troca pelo app: o telefone sozinho chega aqui, e trocar a data
+  // de outra pessoa daria o prêmio de aniversário a quem não faz. Corrigir é com a casa.
+  data.disabled = !!p.tem_nascimento;
   $("#dica-perfil-nascimento").textContent = p.tem_nascimento
-    ? t("Já informada. Se estiver errada, escolha a data certa.")
+    ? t("Já informada. Para corrigir, fale com a casa.")
     : t("Para a casa lembrar do seu aniversário.");
   const lista = p.enderecos || [];
   $("#perfil-lista-enderecos").innerHTML = lista.length ? lista.map((e) => `<div class="endereco-guardado">
