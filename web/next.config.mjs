@@ -20,13 +20,16 @@ const nextConfig = {
         // nenhuma. O que ela fecha aqui é moldura, `<base>`, plugin e destino de formulário.
         // ⚠️ Geolocalização só do próprio site: a configuração da fidelidade marca o ponto
         // da loja pelo GPS do aparelho.
+        // 🔴 Microfone só do próprio site (1.4.06, 16/12/2026): estava `microphone=()`, que PROÍBE o microfone em
+        // qualquer aparelho — o navegador recusava sem nem perguntar, e o "Falar a lista" (components/ditado.tsx:
+        // ordem de compra, pedidos, produtos) nunca funcionou no ar. `(self)` = o sistema pode pedir; terceiros não.
         source: "/:caminho*",
         headers: [
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(self), microphone=(), payment=(), geolocation=(self)" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), payment=(), geolocation=(self)" },
           {
             key: "Content-Security-Policy",
             value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'",
