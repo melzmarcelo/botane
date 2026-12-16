@@ -57,7 +57,8 @@ def salvar(id_unidade: int, body: ConfigWhatsapp, ctx: Contexto = Depends(_ADMIN
                          "token_trocado": bool((n.token or "").strip()),
                          "segredo_trocado": bool((n.app_secret or "").strip())}
                         for n in body.numeros],
-                    "avisos": {a.evento: a.ativo for a in body.avisos}},
+                    "avisos": {a.evento: a.ativo for a in body.avisos},
+                    **({"avisos_de": body.avisos_de} if "avisos_de" in body.model_fields_set else {})},
             id_unidade=id_unidade)
         return servico.configuracao(cur, id_unidade, API_URL_PUBLICA) | {
             "message": "WhatsApp da loja gravado."}

@@ -237,6 +237,13 @@ def _avisos(cur, id_unidade: int) -> dict[str, dict]:
     return saida
 
 
+def avisos_de(cur, id_unidade: int) -> int | None:
+    """230: a loja de cujos números esta manda os avisos (nulo = só os próprios)."""
+    cur.execute("SELECT whatsapp_avisos_de FROM unidades WHERE id = %s", (id_unidade,))
+    linha = cur.fetchone()
+    return linha["whatsapp_avisos_de"] if linha else None
+
+
 def _por_onde(cur, id_unidade: int, evento: str, id_whatsapp: int | None = None) -> dict | None:
     """O número conectado por onde a mensagem sai.
 
@@ -250,6 +257,16 @@ def _por_onde(cur, id_unidade: int, evento: str, id_whatsapp: int | None = None)
     if evento in EVENTOS:
         candidatos.append(_avisos(cur, id_unidade)[evento]["id_whatsapp"])
     candidatos.append(next((c["id"] for c in conexoes.values() if c["principal"]), None))
+    # 🔑 230: nenhum número próprio conectado → os da loja de quem ela empresta, na ordem DAQUELA loja para o mesmo
+    # aviso (o número que a Matriz escolheu para a reserva, depois o principal dela). Uma volta só, sem corrente.
+    de = avisos_de(cur, id_unidade)
+    if de:
+        outros = {c["id"]: c for c in _conexoes(cur, de)}
+        if evento in EVENTOS:
+            candidatos.append(_avisos(cur, de)[evento]["id_whatsapp"])
+        candidatos.append(next((c["id"] for c in outros.values() if c["principal"]), None))
+        candidatos += list(outros)
+        conexoes = {**outros, **conexoes}
     for i in candidatos:
         c = conexoes.get(i)
         if c and c["conectado"]:
@@ -284,7 +301,21 @@ def configuracao(cur, id_unidade: int, url_publica: str) -> dict:
             "ultimo_status": c["ultimo_status"], "ultima_mensagem": c["ultima_mensagem"],
         } for c in conexoes],
         "avisos": [{**EVENTOS[ev], **avisos[ev]} for ev in EVENTOS],
+        # 230: por quais números da outra loja os avisos saem quando esta não tem número conectado.
+        "avisos_de": avisos_de(cur, id_unidade),
+        "lojas_com_numero": _lojas_com_numero(cur, id_unidade),
     }
+
+
+def _lojas_com_numero(cur, id_unidade: int) -> list[dict]:
+    """As outras lojas com número conectado e que não emprestam de ninguém (sem corrente)."""
+    cur.execute("""SELECT u.id, u.nome,
+                          string_agg(coalesce(nullif(w.rotulo, ''), w.numero), ', ' ORDER BY w.principal DESC, w.ordem)
+                              AS numeros
+                     FROM unidades u JOIN unidade_whatsapps w ON w.id_unidade = u.id AND w.conectado
+                    WHERE u.id <> %s AND u.ativo AND u.whatsapp_avisos_de IS NULL
+                    GROUP BY u.id, u.nome ORDER BY u.id""", (id_unidade,))
+    return [dict(r) for r in cur.fetchall()]
 
 
 def salvar(cur, id_unidade: int, body) -> None:
@@ -293,6 +324,20 @@ def salvar(cur, id_unidade: int, body) -> None:
     ⚠️ Token/segredo em branco = mantém o que já está. `body.numeros` ausente = não mexe neles.
     """
     from services import whatsapps_da_loja
+
+    if "avisos_de" in body.model_fields_set:
+        de = body.avisos_de
+        cur.execute("SELECT 1 FROM unidades WHERE whatsapp_avisos_de = %s LIMIT 1", (id_unidade,))
+        if de is not None and cur.fetchone():
+            raise HTTPException(status_code=422, detail=(
+                "Outra loja já usa os números desta: esta não pode usar os de uma terceira."))
+        if de is not None:
+            if de == id_unidade:
+                raise HTTPException(status_code=422, detail="A loja não empresta os números de si mesma.")
+            if de not in {x["id"] for x in _lojas_com_numero(cur, id_unidade)}:
+                raise HTTPException(status_code=422, detail=(
+                    "Essa loja não tem número conectado (ou já usa os de outra): os avisos não teriam por onde sair."))
+        cur.execute("UPDATE unidades SET whatsapp_avisos_de = %s WHERE id = %s", (de, id_unidade))
 
     chaves: dict[str, int] = {}
     if body.numeros is not None:
@@ -576,8 +621,9 @@ def varrer(cur) -> int:
     cur.execute(
         """SELECT a.id_unidade, a.evento, a.antecedencia, a.hora_envio FROM whatsapp_avisos a
             WHERE a.ativo AND a.evento IN ('PREMIO_VENCENDO', 'ANIVERSARIO')
-              AND EXISTS (SELECT 1 FROM unidade_whatsapps w
-                           WHERE w.id_unidade = a.id_unidade AND w.conectado)""")
+              AND EXISTS (SELECT 1 FROM unidade_whatsapps w JOIN unidades u ON u.id = a.id_unidade
+                           WHERE w.conectado
+                             AND w.id_unidade IN (a.id_unidade, u.whatsapp_avisos_de))""")   # 230
     for a in [dict(x) for x in cur.fetchall()]:
         # 🔑 187 (05/12/2026, pedido do dono): o aviso de data só sai A PARTIR da hora configurada (padrão 09:00).
         # Antes saía na primeira varredura depois da meia-noite — o parabéns chegava de madrugada. A chave por dia

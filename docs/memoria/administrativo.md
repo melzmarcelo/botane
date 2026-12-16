@@ -1358,3 +1358,20 @@ claude já pode analisar diretamente de la"*. Administração ▸ **Melhorias** 
   de aprovado). Destinatários: os da loja de onde se abriu; se lá o aviso não está marcado/sem ninguém, os da MATRIZ
   (`melhorias._avisar`) — configurar na matriz basta para receber de todas.
 
+## Avisos pelos números de outra loja (migração 230, 1.3.149, 16/12/2026)
+
+🔑 Pedido do dono: "na filial, cadastra o número de avisos com a mesma configuração da matriz". **Não dá para repetir
+o número**: `phone_number_id` é único entre lojas (o webhook acha a loja por ele) e o token não volta da tela (nem
+Claude o digita). Então a loja APONTA para outra: `unidades.whatsapp_avisos_de` (CHECK ≠ id).
+- `whatsapp._por_onde`: os candidatos próprios primeiro (pedido explícito → número do aviso → principal); nenhum
+  conectado → os da loja emprestadora, na ordem DELA para o mesmo aviso (número do aviso → principal → os outros).
+  A mensagem continua da loja que avisa (`id_unidade`), com o `id_whatsapp` do número emprestado — o envio usa a
+  conexão do NÚMERO (`_conexao`), então sai com o token da Matriz sem copiar nada.
+- Avisos (ligado, modelo, hora, antecedência) são da loja que avisa. A varredura de data (prêmio vencendo,
+  aniversário) aceita número conectado na própria OU na emprestadora.
+- Sem corrente: quem empresta não pode emprestar de outra, e só aparecem lojas ATIVAS, com número conectado, que não
+  emprestam (`_lojas_com_numero`). `avisos_de` ausente no PUT = não mexe.
+- ⚠️ A resposta do cliente chega na loja DONA do número (Recebidos da Matriz), e o "este número só envia avisos"
+  indica o principal da Matriz.
+- Tela: cartão "Avisos pelos números de outra loja" (`notificacoes/partes/avisos-de.tsx`), entre números e avisos.
+- Cobertura: `smoke_whatsapp_emprestado.py` (15, transação desfeita, sem API).

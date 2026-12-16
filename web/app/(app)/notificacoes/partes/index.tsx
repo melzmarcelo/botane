@@ -12,6 +12,7 @@ import {
 } from "@/lib/whatsapp";
 
 import AvisosDoWhatsapp from "./avisos";
+import AvisosDeOutraLoja from "./avisos-de";
 import NumerosDoWhatsapp from "./numeros";
 
 /**
@@ -39,6 +40,7 @@ function paraForm(d: WhatsappDaLoja): GravarWhatsapp {
       antecedencia: a.antecedencia, whatsapp: a.id_whatsapp ? String(a.id_whatsapp) : null,
       hora_envio: a.hora_envio,
     })),
+    avisos_de: d.avisos_de,
   };
 }
 
@@ -79,6 +81,7 @@ export default function WhatsappDaLojaAba({
         numeros: form.numeros.filter((n) => n.numero.trim() || n.phone_number_id.trim()),
         // Aviso apontando para um número removido volta ao principal.
         avisos: form.avisos.map((a) => ({ ...a, whatsapp: a.whatsapp && chaves.has(a.whatsapp) ? a.whatsapp : null })),
+        avisos_de: form.avisos_de,
       });
       montar(r);
       aviso.sucesso(r.message);
@@ -96,6 +99,8 @@ export default function WhatsappDaLojaAba({
     <div className="flex flex-col gap-6">
       <NumerosDoWhatsapp lista={form.numeros} gravados={dados.numeros} webhookUrl={dados.webhook_url}
                          podeEditar={podeEditar} aoTrocar={(numeros) => setForm({ ...form, numeros })} />
+      <AvisosDeOutraLoja dados={dados} valor={form.avisos_de} podeEditar={podeEditar}
+                         aoMudar={(avisos_de) => setForm({ ...form, avisos_de })} />
       <AvisosDoWhatsapp
         dados={dados}
         form={form}

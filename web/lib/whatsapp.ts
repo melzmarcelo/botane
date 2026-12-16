@@ -48,6 +48,10 @@ export type WhatsappDaLoja = {
   webhook_url: string;
   numeros: NumeroDoWhatsapp[];
   avisos: (AvisoWhatsapp & { id_whatsapp: number | null })[];
+  /** 230: a loja de cujos números saem os avisos quando esta não tem número conectado. */
+  avisos_de: number | null;
+  /** As outras lojas ativas com número conectado (e que não usam os de outra). */
+  lojas_com_numero: { id: number; nome: string; numeros: string }[];
 };
 
 /** O número como a tela o edita. `chave`: o id, ou "novo-N" antes de gravar (é por ela que
@@ -81,6 +85,8 @@ export type GravarWhatsapp = {
     whatsapp: string | null;
     hora_envio: string | null;
   }[];
+  /** 230: nulo = só os números da própria loja. */
+  avisos_de: number | null;
 };
 
 export type MensagemWhatsapp = {

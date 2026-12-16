@@ -49,6 +49,8 @@ class ConfigWhatsapp(BaseModel):
     """
     numeros: list[NumeroWhatsapp] | None = None
     avisos: list[AvisoWhatsapp] = []
+    # 230: a loja de cujos números saem os avisos quando esta não tem número conectado. Ausente = não mexe.
+    avisos_de: int | None = None
 
 
 class TesteWhatsapp(BaseModel):
