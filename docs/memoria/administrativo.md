@@ -1388,3 +1388,8 @@ Claude o digita). Então a loja APONTA para outra: `unidades.whatsapp_avisos_de`
 tela, mensagens da API, rótulo do aviso (assunto do e-mail) e ferramentas do conector dizem "tarefa". O seletor Tela
 usa `telasDisponiveis` (a regra do menu). ⚠️ O texto do modelo do WhatsApp `botane_loja_melhoria_nova` (e o corpo do
 e-mail, que usa o mesmo texto) continua "Novo pedido de melhoria" — está na Meta; trocar exige submeter de novo.
+- 🔑 16/12/2026 (1.3.154): modelo NOVO `botane_loja_tarefa_nova` submetido à Meta com OK do dono (Utilidade, pt_BR,
+  "Nova tarefa de melhoria nº {{1}} ({{2}}) aberta na loja {{3}} por {{4}}: {{5}}. Veja e responda em Administração,
+  Melhorias, no sistema."), em análise. O antigo `botane_loja_melhoria_nova` estava em análise e a Meta o
+  reclassificou como Marketing — não se edita modelo em análise, por isso um nome novo. O código já usa o novo (o
+  e-mail passa a dizer "tarefa" na hora); telefone neste aviso só depois de aprovado.

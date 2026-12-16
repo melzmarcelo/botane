@@ -160,8 +160,10 @@ MODELOS: dict[str, dict] = {
                       "texto": "O pedido nº {{1}} da loja {{2}} está pronto: cliente {{3}}, {{4}}. Confira no painel "
                                "de pedidos do sistema."},
     # 🔑 223: ⚠️ precisa ser submetido e aprovado na Meta (Utilidade) antes de marcar com telefone; por e-mail funciona já.
-    "melhoria_nova": {"modelo": "botane_loja_melhoria_nova", "variaveis": ["numero", "tipo", "loja", "quem", "titulo"],
-                      "texto": "Novo pedido de melhoria nº {{1}} ({{2}}) aberto na loja {{3}} por {{4}}: {{5}}. Veja e "
+    # 16/12/2026 (melhoria #4): "tarefa", não "pedido" — modelo NOVO submetido à Meta (Utilidade, em análise); o
+    # antigo `botane_loja_melhoria_nova` foi reclassificado como Marketing pela Meta e fica sem uso.
+    "melhoria_nova": {"modelo": "botane_loja_tarefa_nova", "variaveis": ["numero", "tipo", "loja", "quem", "titulo"],
+                      "texto": "Nova tarefa de melhoria nº {{1}} ({{2}}) aberta na loja {{3}} por {{4}}: {{5}}. Veja e "
                                "responda em Administração, Melhorias, no sistema."},
     "pedidos.os_atrasada": {"modelo": "botane_loja_os_atrasada",
                             "texto": _ALERTA + "ordem(ns) de serviço com entrega até amanhã ainda não começaram. "
