@@ -2640,7 +2640,7 @@ FERRAMENTAS: list[Ferramenta] = [
         "juntar_remessas", "Juntar várias remessas numa só",
         "A loja que MANDA (`id_loja`) junta remessas ainda não recebidas — da mesma loja para a mesma loja, todas "
         "programadas ou todas em trânsito — na de número MAIS BAIXO. Os itens passam para ela (o mesmo produto do "
-        "mesmo local soma); as outras ficam canceladas com a anotação \"juntada na nº X\"; as solicitações vão "
+        "mesmo local soma); as outras somem do cadastro (a que fica anota quais juntou); as solicitações vão "
         "junto. Não mexe no estoque. Avise a pessoa que quem recebe passa a procurar o número que ficou (reimprimir "
         "a folha) e confirme antes.",
         "/transferencias/juntar",

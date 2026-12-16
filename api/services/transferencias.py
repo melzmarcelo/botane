@@ -462,10 +462,11 @@ def juntar(cur, *, ids: list[int], id_usuario: int) -> dict:
 
     🔑 Só entre remessas da MESMA loja para a MESMA loja e na MESMA situação (todas programadas ou todas em trânsito):
     misturar faria uma programada virar enviada, ou uma em trânsito deixar de poder ser recebida, sem ninguém pedir.
-    🔑 Os itens MUDAM de remessa (o mesmo produto do mesmo local soma); as outras ficam CANCELADAS, com a anotação
-    "juntada na nº X" — o histórico fica, e nada conta duas vezes.
+    🔑 Os itens MUDAM de remessa (o mesmo produto do mesmo local soma) e as outras SOMEM do cadastro (1.4.04, pedido do
+    dono: "podem sumir, mantendo somente a que sobrou"). Pode apagar porque remessa não recebida não lançou nada no
+    razão; o rastro fica na anotação "Juntou as remessas …" da que ficou e na auditoria.
     🔑 Os vínculos vão junto: os pedidos da solicitação (por item e a antiga), e o envio da tela de tarefas, que passa
-    a apontar para a remessa que ficou — senão o "Cancelar" dele tentaria cancelar uma remessa já cancelada.
+    a apontar para a remessa que ficou — senão o "Cancelar" dele apontaria para uma remessa que não existe mais.
     ⚠️ O local de entrada que vinha no CABEÇALHO da remessa absorvida desce para os itens dela (a que fica tem o seu).
     """
     ids = sorted({int(i) for i in ids})
@@ -497,11 +498,6 @@ def juntar(cur, *, ids: list[int], id_usuario: int) -> dict:
                              observacao=i["observacao"])
             movidos += 1
         cur.execute("DELETE FROM transferencia_itens WHERE id_transferencia = %s", (r["id"],))
-        nota = f"Juntada na remessa nº {alvo['id']}."
-        cur.execute(
-            """UPDATE transferencias SET status = 'CANCELADA', cancelada_em = now(), id_usuario_cancelamento = %s,
-                      observacao = CASE WHEN coalesce(observacao, '') = '' THEN %s ELSE observacao || ' — ' || %s END
-                WHERE id = %s""", (id_usuario, nota, nota, r["id"]))
         cur.execute("UPDATE solicitacao_itens SET id_transferencia = %s WHERE id_transferencia = %s",
                     (alvo["id"], r["id"]))
         cur.execute("UPDATE transferencia_solicitacoes SET id_transferencia = %s WHERE id_transferencia = %s",
@@ -514,19 +510,22 @@ def juntar(cur, *, ids: list[int], id_usuario: int) -> dict:
                           FROM jsonb_array_elements_text(e.referencias -> 'remessas') x))
                 WHERE e.referencias -> 'remessas' @> jsonb_build_array(%s)""",
             (r["id"], alvo["id"], r["id"]))
+        # Os vínculos já passaram para a que fica: agora a absorvida pode sumir.
+        cur.execute("DELETE FROM transferencias WHERE id = %s", (r["id"],))
     juntadas = [r["id"] for r in outras]
     texto = f"Juntou as remessas {', '.join(map(str, juntadas))}."
     cur.execute(
         """UPDATE transferencias
               SET observacao = CASE WHEN coalesce(observacao, '') = '' THEN %s ELSE observacao || ' — ' || %s END,
-                  data_envio = coalesce(data_envio, (SELECT min(t.data_envio) FROM transferencias t WHERE t.id = ANY(%s)))
-            WHERE id = %s""", (texto, texto, juntadas, alvo["id"]))
+                  data_envio = coalesce(data_envio, %s)
+            WHERE id = %s""", (texto, texto, min((r["data_envio"] for r in outras if r.get("data_envio")), default=None),
+                               alvo["id"]))
     cur.execute("SELECT count(*) AS n FROM transferencia_itens WHERE id_transferencia = %s", (alvo["id"],))
     n = cur.fetchone()["n"]
     return {"id": alvo["id"], "juntadas": juntadas, "itens": n, "status": alvo["status"],
             "id_unidade_origem": alvo["id_unidade_origem"],
             "message": (f"Remessas {', '.join(map(str, juntadas))} juntadas na nº {alvo['id']} "
-                        f"({n} {'item' if n == 1 else 'itens'}). As outras ficaram canceladas, com a anotação.")}
+                        f"({n} {'item' if n == 1 else 'itens'}). As outras saíram do cadastro.")}
 
 
 def consulta_da_lista(*, id_unidade: int, status: str | None = None) -> tuple[str, tuple]:

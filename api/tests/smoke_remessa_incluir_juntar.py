@@ -119,9 +119,9 @@ with get_conn() as conn:
         checar("…p1 somou de novo (5+1)", any(i["id_produto"] == p1 and i["id_local_origem"] == o1 and i["q"] == 6
                                              for i in li), str(li))
         checar("…p3 veio com 7", any(i["id_produto"] == p3 and i["q"] == 7 for i in li), str(li))
-        checar("…as outras ficaram canceladas e vazias",
-               all(status(cur, x)["status"] == "CANCELADA" and not itens(cur, x) for x in (b, c)))
-        checar("…com a anotação", f"nº {a}" in (status(cur, b)["observacao"] or ""), str(status(cur, b)))
+        cur.execute("SELECT count(*) AS n FROM transferencias WHERE id = ANY(%s)", ([b, c],))
+        checar("…as outras sumiram do cadastro", cur.fetchone()["n"] == 0)
+        checar("…sem item órfão", not itens(cur, b) and not itens(cur, c))
         checar("…a que ficou anota as juntadas", str(b) in (status(cur, a)["observacao"] or ""))
         cur.execute("SELECT id_transferencia FROM solicitacao_itens WHERE id = %s", (id_solic,))
         checar("…a solicitação passou para a que ficou", cur.fetchone()["id_transferencia"] == a)
@@ -139,8 +139,12 @@ with get_conn() as conn:
         y = nova(p2, 1, id_unidade_destino=filial, programada=True)
         e = recusa(transferencias.juntar, cur=cur, ids=[a, y], id_usuario=eu)
         checar("juntar programada com em trânsito é recusado", e is not None and e.status_code == 400)
-        e = recusa(transferencias.juntar, cur=cur, ids=[a, b], id_usuario=eu)
+        z = nova(p2, 1, id_unidade_destino=filial)
+        transferencias.cancelar(cur, id_transferencia=z, id_usuario=eu)
+        e = recusa(transferencias.juntar, cur=cur, ids=[a, z], id_usuario=eu)
         checar("juntar com cancelada é recusado (409)", e is not None and e.status_code == 409)
+        e = recusa(transferencias.juntar, cur=cur, ids=[a, b], id_usuario=eu)
+        checar("juntar com uma que já foi juntada (sumiu) é recusado (404)", e is not None and e.status_code == 404)
 
         # O envio da tela continua cancelável e cancela a remessa que ficou.
         class Ctx:

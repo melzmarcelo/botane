@@ -139,8 +139,8 @@ export default function ListaRemessas({ minhaLoja }: { minhaLoja: number }) {
                      aoConfirmar={() => void juntar()} aoCancelar={() => setConfirmarJuntar(false)}>
           <p>
             Os itens das remessas {escolhidas.filter((r) => r.id !== alvo).map((r) => `nº ${r.id}`).join(", ")} passam
-            para a nº {alvo}; o mesmo produto saindo do mesmo local soma. As outras ficam canceladas, com a anotação
-            &quot;juntada na nº {alvo}&quot;. Nada é lançado no estoque.
+            para a nº {alvo}; o mesmo produto saindo do mesmo local soma. As outras somem da lista de transferências (a
+            nº {alvo} anota quais juntou). Nada é lançado no estoque.
           </p>
           {escolhidas.some((r) => r.status === "EM_TRANSITO") && (
             <p className="mt-2">

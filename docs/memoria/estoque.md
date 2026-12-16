@@ -1198,4 +1198,8 @@ Pedido do dono: "incluir itens em remessa que não foi recebida" e "unificar rem
 - `tarefas._remessas_por_cancelar`: o cancelar/desfazer do envio pula remessa já cancelada (dois envios podem apontar
   para a mesma depois de juntar).
 - Conector: `incluir_na_remessa` e `juntar_remessas`.
+- **1.4.04 (16/12, pedido do dono): as absorvidas SOMEM** — `juntar` apaga a linha de `transferencias` depois de
+  levar os vínculos (antes ficava CANCELADA com "Juntada na remessa nº X"). Pode porque remessa não recebida não lança
+  no razão; o rastro é o "Juntou as remessas …" da que ficou + auditoria "juntar". Migração **231** apagou as antigas
+  (no ar 160–163, juntadas na 159), só as vazias, canceladas e sem movimento. Juntar com nº que sumiu = 404.
 - Suíte: `api/tests/smoke_remessa_incluir_juntar.py` (transação desfeita, 22 checagens).
