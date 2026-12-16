@@ -291,3 +291,9 @@ fica no texto que veio pronto do servidor, sem aviso nenhum.
 - (1.3.160) **Laço do WhatsApp com um `try` por serviço** (`whatsapp._passo`): eram oito num bloco só, e o
   primeiro que estourasse pulava e-mails, assistente e bom dia naquele ciclo. ⚠️ O painel de pedidos NÃO pausa com
   a aba escondida, de propósito: ele toca o som do pedido novo/chamado, e quem deixa a aba atrás conta com isso.
+
+## Versão 1.4.00 (16/12/2026, pedido do dono)
+
+🔑 "agora vamos atualizar a versão para 1.4.00": a série 1.3 terminou na 1.3.160. A partir daqui a numeração segue
+1.4.01, 1.4.02… (duas casas, como o dono escreveu). Nada no sistema compara versões como número — `VERSAO` em
+`api/main.py` é só texto, mostrado no `/saude`, nos erros e nas melhorias.
