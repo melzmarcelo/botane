@@ -1393,3 +1393,4 @@ e-mail, que usa o mesmo texto) continua "Novo pedido de melhoria" — está na M
   Melhorias, no sistema."), em análise. O antigo `botane_loja_melhoria_nova` estava em análise e a Meta o
   reclassificou como Marketing — não se edita modelo em análise, por isso um nome novo. O código já usa o novo (o
   e-mail passa a dizer "tarefa" na hora); telefone neste aviso só depois de aprovado.
+  O antigo `botane_loja_melhoria_nova` foi EXCLUÍDO na Meta em 16/12/2026 com OK do dono (nome bloqueado por 30 dias).
