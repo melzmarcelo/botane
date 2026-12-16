@@ -119,6 +119,21 @@ with get_conn() as conn:
         checar("evolução: participação nos 12 meses", e["doze_meses"]["participacao_pct"] is not None)
         e2 = ap.produto(cur, [U], date(2026, 12, 31), codigo_pdv="X9")
         checar("evolução do item sem vínculo", e2["meses"][-1]["atual"]["quantidade"] == 2, str(e2["meses"][-1]))
+        # O histórico que começa no MEIO de um mês (como o do ar, em agosto de 2026): os meses antes e o próprio mês
+        # do começo ficam fora da média e da tendência.
+        cur.execute("INSERT INTO unidades (nome) VALUES ('Loja histórico curto') RETURNING id")
+        U2 = cur.fetchone()["id"]
+        for dia, valor in ((date(2026, 8, 20), 50), (date(2026, 9, 10), 100), (date(2026, 10, 10), 100),
+                           (date(2026, 11, 10), 100)):
+            cur.execute("""INSERT INTO vendas (id_unidade, data, hora, origem, valor_total)
+                           VALUES (%s, %s, '12:00', 'SMOKE_ANALISE', %s) RETURNING id""", (U2, dia, valor))
+            cur.execute("""INSERT INTO venda_itens (id_venda, id_produto, quantidade, valor_unitario, valor_total)
+                           VALUES (%s, %s, 1, %s, %s)""", (cur.fetchone()["id"], p1, valor, valor))
+        g2 = ap.grade(cur, [U2], date(2026, 12, 10), "mes", 12, "receita")
+        l2 = g2["produtos"][0]
+        checar("histórico curto: só set, out e nov na conta", g2["periodos_na_conta"] == 3, str(g2["periodos_na_conta"]))
+        checar("histórico curto: média 100 (não dilui com os meses vazios)", l2["media"] == 100, str(l2["media"]))
+        checar("histórico curto: sem tendência (faltam 6 meses inteiros)", l2["tendencia_pct"] is None, str(l2))
     finally:
         conn.rollback()
 

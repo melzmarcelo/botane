@@ -1533,6 +1533,8 @@ Painel já dava o produto NUM período e comparava só o TOTAL com o anterior.
   → B, resto C. Aba própria com os três cartões filtrando a mesma tabela.
 - **Grade** produto × últimos N meses/semanas (semana de segunda). O período em andamento aparece com * e fica FORA da
   média e da tendência (3 últimos completos × 3 anteriores).
+  ⚠️ (1.4.03) Média e tendência só com os períodos INTEIROS desde a primeira venda da loja: o histórico no ar começa
+  em 20/08/2026, e set–nov contra jun–ago (vazios) dava +590% em quase todo produto. Com menos de seis, sem tendência.
 - **Evolução** (janela ao clicar no produto): 12 meses × os mesmos do ano anterior, últimas 13 semanas, participação
   nos 12 meses.
 - ⚠️ As regras do Painel: faturado por produto é o BRUTO dos itens (o desconto é do cupom); o cabeçalho traz também

@@ -234,6 +234,12 @@ def grade(cur, lojas: list[int], fim: date, agrupar: str = "mes", periodos: int 
         linha["valores"][r["periodo"]] = v
         totais_periodo[r["periodo"]] = totais_periodo.get(r["periodo"], Decimal(0)) + v
     completos = [p[0] for p in passos[:-1]] if parcial else [p[0] for p in passos]
+    # 🔑 (1.4.03) Só os períodos INTEIROS desde a primeira venda da loja contam na média e na tendência. O histórico
+    # no ar começa em agosto de 2026, pela metade: sem isto, set–nov contra jun–ago (vazios) dava +590% em tudo.
+    cur.execute("SELECT min(data) AS d FROM vendas WHERE id_unidade = ANY(%s) AND NOT cancelada "
+                "AND NOT consumo_interno", (lojas,))
+    primeira = (cur.fetchone() or {}).get("d")
+    completos = [p for p in completos if primeira and p >= primeira]
     linhas = []
     for l in por_produto.values():
         valores = [l["valores"].get(p[0], Decimal(0)) for p in passos]
@@ -252,6 +258,7 @@ def grade(cur, lojas: list[int], fim: date, agrupar: str = "mes", periodos: int 
     linhas.sort(key=lambda x: -x["total"])
     return {
         "lojas": lojas, "agrupar": agrupar, "medida": medida, "fim": fim, "parcial": parcial,
+        "primeira_venda": primeira, "periodos_na_conta": len(completos),
         "periodos": [{"inicio": a, "fim": b} for a, b in passos],
         "totais": [_f(totais_periodo.get(p[0], 0)) for p in passos],
         "total_geral": _f(sum(totais_periodo.values())),

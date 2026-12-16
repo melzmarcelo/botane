@@ -32,6 +32,8 @@ export type Comparacao = {
 
 export type Grade = {
   agrupar: "mes" | "semana"; medida: "receita" | "quantidade"; fim: string; parcial: boolean;
+  /** (1.4.03) Média e tendência só com os períodos inteiros desde a primeira venda da loja. */
+  primeira_venda: string | null; periodos_na_conta: number;
   periodos: { inicio: string; fim: string }[]; totais: number[]; total_geral: number; produtos_total: number;
   produtos: {
     id_produto: number | null; codigo_pdv: string | null; codigo: string | null; produto: string;

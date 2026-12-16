@@ -6,7 +6,7 @@ import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
 import { pedirGrade, type Grade, type QualProduto } from "@/lib/analise-produtos";
 import { inteiro, pct, qtd, reais } from "@/lib/numeros";
 
-import { rotuloDoPonto, tituloDoPonto } from "../painel/periodo";
+import { dataBr, rotuloDoPonto, tituloDoPonto } from "../painel/periodo";
 
 const PERIODOS = { mes: [6, 12, 24], semana: [8, 13, 26, 52] } as const;
 
@@ -120,6 +120,13 @@ export default function GradeDeProdutos({ fim, categoria, setor, lojas, aoAbrir 
             </tfoot>
           </table>
           {g.parcial && <p className="mt-2 text-[12.5px] text-suave">* período em andamento: fica fora da média e da tendência.</p>}
+          {g.primeira_venda && g.periodos_na_conta < g.periodos.length - (g.parcial ? 1 : 0) && (
+            <p className="mt-1 text-[12.5px] text-suave">
+              As vendas começam em {dataBr(g.primeira_venda)}: média e tendência usam só os {g.periodos_na_conta}{" "}
+              {g.agrupar === "mes" ? "meses inteiros" : "semanas inteiras"} desde então
+              {g.periodos_na_conta < 6 ? " (a tendência pede seis, por isso ainda aparece —)" : ""}.
+            </p>
+          )}
         </div>
       ))}
     </Cartao>
