@@ -16,6 +16,8 @@ export type Reserva = {
   duracao?: string | null;
   /** 211: o salão que o cliente pediu no app. */
   salao_preferido?: string | null;
+  /** 210: os minutos que a reserva segura a mesa (nulo = pelo horário da casa). */
+  permanencia_min?: number | null;
   pessoas: number;
   status: string;
   origem: string;
@@ -28,6 +30,13 @@ export type Reserva = {
   /** O que o cliente respondeu ao lembrete do WhatsApp (099). */
   presenca?: "CONFIRMADA" | "CANCELOU" | null;
 };
+
+/** 90 → "1h30", 120 → "2h", 45 → "45 min". */
+export function tempoLegivel(min: number | null | undefined): string | null {
+  if (!min) return null;
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}h${m ? String(m).padStart(2, "0") : ""}` : `${m} min`;
+}
 
 export type Agenda = {
   data: string;

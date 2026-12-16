@@ -371,7 +371,11 @@ export default function AgendaDoDia() {
                   return (
                     <tr key={r.id} className={solta ? "text-suave" : ""}>
                       <td className="num mono">{r.hora}</td>
-                      <td className="num mono text-suave" title={r.duracao ?? undefined}>{r.sai_por_volta ?? "—"}</td>
+                      <td className="num mono text-suave">
+                        {r.sai_por_volta ?? "—"}
+                        {/* Melhoria #5 (16/12/2026): o tempo escolhido pelo cliente, à vista. */}
+                        {r.duracao && <span className="block font-sans text-[12px]">{r.duracao}</span>}
+                      </td>
                       <td>
                         <span className="font-medium">{r.nome}</span>
                         {r.telefone && (
@@ -393,7 +397,12 @@ export default function AgendaDoDia() {
                         )}
                       </td>
                       <td className="num mono">{r.pessoas}</td>
-                      <td className="mono">{r.mesas || "—"}</td>
+                      <td>
+                        <span className="mono">{r.mesas || "—"}</span>
+                        {r.salao_preferido && (
+                          <span className="block text-[12px] text-suave">pref.: {r.salao_preferido}</span>
+                        )}
+                      </td>
                       <td>
                         <Etiqueta cor={COR[r.status]}>{ROTULO[r.status] ?? r.status}</Etiqueta>
                         {/* 🔑 A resposta ao lembrete do WhatsApp (099). */}

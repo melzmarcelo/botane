@@ -1916,3 +1916,12 @@ para o cliente realizar alguns ajustes: completar o nome, ajustar data de nascim
 ## Cardápio abre em lista (1.3.152, 16/12/2026)
 
 🔑 Pedido do dono: a LISTA é a visualização padrão do cardápio no app (`escolherVisao`, `data-ver="lista"`). A escolha da pessoa continua valendo na aba (sessionStorage `botane.visao`).
+
+## Tempo e salão escolhidos pelo cliente à vista na agenda (melhoria #5, 1.3.155, 16/12/2026, sem migração)
+
+🔑 Dono: *"Ao visualizar a reserva, mostrar o tempo selecionado e o salão selecionado pelo cliente."* Os dados já vinham
+(`duracao`, `permanencia_min`, `salao_preferido` em `reservas_agenda.agenda`), mas o tempo ia em cinza no fim do
+Horário e o salão só aparecia quando havia escolha. Agora o detalhe (`agenda/detalhe.tsx`) tem as linhas **Tempo**
+("Evento especial · 2h · sai por volta de 17:30" / "pelo horário da casa") e **Salão** ("X (escolha do cliente)" /
+"sem preferência"); a lista mostra o nome do tempo sob a coluna Sai e "pref.: X" sob a Mesa. `tempoLegivel` em
+`lib/reservas.ts`.

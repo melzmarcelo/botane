@@ -1,7 +1,7 @@
 "use client";
 
 import { Etiqueta, Modal } from "@/components/ui";
-import type { Reserva } from "@/lib/reservas";
+import { tempoLegivel, type Reserva } from "@/lib/reservas";
 
 import { ADIANTE, COR, ROTULO, podeAlterar } from "./status";
 
@@ -75,15 +75,22 @@ export default function DetalheDaReserva({
         {linha("Situação", <Etiqueta cor={COR[r.status]}>{ROTULO[r.status] ?? r.status}</Etiqueta>)}
         {r.presenca && linha("WhatsApp", r.presenca === "CONFIRMADA"
           ? "✓ confirmou presença pelo lembrete" : "cancelou pelo lembrete")}
-        {linha("Horário", (
-          <span className="mono">
-            {r.hora}
-            {r.sai_por_volta && <span className="text-suave"> — sai por volta de {r.sai_por_volta}{r.duracao ? ` (${r.duracao})` : ""}</span>}
+        {linha("Horário", <span className="mono">{r.hora}</span>)}
+        {/* 🔑 Melhoria #5 (16/12/2026, pedido do dono): o tempo e o salão que o CLIENTE escolheu, em linhas próprias
+            — antes o tempo ia em cinza no fim do horário e o salão só aparecia quando havia escolha. */}
+        {linha("Tempo", (
+          <span data-reserva-tempo>
+            {r.duracao
+              ? <><b className="font-semibold">{r.duracao}</b>{tempoLegivel(r.permanencia_min) ? ` · ${tempoLegivel(r.permanencia_min)}` : ""}</>
+              : <span className="text-suave">pelo horário da casa</span>}
+            {r.sai_por_volta && <span className="text-suave"> · sai por volta de <span className="mono">{r.sai_por_volta}</span></span>}
           </span>
         ))}
         {linha("Pessoas", <span className="mono">{r.pessoas}</span>)}
         {linha("Mesa", r.mesas ? <span className="mono">{r.mesas}</span> : "—")}
-        {r.salao_preferido && linha("Preferiu", `salão ${r.salao_preferido}`)}
+        {linha("Salão", r.salao_preferido
+          ? <span data-reserva-salao><b className="font-semibold">{r.salao_preferido}</b> <span className="text-suave">(escolha do cliente)</span></span>
+          : <span className="text-suave" data-reserva-salao>sem preferência</span>)}
         {linha("Telefone", r.telefone && <span className="mono">{r.telefone}</span>)}
         {linha("Ocasião", r.objetivo)}
         {linha("Do cliente", r.observacao_cliente)}
