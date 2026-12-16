@@ -92,7 +92,7 @@ export const gerarOrdemDeCompra = (ids: number[]) =>
 export type LocalDeSaida = { id: number; nome: string; principal: boolean; saldo: number };
 export type ParaRemessa = {
   itens: (ItemSolicitado & { locais: LocalDeSaida[]; id_local_sugerido: number | null })[];
-  remessas_programadas: { id: number; data_envio: string | null; id_unidade_destino: number;
+  remessas_programadas: { id: number; status: string; data_envio: string | null; id_unidade_destino: number;
                           loja_destino: string; itens: number }[];
 };
 export const locaisParaRemessa = (ids: number[]) => api.post<ParaRemessa>("/solicitados/locais", { ids });

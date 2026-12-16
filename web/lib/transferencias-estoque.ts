@@ -81,3 +81,12 @@ export const unidadeNaTransferencia = (idProduto: number) =>
 /** 16/12/2026: cancelar a remessa que não nasceu na tela de Transferências (Claude, Solicitação) — pela rota dela. */
 export const cancelarRemessa = (id: number) =>
   api.post<{ message: string }>(`/transferencias/${id}/cancelar`, {});
+
+/** 🔑 (16/12/2026, melhoria #6) Itens a mais numa remessa programada ou a caminho — só a loja que manda. */
+export type ItemAMais = { id_produto: number; quantidade: number; id_local_origem: number; observacao?: string | null };
+export const incluirNaRemessa = (id: number, itens: ItemAMais[]) =>
+  api.post<{ message: string; novos: number; somados: number }>(`/transferencias/${id}/itens`, { itens });
+
+/** (melhoria #6) Junta remessas não recebidas, da loja atual para a mesma loja, na de número mais baixo. */
+export const juntarRemessas = (ids: number[]) =>
+  api.post<{ id: number; juntadas: number[]; message: string }>("/transferencias/juntar", { ids });

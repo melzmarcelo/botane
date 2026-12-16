@@ -19,7 +19,8 @@ const dataBr = (iso: string | null) => (iso ? iso.split("-").reverse().join("/")
  * Cada item já vem com a quantidade pedida e o local de mais saldo. Quantidade igual ou maior vai inteira;
  * MENOR, a tela pergunta o que fazer com o restante: "comprar" (abre a ordem de compra e deixa o restante numa
  * solicitação nova, aguardando compra — o destino 3) ou "fica solicitado". A remessa nasce PROGRAMADA, com a data
- * para envio; dá para juntar numa programada que já existe para a mesma loja.
+ * para envio; dá para juntar numa programada que já existe para a mesma loja — ou numa a caminho, que
+ * ninguém recebeu ainda (melhoria #6, 16/12/2026).
  */
 export default function JanelaRemessa({ ids, aoFechar, aoGerar }: {
   ids: number[]; aoFechar: () => void; aoGerar: (remessas: number[]) => void;
@@ -98,7 +99,9 @@ export default function JanelaRemessa({ ids, aoFechar, aoGerar }: {
                         onChange={(e) => setJuntar(e.target.value)}>
                   <option value="">Nova remessa</option>
                   {programadas.map((p) => (
-                    <option key={p.id} value={p.id}>Juntar na nº {p.id} ({dataBr(p.data_envio)}, {p.itens} itens)</option>
+                    <option key={p.id} value={p.id}>
+                      Juntar na nº {p.id} ({p.status === "EM_TRANSITO" ? "a caminho" : dataBr(p.data_envio)}, {p.itens} itens)
+                    </option>
                   ))}
                 </select>
               </label>

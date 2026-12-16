@@ -2613,6 +2613,40 @@ FERRAMENTAS: list[Ferramenta] = [
         "/transferencias/{id_transferencia}/cancelar",
         {"id_transferencia": Param("integer", "Id da remessa.", obrigatorio=True)},
         metodo="POST"),
+    # 🔑 (16/12/2026, melhoria #6) Acrescentar a uma remessa e juntar remessas — enquanto ninguém recebeu.
+    Ferramenta(
+        "incluir_na_remessa", "Acrescentar itens a uma remessa já criada",
+        "A loja que MANDA (`id_loja`) acrescenta produtos a uma remessa PROGRAMADA ou EM TRÂNSITO que ainda não foi "
+        "recebida. O mesmo produto saindo do mesmo local soma na linha que já existe. Use quando a pessoa lembrar de "
+        "mais coisa depois de a remessa ter sido criada, em vez de criar outra. Não mexe no estoque (só o "
+        "recebimento mexe). Tirar ou diminuir não existe: é `cancelar_transferencia`. Mostre a lista antes.",
+        "/transferencias/{id_transferencia}/itens",
+        {"id_transferencia": Param("integer", "Número da remessa (de `transferencias`).", obrigatorio=True),
+         "itens": Param("array", "Os produtos a mais.", obrigatorio=True, no_corpo=True,
+                        itens={"type": "object",
+                               "properties": {
+                                   "id_produto": {"type": "integer", "description": "Id do produto."},
+                                   "quantidade": {"type": "number",
+                                                  "description": "Quanto, na unidade de estoque do produto."},
+                                   "id_local_origem": {"type": "integer",
+                                                       "description": "De onde sai (local desta loja); sem ele, o "
+                                                                      "do cabeçalho da remessa."},
+                                   "id_local_destino": {"type": "integer",
+                                                        "description": "Onde entra (local da outra loja)."},
+                                   "observacao": {"type": "string"}},
+                               "required": ["id_produto", "quantidade"]})},
+        metodo="POST"),
+    Ferramenta(
+        "juntar_remessas", "Juntar várias remessas numa só",
+        "A loja que MANDA (`id_loja`) junta remessas ainda não recebidas — da mesma loja para a mesma loja, todas "
+        "programadas ou todas em trânsito — na de número MAIS BAIXO. Os itens passam para ela (o mesmo produto do "
+        "mesmo local soma); as outras ficam canceladas com a anotação \"juntada na nº X\"; as solicitações vão "
+        "junto. Não mexe no estoque. Avise a pessoa que quem recebe passa a procurar o número que ficou (reimprimir "
+        "a folha) e confirme antes.",
+        "/transferencias/juntar",
+        {"ids": Param("array", "Os números das remessas (duas ou mais).", obrigatorio=True, no_corpo=True,
+                      itens={"type": "integer"})},
+        metodo="POST"),
 
     # 🔑 **Remessa com vários itens e as solicitações entre lojas** (pedido do dono, 09/12/2026: "acrescenta a remessa
     # com vários itens e as solicitações no mcp"). As rotas da tela, com as travas dela: `estoque.transferencias`
@@ -2627,7 +2661,7 @@ FERRAMENTAS: list[Ferramenta] = [
         "não mande uma remessa por local. Os locais saem de `locais` (os de destino com o `id_loja` da outra loja); "
         "sem local de destino em nenhum lugar, basta `id_unidade_destino` (o id da loja) e a filial escolhe ao receber. O estoque só "
         "sai da origem quando o destino recebe; até lá aparece como em trânsito. Desfazer é "
-        "`cancelar_transferencia` enquanto não foi recebida. Confira os saldos em `saldos_estoque` e mostre a lista "
+        "`cancelar_transferencia` enquanto não foi recebida; esqueceu algo, `incluir_na_remessa`. Confira os saldos em `saldos_estoque` e mostre a lista "
         "à pessoa antes de enviar. Para um produto só, `transferir_estoque` também serve.",
         "/transferencias",
         {"id_local_origem": Param("integer", "De onde sai, para os itens que não dizem o deles (local desta loja).",
@@ -2700,7 +2734,8 @@ FERRAMENTAS: list[Ferramenta] = [
                                "required": ["id", "quantidade", "id_local_origem"]}),
          "data_envio": Param("string", "Data para envio (AAAA-MM-DD).", no_corpo=True),
          "observacao": Param("string", "Recado para quem recebe.", no_corpo=True),
-         "id_remessa": Param("integer", "Juntar nesta remessa programada.", no_corpo=True)},
+         "id_remessa": Param("integer", "Juntar nesta remessa (programada ou a caminho, ainda não recebida).",
+                             no_corpo=True)},
         metodo="POST"),
     Ferramenta(
         "solicitados_para_ordem_de_compra", "Mandar itens solicitados para a ordem de compra",
@@ -2714,7 +2749,8 @@ FERRAMENTAS: list[Ferramenta] = [
     Ferramenta(
         "enviar_remessa_programada", "Enviar uma remessa programada",
         "A loja que manda (`id_loja`) envia a remessa PROGRAMADA: ela vai a caminho, a loja de destino é avisada e "
-        "pode receber (`receber_transferencia`). Depois de enviada, só cancelar (`cancelar_transferencia`).",
+        "pode receber (`receber_transferencia`). Depois de enviada, ainda dá para acrescentar (`incluir_na_remessa`) "
+        "ou cancelar (`cancelar_transferencia`) até ser recebida.",
         "/solicitados/remessa/{id_transferencia}/enviar",
         {"id_transferencia": Param("integer", "Número da remessa.", obrigatorio=True)},
         metodo="POST"),

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 import auditoria
 from database import get_cursor
-from models.estoque import RecebimentoRequest, RemessaCreate
+from models.estoque import RecebimentoRequest, RemessaCreate, RemessaInclusao, RemessasJuntar
 from models.solicitacoes_loja import Apelido, ListaInterpretar
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao, unidade_atual
@@ -92,6 +92,26 @@ def listar(resposta: Response,
         return pagina(cur, sql, params, limite=limite, offset=offset, resposta=resposta)
 
 
+# 🔑 (16/12/2026, melhoria #6) Antes do `/{id}`: senão "juntar" seria lido como número de remessa.
+@router.post("/juntar", status_code=201)
+def juntar(body: RemessasJuntar, ctx: Contexto = Depends(_enviar)) -> dict:
+    """Junta remessas não recebidas da loja atual para a mesma loja na de número mais baixo."""
+    with get_cursor() as cur:
+        u = unidade_atual(cur, ctx)
+        cur.execute("SELECT id, id_unidade_origem FROM transferencias WHERE id = ANY(%s)", (body.ids,))
+        achadas = {r["id"]: r for r in cur.fetchall()}
+        faltam = sorted(set(body.ids) - set(achadas))
+        if faltam:
+            raise HTTPException(status_code=404, detail=f"Remessa {faltam[0]} não encontrada.")
+        if any(r["id_unidade_origem"] != u for r in achadas.values()):
+            raise HTTPException(status_code=403,
+                                detail="Quem junta é a loja que manda as remessas. Troque de loja no seletor do topo.")
+        feito = servico.juntar(cur, ids=body.ids, id_usuario=ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "transferencia", feito["id"], "juntar",
+                            depois={"juntadas": feito["juntadas"], "itens": feito["itens"]}, id_unidade=u)
+    return feito
+
+
 @router.get("/{id_transferencia}")
 def obter(id_transferencia: int, ctx: Contexto = Depends(_ver)) -> dict:
     with get_cursor() as cur:
@@ -163,6 +183,21 @@ def enviar(body: RemessaCreate, ctx: Contexto = Depends(_enviar)) -> dict:
                     "itens": len(body.itens)},
             id_unidade=r["id_unidade_origem"])
     return {**r, "message": f"Remessa {r['id']} em trânsito para {r['destino']}."}
+
+
+@router.post("/{id_transferencia}/itens", status_code=201)
+def incluir_itens(id_transferencia: int, body: RemessaInclusao, ctx: Contexto = Depends(_enviar)) -> dict:
+    """Melhoria #6: acrescenta produtos a uma remessa programada ou em trânsito, pela loja que manda."""
+    with get_cursor() as cur:
+        r = servico.obter(cur, id_transferencia)
+        _exigir_loja(cur, ctx, r["id_unidade_origem"], r["loja_origem"], "Quem inclui itens é a loja que manda")
+        _ve_os_dois_lados(cur, ctx, *(x for i in body.itens for x in (i.id_local_origem, i.id_local_destino) if x))
+        feito = servico.incluir_itens(cur, id_transferencia=id_transferencia,
+                                      itens=[i.model_dump() for i in body.itens], id_usuario=ctx.id_usuario)
+        auditoria.registrar(cur, ctx.id_usuario, "transferencia", id_transferencia, "incluir_itens",
+                            depois={"itens": [i.model_dump() for i in body.itens]},
+                            id_unidade=r["id_unidade_origem"])
+    return feito
 
 
 @router.post("/{id_transferencia}/receber", status_code=201)

@@ -15,6 +15,7 @@ import { qtd } from "@/lib/numeros";
 import { imprimirRemessa } from "@/lib/transferencias-estoque";
 import type { ItemSolicitado } from "@/lib/solicitados";
 
+import IncluirItens from "./incluir-itens";
 import RemessaProgramada from "./programada";
 
 /**
@@ -242,6 +243,12 @@ export default function PaginaRemessa() {
         <RemessaProgramada id={r.id} dataEnvio={r.data_envio} solicitados={r.solicitados ?? []} loja={r.loja_destino}
                            podeMexer={pode("estoque.transferencias") && minhaLoja === r.id_unidade_origem}
                            aoMudar={() => void carregar()} />
+      )}
+
+      {/* 🔑 (16/12/2026, melhoria #6) Enquanto ninguém recebeu, a loja que manda ainda acrescenta itens. */}
+      {podeCancelar && (
+        <IncluirItens id={r.id} idUnidadeOrigem={r.id_unidade_origem} lojaDestino={r.loja_destino}
+                      emTransito={aberta} aoIncluir={() => void carregar()} />
       )}
 
       {aberta && (

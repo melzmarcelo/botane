@@ -364,11 +364,13 @@ def locais_de_saida(cur, id_unidade: int, ids: list[int]) -> dict:
         i["locais"].sort(key=lambda l: (-(l["saldo"] or 0), not l["principal"], l["nome"]))
         i["id_local_sugerido"] = i["locais"][0]["id"] if i["locais"] else None
     destinos = sorted({i["id_unidade_solicitante"] for i in itens})
-    cur.execute("""SELECT t.id, t.data_envio, t.id_unidade_destino, u.nome AS loja_destino,
+    # 🔑 (16/12/2026, melhoria #6) Também as EM TRÂNSITO: enquanto ninguém recebeu, dá para pôr mais coisa nelas.
+    cur.execute("""SELECT t.id, t.status, t.data_envio, t.id_unidade_destino, u.nome AS loja_destino,
                           (SELECT count(*) FROM transferencia_itens x WHERE x.id_transferencia = t.id) AS itens
                      FROM transferencias t JOIN unidades u ON u.id = t.id_unidade_destino
-                    WHERE t.status = 'PROGRAMADA' AND t.id_unidade_origem = %s AND t.id_unidade_destino = ANY(%s)
-                    ORDER BY t.data_envio NULLS LAST, t.id""", (id_unidade, destinos))
+                    WHERE t.status IN ('PROGRAMADA', 'EM_TRANSITO') AND t.id_unidade_origem = %s
+                      AND t.id_unidade_destino = ANY(%s)
+                    ORDER BY t.status DESC, t.data_envio NULLS LAST, t.id""", (id_unidade, destinos))
     return {"itens": itens, "remessas_programadas": [dict(r) for r in cur.fetchall()]}
 
 
@@ -408,8 +410,11 @@ def gerar_remessa(cur, id_unidade: int, id_usuario: int, itens: list[dict], data
             somados[chave] = somados.get(chave, Decimal(0)) + i["quantidade"]
         if id_remessa:
             t = transferencias._remessa(cur, id_remessa, travar=True)
-            if t["status"] != PROGRAMADA or t["id_unidade_origem"] != id_unidade or t["id_unidade_destino"] != id_destino:
-                raise HTTPException(status_code=409, detail=f"A remessa {id_remessa} não está programada para essa loja.")
+            # (melhoria #6) Programada ou em trânsito: o envio não mexeu no estoque, então ainda dá para acrescentar.
+            if (t["status"] not in (PROGRAMADA, "EM_TRANSITO") or t["id_unidade_origem"] != id_unidade
+                    or t["id_unidade_destino"] != id_destino):
+                raise HTTPException(status_code=409,
+                                    detail=f"A remessa {id_remessa} já não aceita itens (recebida, cancelada ou de outra loja).")
             for (id_produto, id_local), q in somados.items():
                 _local_da_loja(cur, id_local, id_unidade)
                 cur.execute(
@@ -418,7 +423,7 @@ def gerar_remessa(cur, id_unidade: int, id_usuario: int, itens: list[dict], data
                        ON CONFLICT (id_transferencia, id_produto, id_local_origem)
                        DO UPDATE SET qtd_enviada = transferencia_itens.qtd_enviada + EXCLUDED.qtd_enviada""",
                     (id_remessa, id_produto, id_local, q))
-            if data_envio:
+            if data_envio and t["status"] == PROGRAMADA:
                 cur.execute("UPDATE transferencias SET data_envio = %s WHERE id = %s", (data_envio, id_remessa))
             id_t = id_remessa
         else:

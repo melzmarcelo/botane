@@ -395,6 +395,16 @@ class RemessaCreate(BaseModel):
     observacao: str | None = None
 
 
+class RemessaInclusao(BaseModel):
+    """Melhoria #6: itens a mais numa remessa ainda não recebida."""
+    itens: list[RemessaItem] = Field(min_length=1)
+
+
+class RemessasJuntar(BaseModel):
+    """Melhoria #6: várias remessas não recebidas viram a de número mais baixo."""
+    ids: list[int] = Field(min_length=2)
+
+
 class ItemConferido(BaseModel):
     id_item: int
     # ⚠️ Nulo quer dizer "chegou o que foi mandado" — o caso comum não precisa

@@ -609,13 +609,21 @@ def desfazer(cur, ctx, id_unidade: int, id_envio: int) -> dict:
         # A perda só tirou: desfazer devolve ao mesmo local e aos mesmos lotes.
         estoque.estornar(cur, ref["movimento"], ctx.id_usuario, motivo)
     elif ref.get("remessas"):
-        for id_remessa in sorted(ref["remessas"]):
+        for id_remessa in _remessas_por_cancelar(cur, ref["remessas"]):
             transferencias.cancelar(cur, id_transferencia=id_remessa, id_usuario=ctx.id_usuario)
     else:
         _desfazer_transferencia(cur, ctx, ref["movimentos"], motivo)
     cur.execute("UPDATE tarefa_envios SET desfeito_em = now() WHERE id = %s", (id_envio,))
     return {"id": id_envio, "tipo": envio["tipo"], "referencias": ref,
             "message": f"Desfeito: {envio['resumo']}.{extra}"}
+
+
+def _remessas_por_cancelar(cur, ids: list[int]) -> list[int]:
+    """As remessas do envio que ainda dá para cancelar. Depois de JUNTAR remessas (melhoria #6), dois envios podem
+    apontar para a mesma; a que já foi cancelada pelo outro fica de fora, em vez de travar o cancelamento."""
+    cur.execute("SELECT id FROM transferencias WHERE id = ANY(%s) AND status <> 'CANCELADA' ORDER BY id",
+                (sorted(ids),))
+    return [r["id"] for r in cur.fetchall()]
 
 
 def cancelar_transferencia(cur, ctx, id_unidade: int, id_envio: int) -> dict:
@@ -636,7 +644,7 @@ def cancelar_transferencia(cur, ctx, id_unidade: int, id_envio: int) -> dict:
         raise HTTPException(status_code=409, detail="Esta transferência já foi cancelada.")
     ref = envio["referencias"]
     if ref.get("remessas"):
-        for id_remessa in sorted(ref["remessas"]):
+        for id_remessa in _remessas_por_cancelar(cur, ref["remessas"]):
             transferencias.cancelar(cur, id_transferencia=id_remessa, id_usuario=ctx.id_usuario)
         mensagem = "Remessa cancelada. Nada tinha entrado no estoque."
     else:

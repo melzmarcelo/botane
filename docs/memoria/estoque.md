@@ -1174,3 +1174,28 @@ onde entra quem recebe sem escolher nada (ordem: escolha > item > cabeçalho > s
 A descrição da ferramenta manda o Claude acumular a lista na conversa e enviar UMA remessa quando a pessoa disser
 que acabou. ⚠️ Conversas diferentes = remessas diferentes: o Claude não lembra de uma conversa na outra.
 Suíte: `smoke_transferencias_todas.py` 17/17; `smoke_solicitados` 35. `smoke_mcp_remessas` (pede API 9200) não rodou.
+
+## Incluir itens e juntar remessas (1.4.01, 16/12/2026, melhoria #6)
+
+Pedido do dono: "incluir itens em remessa que não foi recebida" e "unificar remessas: selecionar várias e gerar uma só".
+
+- 🔑 Pode porque **o envio não escreve no razão**: até o Receber a remessa é só uma lista. Vale para PROGRAMADA e
+  EM_TRANSITO; recebida e cancelada estão travadas.
+- **Incluir** — `POST /transferencias/{id}/itens` (`transferencias.incluir_itens`), só a loja que MANDA (seletor do
+  topo), `estoque.transferencias`. O mesmo produto do mesmo local SOMA na linha (`ON CONFLICT … qtd + qtd`). Só
+  acrescenta: tirar/diminuir continua sendo cancelar (ou o "Tirar" da programada). Tela: "+ Incluir itens nesta
+  remessa" na página da remessa (`transferencias/[id]/incluir-itens.tsx`). Na janela de remessa da Solicitação, o
+  "Juntar na nº" agora oferece também as remessas a caminho (`gerar_remessa` aceita EM_TRANSITO; a data só muda na
+  programada).
+- **Juntar** — `POST /transferencias/juntar` `{ids}` (`transferencias.juntar`): mesma loja de origem e de destino e
+  MESMA situação (todas programadas ou todas em trânsito — misturar faria uma programada virar enviada sem ninguém
+  pedir). Fica a de **número mais baixo**; os itens das outras mudam para ela (somando) e elas ficam CANCELADAS,
+  vazias, com "Juntada na remessa nº X" na observação. Vínculos levados: `solicitacao_itens.id_transferencia`,
+  `transferencia_solicitacoes.id_transferencia` e o `referencias.remessas` de `tarefa_envios` (senão o Cancelar do
+  envio tentaria cancelar uma remessa já cancelada). O local de entrada do CABEÇALHO da absorvida desce para os itens
+  dela. Tela: caixinhas na aba Remessas da Solicitação (filtro "Programadas e a caminho") + "Juntar remessas", com
+  aviso de reimprimir a folha quando há remessa a caminho.
+- `tarefas._remessas_por_cancelar`: o cancelar/desfazer do envio pula remessa já cancelada (dois envios podem apontar
+  para a mesma depois de juntar).
+- Conector: `incluir_na_remessa` e `juntar_remessas`.
+- Suíte: `api/tests/smoke_remessa_incluir_juntar.py` (transação desfeita, 22 checagens).

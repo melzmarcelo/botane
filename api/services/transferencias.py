@@ -386,6 +386,149 @@ def cancelar(cur, *, id_transferencia: int, id_usuario: int) -> dict:
     return {"id": id_transferencia, "status": "CANCELADA"}
 
 
+NAO_RECEBIDAS = (ABERTA, "PROGRAMADA")
+
+
+def _item_na_remessa(cur, id_transferencia: int, *, id_produto: int, id_local_origem: int, quantidade,
+                     id_local_destino: int | None, observacao: str | None) -> bool:
+    """Põe a linha na remessa; se o produto já sai do mesmo local, SOMA. Devolve True quando somou."""
+    cur.execute(
+        """INSERT INTO transferencia_itens
+               (id_transferencia, id_produto, id_local_origem, qtd_enviada, observacao, id_local_destino)
+           VALUES (%s, %s, %s, %s, %s, %s)
+           ON CONFLICT (id_transferencia, id_produto, id_local_origem) DO UPDATE
+              SET qtd_enviada = transferencia_itens.qtd_enviada + EXCLUDED.qtd_enviada,
+                  id_local_destino = coalesce(transferencia_itens.id_local_destino, EXCLUDED.id_local_destino),
+                  observacao = CASE WHEN EXCLUDED.observacao IS NULL THEN transferencia_itens.observacao
+                                    WHEN transferencia_itens.observacao IS NULL THEN EXCLUDED.observacao
+                                    ELSE transferencia_itens.observacao || ' · ' || EXCLUDED.observacao END
+           RETURNING (xmax <> 0) AS somou""",
+        (id_transferencia, id_produto, id_local_origem, quantidade, observacao, id_local_destino))
+    return bool(cur.fetchone()["somou"])
+
+
+def incluir_itens(cur, *, id_transferencia: int, itens: list[dict], id_usuario: int) -> dict:
+    """Acrescenta produtos a uma remessa que ainda NÃO foi recebida (melhoria #6, 16/12/2026, pedido do dono).
+
+    🔑 Pode porque o envio não escreve no razão: até o Receber, a remessa é só uma lista. Programada ou em trânsito,
+    tanto faz — a recebida está travada (o estoque já se mexeu) e a cancelada acabou.
+    ⚠️ Só ACRESCENTA: produto que já sai do mesmo local soma na linha. Tirar ou diminuir continua sendo cancelar (ou,
+    na programada, o "Tirar" dos solicitados).
+    """
+    if not itens:
+        raise HTTPException(status_code=400, detail="Informe ao menos um produto.")
+    r = _remessa(cur, id_transferencia, travar=True)
+    if r["status"] not in NAO_RECEBIDAS:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"A remessa {id_transferencia} já foi recebida: não dá mais para incluir itens."
+                    if r["status"] == "RECEBIDA" else f"A remessa {id_transferencia} está cancelada."))
+    novos, somados = 0, 0
+    for item in itens:
+        id_produto, qtd = int(item["id_produto"]), dec(item["quantidade"])
+        if qtd <= 0:
+            raise HTTPException(status_code=400, detail="Quantidade precisa ser maior que zero.")
+        id_origem = int(item.get("id_local_origem") or r["id_local_origem"])
+        lo = _local(cur, id_origem)
+        if lo["id_unidade"] != r["id_unidade_origem"]:
+            raise HTTPException(status_code=400,
+                                detail=f"{lo['nome']} não é da loja que manda a remessa ({lo['loja']}).")
+        id_destino = int(item["id_local_destino"]) if item.get("id_local_destino") else None
+        if id_destino and _local(cur, id_destino)["id_unidade"] != r["id_unidade_destino"]:
+            raise HTTPException(status_code=400, detail="O local de entrada precisa ser da loja que recebe.")
+        cur.execute("SELECT nome, controla_estoque FROM produtos WHERE id = %s", (id_produto,))
+        p = cur.fetchone()
+        if not p:
+            raise HTTPException(status_code=404, detail="Produto não encontrado")
+        if not p["controla_estoque"]:
+            raise HTTPException(status_code=400, detail=f"{p['nome']} não controla estoque — não há o que transferir.")
+        if _item_na_remessa(cur, id_transferencia, id_produto=id_produto, id_local_origem=id_origem, quantidade=qtd,
+                            id_local_destino=id_destino, observacao=item.get("observacao")):
+            somados += 1
+        else:
+            novos += 1
+    partes = []
+    if novos:
+        partes.append(f"{novos} {'item novo' if novos == 1 else 'itens novos'}")
+    if somados:
+        partes.append(f"{somados} somado{'s' if somados > 1 else ''} ao que já ia")
+    return {"id": id_transferencia, "status": r["status"], "novos": novos, "somados": somados,
+            "id_unidade_origem": r["id_unidade_origem"],
+            "message": f"Remessa {id_transferencia}: " + " e ".join(partes) + "."}
+
+
+def juntar(cur, *, ids: list[int], id_usuario: int) -> dict:
+    """Junta várias remessas não recebidas numa só — a de número mais baixo (melhoria #6, pedido do dono).
+
+    🔑 Só entre remessas da MESMA loja para a MESMA loja e na MESMA situação (todas programadas ou todas em trânsito):
+    misturar faria uma programada virar enviada, ou uma em trânsito deixar de poder ser recebida, sem ninguém pedir.
+    🔑 Os itens MUDAM de remessa (o mesmo produto do mesmo local soma); as outras ficam CANCELADAS, com a anotação
+    "juntada na nº X" — o histórico fica, e nada conta duas vezes.
+    🔑 Os vínculos vão junto: os pedidos da solicitação (por item e a antiga), e o envio da tela de tarefas, que passa
+    a apontar para a remessa que ficou — senão o "Cancelar" dele tentaria cancelar uma remessa já cancelada.
+    ⚠️ O local de entrada que vinha no CABEÇALHO da remessa absorvida desce para os itens dela (a que fica tem o seu).
+    """
+    ids = sorted({int(i) for i in ids})
+    if len(ids) < 2:
+        raise HTTPException(status_code=400, detail="Escolha pelo menos duas remessas para juntar.")
+    # Trava na ordem do id: duas junções ao mesmo tempo não se cruzam.
+    remessas = [_remessa(cur, i, travar=True) for i in ids]
+    for r in remessas:
+        if r["status"] not in NAO_RECEBIDAS:
+            raise HTTPException(
+                status_code=409,
+                detail=f"A remessa {r['id']} " + ("já foi recebida." if r["status"] == "RECEBIDA" else "está cancelada.")
+                       + " Só se juntam remessas que ainda não foram recebidas.")
+    if len({(r["id_unidade_origem"], r["id_unidade_destino"]) for r in remessas}) > 1:
+        raise HTTPException(status_code=400,
+                            detail="Só se juntam remessas que saem da mesma loja e vão para a mesma loja.")
+    if len({r["status"] for r in remessas}) > 1:
+        raise HTTPException(status_code=400,
+                            detail="Junte remessas na mesma situação: todas programadas ou todas em trânsito.")
+    alvo, outras = remessas[0], remessas[1:]
+    movidos = 0
+    for r in outras:
+        cur.execute("""SELECT id_produto, id_local_origem, qtd_enviada, id_local_destino, observacao
+                         FROM transferencia_itens WHERE id_transferencia = %s ORDER BY id""", (r["id"],))
+        for i in cur.fetchall():
+            _item_na_remessa(cur, alvo["id"], id_produto=i["id_produto"], id_local_origem=i["id_local_origem"],
+                             quantidade=i["qtd_enviada"],
+                             id_local_destino=i["id_local_destino"] or r["id_local_destino"],
+                             observacao=i["observacao"])
+            movidos += 1
+        cur.execute("DELETE FROM transferencia_itens WHERE id_transferencia = %s", (r["id"],))
+        nota = f"Juntada na remessa nº {alvo['id']}."
+        cur.execute(
+            """UPDATE transferencias SET status = 'CANCELADA', cancelada_em = now(), id_usuario_cancelamento = %s,
+                      observacao = CASE WHEN coalesce(observacao, '') = '' THEN %s ELSE observacao || ' — ' || %s END
+                WHERE id = %s""", (id_usuario, nota, nota, r["id"]))
+        cur.execute("UPDATE solicitacao_itens SET id_transferencia = %s WHERE id_transferencia = %s",
+                    (alvo["id"], r["id"]))
+        cur.execute("UPDATE transferencia_solicitacoes SET id_transferencia = %s WHERE id_transferencia = %s",
+                    (alvo["id"], r["id"]))
+        # O envio da tela de tarefas: troca o número na lista dele, sem repetir.
+        cur.execute(
+            """UPDATE tarefa_envios e
+                  SET referencias = jsonb_set(e.referencias, '{remessas}', (
+                        SELECT coalesce(jsonb_agg(DISTINCT CASE WHEN x::int = %s THEN %s ELSE x::int END), '[]')
+                          FROM jsonb_array_elements_text(e.referencias -> 'remessas') x))
+                WHERE e.referencias -> 'remessas' @> jsonb_build_array(%s)""",
+            (r["id"], alvo["id"], r["id"]))
+    juntadas = [r["id"] for r in outras]
+    texto = f"Juntou as remessas {', '.join(map(str, juntadas))}."
+    cur.execute(
+        """UPDATE transferencias
+              SET observacao = CASE WHEN coalesce(observacao, '') = '' THEN %s ELSE observacao || ' — ' || %s END,
+                  data_envio = coalesce(data_envio, (SELECT min(t.data_envio) FROM transferencias t WHERE t.id = ANY(%s)))
+            WHERE id = %s""", (texto, texto, juntadas, alvo["id"]))
+    cur.execute("SELECT count(*) AS n FROM transferencia_itens WHERE id_transferencia = %s", (alvo["id"],))
+    n = cur.fetchone()["n"]
+    return {"id": alvo["id"], "juntadas": juntadas, "itens": n, "status": alvo["status"],
+            "id_unidade_origem": alvo["id_unidade_origem"],
+            "message": (f"Remessas {', '.join(map(str, juntadas))} juntadas na nº {alvo['id']} "
+                        f"({n} {'item' if n == 1 else 'itens'}). As outras ficaram canceladas, com a anotação.")}
+
+
 def consulta_da_lista(*, id_unidade: int, status: str | None = None) -> tuple[str, tuple]:
     """O SQL **sem LIMIT** — o total usa o mesmo texto e os mesmos parâmetros.
 
