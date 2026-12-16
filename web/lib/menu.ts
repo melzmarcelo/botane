@@ -505,7 +505,7 @@ export const MENU: GrupoMenu[] = [
         soComReservas: true,
       },
       {
-        // 🔑 221 (regra da casa, 15/12/2026): acima de 50 unidades, 10% nas que passam; bebidas e entregas fora.
+        // 🔑 221 (regra da casa, 15/12/2026): acima de 50 unidades, 10% na quantidade inteira (16/12); bebidas e entregas fora.
         href: "/pedidos/desconto-quantidade",
         nome: "Desconto por quantidade",
         icone: "config",

@@ -9,6 +9,7 @@ import { fonteProdutos } from "@/lib/busca-cadastro";
 import { useSessao } from "@/lib/sessao";
 
 import { EXEMPLO_OBSERVACAO_COMPRA } from "./por-lista";
+import { comMarca } from "./marca";
 import { qtd, textoParaNumero } from "@/lib/numeros";
 import {
   AbaOrdem,
@@ -232,6 +233,15 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
                   rows={2} placeholder={EXEMPLO_OBSERVACAO_COMPRA}
                   value={observacao} onChange={(e) => setObservacao(e.target.value)}
                   onKeyDown={teclaNaObservacao} />
+        {/* Melhoria #2 (16/12/2026): a marca preferida vai aqui mesmo, como "Marca: X". */}
+        <button type="button" className="link-acao mt-1 block text-[13px]" id="ordem-observacao-marca"
+                onClick={() => {
+                  setObservacao((o) => comMarca(o));
+                  setTimeout(() => {
+                    const el = document.getElementById("ordem-observacao") as HTMLTextAreaElement | null;
+                    if (el) { el.focus(); el.setSelectionRange(7, 7); }
+                  }, 0);
+                }}>+ Marca preferida</button>
       </Campo>
 
       <div className="flex flex-col gap-3 rounded-lg bg-erva-claro/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"

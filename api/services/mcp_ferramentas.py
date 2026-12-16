@@ -3096,20 +3096,20 @@ FERRAMENTAS: list[Ferramenta] = [
          "busca": Param("string", "Texto no título/descrição/tela, ou o número (ex.: 12)."),
          "tipo": Param("string", "Só um tipo.", enum=["ERRO", "AJUSTE", "MELHORIA", "PROCESSO"])}),
     Ferramenta(
-        "melhoria", "Pedido de melhoria (detalhe)",
+        "melhoria", "Tarefa de melhoria (detalhe)",
         "Um pedido inteiro: a descrição, a tela, o histórico (`eventos`: comentários e trocas de situação, "
         "`pelo_conector` = escrito pelo Claude) e os `anexos` (id, nome, tipo). Para VER uma foto anexada, chame "
         "`anexo_da_melhoria` com o id do anexo — ela volta como imagem.",
         "/melhorias/{id_melhoria}",
         {"id_melhoria": Param("integer", "Número do pedido.", obrigatorio=True)}),
     Ferramenta(
-        "anexo_da_melhoria", "Ver a foto anexada a um pedido de melhoria",
+        "anexo_da_melhoria", "Ver a foto anexada a uma tarefa de melhoria",
         "Devolve a FOTO anexada (como imagem, para você olhar a tela que a pessoa mostrou). PDF não volta como "
         "imagem: avise que precisa ser aberto no sistema.",
         "/melhorias/anexo/{id_anexo}/para-o-claude",
         {"id_anexo": Param("integer", "Id do anexo (de `melhoria`).", obrigatorio=True)}),
     Ferramenta(
-        "abrir_melhoria", "Abrir um pedido de melhoria",
+        "abrir_melhoria", "Abrir uma tarefa de melhoria",
         "Abre um pedido em Administração ▸ Melhorias. Tipo: ERRO (algo quebrado), AJUSTE (mudar algo que existe), "
         "MELHORIA (algo novo numa tela) ou PROCESSO (um processo novo). Escreva a descrição como a pessoa contou: "
         "o que fez, o que esperava, o que aconteceu.",
@@ -3123,7 +3123,7 @@ FERRAMENTAS: list[Ferramenta] = [
          "prioridade": Param("string", "Padrão NORMAL.", no_corpo=True, enum=["BAIXA", "NORMAL", "ALTA", "URGENTE"])},
         metodo="POST"),
     Ferramenta(
-        "comentar_melhoria", "Comentar um pedido de melhoria",
+        "comentar_melhoria", "Comentar uma tarefa de melhoria",
         "Escreve no histórico do pedido (fica marcado como escrito pelo Claude): análise, pergunta à pessoa, o "
         "que foi feito. Para também mudar a situação, use `mudar_situacao_da_melhoria` com `texto`.",
         "/melhorias/{id_melhoria}/comentarios",
@@ -3131,7 +3131,7 @@ FERRAMENTAS: list[Ferramenta] = [
          "texto": Param("string", "O comentário.", obrigatorio=True, no_corpo=True)},
         metodo="POST"),
     Ferramenta(
-        "mudar_situacao_da_melhoria", "Mudar a situação de um pedido de melhoria",
+        "mudar_situacao_da_melhoria", "Mudar a situação de uma tarefa de melhoria",
         "Situações: ABERTA, EM_ANALISE, FAZENDO, AGUARDANDO (esperando resposta de quem abriu), NO_AR (entregue; "
         "quem abriu confere), CONCLUIDA, CANCELADA. Pede a permissão de gerir as melhorias. `versao` = a versão "
         "do sistema em que foi ao ar. `texto` vai junto no histórico.",
@@ -3144,7 +3144,7 @@ FERRAMENTAS: list[Ferramenta] = [
          "texto": Param("string", "Comentário que acompanha a mudança.", no_corpo=True)},
         metodo="POST"),
     Ferramenta(
-        "anexar_na_melhoria", "Anexar uma imagem a um pedido de melhoria",
+        "anexar_na_melhoria", "Anexar uma imagem a uma tarefa de melhoria",
         "Anexa uma imagem ao pedido (ex.: um esboço, a captura de uma tela). PREFIRA `imagem_url` (link https). "
         + _COMO_BASE64,
         "/melhorias/{id_melhoria}/anexos-base64",

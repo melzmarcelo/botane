@@ -1464,3 +1464,10 @@ dois) o seletor **Por lista** (`PedidoPorLista` com `destino`) / **Um item por v
 - Exemplo da observação: `EXEMPLO_OBSERVACAO_ITEM` ("Ex.: sem lactose, embalar para presente…"), o mesmo na linha do
   item e na lista.
 - Cobertura: `smoke_desconto_quantidade` seção 7 (39 no total).
+
+## Desconto por quantidade sobre a quantidade INTEIRA (melhoria #3, 1.3.153, 16/12/2026)
+
+🔑 Dono: *"deve ser aplicado a toda a quantidade. Exemplo: configurado 49. Ao comprar 50, deve dar desconto sobre os
+50 e não somente sobre 1."* `pedidos_casa.desconto_por_quantidade`: quantidade do produto > `a_partir_de` → P% sobre o
+valor inteiro do produto. Substitui a regra de 15/12 ("só nas que passam"). Orçamento/pedido já gravado não muda.
+`smoke_desconto_quantidade` 40.

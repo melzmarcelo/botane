@@ -1008,3 +1008,13 @@ a contagem ("N notas"). O `resumoNotas` continua sendo pedido: alimenta o aviso 
 - Notas de entrada: `fornecedor_fantasia` na lista, no resumo e no detalhe; a tela mostra "FANTASIA (razão social)"
   (`nomeDoFornecedor` em `compras/tipos.ts`); a busca também acha pelo fantasia.
 
+## Marca preferida na OBSERVAÇÃO do item (melhoria #2, 1.3.153, 16/12/2026, sem migração)
+
+🔑 Pedido da Raiz (Amanda, urgente) e decisão do dono: *"Podemos adicionar no campo Observação. Marca: HHHHH — assim
+utilizamos o mesmo campo."* Sem coluna nova.
+- `ordens_compra.marca_da_observacao` lê "Marca: X" (até `·`, `;`, `,` ou fim de linha; sem caixa). Pedido do mesmo
+  produto/pessoa só SOMA na linha da MESMA marca (sem marca = sem marca), em `adicionar` e em `adicionar_lote`.
+- Tela: "+ Marca preferida" abaixo da observação no "Um item por vez" (`compras/ordens/marca.tsx`), exemplo da
+  observação começa com "Marca: Tirol", e a lista destaca o trecho (`ObservacaoDoItem`). Relatórios/PDF já levam a
+  observação inteira.
+- Cobertura: `smoke_ordem_por_pessoa.py` (17).

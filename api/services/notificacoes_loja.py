@@ -46,7 +46,7 @@ NA_HORA = {
     "os_nova": "Ordem de serviço nova (pedido para produzir)",
     "pedido_pronto": "Pedido pronto (OS concluída)",
     # 🔑 223 (15/12/2026, pedido do dono): "faz o aviso de pedido novo por e-mail e WhatsApp" — Administração ▸ Melhorias.
-    "melhoria_nova": "Pedido de melhoria aberto (Administração ▸ Melhorias)",
+    "melhoria_nova": "Tarefa de melhoria aberta (Administração ▸ Melhorias)",
 }
 # Os da central de alertas (a chave é a de `alertas.levantar`).
 DA_CENTRAL = {

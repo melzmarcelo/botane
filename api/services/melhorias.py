@@ -74,7 +74,7 @@ def achar(cur, id_melhoria: int, travar: bool = False) -> dict:
     cur.execute(f"SELECT * FROM melhorias WHERE id = %s{' FOR UPDATE' if travar else ''}", (id_melhoria,))
     m = cur.fetchone()
     if not m:
-        raise HTTPException(status_code=404, detail=f"Pedido de melhoria nº {id_melhoria} não encontrado.")
+        raise HTTPException(status_code=404, detail=f"Tarefa de melhoria nº {id_melhoria} não encontrada.")
     return dict(m)
 
 
@@ -103,7 +103,7 @@ def criar(cur, id_usuario: int, id_unidade: int | None, dados: dict) -> dict:
                  dados.get("tela_nome") or None, dados.get("prioridade") or "NORMAL", id_unidade, id_usuario))
     novo = cur.fetchone()["id"]
     _avisar(cur, novo, id_usuario, id_unidade, dados)
-    return {"id": novo, "message": f"Pedido nº {novo} aberto."}
+    return {"id": novo, "message": f"Tarefa nº {novo} aberta."}
 
 
 _NOME_TIPO = {"ERRO": "erro", "AJUSTE": "ajuste", "MELHORIA": "melhoria", "PROCESSO": "processo novo"}
@@ -163,7 +163,7 @@ def mudar(cur, id_melhoria: int, id_usuario: int, pode_gerir: bool, pelo_conecto
             (situacao == "CANCELADA" and m["situacao"] == "ABERTA")
             or (situacao in ("CONCLUIDA", "ABERTA") and m["situacao"] in ("NO_AR", "AGUARDANDO")))
         if not permitido or prioridade or versao:
-            raise HTTPException(status_code=403, detail="Mudar a situação deste pedido é de quem cuida das melhorias.")
+            raise HTTPException(status_code=403, detail="Mudar a situação desta tarefa é de quem cuida das melhorias.")
     if situacao and situacao != m["situacao"]:
         _trocar(cur, m, situacao, id_usuario, pelo_conector, texto)
         texto = None
@@ -178,19 +178,19 @@ def mudar(cur, id_melhoria: int, id_usuario: int, pode_gerir: bool, pelo_conecto
     if texto and texto.strip():
         comentar(cur, id_melhoria, id_usuario, texto, pelo_conector)
     cur.execute("UPDATE melhorias SET atualizada_em = now() WHERE id = %s", (id_melhoria,))
-    return {"id": id_melhoria, "message": "Pedido atualizado."}
+    return {"id": id_melhoria, "message": "Tarefa atualizada."}
 
 
 def editar(cur, id_melhoria: int, id_usuario: int, pode_gerir: bool, dados: dict) -> dict:
     m = achar(cur, id_melhoria, travar=True)
     if not pode_gerir and (m["criado_por"] != id_usuario or m["situacao"] in FECHADAS):
-        raise HTTPException(status_code=403, detail="Só quem abriu (ou quem cuida das melhorias) corrige o pedido.")
+        raise HTTPException(status_code=403, detail="Só quem abriu (ou quem cuida das melhorias) corrige a tarefa.")
     campos = {k: v for k, v in dados.items() if k in ("tipo", "titulo", "descricao", "tela", "tela_nome")}
     if campos:
         sets = ", ".join(f"{k} = %s" for k in campos)
         cur.execute(f"UPDATE melhorias SET {sets}, atualizada_em = now() WHERE id = %s",
                     [*(v.strip() if isinstance(v, str) else v for v in campos.values()), id_melhoria])
-    return {"id": id_melhoria, "message": "Pedido corrigido."}
+    return {"id": id_melhoria, "message": "Tarefa corrigida."}
 
 
 def anexar(cur, id_melhoria: int, id_usuario: int, conteudo: bytes, tipo: str, extensao: str,
@@ -198,7 +198,7 @@ def anexar(cur, id_melhoria: int, id_usuario: int, conteudo: bytes, tipo: str, e
     achar(cur, id_melhoria, travar=True)
     cur.execute("SELECT count(*) AS n FROM melhoria_anexos WHERE id_melhoria = %s", (id_melhoria,))
     if cur.fetchone()["n"] >= LIMITE_ANEXOS:
-        raise HTTPException(status_code=409, detail=f"Este pedido já tem {LIMITE_ANEXOS} anexos.")
+        raise HTTPException(status_code=409, detail=f"Esta tarefa já tem {LIMITE_ANEXOS} anexos.")
     if id_evento:
         cur.execute("SELECT 1 FROM melhoria_eventos WHERE id = %s AND id_melhoria = %s", (id_evento, id_melhoria))
         if not cur.fetchone():

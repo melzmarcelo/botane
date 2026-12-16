@@ -48,9 +48,9 @@ export default function PaginaMelhorias() {
       <CabecalhoTela
         caminho="Administração"
         titulo="Melhorias"
-        explica={<>Pedidos de ajuste, erro, melhoria e processo novo, num lugar só: com a tela, o texto e as fotos,
+        explica={<>Tarefas de ajuste, erro, melhoria e processo novo, num lugar só: com a tela, o texto e as fotos,
           e a conversa de cada um até ir ao ar. Nada se perde no WhatsApp.</>}
-        acoes={<Link href="/melhorias/nova" className="btn btn-primario" id="melhorias-nova">Novo pedido</Link>}
+        acoes={<Link href="/melhorias/nova" className="btn btn-primario" id="melhorias-nova">Nova tarefa</Link>}
       />
 
       <nav className="flex flex-wrap gap-1 border-b border-linha" id="melhorias-filtros">
@@ -82,14 +82,14 @@ export default function PaginaMelhorias() {
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       {!lista ? <Carregando /> : !lista.length ? (
         <Vazio>{filtro === "abertas" && !busca && !tipo
-          ? "Nenhum pedido em aberto. Use Novo pedido para contar o que precisa mudar."
-          : "Nenhum pedido com estes filtros."}</Vazio>
+          ? "Nenhuma tarefa em aberto. Use Nova tarefa para contar o que precisa mudar."
+          : "Nenhuma tarefa com estes filtros."}</Vazio>
       ) : (
         <Cartao className="overflow-x-auto p-0">
           <table className="tabela" id="melhorias-lista">
             <thead>
               <tr>
-                <th className="num">Nº</th><th>Pedido</th><th>Tela</th><th>Prioridade</th><th>Situação</th>
+                <th className="num">Nº</th><th>Tarefa</th><th>Tela</th><th>Prioridade</th><th>Situação</th>
                 <th>Aberto por</th><th>Atualizado</th>
               </tr>
             </thead>

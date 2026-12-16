@@ -115,7 +115,10 @@ def regra_desconto(cur, id_unidade: int) -> dict:
 
 
 def desconto_por_quantidade(cur, id_unidade: int, linhas: list[dict], aplicar: bool = True) -> dict:
-    """🔑 221 (regra da casa, 15/12/2026): produto acima de N unidades ganha P% — SÓ nas unidades que passam de N.
+    """🔑 221 (regra da casa, 15/12/2026): produto acima de N unidades ganha P% — sobre a QUANTIDADE INTEIRA.
+
+    🔑 Melhoria #3 (16/12/2026, pedido do dono): "deve ser aplicado a toda a quantidade. Exemplo: configurado 49. Ao
+    comprar 50, deve dar desconto sobre os 50 e não somente sobre 1." Até a 1.3.153 valia só no que passava de N.
 
     - Conta por PRODUTO: o mesmo produto em duas linhas soma (60 + 10 = 70 → 20 com desconto), pelo preço médio
       das linhas dele. Item livre (sem cadastro) conta por linha.
@@ -148,13 +151,12 @@ def desconto_por_quantidade(cur, id_unidade: int, linhas: list[dict], aplicar: b
         g["valor"] += dec(l["total"])
     total, itens = Decimal(0), []
     for g in grupos.values():
-        acima = g["qtd"] - limite
-        if acima <= 0 or g["qtd"] <= 0:
+        if g["qtd"] <= limite or g["qtd"] <= 0:
             continue
-        d = (acima * (g["valor"] / g["qtd"]) * pct / 100).quantize(_CENTAVO)
+        d = (g["valor"] * pct / 100).quantize(_CENTAVO)
         if d > 0:
             total += d
-            itens.append({"nome": g["nome"], "quantidade": g["qtd"], "com_desconto": acima, "valor": d})
+            itens.append({"nome": g["nome"], "quantidade": g["qtd"], "com_desconto": g["qtd"], "valor": d})
     return {"valor": total, "itens": itens, "regra": r}
 
 

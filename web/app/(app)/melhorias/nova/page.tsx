@@ -11,7 +11,8 @@ import { Aviso, Campo, Cartao } from "@/components/ui";
 import {
   PRIORIDADES, TIPOS, abrirMelhoria, anexarNaMelhoria, type Prioridade, type TipoMelhoria,
 } from "@/lib/melhorias";
-import { MENU } from "@/lib/menu";
+import { MENU, telasDisponiveis } from "@/lib/menu";
+import { useSessao } from "@/lib/sessao";
 
 /**
  * Novo pedido de melhoria (15/12/2026). A tela vem do MENU (o mesmo que a pessoa vê), para o pedido dizer onde é sem
@@ -36,10 +37,18 @@ export default function NovaMelhoria() {
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
 
-  const telas = useMemo(() => MENU.map((g) => ({
-    grupo: g.grupo,
-    itens: g.itens.filter((i) => !i.soProgramador),
-  })).filter((g) => g.itens.length), []);
+  // 🔑 Melhoria #4 (16/12/2026, pedido do dono): "mostrar somente as ativas" — só as telas que esta pessoa vê no
+  // menu dela (permissão, telas liberadas, PDV, reservas), a mesma regra do menu e da busca de telas.
+  const { eu, pode } = useSessao();
+  const telas = useMemo(() => {
+    const visiveis = new Set(telasDisponiveis({
+      pode, enviaAoPdv: !!eu?.enviar_ao_pdv, variasLojas: (eu?.unidades.length ?? 0) > 1,
+      temReservas: !!eu?.reservas_ligado, programador: false,
+      desligadas: new Set(eu?.telas_desligadas ?? []),
+    }).map((i) => i.href));
+    return MENU.map((g) => ({ grupo: g.grupo, itens: g.itens.filter((i) => visiveis.has(i.href)) }))
+      .filter((g) => g.itens.length);
+  }, [pode, eu]);
   const nomeDa = (href: string) => {
     for (const g of MENU) {
       const i = g.itens.find((x) => x.href === href);
@@ -50,7 +59,7 @@ export default function NovaMelhoria() {
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
-    if (titulo.trim().length < 3) return setErro("Escreva em uma linha o que é o pedido.");
+    if (titulo.trim().length < 3) return setErro("Escreva em uma linha o que é a tarefa.");
     if (descricao.trim().length < 3) return setErro("Conte o que precisa, com o máximo de detalhe que puder.");
     if (tipo !== "PROCESSO" && !tela) return setErro("Escolha a tela (ou Outra / várias telas).");
     setErro("");
@@ -63,19 +72,19 @@ export default function NovaMelhoria() {
       });
       if (arquivos.length) {
         const falhas = await anexarNaMelhoria(r.id, arquivos);
-        if (falhas.length) aviso.erro(`Pedido aberto, mas estes arquivos não foram: ${falhas.join("; ")}`);
+        if (falhas.length) aviso.erro(`Tarefa aberta, mas estes arquivos não foram: ${falhas.join("; ")}`);
       }
       aviso.sucesso(r.message);
       router.push(`/melhorias/${r.id}`);
     } catch (e2) {
-      setErro(e2 instanceof Error ? e2.message : "Não foi possível abrir o pedido");
+      setErro(e2 instanceof Error ? e2.message : "Não foi possível abrir a tarefa");
       setEnviando(false);
     }
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <CabecalhoTela caminho="Administração ▸ Melhorias" titulo="Novo pedido"
+      <CabecalhoTela caminho="Administração ▸ Melhorias" titulo="Nova tarefa"
                      explica="Conte o que precisa mudar. Quanto mais detalhe e foto, mais rápido sai."
                      acoes={<Link href="/melhorias" className="btn">Voltar</Link>} />
       <form onSubmit={enviar} className="flex max-w-3xl flex-col gap-4" id="melhoria-form">
@@ -147,7 +156,7 @@ export default function NovaMelhoria() {
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
         <div className="flex gap-2">
           <button type="submit" className="btn btn-primario" id="melhoria-enviar" disabled={enviando}>
-            {enviando ? "Abrindo…" : "Abrir pedido"}
+            {enviando ? "Abrindo…" : "Abrir tarefa"}
           </button>
           <Link href="/melhorias" className="btn">Cancelar</Link>
         </div>

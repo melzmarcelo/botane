@@ -12,7 +12,7 @@ import { pedirCategorias, type Opcao } from "@/lib/vendas-painel";
 
 /**
  * Pedidos ▸ Desconto por quantidade (221). 🔑 A regra da casa (15/12/2026): produto pedido acima de 50 unidades tem
- * 10% de desconto, SÓ nas unidades que passam de 50; entregas e bebidas não entram. Aqui a loja muda o limite, o
+ * 10% de desconto na quantidade INTEIRA (melhoria #3, 16/12/2026 — antes só nas que passavam de 50); entregas e bebidas não entram. Aqui a loja muda o limite, o
  * percentual e as categorias que ficam de fora. Cada orçamento e pedido digitado ainda pode tirar o desconto no seu.
  */
 export default function DescontoPorQuantidade() {
@@ -66,7 +66,7 @@ export default function DescontoPorQuantidade() {
     <div className="flex flex-col gap-5">
       <CabecalhoTela caminho="Pedidos" titulo="Desconto por quantidade"
                      explica={<>Nos orçamentos e pedidos digitados: o produto pedido acima do limite ganha o desconto
-                       só nas unidades que passam dele (100 unidades com limite de 50 → desconto em 50). Entrega e
+                       na quantidade inteira (limite de 50: 51 unidades → desconto nas 51). Entrega e
                        montagem nunca entram, e as categorias marcadas abaixo também não. Cada orçamento pode tirar o
                        desconto no seu. Orçamento já salvo não muda.</>}
                      acoes={podeEditar && r ? (

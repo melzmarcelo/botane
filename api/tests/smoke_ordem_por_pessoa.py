@@ -58,6 +58,16 @@ with get_conn() as conn:
         r3 = oc.adicionar_lote(cur, u, a, [{**item, "quantidade": 2}], True)["itens"][0]
         checar("pedido da MESMA pessoa soma na linha dela", r3["somado"] and r3["id"] == r1["id"]
                and float(r3["quantidade"]) == 12, r3)
+        # Melhoria #2 (16/12/2026): a marca vai na observação ("Marca: X"); marcas diferentes não se somam.
+        cur.execute("SAVEPOINT marca")
+        m1 = oc.adicionar_lote(cur, u, a, [{**item, "quantidade": 3, "observacao": "Marca: Tirol"}], True)["itens"][0]
+        checar("marca na observação: não soma na linha sem marca", not m1["somado"] and m1["id"] != r1["id"], m1)
+        m2 = oc.adicionar_lote(cur, u, a, [{**item, "quantidade": 1, "observacao": "marca: tirol · sábado"}],
+                               True)["itens"][0]
+        checar("a MESMA marca soma (maiúsculas não importam)", m2["somado"] and m2["id"] == m1["id"], m2)
+        m3 = oc.adicionar_lote(cur, u, a, [{**item, "quantidade": 1, "observacao": "Marca: Itambé"}], True)["itens"][0]
+        checar("marca diferente vira outra linha", not m3["somado"] and m3["id"] not in (m1["id"], r1["id"]), m3)
+        cur.execute("ROLLBACK TO SAVEPOINT marca")
         try:
             oc.adicionar(cur, u, b, {**item, "quantidade": 1, "somar_em": r1["id"]}, True)
             cur.execute("SELECT quantidade FROM ordem_compra_itens WHERE id = %s", (r1["id"],))

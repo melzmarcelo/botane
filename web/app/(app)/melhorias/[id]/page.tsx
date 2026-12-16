@@ -198,10 +198,10 @@ export default function DetalheMelhoria() {
 
         <div className="flex flex-col gap-4">
           {autor && !gere && m.situacao === "ABERTA" && (
-            <Cartao titulo="Seu pedido">
+            <Cartao titulo="Sua tarefa">
               <button type="button" className="btn" id="melhoria-cancelar" disabled={ocupado}
-                      onClick={() => void mudar({ situacao: "CANCELADA" }, "Pedido cancelado.")}>
-                Cancelar o pedido
+                      onClick={() => void mudar({ situacao: "CANCELADA" }, "Tarefa cancelada.")}>
+                Cancelar a tarefa
               </button>
             </Cartao>
           )}
@@ -209,17 +209,17 @@ export default function DetalheMelhoria() {
             <Cartao titulo={m.situacao === "NO_AR" ? "Já está no ar: confira" : "Esperando você"}>
               <p className="text-[13.5px] text-suave">
                 {m.situacao === "NO_AR" ? "Teste na tela. Se ficou certo, confirme; se não, devolva contando o que faltou."
-                  : "Responda na conversa ao lado: o pedido volta para a análise."}
+                  : "Responda na conversa ao lado: a tarefa volta para a análise."}
               </p>
               {m.situacao === "NO_AR" && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className="btn btn-primario" id="melhoria-confirmar" disabled={ocupado}
-                          onClick={() => void mudar({ situacao: "CONCLUIDA" }, "Pedido concluído.")}>
+                          onClick={() => void mudar({ situacao: "CONCLUIDA" }, "Tarefa concluída.")}>
                     Ficou certo
                   </button>
                   <button type="button" className="btn" id="melhoria-devolver" disabled={ocupado || !texto.trim()}
                           title={!texto.trim() ? "Escreva na conversa o que faltou" : ""}
-                          onClick={() => void mudar({ situacao: "ABERTA" }, "Pedido devolvido.")}>
+                          onClick={() => void mudar({ situacao: "ABERTA" }, "Tarefa devolvida.")}>
                     Ainda não
                   </button>
                 </div>

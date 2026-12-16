@@ -1,6 +1,7 @@
 """Montagem do espaço e desconto por quantidade nos orçamentos e pedidos digitados (221, 15/12/2026).
 
-Regra da casa: produto acima de 50 unidades tem 10% SÓ nas unidades que passam de 50; entregas e bebidas não entram.
+Regra da casa: produto acima de 50 unidades tem 10% sobre a QUANTIDADE INTEIRA (melhoria #3, 16/12/2026 — antes era só
+nas que passavam); entregas e bebidas não entram.
 
     python tests/smoke_desconto_quantidade.py
 
@@ -86,24 +87,26 @@ try:
 
     print("2. o cálculo")
     p = previa([{"id_produto": A["id"], "quantidade": 80}])
-    checar("80 de A: desconto só nas 30 que passam de 50", perto(p["desconto_quantidade"], round(30 * PA * 0.10, 2)), p)
+    checar("80 de A: desconto nas 80 (a quantidade inteira)", perto(p["desconto_quantidade"], round(80 * PA * 0.10, 2)), p)
     p = previa([{"id_produto": A["id"], "quantidade": 50}])
     checar("exatamente 50: sem desconto", perto(p["desconto_quantidade"], 0), p)
     p = previa([{"id_produto": A["id"], "quantidade": 40}, {"id_produto": A["id"], "quantidade": 20}])
-    checar("o mesmo produto em duas linhas soma (40 + 20 → 10 com desconto)",
-           perto(p["desconto_quantidade"], round(10 * PA * 0.10, 2)), p)
+    checar("o mesmo produto em duas linhas soma (40 + 20 → 60 com desconto)",
+           perto(p["desconto_quantidade"], round(60 * PA * 0.10, 2)), p)
+    p = previa([{"id_produto": A["id"], "quantidade": 51}])
+    checar("51 (limite 50): desconto nos 51, não em 1", perto(p["desconto_quantidade"], round(51 * PA * 0.10, 2)), p)
     p = previa([{"id_produto": B["id"], "quantidade": 100}])
     checar("categoria de fora (bebida) não ganha desconto", perto(p["desconto_quantidade"], 0), p)
     p = previa([{"nome": f"Mini quiche {MARCA}", "quantidade": 70, "preco_unitario": 5}])
-    checar("item livre entra (70 → 20 × 5 × 10% = 10)", perto(p["desconto_quantidade"], 10), p)
+    checar("item livre entra (70 × 5 × 10% = 35)", perto(p["desconto_quantidade"], 35), p)
     p = previa([{"id_produto": A["id"], "quantidade": 80}], aplicar_desconto_quantidade=False)
     checar("a caixinha desligada tira o desconto deste caso", perto(p["desconto_quantidade"], 0), p)
     p = previa([{"id_produto": A["id"], "quantidade": 80}], taxa_entrega=20, taxa_montagem=150, desconto=5)
-    esperado = round(80 * PA + 20 + 150 - round(30 * PA * 0.10, 2) - 5, 2)
+    esperado = round(80 * PA + 20 + 150 - round(80 * PA * 0.10, 2) - 5, 2)
     checar("total = itens + entrega + montagem − desconto por quantidade − desconto",
            perto(p["total"], esperado) and perto(p["taxa_montagem"], 150), (p.get("total"), esperado))
     checar("entrega e montagem não entram no desconto",
-           perto(p["desconto_quantidade"], round(30 * PA * 0.10, 2)), p)
+           perto(p["desconto_quantidade"], round(80 * PA * 0.10, 2)), p)
 
     print("3. o orçamento grava, mostra e vira pedido")
     corpo = {"chave": f"smoke-dq-{MARCA}", "nome": f"Cliente DQ {MARCA}", "telefone": "(47) 99120-5501",
@@ -118,9 +121,9 @@ try:
     criados_orc.append(o["id"])
     a = o["atual"]
     checar("a versão guarda montagem e desconto por quantidade",
-           perto(a["taxa_montagem"], 150) and perto(a["desconto_quantidade"], round(30 * PA * 0.10, 2))
+           perto(a["taxa_montagem"], 150) and perto(a["desconto_quantidade"], round(80 * PA * 0.10, 2))
            and a["aplicar_desconto_quantidade"] is True, a)
-    total_orc = round(80 * PA + 20 + 150 - round(30 * PA * 0.10, 2), 2)
+    total_orc = round(80 * PA + 20 + 150 - round(80 * PA * 0.10, 2), 2)
     checar("o total do orçamento fecha", perto(a["total"], total_orc), (a["total"], total_orc))
     pdf = c.get(f"/orcamentos/{o['id']}/pdf", headers=H)
     checar("o PDF sai", pdf.status_code == 200 and pdf.content.startswith(b"%PDF"), pdf.status_code)
@@ -133,7 +136,7 @@ try:
         ped = c.get(f"/pedidos/{id_ped}", headers=H).json()
         checar("o pedido herda montagem e desconto por quantidade",
                perto(ped.get("taxa_montagem", 0), 150)
-               and perto(ped.get("desconto_quantidade", 0), round(30 * PA * 0.10, 2)), ped)
+               and perto(ped.get("desconto_quantidade", 0), round(80 * PA * 0.10, 2)), ped)
         checar("e o mesmo total", perto(ped["total"], total_orc), (ped["total"], total_orc))
         with get_cursor() as cur:
             cur.execute("SELECT coalesce(sum(valor), 0) AS v FROM contas_receber WHERE id_pedido = %s "
@@ -152,7 +155,7 @@ try:
     if d.get("id"):
         criados_ped.append(d["id"])
         ped = c.get(f"/pedidos/{d['id']}", headers=H).json()
-        dq = round(10 * PA * 0.10, 2)
+        dq = round(60 * PA * 0.10, 2)
         checar("só A ganha (B é da categoria de fora)", perto(ped.get("desconto_quantidade", 0), dq), ped)
         checar("total com a montagem", perto(ped["total"], round(60 * PA + 60 * PB + 80 - dq, 2)), ped["total"])
 

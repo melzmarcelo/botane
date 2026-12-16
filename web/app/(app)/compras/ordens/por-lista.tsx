@@ -119,7 +119,7 @@ export type DestinoDaLista = {
 };
 
 /** O exemplo da observação do "Um item por vez" da ordem de compra (`form-pedido.tsx`). */
-export const EXEMPLO_OBSERVACAO_COMPRA = "Ex.: marca preferida, para a encomenda de sábado, acabou no freezer 2…";
+export const EXEMPLO_OBSERVACAO_COMPRA = "Ex.: Marca: Tirol · para a encomenda de sábado, acabou no freezer 2…";
 
 /** O nome pelo qual a linha se ordena e se compara (produto do cadastro, senão o que foi escrito). */
 const nomeDaLinha = (l: Linha) => (l.produto?.nome ?? l.livre ?? l.termo ?? l.original ?? "").trim();

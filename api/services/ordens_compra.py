@@ -7,6 +7,7 @@ só anda quando a nota é lançada. Ver `docs/ordem-de-compra-estudo.md`.
 o mesmo item é o caso normal, e a segunda precisa saber que a primeira já comprou.
 """
 
+import re
 from datetime import date
 from decimal import ROUND_CEILING, Decimal
 
@@ -33,6 +34,15 @@ def so_de(pode, id_usuario: int) -> int | None:
 # o mais urgente primeiro, e dentro de cada um o que espera há mais tempo.
 URGENCIAS = {"HOJE": "Urgente — hoje", "SEMANA": "Esta semana", "PODE_ESPERAR": "Pode esperar"}
 _PESO = {"HOJE": 0, "SEMANA": 1, "PODE_ESPERAR": 2}
+
+# 🔑 Melhoria #2 (16/12/2026, pedido do dono): a marca vai na OBSERVAÇÃO, como "Marca: Tirol" — o mesmo campo, sem
+# coluna nova. A tela destaca o trecho; aqui ele só decide se dois pedidos do mesmo produto podem virar uma linha.
+_MARCA = re.compile(r"marca\s*:\s*([^·;,\n]+)", re.IGNORECASE)
+
+
+def marca_da_observacao(texto: str | None) -> str | None:
+    m = _MARCA.search(texto or "")
+    return m.group(1).strip().casefold() or None if m else None
 
 _COLUNAS = """
     i.id, i.id_unidade, i.id_produto, i.descricao_livre, i.quantidade, i.quantidade_pedida,
@@ -361,6 +371,9 @@ def adicionar(cur, id_unidade: int, id_usuario: int, dados: dict, pode_aprovar: 
         # viravam UMA linha de 15, e no recebimento ninguém sabia o que era de quem. Pedido de outra pessoa
         # vira linha nova — cada um com a sua, no relatório e na tela.
         elif alvo["criado_por"] != id_usuario:
+            alvo = None
+        # Marcas diferentes (Marca: X na observação) não se somam: viram linhas separadas.
+        elif marca_da_observacao(alvo["observacao"]) != marca_da_observacao(observacao):
             alvo = None
     if alvo:
         juntas = " · ".join(x for x in (alvo["observacao"], observacao) if x) or None
@@ -802,12 +815,15 @@ def adicionar_lote(cur, id_unidade: int, id_usuario: int, itens: list[dict],
     for dados in itens:
         if dados.get("id_produto") and not dados.get("somar_em"):
             cur.execute(
-                """SELECT id FROM ordem_compra_itens
+                """SELECT id, observacao FROM ordem_compra_itens
                     WHERE id_unidade = %s AND id_produto = %s AND status = %s
                       AND upper(um) = upper(%s) AND criado_por = %s
-                    ORDER BY criado_em LIMIT 1""",
+                    ORDER BY criado_em""",
                 (id_unidade, dados["id_produto"], situacao, dados["um"].strip(), id_usuario))
-            ja = cur.fetchone()
+            abertas = cur.fetchall()
+            # Melhoria #2: soma só na linha da MESMA marca ("Marca: X" na observação; sem marca = sem marca).
+            marca = marca_da_observacao(dados.get("observacao"))
+            ja = next((x for x in abertas if marca_da_observacao(x["observacao"]) == marca), None)
             if ja:
                 dados = {**dados, "somar_em": ja["id"]}
         feitos.append(adicionar(cur, id_unidade, id_usuario, dados, pode_aprovar))

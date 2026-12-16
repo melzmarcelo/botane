@@ -1381,3 +1381,10 @@ Claude o digita). Então a loja APONTA para outra: `unidades.whatsapp_avisos_de`
 - No ar (16/12): Raiz com `whatsapp_avisos_de` = 1 e os avisos da Matriz (8 ligados; aniversário desligado até a
   1.3.150). 1.3.150 no ar e aniversário religado na Raiz em 16/12 08:21 — os 9 iguais aos da Matriz.
 - Cobertura: `smoke_whatsapp_emprestado.py` (17, transação desfeita, sem API).
+
+## Melhorias viram "tarefas" + só as telas do menu da pessoa (melhoria #4, 1.3.153, 16/12/2026)
+
+🔑 Dono: *"Tratar as melhorias como Tarefa e não Pedido. Em telas, na melhorias, mostrar somente as ativas."* Textos da
+tela, mensagens da API, rótulo do aviso (assunto do e-mail) e ferramentas do conector dizem "tarefa". O seletor Tela
+usa `telasDisponiveis` (a regra do menu). ⚠️ O texto do modelo do WhatsApp `botane_loja_melhoria_nova` (e o corpo do
+e-mail, que usa o mesmo texto) continua "Novo pedido de melhoria" — está na Meta; trocar exige submeter de novo.

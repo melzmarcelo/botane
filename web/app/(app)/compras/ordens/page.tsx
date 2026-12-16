@@ -28,6 +28,7 @@ import {
 } from "@/lib/ordens-compra";
 import { useSessao } from "@/lib/sessao";
 
+import { ObservacaoDoItem } from "./marca";
 import FormPedido from "./form-pedido";
 import { JanelaComprar, JanelaCorrigir } from "./janelas";
 import PedidoPorLista from "./por-lista";
@@ -535,7 +536,7 @@ export default function PaginaOrdemDeCompra() {
                                 onClick={() => setVinculando(i)}>vincular ao cadastro</button>
                       )}
                     </p>
-                    <p className="text-[13px] text-suave">{i.observacao || "—"}</p>
+                    <p className="text-[13px] text-suave"><ObservacaoDoItem texto={i.observacao} /></p>
                   </div>
                   <span className="mono w-full md:w-auto">
                     {qtd(i.quantidade)} {i.um}

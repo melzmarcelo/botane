@@ -55,8 +55,9 @@ export default function EditorDePagamento({ v, aoMudar, entrega }: {
           <input type="checkbox" className="mt-0.5 h-5 w-5" checked={v.aplicar_desconto_quantidade}
                  onChange={(e) => aoMudar({ aplicar_desconto_quantidade: e.target.checked })} />
           <span className="text-[14px]">
-            <b>Desconto por quantidade</b>: {previa.regra.percentual.toLocaleString("pt-BR")}% nas unidades acima de{" "}
-            {previa.regra.a_partir_de.toLocaleString("pt-BR")} do mesmo produto (entrega, montagem e bebidas não entram)
+            <b>Desconto por quantidade</b>: {previa.regra.percentual.toLocaleString("pt-BR")}% em todo produto pedido acima de{" "}
+            {previa.regra.a_partir_de.toLocaleString("pt-BR")} unidades, sobre a quantidade inteira (entrega, montagem e
+            bebidas não entram)
             {v.aplicar_desconto_quantidade && previa.desconto_quantidade_itens.length > 0 && (
               <span className="mt-1 block text-[13px] text-suave" data-dq-itens>
                 {previa.desconto_quantidade_itens.map((i) =>
