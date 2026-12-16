@@ -168,10 +168,10 @@ def pronto(cur, id_produto: int, id_unidade: int) -> dict:
     itens = [
         ("categoria", "Categoria do PDV", bool(p["id_pdv_categoria"]) and p["pdv_categoria_ativa"] is not False,
          p["pdv_categoria"] or "Escolha a Categoria do PDV no produto (é o grupo do cardápio lá)."),
-        ("perfil", "Perfil tributário", bool(p["id_perfil_tributario"] and p["cfop"] and p["csosn"]),
+        ("perfil", "Grupo tributário", bool(p["id_perfil_tributario"] and p["cfop"] and p["csosn"]),
          p["perfil"] if p["id_perfil_tributario"] and p["cfop"] and p["csosn"]
-         else ("O perfil escolhido não tem CFOP/CSOSN — escolha um completo." if p["id_perfil_tributario"]
-               else "Escolha o Perfil tributário no produto (CFOP, CSOSN… da nota).")),
+         else ("O grupo escolhido não tem CFOP/CSOSN — escolha um completo." if p["id_perfil_tributario"]
+               else "Escolha o Grupo tributário na aba PDV do produto (CFOP, CSOSN… da nota).")),
         ("ncm", "NCM", bool(p["ncm"] and len(str(p["ncm"]).strip()) == 8),
          p["ncm"] or "Preencha o NCM (8 dígitos) — a nota não sai sem ele."),
         ("impressora", "Impressora (pelo setor)", bool(p["impressora"]),
@@ -196,7 +196,7 @@ def impedimento_para_criar(linha: dict) -> str | None:
     if not linha.get("pdv_grupo_codigo"):
         falta.append("a Categoria do PDV")
     if not (linha.get("perfil_cfop") and linha.get("perfil_csosn")):
-        falta.append("o Perfil tributário (completo)")
+        falta.append("o Grupo tributário (completo)")
     if not (linha.get("ncm") and len(str(linha["ncm"]).strip()) == 8):
         falta.append("o NCM")
     if not linha.get("setor_codigo_pdv"):

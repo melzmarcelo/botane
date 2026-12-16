@@ -104,6 +104,26 @@ export const prontoParaOPdv = (idProduto: number) => api.get<ProntoPdv>(`/pdv/pr
 export const gravarCaixaDoProduto = (idProduto: number, valores: Record<string, boolean | null>) =>
   api.put<{ message: string }>(`/pdv/produtos/${idProduto}/caixa`, { valores });
 
+// ------------------------------------------------------------ a aba PDV do produto (16/12/2026)
+export type LinhaDaLojaNoPdv = {
+  id_unidade: number; loja: string; tem_linha: boolean; valor: number | null; pausado: boolean;
+  cfop: string | null; csosn: string | null; cst: string | null; icms: string | number | null;
+  pis_cofins: string | null; servico: string | null;
+  /** O grupo tributário cujos impostos batem com a linha (a API do PDV não diz o grupo). */
+  grupo: { id: number; nome: string } | null; grupo_difere: boolean;
+};
+export type ItemNoPdv = {
+  codigo: string; principal: boolean; no_espelho: boolean; ativo: boolean | null;
+  codigo_venda: number | null; descricao: string | null; grupo_produto: string | null;
+  impressora: string | number | null; unidade: string | null; ncm: string | null; cest: string | null;
+  lojas: LinhaDaLojaNoPdv[];
+};
+export type ProdutoNoPdv = {
+  id_produto: number; vai_ao_pdv: boolean; envio_ligado: boolean; travados: string[];
+  grupo_do_produto: string | null; puxado_em: string | null; itens: ItemNoPdv[]; aviso_grupo: string;
+};
+export const produtoNoPdv = (idProduto: number) => api.get<ProdutoNoPdv>(`/pdv/produtos/${idProduto}/no-pdv`);
+
 // ------------------------------------------------------------ NCM / CEST e modificadores (229, 15/12/2026)
 export type NcmItem = { codigo: string; descricao: string; completa: string };
 export type CestItem = { codigo: string; ncm: string; descricao: string };

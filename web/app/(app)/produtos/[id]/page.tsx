@@ -49,6 +49,7 @@ import ValidadesDoProduto from "./validades";
 import Vincular from "./vincular";
 import ResumoDoProduto from "./resumo";
 import ProntoParaOPdv from "./pronto-pdv";
+import NoPdv from "./no-pdv";
 import NcmCest from "./ncm-cest";
 import Voltar from "@/components/voltar";
 
@@ -139,7 +140,7 @@ export default function FormularioProduto() {
   const variasLojas = (eu?.unidades.length ?? 0) > 1;
   /** Qual aba está aberta. Ver a nota do seletor lá embaixo. */
   const [aba, setAba] = useState<
-    "principal" | "fornecedores" | "vinculados" | "estoque" | "movimentacao" | "catalogo" | "entrega"
+    "principal" | "fornecedores" | "vinculados" | "estoque" | "movimentacao" | "catalogo" | "entrega" | "pdv"
   >("principal");
   // 🔑 **O endereço pode pedir a aba** (`?aba=estoque`): é como Etiquetas →
   // Configuração leva direto às validades do produto, sem a pessoa procurar em
@@ -148,7 +149,7 @@ export default function FormularioProduto() {
   useEffect(() => {
     const pedida = new URLSearchParams(window.location.search).get("aba");
     if (pedida === "fornecedores" || pedida === "vinculados" || pedida === "estoque"
-        || pedida === "movimentacao" || pedida === "entrega" || pedida === "catalogo") {
+        || pedida === "movimentacao" || pedida === "entrega" || pedida === "catalogo" || pedida === "pdv") {
       setAba(pedida);
     }
   }, []);
@@ -225,6 +226,8 @@ export default function FormularioProduto() {
    * ser criado) **ou com código** (veio de lá). Ver `docs/memoria/vendas.md`.
    */
   const vaiAoPdv = f.integrado_pdv || !!codigoPdv;
+  /** 16/12/2026: os campos do PDV só se editam com o envio ligado — senão vale o que está lá. */
+  const podeEditarPdv = podeEditar && enviaAoPdv;
   /**
    * 🔑 **A aba Catálogo pede TRÊS coisas ao mesmo tempo**: a casa usar Reservas
    * (`parametros.reservas_ligado`, a mesma porta do menu), o produto já existir
@@ -390,6 +393,10 @@ export default function FormularioProduto() {
   useEffect(() => {
     if (!temCatalogo && aba === "catalogo") setAba("principal");
   }, [temCatalogo, aba]);
+  // A aba PDV (16/12/2026) só existe para o produto que vai ao PDV: desmarcou, volta à Principal.
+  useEffect(() => {
+    if (!carregando && !vaiAoPdv && aba === "pdv") setAba("principal");
+  }, [carregando, vaiAoPdv, aba]);
 
   useEffect(() => {
     if (novo) return;
@@ -1018,6 +1025,8 @@ export default function FormularioProduto() {
             ["movimentacao", "Movimentação"],
             // 🔑 **Só na casa que usa Reservas**, e só em produto que já
             // existe: a foto sobe por rota própria e precisa de um id.
+            // 🔑 16/12/2026 (pedido do dono): o que é do PDV numa aba só — e travado com o envio desligado.
+            ...(vaiAoPdv ? ([["pdv", "PDV"]] as const) : []),
             ...(temCatalogo ? ([["catalogo", "Catálogo"]] as const) : []),
             // 🔑 198: o serviço "Taxa de entrega" ganha a tabela de cidades e bairros.
             ...(f.taxa_entrega ? ([["entrega", "Entrega"]] as const) : []),
@@ -1187,36 +1196,6 @@ export default function FormularioProduto() {
               ))}
             </select>
           </Campo>
-            <Campo rotulo="Categoria do PDV" opcional
-                   dica="O grupo deste item no cardápio do PDV. É diferente da categoria daqui e vem do PDV (menu PDV ▸ Categorias).">
-              <select
-                id="produto-categoria-pdv"
-                className="campo"
-                disabled={!podeEditar}
-                value={f.id_pdv_categoria}
-                onChange={(e) => set("id_pdv_categoria", e.target.value)}
-              >
-                <option value="">—</option>
-                {categoriasPdv.filter((c) => c.ativo || String(c.id) === f.id_pdv_categoria).map((c) => (
-                  <option key={c.id} value={c.id}>{c.nome}{c.ativo ? "" : " (inativa no PDV)"}</option>
-                ))}
-              </select>
-            </Campo>
-            <Campo rotulo="Perfil tributário" opcional
-                   dica="CFOP, CSOSN, CST, ICMS e PIS/COFINS deste item na nota — vem do PDV (menu PDV ▸ Perfis tributários).">
-              <select
-                id="produto-perfil-tributario"
-                className="campo"
-                disabled={!podeEditar}
-                value={f.id_perfil_tributario}
-                onChange={(e) => set("id_perfil_tributario", e.target.value)}
-              >
-                <option value="">—</option>
-                {perfisTrib.map((p) => (
-                  <option key={p.id} value={p.id}>{p.nome}</option>
-                ))}
-              </select>
-            </Campo>
           </div>
         </div>
       </Cartao>
@@ -1676,7 +1655,10 @@ export default function FormularioProduto() {
               />
             </Campo>
             {/* 229: com a descrição oficial, busca e o CEST que combina com o NCM. */}
-            <NcmCest ncm={f.ncm} cest={f.cest} podeEditar={podeEditar} mudar={(c, v) => set(c, v)} />
+            {/* 16/12: no produto que vai ao PDV, NCM e CEST moram na aba PDV (travados com o envio desligado). */}
+            {(novo || !vaiAoPdv) && (
+              <NcmCest ncm={f.ncm} cest={f.cest} podeEditar={podeEditar} mudar={(c, v) => set(c, v)} />
+            )}
             <Campo rotulo="Marca" dica="separa dois “café 500g”">
               <input
                 className="campo"
@@ -1730,9 +1712,6 @@ export default function FormularioProduto() {
           onChange={(e) => set("observacao", e.target.value)}
         />
       </Cartao>
-      {!novo && vaiAoPdv && (pode("cadastros.produtos") || pode("pdv.consultar") || pode("integracao.pdv")) && (
-        <ProntoParaOPdv idProduto={Number(id)} podeEditar={podeEditar} recarga={recarga} />
-      )}
       </div>
       {!novo && (
         <div className="order-first xl:order-none xl:sticky xl:top-20">
@@ -1741,6 +1720,61 @@ export default function FormularioProduto() {
                            um={f.um_estoque || null} controlaEstoque={f.controla_estoque}
                            podeVerCusto={pode("estoque.saldos")} vaiAoPdv={vaiAoPdv} recarga={recarga} />
         </div>
+      )}
+      </div>
+
+      <div hidden={aba !== "pdv"} className="flex flex-col gap-6">
+      {!novo && vaiAoPdv && (
+        <>
+          {/* 🔑 16/12/2026 (pedido do dono): "quando não exportamos para o PDV, deixar estes campos desabilitados
+              no Botané para não haver alteração". A API recusa também (`services/pdv/aba_produto.travar`). */}
+          {!enviaAoPdv && (
+            <Aviso tipo="info">
+              O envio ao PDV está desligado: estes campos mostram o que vale no PDV e não mudam por aqui. Para mudar,
+              altere no PDV e puxe de novo (menu PDV), ou ligue o envio em Integrações.
+            </Aviso>
+          )}
+          <Cartao titulo="Cadastro no PDV"
+                  descricao="Grupo do cardápio, grupo tributário e classificação fiscal deste item no PDV.">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Campo rotulo="Categoria do PDV" opcional
+                   dica="O grupo deste item no cardápio do PDV. É diferente da categoria daqui e vem do PDV (menu PDV ▸ Categorias).">
+              <select
+                id="produto-categoria-pdv"
+                className="campo"
+                disabled={!podeEditarPdv}
+                value={f.id_pdv_categoria}
+                onChange={(e) => set("id_pdv_categoria", e.target.value)}
+              >
+                <option value="">—</option>
+                {categoriasPdv.filter((c) => c.ativo || String(c.id) === f.id_pdv_categoria).map((c) => (
+                  <option key={c.id} value={c.id}>{c.nome}{c.ativo ? "" : " (inativa no PDV)"}</option>
+                ))}
+              </select>
+            </Campo>
+            <Campo rotulo="Grupo tributário" opcional
+                   dica="O grupo do PDV que decide CFOP, CSOSN, CST, ICMS e PIS/COFINS deste item na nota (menu PDV ▸ Grupos tributários).">
+              <select
+                id="produto-perfil-tributario"
+                className="campo"
+                disabled={!podeEditarPdv}
+                value={f.id_perfil_tributario}
+                onChange={(e) => set("id_perfil_tributario", e.target.value)}
+              >
+                <option value="">—</option>
+                {perfisTrib.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nome}</option>
+                ))}
+              </select>
+            </Campo>
+              <NcmCest ncm={f.ncm} cest={f.cest} podeEditar={podeEditarPdv} mudar={(c, v) => set(c, v)} />
+            </div>
+          </Cartao>
+          <NoPdv idProduto={Number(id)} recarga={recarga} />
+          {(pode("cadastros.produtos") || pode("pdv.consultar") || pode("integracao.pdv")) && (
+            <ProntoParaOPdv idProduto={Number(id)} podeEditar={podeEditarPdv} recarga={recarga} />
+          )}
+        </>
       )}
       </div>
 

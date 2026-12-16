@@ -104,7 +104,7 @@ with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
             checar("sem perfil e sem linha: recusa", True)
 
         print("3. trava e pronto")
-        checar("trava diz o que falta", "Perfil tributário" in (preparo.impedimento_para_criar(linha) or "")
+        checar("trava diz o que falta", "Grupo tributário" in (preparo.impedimento_para_criar(linha) or "")
                and "NCM" not in preparo.impedimento_para_criar(linha))
         completo = {**linha, "perfil_cfop": "5102", "perfil_csosn": "102"}
         checar("completo não trava", preparo.impedimento_para_criar(completo) is None)
@@ -208,6 +208,61 @@ try:
            c2.chamadas[0][2].get("codigoVenda") == 6 and "codigoVenda" not in c2.chamadas[1][2], c2.chamadas)
 finally:
     app.dependency_overrides.clear()
+
+print("8. aba PDV do produto: o que o PDV tem e a trava com o envio desligado (16/12/2026)")
+from fastapi import HTTPException as _HE2  # noqa: E402
+from services.pdv import aba_produto  # noqa: E402
+
+with get_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    try:
+        cur.execute("""INSERT INTO produtos (codigo, nome, tipo, um_estoque, codigo_pdv, integrado_pdv, ncm)
+                       VALUES ('SMK-ABA', 'Smoke aba PDV', 'REVENDA', 'UN', '9990777', true, '21011200')
+                       RETURNING id""")
+        idp = cur.fetchone()["id"]
+        cur.execute("""INSERT INTO perfis_tributarios (nome, cfop, csosn, cst, icms, pis_cofins, assinatura)
+                       VALUES ('SMK TRIBUTADO', '5102', '102', '00', '5', '99', %s) RETURNING id""",
+                    (aba_produto.perfis_tributarios.assinatura(aba_produto.perfis_tributarios.combinacao(
+                        {"codCFOP": "5102", "codCSOSN": "102", "codCST": "00", "codICMS_ISS": 5,
+                         "codPisCofins": "99"})),))
+        idg = cur.fetchone()["id"]
+        cur.execute("""INSERT INTO pdv_espelho (recurso, id_unidade, codigo, nome, ativo, dados) VALUES
+                       ('produtos', 0, '9990777', 'SMK', true, %s),
+                       ('tabelapreco', 1, '9990777', 'SMK', true, %s)""",
+                    (Json({"codigo": 9990777, "codigoVenda": 999, "descricaoCupom": "SMK", "status": True,
+                           "nomeGrupo": "CAFETERIA", "codigoNCM": "21011200"}),
+                     Json({"codProduto": 9990777, "valor": 12.5, "codCFOP": "5102", "codCSOSN": "102",
+                           "codCST": "00", "codICMS_ISS": 5, "codPisCofins": "99"})))
+        r = aba_produto.no_pdv(cur, idp, 1)
+        it = r["itens"][0] if r["itens"] else {}
+        loja1 = next((x for x in it.get("lojas", []) if x["id_unidade"] == 1), {})
+        checar("no PDV: cadastro e código de venda", it.get("codigo_venda") == 999 and it.get("grupo_produto")
+               == "CAFETERIA" and it.get("principal"), it)
+        checar("no PDV: a linha da loja com o grupo pelos impostos", loja1.get("valor") == 12.5
+               and (loja1.get("grupo") or {}).get("id") == idg, loja1)
+
+        cur.execute("UPDATE integracoes SET enviar_ao_pdv = false WHERE id_unidade = 1 AND servico = 'PDV_LEGAL'")
+        def recusa(f):
+            try:
+                f()
+            except _HE2 as e:
+                return e.status_code
+            return 0
+        checar("envio desligado: mudar NCM recusa (409)",
+               recusa(lambda: aba_produto.travar(cur, 1, idp, {"ncm": "19059090"})) == 409)
+        checar("envio desligado: o MESMO valor passa (a tela manda o formulário inteiro)",
+               recusa(lambda: aba_produto.travar(cur, 1, idp, {"ncm": "21011200", "nome": "x"})) == 0)
+        checar("envio desligado: campo que não é do PDV passa",
+               recusa(lambda: aba_produto.travar(cur, 1, idp, {"nome": "outro"})) == 0)
+        checar("envio desligado: o comportamento no caixa recusa",
+               recusa(lambda: aba_produto.travar_caixa(cur, 1, idp)) == 409)
+        cur.execute("UPDATE produtos SET integrado_pdv = false, codigo_pdv = NULL WHERE id = %s", (idp,))
+        checar("produto que não vai ao PDV: NCM livre",
+               recusa(lambda: aba_produto.travar(cur, 1, idp, {"ncm": "19059090"})) == 0)
+        cur.execute("UPDATE produtos SET integrado_pdv = true WHERE id = %s", (idp,))
+        cur.execute("UPDATE integracoes SET enviar_ao_pdv = true WHERE id_unidade = 1 AND servico = 'PDV_LEGAL'")
+        checar("envio ligado: muda", recusa(lambda: aba_produto.travar(cur, 1, idp, {"ncm": "19059090"})) == 0)
+    finally:
+        conn.rollback()
 
 print(f"\n{ok}/{ok + len(falhas)}")
 sys.exit(1 if falhas else 0)

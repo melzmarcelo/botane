@@ -28,7 +28,7 @@ const ABAS = [
   { id: "categorias", nome: "Categorias" },
   { id: "produto", nome: "Cadastros do produto" },
   { id: "preco", nome: "Preço e impostos" },
-  { id: "perfis", nome: "Perfis tributários" },
+  { id: "perfis", nome: "Grupos tributários" },
   { id: "preparo", nome: "Preparo do envio" },
   { id: "modificadores", nome: "Modificadores" },
   { id: "financeiro", nome: "Financeiro" },
@@ -155,7 +155,7 @@ export default function PdvPage() {
       )}
 
       {aba === "perfis" && (
-        <Cartao titulo="Perfis tributários">
+        <Cartao titulo="Grupos tributários">
           <PerfisTributarios podeMontar={podePuxar} />
         </Cartao>
       )}

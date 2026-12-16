@@ -67,10 +67,12 @@ export default function PerfisTributarios({ podeMontar }: { podeMontar: boolean 
     <div className="flex flex-col gap-4" id="perfis-tributarios">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="max-w-2xl text-[14px] text-suave">
-          Cada combinação de impostos que o PDV usa vira um perfil, e o produto aponta para o seu — é o que a nota
-          precisa. {resumo && resumo.perfis > 0 ? (
-            <>{resumo.perfis} {resumo.perfis === 1 ? "perfil" : "perfis"}, {resumo.com_perfil} produtos com perfil
-              {resumo.sem_perfil > 0 && <>, {resumo.sem_perfil} com código do PDV ainda sem perfil</>}.
+          Cada combinação de impostos que o PDV usa vira um grupo tributário (com o nome do grupo de lá), e o
+          produto aponta para o seu — é o que a nota precisa. ⚠️ A API do PDV não grava o grupo: produto criado pelo
+          Botané nasce lá com os impostos certos e o grupo &quot;Nenhum&quot; — ligue o grupo no PDV.{" "}
+          {resumo && resumo.perfis > 0 ? (
+            <>{resumo.perfis} {resumo.perfis === 1 ? "grupo" : "grupos"}, {resumo.com_perfil} produtos com grupo
+              {resumo.sem_perfil > 0 && <>, {resumo.sem_perfil} com código do PDV ainda sem grupo</>}.
               {" "}Montado em {quandoPdv(resumo.puxado_em)}.</>
           ) : "Ainda não foi montado."}
           {" "}Vem da tabela de Preço e impostos puxada em {quandoPdv(resumo?.tabela_puxada_em ?? null)}.
@@ -90,7 +92,7 @@ export default function PerfisTributarios({ podeMontar }: { podeMontar: boolean 
           <table className="tabela" id="perfis-lista">
             <thead>
               <tr>
-                <th>Perfil</th>
+                <th>Grupo</th>
                 {CODIGOS.map((c) => <th key={c.k}>{c.r}</th>)}
                 <th>Reforma (IBS/CBS)</th>
                 <th className="num">Produtos</th>

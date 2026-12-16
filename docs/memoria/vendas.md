@@ -1486,3 +1486,23 @@ com `codProdutoTributado`. No PDV, máximo 0 = sem limite (aqui vira o número d
   R$ 29 + perfil Padrão Simples (CFOP 5102, CSOSN 102, CST 00, ICMS 5, PIS/COFINS 99, serviço 101, reforma).
   Releitura: **0 campos diferentes** (produto e preço). O corpo do envio cria produto sem ajuste lá. Falta: o
   envio ainda não manda modificadores; ligar o envio de verdade é decisão do dono.
+
+## A aba PDV do produto e o grupo tributário (1.3.151, 16/12/2026, sem migração)
+
+🔑 Pedido do dono: aba PDV no produto com o que é do PDV, campos travados quando não se exporta, e investigar o
+Grupo Tributário ("segundo a contabilidade é o principal para a venda correta"). Investigação em
+`docs/pdv-campos-analise.md` § Grupo tributário: 4 grupos no admin, a API NÃO tem o grupo, item criado pela API
+nasce com grupo "Nenhum".
+- Perfis RENOMEADOS no ar (16/12) com os nomes dos grupos do PDV — Padrão Simples → TRIBUTADO INTEG, Substituição
+  tributária → ST E MONOFASICO, ST outras saídas → 5405 BEBIDAS, Monofásico → MONOFASICO (amostras batem 1:1).
+  Na tela, "Perfil tributário" virou **Grupo tributário** (menu PDV ▸ Grupos tributários; a tabela continua
+  `perfis_tributarios`).
+- Aba **PDV** (só produto que vai ao PDV: `integrado_pdv` ou `codigo_pdv`): Categoria do PDV, Grupo tributário,
+  NCM/CEST (saem da Principal NESSES produtos — insumo continua com NCM na Principal), o quadro **No PDV**
+  (`GET /pdv/produtos/{id}/no-pdv`, `services/pdv/aba_produto.py`, do ESPELHO: código de venda, grupo, impressora,
+  NCM/CEST e, por loja, valor, pausado, impostos e o grupo cujos impostos batem) e o Pronto para o PDV?.
+- 🔒 **Trava**: com o envio desligado NA LOJA do seletor, `aba_produto.travar` recusa (409) mudar Categoria do PDV,
+  Grupo, NCM ou CEST de produto que vai ao PDV, no `PUT /produtos/{id}` (tela, conector) — valor igual passa, a tela
+  manda o formulário inteiro; `travar_caixa` faz o mesmo no comportamento do caixa. Quem sincroniza DO PDV (Montar,
+  Preencher NCM/CEST) não passa pela trava: é o PDV escrevendo.
+- Cobertura: `smoke_pdv_preparo.py` §8 (36).

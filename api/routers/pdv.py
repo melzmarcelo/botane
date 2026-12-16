@@ -32,6 +32,7 @@ from services import conferencia_pdv, segredos, venda_pagamentos
 from services.pdv import cardapio, envio, importador, mapeadores, vinculo
 from services.pdv import categorias as categorias_pdv
 from services.pdv import espelho
+from services.pdv import aba_produto
 from services.pdv import perfis_tributarios
 from services.pdv import modificadores
 from services.pdv import preparo
@@ -1091,11 +1092,20 @@ def pronto_para_o_pdv(id_produto: int, ctx: Contexto = Depends(requer_permissao(
     return r
 
 
+@router.get("/produtos/{id_produto}/no-pdv")
+def produto_no_pdv(id_produto: int, ctx: Contexto = Depends(
+        requer_permissao("cadastros.produtos", "pdv.consultar", "integracao.pdv"))) -> dict:
+    """A aba PDV do produto (16/12/2026): o que o PDV tem dele, pelo espelho. Nada é chamado no PDV."""
+    with get_cursor() as cur:
+        return aba_produto.no_pdv(cur, id_produto, unidade_atual(cur, ctx))
+
+
 @router.put("/produtos/{id_produto}/caixa")
 def caixa_do_produto(id_produto: int, body: CaixaDoProduto,
                      ctx: Contexto = Depends(requer_permissao("cadastros.produtos"))) -> dict:
     valores = {k: v for k, v in body.valores.items() if k in preparo.DO_PRODUTO and v is not None}
     with get_cursor() as cur:
+        aba_produto.travar_caixa(cur, unidade_atual(cur, ctx), id_produto)   # 16/12: com o envio desligado, é do PDV
         cur.execute("UPDATE produtos SET pdv_caixa = %s WHERE id = %s RETURNING id",
                     (Json(valores) if valores else None, id_produto))
         if not cur.fetchone():

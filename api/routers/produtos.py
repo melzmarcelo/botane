@@ -46,6 +46,7 @@ from services import ean_das_notas, kits, openfoodfacts, precos, produtos_vincul
 from services import produtos_em_uso
 from services import troca_de_unidade
 from services import foto_do_produto, fotos_por_link
+from services.pdv import aba_produto
 
 router = APIRouter(prefix="/produtos", tags=["produtos"])
 
@@ -1209,6 +1210,8 @@ def atualizar(id_produto: int, body: ProdutoUpdate,
         if not antes:
             raise HTTPException(status_code=404, detail="Produto não encontrado")
 
+        # 🔑 16/12/2026 (pedido do dono): com o envio ao PDV desligado, os campos do PDV não mudam por aqui.
+        aba_produto.travar(cur, unidade_atual(cur, ctx), id_produto, dados)
         # O tipo que vale na validação é o novo, se veio; senão o que já estava.
         _valida_basico({**dict(antes), **dados})
         # ⚠️ A validação acima trabalha numa CÓPIA: virar serviço tem de desligar o

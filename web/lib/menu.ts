@@ -567,7 +567,7 @@ export const MENU: GrupoMenu[] = [
         chave: ["pdv.consultar", "integracao.pdv", "admin.integracoes"] },
       { href: "/pdv?aba=categorias", nome: "Categorias do PDV", icone: "tabelas",
         chave: ["pdv.consultar", "integracao.pdv", "cadastros.categorias"] },
-      { href: "/pdv?aba=perfis", nome: "Perfis tributários", icone: "tabelas",
+      { href: "/pdv?aba=perfis", nome: "Grupos tributários", icone: "tabelas",
         chave: ["pdv.consultar", "integracao.pdv"] },
       { href: "/pdv?aba=preparo", nome: "Preparo do envio", icone: "ajustes",
         chave: ["pdv.consultar", "integracao.pdv"] },
