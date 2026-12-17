@@ -1261,3 +1261,13 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   (agora verde-petróleo, frase em caixa alta espaçada, "comida de raiz" em pêssego), no pé do início do app e acima de
   "Mesa reservada.". App: lema "comida de raiz" sob o nome da casa (só no início; nome de marca, não se traduz) e o
   "Fale com a gente" no cartão pêssego bem arredondado dos depoimentos do site (só no tema claro).
+- 🔑 **1.5.09 — UM salvar por tela, no topo E num rodapé fixo** (dono, 17/12: "o salvar no topo, mas no fim da página
+  também — ou um rodapé fixo. Para todo o sistema. Só um salvar por página; tendo mais de um, separar por aba").
+  `components/rodape-salvar.tsx`: `RodapeSalvar` (preso no pé enquanto se rola, acima da barra da versão e, no
+  celular, da navegação; mostra "Alterações não salvas"/"Tudo salvo" quando a tela passa `alterado`) e `BotaoSalvar`
+  (o do topo; `form="id"` quando fica fora do `<form>`). `components/abas-da-tela.tsx`: `AbasDaTela` +
+  `useAbaDaTela` (aba na URL em `?parte=` — NÃO `aba`, que as listas já usam para situação).
+  ⚠️ Comparar com o gravado tratando "" e null como iguais (senão apagar o que digitou deixa "não salvas").
+  PILOTO: Empresa (abas Dados / Custo centralizado / Arquivos sem dono) e Produto (rodapé no salvar principal).
+  ⚠️ PRODUTO ainda tem gravações próprias DENTRO das abas (preço daqui, unidades, validades, códigos, custo, kit,
+  entrega) — falta unificar: o Salvar da aba gravar também a parte dela.

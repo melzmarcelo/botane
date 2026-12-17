@@ -52,6 +52,7 @@ import ProntoParaOPdv from "./pronto-pdv";
 import NoPdv from "./no-pdv";
 import NcmCest from "./ncm-cest";
 import Voltar from "@/components/voltar";
+import { RodapeSalvar } from "@/components/rodape-salvar";
 
 type VinculoFornecedor = {
   id_fornecedor: number;
@@ -2209,15 +2210,13 @@ export default function FormularioProduto() {
       )}
       </div>
 
+      {/* 🔑 1.5.09: o rodapé FIXO de salvar — o mesmo Salvar do topo, sempre à mão enquanto se rola. */}
       {podeEditar && (
-        <div className="flex justify-end gap-2">
+        <RodapeSalvar salvando={salvando} rotulo={novo ? "Criar produto" : "Salvar"}>
           <Link href="/produtos" className="btn btn-secundario">
             Voltar
           </Link>
-          <button className="btn btn-primario" type="submit" aria-busy={salvando} disabled={salvando}>
-            {salvando ? "Salvando…" : novo ? "Criar produto" : "Salvar"}
-          </button>
-        </div>
+        </RodapeSalvar>
       )}
     </form>
   );

@@ -7,6 +7,8 @@ import { useSessao } from "@/lib/sessao";
 import { avisarEmpresaMudou } from "@/lib/eventos";
 import { Aviso, Campo, Carregando, Cartao } from "@/components/ui";
 import ExplicaTela from "@/components/explica-tela";
+import { BotaoSalvar, RodapeSalvar } from "@/components/rodape-salvar";
+import { AbasDaTela, useAbaDaTela } from "@/components/abas-da-tela";
 import ArquivosSemDono from "./arquivos-sem-dono";
 import CustoCentralizado from "./custo-centralizado";
 
@@ -14,12 +16,26 @@ type Empresa = Record<string, string | null>;
 
 const REGIMES = ["SIMPLES", "PRESUMIDO", "REAL", "MEI"];
 
+/** Para comparar com o gravado: campo apagado ("") e nunca preenchido (null) são o mesmo. */
+const assinatura = (d: Empresa | null) =>
+  JSON.stringify(Object.fromEntries(Object.entries(d ?? {}).map(([k, v]) => [k, v === "" ? null : v])));
+
 export default function PaginaEmpresa() {
   const aviso = useAviso();
   const { pode } = useSessao();
   const podeEditar = pode("admin.empresa");
 
   const [dados, setDados] = useState<Empresa | null>(null);
+  // 1.5.09: o que está gravado, para o rodapé dizer "Alterações não salvas".
+  const [gravado, setGravado] = useState("");
+  // 🔑 1.5.09 (dono: "um salvar por página; mais de um, separar por aba"): o custo centralizado e os arquivos sem dono
+  // têm ações próprias — cada um na sua aba.
+  const ABAS = [
+    { id: "dados", rotulo: "Dados da empresa" },
+    { id: "custo", rotulo: "Custo centralizado", oculta: !podeEditar },
+    { id: "arquivos", rotulo: "Arquivos sem dono", oculta: !podeEditar },
+  ];
+  const [parte, setParte] = useAbaDaTela(ABAS);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [enviandoLogo, setEnviandoLogo] = useState(false);
@@ -28,7 +44,7 @@ export default function PaginaEmpresa() {
   useEffect(() => {
     api
       .get<Empresa>("/empresa")
-      .then(setDados)
+      .then((d) => { setDados(d); setGravado(assinatura(d)); })
       .catch((e) => setErro(e.message));
   }, []);
 
@@ -48,6 +64,7 @@ export default function PaginaEmpresa() {
         Object.entries(resto).map(([k, v]) => [k, v === "" ? null : v]),
       );
       await api.put("/empresa", limpo);
+      setGravado(assinatura(dados));
       avisarEmpresaMudou();
       aviso.sucesso("Dados da empresa salvos.");
     } catch (err) {
@@ -104,7 +121,6 @@ export default function PaginaEmpresa() {
 
   return (
     <div className="flex flex-col gap-6">
-    <form onSubmit={salvar} className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="rotulo">Administração</p>
@@ -114,12 +130,13 @@ export default function PaginaEmpresa() {
             vez basta.
           </ExplicaTela>
         </div>
-        {podeEditar && (
-          <button className="btn btn-primario" type="submit" aria-busy={salvando} disabled={salvando}>
-            {salvando ? "Salvando…" : "Salvar"}
-          </button>
-        )}
+        {podeEditar && parte === "dados" && <BotaoSalvar salvando={salvando} form="form-empresa" id="empresa-salvar-topo" />}
       </header>
+
+      <AbasDaTela abas={ABAS} atual={parte} aoTrocar={setParte} rotulo="Partes da empresa" />
+
+      {parte === "dados" && (
+    <form onSubmit={salvar} className="flex flex-col gap-6" id="form-empresa">
 
       {!podeEditar && <Aviso tipo="info">Você tem acesso de leitura a esta tela.</Aviso>}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -303,16 +320,11 @@ export default function PaginaEmpresa() {
         </div>
       </Cartao>
 
-      {podeEditar && (
-        <div className="flex justify-end">
-          <button className="btn btn-primario" type="submit" aria-busy={salvando} disabled={salvando}>
-            {salvando ? "Salvando…" : "Salvar"}
-          </button>
-        </div>
-      )}
+      {podeEditar && <RodapeSalvar salvando={salvando} alterado={assinatura(dados) !== gravado} />}
     </form>
-    {podeEditar && <CustoCentralizado />}
-    {podeEditar && <ArquivosSemDono />}
+      )}
+      {podeEditar && parte === "custo" && <CustoCentralizado />}
+      {podeEditar && parte === "arquivos" && <ArquivosSemDono />}
     </div>
   );
 }

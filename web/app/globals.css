@@ -1497,3 +1497,22 @@ main .cartao h2, main section > div > h2 { font-size: 20px; }
 main .cartao h2, main section > div > h2, .secao-inicio-topo h2 { font-weight: 600 !important; color: var(--color-erva); }
 .lateral-topo .marca-nome { font-size: 14.5px !important; letter-spacing: 0.05em; white-space: nowrap; }
 .marca-sub { color: #b0502b; }
+
+/* 🔑 1.5.09 (17/12/2026): o RODAPÉ FIXO de salvar (components/rodape-salvar.tsx). Preso no pé da tela enquanto se
+   rola: acima da barra da versão (2rem) e, abaixo de lg, também acima da barra de navegação do celular (~64px). */
+.rodape-salvar {
+  position: sticky;
+  bottom: calc(2rem + 64px + env(safe-area-inset-bottom) + 8px);
+  z-index: 20;
+  margin-top: 4px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--color-linha);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-superficie) 94%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 24px rgba(20, 40, 35, 0.10);
+}
+@media (min-width: 1024px) { .rodape-salvar { bottom: calc(2rem + 10px); } }
+.rodape-salvar-estado { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; color: var(--color-suave); }
+.rodape-salvar-ponto { width: 8px; height: 8px; border-radius: 50%; background: #b0502b; flex: none; }
