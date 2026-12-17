@@ -403,6 +403,16 @@ export default function PaginaEstoque() {
 
       {aba === "saldos" && (
         <>
+          {/* 🔑 Lote 3 (17/12/2026): do "abaixo do mínimo" direto para o pedido de compra, com o que
+              falta já calculado — antes era olhar aqui, ir à Ordem de compra e digitar um por um. */}
+          {situacao === "minimo" && pode("compras.ordem_solicitar") && (
+            <Aviso tipo="info">
+              Vai faltar antes da próxima entrega?{" "}
+              <Link className="link-acao font-semibold" id="estoque-pedir-minimo"
+                    href="/compras/ordens?sugestoes=1">Pedir a compra do que falta</Link>{" "}
+              — a lista já vem com a quantidade para voltar ao mínimo.
+            </Aviso>
+          )}
           <Cartao>
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
               <div className="min-w-0 flex-1 sm:min-w-[240px]">

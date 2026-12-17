@@ -162,6 +162,11 @@ export type RemessaAberta = Omit<Remessa, "itens"> & {
 export const remessasAReceber = async (unidade: number) =>
   (await api.get<Remessa[]>("/transferencias?status=EM_TRANSITO&limite=200"))
     .filter((r) => r.id_unidade_destino === unidade);
+
+/** Lote 3 (17/12/2026): TODAS as remessas a caminho que a pessoa enxerga — as das outras lojas dela
+ *  aparecem também, e um toque troca a loja e abre (antes, quem estava na loja errada não via nada). */
+export const remessasAReceberTodas = () =>
+  api.get<Remessa[]>("/transferencias?status=EM_TRANSITO&limite=200");
 export const abrirRemessa = (id: number) => api.get<RemessaAberta>(`/transferencias/${id}`);
 export const motivosDePerda = () => api.get<{ id: number; nome: string }[]>("/estoque/motivos-perda");
 export const receberRemessa = (id: number, corpo: unknown) =>

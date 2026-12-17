@@ -1221,3 +1221,12 @@ Pedido do dono: "incluir itens em remessa que não foi recebida" e "unificar rem
   Tarefas ▸ Receber avisa e manda apontar na remessa. Conector: `apontar_produto_na_remessa`, `descricao_livre` em
   `enviar_remessa`/`incluir_na_remessa`, `id_produto`/`sem_estoque` em `receber_transferencia`.
 - Suíte: `smoke_remessa_fora_do_cadastro` (20).
+
+## Lote 3 da análise de agilidade (17/12/2026, 1.4.10, sem migração)
+- Tarefas ▸ Receber: o item fora do cadastro ganha o produto NA PRÓPRIA tarefa ("apontar produto" /
+  "trocar o produto", `VincularCadastro` + `apontarProdutoNaRemessa`); antes mandava abrir a remessa.
+- Tarefas ▸ Receber lista também "Chegando nas suas outras lojas" (só lojas de `eu.unidades`): o toque
+  troca a loja (`definirUnidade`) e recarrega com `?abrir=<id>`, que abre a remessa. ⚠️ Recarregar é de
+  propósito, como o seletor do topo — quem recebe é a loja do seletor (`_exigir_loja` no servidor).
+- Estoque com "abaixo do mínimo": aviso com "Pedir a compra do que falta" → `/compras/ordens?sugestoes=1`
+  (a janela de sugestões já calcula a quantidade). Só para quem tem `compras.ordem_solicitar`.
