@@ -501,6 +501,9 @@ class ReservaDoSite(BaseModel):
     id_duracao: int | None = None
     # 🔑 (211) Preferência de salão — opcional.
     id_salao: int | None = None
+    # 🔑 1.5.02 (protótipo do app, 17/12/2026): "É uma ocasião especial?" — o mesmo `objetivo` que o balcão já grava
+    # e a agenda já mostra. Opcional.
+    objetivo: str | None = Field(default=None, max_length=40)
 
 
 class AppDeReservas(BaseModel):

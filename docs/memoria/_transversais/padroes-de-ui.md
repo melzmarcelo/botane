@@ -1225,3 +1225,16 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   - **Agenda do dia**: modo padrão `dia` (`dia-com-detalhe.tsx`): reservas por turno (almoço < 15h, tarde < 18h,
     noite) e a escolhida num painel ao lado, com as MESMAS ações (`ADIANTE`); ‹ Hoje › num grupo; números numa
     linha. Linha do tempo e lista seguem nas abas (as suítes usam `modo=lista`).
+- 🔑 **1.5.03 — o app do cliente do protótipo** (`site/index.html`, copiado para `web/public/portal/`).
+  - Bloco "O APP DO PROTÓTIPO" no fim do `<style>`: fio quente no lugar da sombra, cantos 12–18px, peso ≤ 600, números
+    (pessoas, dia) na serifada da casa, `.rot` em versalete pequeno (o protótipo usa).
+  - **Reserva em DOIS passos** sem mudar a lógica: `data-passo` na tela, `.so-passo-1` (pessoas, dia, tempo, salão,
+    horários — tudo que decide se HÁ mesa; o salão filtra horários, por isso fica no 1) e `.so-passo-2` (ocasião,
+    observação, quem é). `#rodape-passo` preso embaixo com o resumo; `#continuar-passo` só anda com hora tocada E
+    reserva online; `#confirmar` mora no rodapé e só aparece no passo 2. ⚠️ `buscarHorarios` agora ZERA a hora
+    tocada (antes a hora velha ficava valendo com os botões desmarcados). Erro ao gravar volta ao passo 1.
+    ⚠️ O voltar no passo 2 volta ao passo 1 (ouvinte em captura antes do `data-ir`).
+  - **Ocasião** vai como `objetivo` (`ReservaDoSite.objetivo`, máx. 40) — o mesmo campo do balcão, já na agenda.
+  - **Pronto**: "Mesa reservada." (ou "Pedido de reserva enviado." quando a casa confirma depois), comprovante em
+    cartão (dia, R-id, chegada/pessoas/tempo, nome, ocasião, endereço) e "Como chegar" (`rotaAteACasa`). A rota
+    devolve agora `id` e `objetivo`.

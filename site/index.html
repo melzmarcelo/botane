@@ -1251,6 +1251,96 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
 .tela[data-ativa] { animation: entra .5s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
+/* =====================================================================================
+   🔑 1.5.02 — O APP DO PROTÓTIPO (17/12/2026, dono: "coloca tudo igual ao protótipo").
+   Menos sombra e menos pílula: borda de um fio quente, cantos de 12 a 18px, peso 600 no
+   máximo, os números na serifada da casa. E a reserva em dois passos (ver a tela).
+   ===================================================================================== */
+.tela h2 { font-family: var(--serif); font-weight: 500; letter-spacing: -0.01em; }
+[data-tela="reserva"] > h2, [data-tela="quem"] > h2 { font-size: 30px; line-height: 1.12; }
+.rot { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--tinta-suave); }
+
+.item { border-radius: 14px; box-shadow: none; border: 1px solid var(--linha); min-height: 52px; font-weight: 600; }
+.item.destaque { border-color: var(--erva); }
+.porta { box-shadow: none; border: 1px solid var(--linha); border-radius: 18px; }
+.porta:hover { transform: none; }
+.regras { border-radius: 14px; }
+.abas { border-radius: 0; box-shadow: none; border-top: 1px solid var(--linha); }
+
+/* pessoas: o cartão de fio, − e + iguais, o número na serifada */
+.pessoas-linha { border: 1px solid var(--linha); border-radius: 18px; }
+.pessoas-linha strong { font-weight: 600; font-size: 15px; }
+.passo, .passo.mais { border-radius: 12px; background: var(--papel); border: 1px solid var(--linha); color: var(--tinta); font-size: 20px; }
+.pessoas-linha #pessoas { font: 400 26px/1 var(--serif); width: 40px; }
+
+/* dias: a semana em quadros, o dia da semana pequeno em cima e o número na serifada */
+.dia-chip { width: 52px; height: 66px; border-radius: 14px; border: 1px solid var(--linha); box-shadow: none; }
+.dia-chip small { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 500; }
+.dia-chip b { font: 400 21px/1.1 var(--serif); }
+.dia-chip[aria-pressed="true"], .hora[aria-pressed="true"], .duracao[aria-pressed="true"], .ocasiao[aria-pressed="true"] {
+  background: var(--erva); border-color: var(--erva); color: var(--papel); box-shadow: none;
+}
+.hora { border-radius: 12px; border: 1px solid var(--linha); font-weight: 600; font-variant-numeric: tabular-nums; }
+.duracao { border-radius: 14px; border: 1px solid var(--linha); box-shadow: none; }
+.duracao strong { font-weight: 600; }
+.duracao b { font-weight: 600; }
+
+/* os dois passos */
+.passo-topo { display: flex; align-items: center; gap: 12px; }
+.passo-topo .voltar { width: 44px; height: 44px; margin-left: -10px; padding: 0; justify-content: center;
+  font-size: 26px; line-height: 1; background: transparent; box-shadow: none; border: 0; }
+.passo-riscos { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.passo-riscos span { height: 4px; border-radius: 2px; background: #ddd6c8; transition: background .3s ease; }
+.passo-riscos span:first-child, [data-passo="2"] .passo-riscos span { background: var(--erva); }
+.passo-n { font-size: 12px; font-weight: 600; color: var(--tinta-suave); font-variant-numeric: tabular-nums; }
+[data-tela="reserva"]:not([data-passo="2"]) .so-passo-2 { display: none !important; }
+[data-tela="reserva"][data-passo="2"] .so-passo-1 { display: none !important; }
+[data-tela="reserva"]:not([data-passo="2"]) #confirmar { display: none !important; }
+[data-tela="reserva"][data-passo="2"] #continuar-passo { display: none !important; }
+.resumo-passo-2 { margin-top: -6px; font-size: 15px; }
+.ocasioes { display: flex; flex-wrap: wrap; gap: 8px; }
+.ocasiao {
+  min-height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--linha);
+  background: var(--superficie); color: var(--tinta); font: 600 14px/1 var(--sans); cursor: pointer;
+}
+.quem-reserva { background: var(--superficie); border: 1px solid var(--linha); border-radius: 18px; padding: 14px 18px; }
+.rodape-passo {
+  position: sticky; bottom: calc(108px + env(safe-area-inset-bottom)); z-index: 5;
+  display: flex; align-items: center; gap: 14px; margin: 4px -18px 0; padding: 14px 18px;
+  background: var(--superficie); border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha);
+}
+body.sem-abas .rodape-passo { bottom: env(safe-area-inset-bottom); }
+.rodape-resumo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rodape-resumo small { font-size: 12px; color: var(--tinta-suave); }
+.rodape-resumo b { font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.rodape-passo .item { flex: none; width: auto; min-height: 52px; padding: 0 24px; margin: 0; }
+.rodape-passo .item:disabled { opacity: .45; }
+#confirmar { position: static; }
+
+/* pronto: o selo menor, o comprovante em cartão */
+.selo-ok { width: 64px; height: 64px; box-shadow: none; margin-top: 18px; }
+.selo-ok svg { width: 30px; height: 30px; }
+[data-tela="pronto"] h2 { font-size: 32px; }
+[data-tela="pronto"] .recibo {
+  text-align: left; gap: 0; background: var(--superficie); border: 1px solid var(--linha); border-radius: 20px; padding: 20px;
+}
+.comp-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 14px; }
+.comp-topo div { display: flex; flex-direction: column; gap: 2px; }
+.comp-topo span { font-size: 13px; color: var(--tinta-suave); }
+.comp-topo b { font: 500 24px/1.15 var(--serif) !important; }
+.comp-cod { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 12px !important; }
+.comp-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 0;
+  border-top: 1px solid #efeae0; border-bottom: 1px solid #efeae0; }
+.comp-tres div { display: flex; flex-direction: column; gap: 2px; }
+.comp-tres span, .comp-linha span { font-size: 12px; color: var(--tinta-suave); }
+.comp-tres b { font: 600 18px/1.2 var(--sans) !important; font-variant-numeric: tabular-nums; }
+.comp-linhas { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
+.comp-linhas:empty { display: none; }
+.comp-linha { display: grid; grid-template-columns: 100px 1fr; gap: 10px; font-size: 14px; }
+.comp-linha b { font: 500 14px/1.4 var(--sans) !important; }
+.pronto-acoes:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .passo-riscos span { transition: none; } }
+
 </style>
 </head>
 <!-- 🔑 `carregando` (07/12/2026, pedido do dono: "no carregar dele, as vezes aparece botão que somem ao final do
@@ -1433,13 +1523,19 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
       <!-- ⚠️ O voltar depende de por onde a pessoa ENTROU: com reserva online
            ela veio da identificação; sem, veio da capa. Um alvo fixo mandaria
            metade dos visitantes para uma tela que eles nunca viram. -->
-      <button class="voltar" id="voltar-reserva" data-ir="inicio">‹ voltar</button>
-      <h2 id="t-reserva">Reservar uma mesa</h2>
+      <!-- 🔑 1.5.02 (protótipo do app, 17/12/2026): a reserva em DOIS passos — 1. quando (pessoas, dia, tempo, salão e
+           horário, que decidem se há mesa); 2. do seu jeito (ocasião, observação e quem é). O resumo e o botão ficam
+           presos embaixo. ⚠️ Os campos e ids de sempre continuam os mesmos: os passos só escondem metade da tela. -->
+      <div class="passo-topo">
+        <button class="voltar" id="voltar-reserva" data-ir="inicio" aria-label="voltar">‹</button>
+        <div class="passo-riscos" aria-hidden="true"><span></span><span></span></div>
+        <span class="passo-n" id="passo-n">1 / 2</span>
+      </div>
+      <h2 id="t-reserva">Quando você vem?</h2>
       <!-- 🔑 **Pedido do dono (23/09/2026):** *"uma área dentro de Reserve sua
            mesa para Suas Reservas."* Só aparece para quem se identificou e tem
            reserva em aberto — sem nenhuma, é um título sobre coisa nenhuma. -->
-      <p class="sub-tela" id="nao-sou-eu" hidden></p>
-      <div class="minhas" id="suas-reservas" hidden>
+      <div class="minhas so-passo-1" id="suas-reservas" hidden>
         <span class="rot">Suas reservas</span>
         <div class="minhas" id="lista-minhas"></div>
       </div>
@@ -1450,7 +1546,7 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
       <!-- 🔑 Protótipo (05/11/2026): pessoas com − e +, o dia em botões (os próximos dias em
            que a casa abre) e, para mais longe, o calendário. ⚠️ Os campos de sempre
            (`#pessoas`, `#dia`) continuam sendo a fonte: os botões só os preenchem. -->
-      <div class="pessoas-linha">
+      <div class="pessoas-linha so-passo-1">
         <label for="pessoas"><strong>Quantas pessoas</strong><small>Grupos maiores, fale com a gente</small></label>
         <span class="passos-pessoas">
           <button type="button" class="passo" id="menos-pessoas" aria-label="Menos uma pessoa">−</button>
@@ -1458,7 +1554,7 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
           <button type="button" class="passo mais" id="mais-pessoas" aria-label="Mais uma pessoa">+</button>
         </span>
       </div>
-      <div>
+      <div class="so-passo-1">
         <span class="rot">Que dia</span>
         <div class="dias" id="dias" role="group" aria-label="Que dia"></div>
         <label class="campo outro-dia">Outro dia
@@ -1466,15 +1562,15 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
         </label>
       </div>
       <!-- 11/12/2026: o dono achou "Quanto tempo vocês vão ficar" seco demais; o rótulo é "Tempo de permanência previsto". -->
-      <div id="bloco-duracao" hidden>
+      <div class="so-passo-1" id="bloco-duracao" hidden>
         <span class="rot">Tempo de permanência previsto</span>
         <div class="duracoes" id="duracoes" role="group" aria-label="Tempo de permanência previsto"></div>
       </div>
-      <div id="bloco-salao" hidden>
+      <div class="so-passo-1" id="bloco-salao" hidden>
         <span class="rot">Preferência de salão (opcional)</span>
         <div class="duracoes" id="saloes-pref" role="group" aria-label="Preferência de salão"></div>
       </div>
-      <div>
+      <div class="so-passo-1">
         <span class="rot">Horários com mesa</span>
         <div class="horarios" id="horarios" role="group" aria-label="horários disponíveis">
           <span class="vazio">Escolha o dia e quantas pessoas.</span>
@@ -1487,13 +1583,29 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
            seria pior que campo nenhum.
            ⚠️ **Opcional, e dito no rótulo.** Um campo livre obrigatório faz
            quem não tem nada a dizer escrever "-" para poder seguir. -->
-      <label class="campo" for="observacao">Alguma observação? (opcional)
-        <textarea id="observacao" maxlength="500" rows="2"
-                  placeholder="Aniversário, cadeirinha, alguma restrição…"></textarea>
+      <p class="sub-tela resumo-passo-2 so-passo-2" id="resumo-passo-2"></p>
+      <div class="so-passo-2">
+        <span class="rot">É uma ocasião especial?</span>
+        <div class="ocasioes" id="ocasioes" role="group" aria-label="É uma ocasião especial?">
+          <button type="button" class="ocasiao" data-ocasiao="Aniversário" aria-pressed="false">Aniversário</button>
+          <button type="button" class="ocasiao" data-ocasiao="Comemoração" aria-pressed="false">Comemoração</button>
+          <button type="button" class="ocasiao" data-ocasiao="Trabalho" aria-pressed="false">Trabalho</button>
+          <button type="button" class="ocasiao" data-ocasiao="Encontro" aria-pressed="false">Encontro</button>
+          <button type="button" class="ocasiao" data-ocasiao="Família" aria-pressed="false">Família</button>
+        </div>
+      </div>
+      <label class="campo so-passo-2" for="observacao">Algo que a gente precise saber? (opcional)
+        <textarea id="observacao" maxlength="500" rows="3"
+                  placeholder="Restrição alimentar, cadeirinha para bebê, um bolo surpresa…"></textarea>
       </label>
+      <p class="sub-tela quem-reserva so-passo-2" id="nao-sou-eu" hidden></p>
       <div class="regras" id="aviso-reserva" hidden></div>
-      <button class="item destaque" id="confirmar" hidden>Confirmar reserva</button>
       <div class="regras" id="rodape-reserva" hidden></div>
+      <div class="rodape-passo" id="rodape-passo">
+        <div class="rodape-resumo"><small>Sua escolha</small><b id="resumo-passo">Escolha o dia e o horário</b></div>
+        <button class="item destaque" id="continuar-passo" type="button" disabled>Continuar</button>
+        <button class="item destaque" id="confirmar" hidden>Confirmar reserva</button>
+      </div>
     </section>
 
     <!-- ================= pronto ================= -->
@@ -1504,8 +1616,9 @@ label.campo select { height: 50px; min-height: 50px; box-sizing: border-box; }
     <section class="tela" data-tela="pronto" aria-labelledby="t-pronto">
       <div class="selo-ok" aria-hidden="true"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
       <h2 id="t-pronto">Pronto!</h2>
-      <div class="recibo" id="recibo"></div>
       <div class="regras" id="aviso-pronto"></div>
+      <div class="recibo" id="recibo"></div>
+      <div class="pronto-acoes" id="pronto-acoes"></div>
       <button class="item" data-ir="inicio">Voltar ao início</button>
     </section>
 
@@ -2268,6 +2381,27 @@ const TRADUCOES = {
 
   // ---- reserva
   "Reservar uma mesa": ["Book a table", "Einen Tisch reservieren"],
+  "Quando você vem?": ["When are you coming?", "Wann kommen Sie?"],
+  "Do seu jeito": ["Your way", "Ganz nach Ihrem Wunsch"],
+  "Sua escolha": ["Your choice", "Ihre Auswahl"],
+  "Escolha o dia e o horário": ["Choose the day and the time", "Wählen Sie Tag und Uhrzeit"],
+  "É uma ocasião especial?": ["Is it a special occasion?", "Ist es ein besonderer Anlass?"],
+  "Aniversário": ["Birthday", "Geburtstag"],
+  "Comemoração": ["Celebration", "Feier"],
+  "Trabalho": ["Work", "Arbeit"],
+  "Encontro": ["Date", "Verabredung"],
+  "Família": ["Family", "Familie"],
+  "Algo que a gente precise saber? (opcional)": ["Anything we should know? (optional)", "Sollten wir etwas wissen? (optional)"],
+  "Restrição alimentar, cadeirinha para bebê, um bolo surpresa…":
+    ["Dietary restriction, high chair, a surprise cake…", "Unverträglichkeit, Kinderstuhl, eine Überraschungstorte…"],
+  "Mesa reservada.": ["Table booked.", "Tisch reserviert."],
+  "Pedido de reserva enviado.": ["Booking request sent.", "Reservierungsanfrage gesendet."],
+  "Chegada": ["Arrival", "Ankunft"],
+  "Pessoas": ["People", "Personen"],
+  "Tempo": ["Time", "Dauer"],
+  "Em nome de": ["Name", "Auf den Namen"],
+  "Ocasião": ["Occasion", "Anlass"],
+  "1 pessoa": ["1 person", "1 Person"],
   "Suas reservas": ["Your bookings", "Ihre Reservierungen"],
   "Quantas pessoas": ["How many people", "Wie viele Personen"],
   "Que dia": ["Which day", "Welcher Tag"],
@@ -5743,6 +5877,10 @@ $("#termo").addEventListener("click", (e) => { if (e.target === e.currentTarget)
 let buscando = null;
 async function buscarHorarios() {
   marcarDia();
+  // 1.5.02: buscar de novo apaga a hora tocada — os botões voltam desmarcados, e o resumo não pode mentir.
+  horaEscolhida = null;
+  $("#confirmar").hidden = true;
+  atualizarResumo();
   const dia = $("#dia").value;
   const pessoas = Number($("#pessoas").value || 0);
   const caixa = $("#horarios");
@@ -5801,6 +5939,7 @@ $("#horarios").addEventListener("click", (e) => {
   const aviso = $("#aviso-reserva");
   aviso.hidden = false;
   horaEscolhida = b.textContent;
+  atualizarResumo();
   const quando = new Date($("#dia").value + "T12:00").toLocaleDateString(LOCALE);
 
   // 🔑 **Com reserva online, o site GRAVA** — e o botão diz isso.
@@ -5832,6 +5971,51 @@ $("#horarios").addEventListener("click", (e) => {
 
 /** A hora que a pessoa tocou — o que o "Confirmar" vai gravar. */
 let horaEscolhida = null;
+/** 1.5.02: a ocasião ("Aniversário"…), que vai como `objetivo` — o mesmo campo que a agenda do balcão mostra. */
+let ocasiaoEscolhida = null;
+
+/** 🔑 1.5.02 (protótipo): em que passo da reserva se está — 1 quando, 2 do seu jeito. */
+function passoReserva(n) {
+  const tela = document.querySelector('.tela[data-tela="reserva"]');
+  tela.dataset.passo = String(n);
+  $("#passo-n").textContent = `${n} / 2`;
+  $("#t-reserva").textContent = n === 1 ? t("Quando você vem?") : t("Do seu jeito");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  atualizarResumo();
+}
+
+/** O resumo preso embaixo ("Sáb, 20 dez · 12:30 · 4 pessoas") e o Continuar, que só anda com hora escolhida. */
+function atualizarResumo() {
+  const dia = $("#dia").value;
+  const pessoas = Number($("#pessoas").value || 0);
+  const partes = [];
+  if (dia) partes.push(new Date(dia + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }));
+  if (horaEscolhida) partes.push(horaEscolhida);
+  if (pessoas) partes.push(t(pessoas === 1 ? "1 pessoa" : "{n} pessoas", { n: pessoas }));
+  const texto = horaEscolhida ? partes.join(" · ") : t("Escolha o dia e o horário");
+  $("#resumo-passo").textContent = texto;
+  $("#resumo-passo-2").textContent = partes.join(" · ");
+  $("#continuar-passo").disabled = !(horaEscolhida && reservaOnline.aceita);
+}
+
+$("#continuar-passo").addEventListener("click", () => {
+  if (horaEscolhida && reservaOnline.aceita) passoReserva(2);
+});
+// ⚠️ No passo 2 o "voltar" volta ao passo 1, e não ao início (captura: antes do `data-ir` do documento).
+$("#voltar-reserva").addEventListener("click", (e) => {
+  if (document.querySelector('.tela[data-tela="reserva"]').dataset.passo !== "2") return;
+  e.preventDefault();
+  e.stopPropagation();
+  passoReserva(1);
+}, true);
+$("#ocasioes").addEventListener("click", (e) => {
+  const b = e.target.closest(".ocasiao");
+  if (!b) return;
+  const ja = b.getAttribute("aria-pressed") === "true";
+  document.querySelectorAll("#ocasioes .ocasiao").forEach((x) => x.setAttribute("aria-pressed", "false"));
+  if (!ja) b.setAttribute("aria-pressed", "true");
+  ocasiaoEscolhida = ja ? null : b.dataset.ocasiao;
+});
 
 $("#confirmar").addEventListener("click", async () => {
   if (!horaEscolhida) return;
@@ -5851,6 +6035,7 @@ $("#confirmar").addEventListener("click", async () => {
       observacao_cliente: $("#observacao").value.trim() || null,
       id_duracao: duracaoEscolhida,
       id_salao: salaoEscolhido,
+      objetivo: ocasiaoEscolhida,
     });
   } catch (e) {
     $("#confirmar").disabled = false;
@@ -5861,6 +6046,7 @@ $("#confirmar").addEventListener("click", async () => {
     // escondendo `#aviso-reserva`, e na ordem inversa o erro piscava e sumia —
     // o cliente tocava em Confirmar e nada acontecia.
     horaEscolhida = null;
+    passoReserva(1);
     await buscarHorarios();
     avisar("#aviso-reserva", e.mensagem || "Não conseguimos marcar agora.");
     return;
@@ -5876,11 +6062,28 @@ $("#confirmar").addEventListener("click", async () => {
   lembrar();
   destravarCatalogos();
   carregarMinhas();
-  const quando = new Date(feita.data + "T12:00").toLocaleDateString(LOCALE);
+  // 🔑 1.5.02 (protótipo): o comprovante em cartão — o dia grande, o código, chegada/pessoas/tempo e as linhas.
+  const dataFeita = new Date(feita.data + "T12:00");
+  const semana = dataFeita.toLocaleDateString(LOCALE, { weekday: "long" });
+  const diaMes = dataFeita.toLocaleDateString(LOCALE, { day: "numeric", month: "long" });
+  const linhaComp = (rot, val) => val ? `<div class="comp-linha"><span>${esc(t(rot))}</span><b>${esc(val)}</b></div>` : "";
+  $("#t-pronto").textContent = feita.confirmada ? t("Mesa reservada.") : t("Pedido de reserva enviado.");
   $("#recibo").innerHTML =
-    `<b>${esc(quando)} · ${esc(feita.hora)}</b>
-     <span>${t(feita.pessoas === 1 ? "1 pessoa, em nome de {nome}" : "{n} pessoas, em nome de {nome}",
-       { n: feita.pessoas, nome: esc(feita.nome) })}</span>${feita.duracao ? `<span>${esc(feita.duracao)}</span>` : ""}`;
+    `<div class="comp-topo"><div><span>${esc(semana[0].toUpperCase() + semana.slice(1))}</span><b>${esc(diaMes)}</b></div>
+       ${feita.id ? `<span class="comp-cod">R-${esc(feita.id)}</span>` : ""}</div>
+     <div class="comp-tres">
+       <div><span>${esc(t("Chegada"))}</span><b>${esc(feita.hora)}</b></div>
+       <div><span>${esc(t("Pessoas"))}</span><b>${esc(feita.pessoas)}</b></div>
+       <div><span>${esc(t("Tempo"))}</span><b>${esc(feita.duracao || "—")}</b></div>
+     </div>
+     <div class="comp-linhas">
+       ${linhaComp("Em nome de", feita.nome)}
+       ${linhaComp("Ocasião", feita.objetivo)}
+       ${linhaComp("Endereço", casa && [casa.endereco, casa.cidade].filter(Boolean).join(" · "))}
+     </div>`;
+  const rota = casa ? rotaAteACasa() : null;
+  $("#pronto-acoes").innerHTML = rota
+    ? `<a class="item" id="como-chegar" href="${esc(rota)}" target="_blank" rel="noopener">${esc(t("Como chegar"))}</a>` : "";
   // 🔑 **O texto muda conforme a casa confirme na hora ou vá olhar depois**
   // (`reserva_config.confirmacao`). Dizer "está reservado" numa casa que
   // confirma à mão seria prometer o que ela ainda não decidiu.
@@ -5990,6 +6193,9 @@ function montarSaloes(saloes) {
 
 async function abrirReserva() {
   ir("reserva");
+  ocasiaoEscolhida = null;
+  document.querySelectorAll("#ocasioes .ocasiao").forEach((x) => x.setAttribute("aria-pressed", "false"));
+  passoReserva(1);
   montarDuracoes();
   // 🔑 Quem está identificado nesta aba vê quem é — e a saída, para o celular
   // emprestado. Sem ela, a sessão da aba prenderia o próximo a usar o aparelho.

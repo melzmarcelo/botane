@@ -1005,6 +1005,7 @@ def marcar_reserva(id_unidade: int, corpo: ReservaDoSite, pedido: Request) -> di
             data=corpo.data, hora=corpo.hora, pessoas=corpo.pessoas,
             nome=cliente["nome"], telefone=cliente["telefone"],
             origem="SITE", observacao_cliente=corpo.observacao_cliente,
+            objetivo=(corpo.objetivo or "").strip() or None,
             confirmacao_da_loja=cfg["confirmacao"], id_duracao=corpo.id_duracao, id_salao=corpo.id_salao,
         )
         feita = agenda.criar(cur, id_unidade, pedido_de_reserva, None)
@@ -1034,6 +1035,9 @@ def marcar_reserva(id_unidade: int, corpo: ReservaDoSite, pedido: Request) -> di
             "hora": corpo.hora.strftime("%H:%M"),
             "pessoas": corpo.pessoas,
             "duracao": feita.get("duracao"),
+            # 1.5.02: o código (R-123) e a ocasião, para o comprovante do app.
+            "id": feita["id"],
+            "objetivo": (corpo.objetivo or "").strip() or None,
         }
 
 
