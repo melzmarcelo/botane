@@ -41,7 +41,7 @@
 <!-- 🔑 07/12/2026 (pedido do dono: "mais suave e intuitivo … botões mais arredondados, sem uma cara de IA, algo mais
      orgânico"): o corpo passou de Plus Jakarta Sans para Nunito (traço de pontas redondas); os títulos seguem Fraunces.
      1.5 (17/12/2026, layout novo): o corpo virou Figtree, a mesma do sistema; o título segue a fonte da casa (Lora recomendada). -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600&family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600&family=Asap:ital,wght@0,400;0,500;0,600;0,700;1,500&display=swap">
 <style>
 /* ===========================================================================
    O site do CLIENTE — reservas.botanedeliecafe.com.br
@@ -1399,7 +1399,7 @@ body[data-tela-atual="inicio"] .capa h1 {
   width: 52px; flex: none; display: flex; flex-direction: column; align-items: center;
   border-right: 1px solid var(--linha); padding-right: 14px;
 }
-.res-data .sem { font: 600 11px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--barro); }
+.res-data .sem { font: 600 11px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: #B0502B; }
 .res-data .dia { font: 400 28px/1.05 var(--serif); }
 .res-data .mes { font-size: 11px; color: var(--tinta-suave); }
 .res-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -1412,6 +1412,14 @@ body[data-tela-atual="inicio"] .capa h1 {
 .chip-res.aguarda { color: #7A4318; background: #F3E5D3; }
 .chip-res.feita { color: #4F5751; background: #ECE8E0; }
 .res-acoes { border-top: 1px solid var(--linha); padding-top: 12px; display: grid; }
+
+/* 🔑 1.5.07 (17/12/2026, dono: "pegar alguns contextos do site botanedeliecafe.com.br, como fonte e cores"): o texto
+   em ASAP e, no tema claro, o verde-petróleo #005046, o creme e as linhas do site. A Aparência da casa (Cardápio Vivo)
+   continua mandando: cor e fonte configuradas lá passam por cima destas. */
+:root { --sans: "Asap", system-ui, -apple-system, "Segoe UI", sans-serif; }
+@media not (prefers-color-scheme: dark) {
+  :root { --erva: #005046; --papel: #F3F2E9; --superficie-2: #E8EBDD; --linha: #E1E2D6; --erva-clara: #DCEBE6; }
+}
 .res-acoes .cancelar-minha {
   min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--barro); font: 600 14px var(--sans);
 }
@@ -3109,6 +3117,8 @@ const FONTES_DA_CASA = {
   PLAYFAIR: ["'Playfair Display', Georgia, serif", "Playfair+Display:wght@500;600"],
   LORA: ["'Lora', Georgia, serif", "Lora:ital,wght@0,400;0,500;0,600;1,500"],
   CORMORANT: ["'Cormorant Garamond', Georgia, serif", "Cormorant+Garamond:wght@500;600"],
+  // 1.5.07: a do site institucional (botanedeliecafe.com.br).
+  ASAP: ["'Asap', system-ui, sans-serif", "Asap:ital,wght@0,500;0,600;0,700;1,500"],
 };
 
 /**

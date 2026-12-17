@@ -17,14 +17,14 @@
   /* O papel é o fundo da página; a superfície é o cartão que pousa sobre ele.
      A distância entre os dois é o que faz o cartão existir — com os dois quase
      brancos, a tela virava uma folha só e a hierarquia sumia. */
-  --color-papel: #f6f2ea;
+  --color-papel: #f3f2e9;
   --color-superficie: #ffffff;
-  --color-superficie2: #f1ece2;
+  --color-superficie2: #e8ebdd;
   /* O fundo do menu lateral: um degrau acima do papel, abaixo do cartão. */
-  --color-lateral: #f1ece2;
-  --color-tinta: #1d2721;
-  --color-suave: #5e6760;
-  --color-linha: #e7e1d5;
+  --color-lateral: #e8ebdd;
+  --color-tinta: #1e2a28;
+  --color-suave: #5a625f;
+  --color-linha: #e1e2d6;
   /* ⚠️ **Escurecida de #bfc8b6 em 14/09/2026.** Ela é a borda de campo e de
      botão, e a WCAG 1.4.11 pede contraste 3,0 para a fronteira de um elemento
      de interface — a antiga dava **1,69**: a linha que diz "aqui é um campo
@@ -42,9 +42,9 @@
      contrário — ele aparece vinte vezes seguidas e some de tão presente.
      Escurecer a borda tornaria o sublinhado mais pesado justamente quando o
      objetivo era aliviá-lo. */
-  --color-sublinhado: #cbc3b2;
-  --color-erva: #24503a;
-  --color-erva-claro: #e4ede6;
+  --color-sublinhado: #c9cbbb;
+  --color-erva: #005046;
+  --color-erva-claro: #dcebe6;
   /* 🔑 A SEGUNDA série de um gráfico (04/11/2026: ano anterior × atual, clientes únicos ×
      check-ins). Só para marca, nunca para texto. Conferida com a erva no validador de
      paleta: separação para daltônico 15 (protan), visão normal 21,5, contraste ≥ 3:1. ⚠️ O
@@ -66,17 +66,17 @@
 
   /* 🔑 1.3.0: UMA família para título, controle, dado e prosa — a Plus Jakarta Sans. As três
      de antes (Bricolage, Inter e Newsreader) faziam cada tipo de texto falar com uma voz. */
-  --font-display: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Asap", "Segoe UI", system-ui, sans-serif;
   /* 1.5: a serifada dos TÍTULOS (tela e cartão) e da marca. Só neles: controle, dado e prosa seguem na Figtree. */
-  --font-titulo: "Lora", Georgia, "Times New Roman", serif;
+  --font-titulo: "Asap", "Segoe UI", system-ui, sans-serif;
   /* 🔑 **A família do dado denso** (14/09/2026, pedido do dono: *"deixando com
      letras amigáveis e bonitas… a funcionalidade mais simples no dia a dia"*).
      A serifada era o padrão do `body`, e com isso carregava as CÉLULAS das
      tabelas: vinte linhas de nome de produto em serifada, negrito e sublinhado
      ao mesmo tempo. Ela continua — mas onde é boa, que é a frase que se LÊ.
      ⚠️ Título, campo e botão já eram Bricolage; isto muda o corpo, não eles. */
-  --font-leitura: "Figtree", "Segoe UI", system-ui, sans-serif;
-  --font-corpo: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --font-leitura: "Asap", "Segoe UI", system-ui, sans-serif;
+  --font-corpo: "Asap", "Segoe UI", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
 
@@ -1460,30 +1460,40 @@ main .cartao h2, main section > div > h2 { font-size: 20px; }
   border-radius: 10px; background: var(--color-lateral); color: var(--color-erva);
   font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap;
 }
-.botao-linha:hover { background: #e8e1d3; color: #1a3a2a; }
+.botao-linha:hover { background: #e8e1d3; color: #003d35; }
 
 /* 🔑 1.5.04 (17/12/2026, dono: "no menu um verdinho que se destaque um pouco mais, mas não demais; o nome
    da empresa numa fonte mais industrial"). Contraste conferido: seção 5,05; item 8,24; aberto 9,96. */
-.menu-item, .menu-grupo { color: #2f4a3b; }
-.menu-item > .menu-ico::before, .menu-grupo > .menu-ico::before { background: #9fbca9; }
-.menu-item:hover, .menu-grupo:hover { background: #e4ebe2; }
-.menu-item-ativo, .menu-grupo-ativo { color: #1a3a2a; }
-.menu-item-ativo { background: #dce9df; }
+.menu-item, .menu-grupo { color: #1f4842; }
+.menu-item > .menu-ico::before, .menu-grupo > .menu-ico::before { background: #8db8ae; }
+.menu-item:hover, .menu-grupo:hover { background: #dfe8e1; }
+.menu-item-ativo, .menu-grupo-ativo { color: #003d35; }
+.menu-item-ativo { background: #d5e6e0; }
 .menu-item-ativo > .menu-ico::before, .menu-grupo-ativo > .menu-ico::before {
-  background: var(--color-erva); box-shadow: 0 0 0 3px rgba(36, 80, 58, 0.14);
+  background: var(--color-erva); box-shadow: 0 0 0 3px rgba(0, 80, 70, 0.14);
 }
-.secao-menu { color: #4a6b57; font-weight: 600; }
-.menu-filhos .menu-item { color: #4a6b57; }
-.menu-filhos .menu-item-ativo { color: #1a3a2a; }
+.secao-menu { color: #3d6660; font-weight: 600; }
+.menu-filhos .menu-item { color: #3d6660; }
+.menu-filhos .menu-item-ativo { color: #003d35; }
 
 /* O nome da casa: condensada, em caixa alta espaçada — cara de placa, de fábrica. */
 .marca-nome {
-  font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  font-family: "Asap", system-ui, sans-serif;
   font-style: normal;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   color: var(--color-erva);
 }
 /* Na lateral o nome cabe numa linha: a condensada em 19px (a classe da tela pede 21). */
 .lateral-topo .marca-nome { font-size: 19px !important; line-height: 1.1; }
+
+/* 🔑 1.5.07 (17/12/2026, dono: "o Botané já tem um site, botanedeliecafe.com.br — pegar alguns contextos dele, como
+   fonte e cores"). Lido do próprio site: tudo em ASAP (títulos 500–700, corpo 400), o verde-petróleo #005046 nos
+   títulos e botões, o creme #F1F0E5 e o sálvia claro #E8EBDD nas faixas. A terracota das ilustrações (#E48058) dá
+   2,48 sobre o creme — só enfeite; como texto, a versão escura #B0502B (4,64). Contrastes: erva/papel 8,36,
+   suave/papel 5,58, seção do menu 5,31, borda de campo sobre a lateral 3,19. */
+.titulo { font-weight: 600; letter-spacing: -0.005em; color: var(--color-erva); }
+main .cartao h2, main section > div > h2, .secao-inicio-topo h2 { font-weight: 600 !important; color: var(--color-erva); }
+.lateral-topo .marca-nome { font-size: 14.5px !important; letter-spacing: 0.05em; white-space: nowrap; }
+.marca-sub { color: #b0502b; }

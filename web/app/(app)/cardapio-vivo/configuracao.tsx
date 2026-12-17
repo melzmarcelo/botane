@@ -18,7 +18,7 @@ import { urlArquivo } from "@/lib/api";
 // ⚠️ "a do site" é a FRAUNCES (o protótipo): a Newsreader levava esse rótulo sem ser (118).
 const NOMES_FONTE: Record<string, string> = {
   FRAUNCES: "Fraunces (a do site)", NEWSREADER: "Newsreader", PLAYFAIR: "Playfair Display", LORA: "Lora",
-  CORMORANT: "Cormorant Garamond",
+  CORMORANT: "Cormorant Garamond", ASAP: "Asap (a do site institucional)",
 };
 
 type Props = { dados: RespostaConfig; podeEditar: boolean; aoMudar: (r: RespostaConfig) => void };

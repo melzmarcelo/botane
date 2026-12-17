@@ -1242,3 +1242,15 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   industrial"): texto do menu #2f4a3b, pontinhos sálvia #9fbca9, seções #4a6b57 (5,05 sobre a lateral), item aberto
   em #dce9df com o ponto verde e um halo leve. O NOME DA CASA (`.marca-nome`) passou a **Barlow Condensed 600 em
   caixa alta espaçada** (carregada no `layout.tsx`); a Lora fica só nos títulos. Na lateral, 19px para caber numa linha.
+- 🔑 **1.5.07 — a identidade do SITE INSTITUCIONAL** (dono, 17/12: "o Botané já tem um site, botanedeliecafe.com.br —
+  pegar alguns contextos dele, como fonte e cores"). Lido do próprio site (estilos calculados): **Asap** em tudo
+  (títulos 500–700, corpo 400; o herói em caixa alta com 2px de espaçamento), **#005046** (verde-petróleo) em títulos
+  e botões, **#F1F0E5** creme e **#E8EBDD** sálvia claro nas faixas, ilustrações em terracota **#E48058** / pêssego
+  #F7BD96. No sistema: Lora, Figtree e Barlow SAÍRAM — `--font-*` todos Asap; erva #005046, papel #f3f2e9,
+  lateral/superficie2 #e8ebdd, linha #e1e2d6, menu nos tons petróleo; títulos de tela e de cartão em 600 e
+  VERDE (como no site); a marca em Asap caixa alta espaçada (14,5px na lateral, uma linha) e o "GESTÃO" em
+  terracota escura **#b0502b** (4,64 — a #E48058 dá 2,48 e só serve de enfeite). Contrastes no comentário do bloco.
+  App do cliente: corpo em Asap e, no tema claro, as cores do site como PADRÃO; a **Aparência da casa** (Cardápio
+  Vivo) continua por cima — ganhou a opção **ASAP** (api `FONTES`, configuracao.tsx, cardapio-vivo.tsx e
+  `FONTES_DA_CASA`). ⚠️ Base local trocada para ASAP; **no ar, a fonte e a cor do app são as que a casa escolheu em
+  Aparência** — para o app ficar como o site, a casa escolhe "Asap" lá (ou limpa a cor principal).

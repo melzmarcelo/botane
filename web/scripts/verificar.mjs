@@ -7689,11 +7689,9 @@ try {
     Number(normas.bordaCampo) >= 3, normas);
   checar("e a etiqueta de 11px passa dos 4,5 da WCAG 1.4.3",
     normas.etiquetaTexto === null || Number(normas.etiquetaTexto) >= 4.5, normas);
-  // 🔑 1.5 (17/12/2026): dado e prosa na Figtree; a serifada (Lora) so nos titulos de tela e de cartao.
-  checar("a celula da tabela esta na familia do layout 1.5 (Figtree)",
-    /Figtree/i.test(normas.celula) && !/Lora/i.test(normas.celula), normas.celula);
-  checar("e a prosa tambem — a serifada fica so nos titulos",
-    /Figtree/i.test(normas.prosa) && !/Lora/i.test(normas.prosa), normas.prosa);
+  // 🔑 1.5.07 (17/12/2026): tudo na Asap, a fonte do site institucional (botanedeliecafe.com.br).
+  checar("a celula da tabela esta na fonte do site (Asap)", /Asap/i.test(normas.celula), normas.celula);
+  checar("e a prosa tambem", /Asap/i.test(normas.prosa), normas.prosa);
   await foto(p, "44-normas-ux");
 
   // 🔑 **O cabecalho nao pode ESMAGAR o titulo** (15/09/2026, relatado pelo

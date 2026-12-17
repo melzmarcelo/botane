@@ -38,6 +38,9 @@ const FONTES: Record<string, { familia: string; url?: string }> = {
           url: "https://fonts.googleapis.com/css2?family=Lora:wght@500;600&display=swap" },
   CORMORANT: { familia: "'Cormorant Garamond', Georgia, serif",
                url: "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap" },
+  // 1.5.07: a do site institucional (botanedeliecafe.com.br).
+  ASAP: { familia: "'Asap', system-ui, sans-serif",
+          url: "https://fonts.googleapis.com/css2?family=Asap:ital,wght@0,500;0,600;0,700;1,500&display=swap" },
 };
 /* As letras do corpo e dos números do SITE (Karla e DM Mono), em todas as telas do feed. */
 const LETRAS_DO_SITE = "https://fonts.googleapis.com/css2?family=Karla:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap";

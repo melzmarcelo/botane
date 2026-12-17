@@ -29,7 +29,8 @@ from services import reservas as reservas_servico
 from services import traducao
 
 MODOS = ("VITRINE", "PEDIDO")
-FONTES = ("FRAUNCES", "NEWSREADER", "PLAYFAIR", "LORA", "CORMORANT")
+# 1.5.07: ASAP, a fonte do site institucional (botanedeliecafe.com.br).
+FONTES = ("FRAUNCES", "NEWSREADER", "PLAYFAIR", "LORA", "CORMORANT", "ASAP")
 RESTRICOES = {"VEGANO": "Vegano", "SEM_GLUTEN": "Sem glúten", "SEM_LACTOSE": "Sem lactose"}
 DISPOSITIVOS = ("CELULAR", "TABLET", "DESKTOP", "OUTRO")
 TIPOS_EVENTO = ("abriu_cardapio", "viu_item", "tocou_categoria", "abriu_detalhe",

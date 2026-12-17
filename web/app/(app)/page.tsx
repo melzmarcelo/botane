@@ -160,7 +160,7 @@ export default function Inicio() {
             {SEMANA[agora.getDay()][0].toUpperCase() + SEMANA[agora.getDay()].slice(1)}, {agora.getDate()} de {MESES[agora.getMonth()]}
             {" · "}período de {p.periodo.rotulo}
           </p>
-          <h1 className="font-titulo text-[34px] font-medium leading-[1.1] tracking-[-0.015em] sm:text-[40px]">
+          <h1 className="font-titulo text-[34px] font-semibold text-erva leading-[1.1] tracking-[-0.015em] sm:text-[40px]">
             {saudacao()}{primeiroNome ? `, ${primeiroNome}` : ""}.
           </h1>
         </div>

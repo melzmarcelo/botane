@@ -73,7 +73,7 @@ export default function DiaComDetalhe({
                   <button key={r.id} type="button" data-reserva={r.id} aria-pressed={escolhida}
                           onClick={() => aoSelecionar(r.id)}
                           className={`grid w-full grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-3.5 px-[18px] py-[13px] text-left ${
-                            i ? "border-t border-[#efeae0]" : ""} ${escolhida ? "bg-[#f1ece2]" : "hover:bg-[#faf7f1]"} ${
+                            i ? "border-t border-[#efeae0]" : ""} ${escolhida ? "bg-[#e8ebdd]" : "hover:bg-[#faf7f1]"} ${
                             ativa(r) ? "" : "text-suave"}`}>
                     <span className="text-[14.5px] font-semibold tabular-nums">{r.hora.slice(0, 5)}</span>
                     <span className="flex min-w-0 flex-col gap-px">
