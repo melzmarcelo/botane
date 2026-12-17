@@ -1238,3 +1238,7 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   - **Pronto**: "Mesa reservada." (ou "Pedido de reserva enviado." quando a casa confirma depois), comprovante em
     cartão (dia, R-id, chegada/pessoas/tempo, nome, ocasião, endereço) e "Como chegar" (`rotaAteACasa`). A rota
     devolve agora `id` e `objetivo`.
+- 🔑 **1.5.04** (dono: "no menu um verdinho que se destaque um pouco mais, mas não demais; nome da empresa mais
+  industrial"): texto do menu #2f4a3b, pontinhos sálvia #9fbca9, seções #4a6b57 (5,05 sobre a lateral), item aberto
+  em #dce9df com o ponto verde e um halo leve. O NOME DA CASA (`.marca-nome`) passou a **Barlow Condensed 600 em
+  caixa alta espaçada** (carregada no `layout.tsx`); a Lora fica só nos títulos. Na lateral, 19px para caber numa linha.

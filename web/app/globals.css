@@ -1461,3 +1461,29 @@ main .cartao h2, main section > div > h2 { font-size: 20px; }
   font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap;
 }
 .botao-linha:hover { background: #e8e1d3; color: #1a3a2a; }
+
+/* 🔑 1.5.04 (17/12/2026, dono: "no menu um verdinho que se destaque um pouco mais, mas não demais; o nome
+   da empresa numa fonte mais industrial"). Contraste conferido: seção 5,05; item 8,24; aberto 9,96. */
+.menu-item, .menu-grupo { color: #2f4a3b; }
+.menu-item > .menu-ico::before, .menu-grupo > .menu-ico::before { background: #9fbca9; }
+.menu-item:hover, .menu-grupo:hover { background: #e4ebe2; }
+.menu-item-ativo, .menu-grupo-ativo { color: #1a3a2a; }
+.menu-item-ativo { background: #dce9df; }
+.menu-item-ativo > .menu-ico::before, .menu-grupo-ativo > .menu-ico::before {
+  background: var(--color-erva); box-shadow: 0 0 0 3px rgba(36, 80, 58, 0.14);
+}
+.secao-menu { color: #4a6b57; font-weight: 600; }
+.menu-filhos .menu-item { color: #4a6b57; }
+.menu-filhos .menu-item-ativo { color: #1a3a2a; }
+
+/* O nome da casa: condensada, em caixa alta espaçada — cara de placa, de fábrica. */
+.marca-nome {
+  font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-erva);
+}
+/* Na lateral o nome cabe numa linha: a condensada em 19px (a classe da tela pede 21). */
+.lateral-topo .marca-nome { font-size: 19px !important; line-height: 1.1; }
