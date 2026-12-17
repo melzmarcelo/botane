@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Etiqueta, Modal } from "@/components/ui";
-import BuscaCadastro, { rotuloDe } from "@/components/busca-cadastro";
+import BuscaCadastro, { rotuloDe, rotuloProduto } from "@/components/busca-cadastro";
 import { fonteProdutos, ItemBusca } from "@/lib/busca-cadastro";
 import MoverCodigos from "./mover-codigos";
 
@@ -565,7 +565,7 @@ export default function Vincular({
               // direção e pode ser o outro.
               rotulo: (() => {
                 const aqui = movendoDe.fica.id === idProduto ? movendoDe.fica : movendoDe.sai;
-                return `${aqui.codigo} · ${aqui.nome}`;
+                return rotuloProduto(aqui.codigo, aqui.nome);
               })(),
             }}
             aoFechar={() => setMovendoDe(null)}

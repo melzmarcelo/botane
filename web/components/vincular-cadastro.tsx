@@ -14,7 +14,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 
-import BuscaCadastro from "@/components/busca-cadastro";
+import BuscaCadastro, { rotuloProduto } from "@/components/busca-cadastro";
 import { Aviso, Campo, Modal } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
 import { opcoesDoProduto } from "@/lib/ordens-compra";
@@ -72,7 +72,7 @@ export default function VincularCadastro({ descricao, filtro = "", unidadeAtual,
         <Campo rotulo="Qual produto do cadastro é este?">
           <BuscaCadastro id="vincular-produto" fonte={fonte} selecionado={produto} autoFocus sugerirAoDigitar
                          aoEscolher={(i) => {
-                           if (i) void escolher(i.id, i.codigo ? `${i.codigo} · ${i.nome}` : i.nome);
+                           if (i) void escolher(i.id, rotuloProduto(i.codigo, i.nome));
                            else { setProduto(null); setUnidades([]); }
                          }} />
         </Campo>

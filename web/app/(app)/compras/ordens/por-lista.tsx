@@ -4,7 +4,7 @@ import { KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react"
 
 import { useAviso } from "@/components/aviso-flutuante";
 import BotaoDitado, { juntarFala } from "@/components/ditado";
-import BuscaCadastro from "@/components/busca-cadastro";
+import BuscaCadastro, { rotuloProduto } from "@/components/busca-cadastro";
 import { Aviso, Confirmacao } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
 import { textoParaNumero } from "@/lib/numeros";
@@ -70,7 +70,7 @@ function daLeitura(l: LinhaLida): Linha {
     termo: l.termo,
     situacao: l.situacao,
     produto: l.id_produto
-      ? { id: l.id_produto, nome: l.produto ?? "", rotulo: l.codigo ? `${l.codigo} · ${l.produto}` : l.produto ?? "" }
+      ? { id: l.id_produto, nome: l.produto ?? "", rotulo: rotuloProduto(l.codigo, l.produto) }
       : null,
     livre: l.descricao_livre ?? "",
     quantidade: l.quantidade ? qtdParaCampo(l.quantidade) : "",
@@ -523,7 +523,7 @@ function LinhaDaConferencia({ l, fonte, gerais, mexer, escolher, paraItemEscrito
       {noCadastro ? (
         <BuscaCadastro key={`${l.chave}-${l.produto?.id ?? 0}`} fonte={fonte} selecionado={l.produto}
                        aoEscolher={(i) => {
-                         if (i) escolher(i.id, i.nome, i.codigo ? `${i.codigo} · ${i.nome}` : i.nome);
+                         if (i) escolher(i.id, i.nome, rotuloProduto(i.codigo, i.nome));
                          else mexer({ produto: null });
                        }} />
       ) : (

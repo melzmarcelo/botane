@@ -139,7 +139,7 @@ export default function GavetaDoPrato({ item: i, lugares, onde, podeEditar, pode
       largura="1120px"
       descricao={escolha ? <>Item de escolha · {i.escolhas?.length ?? 0} opções</> : (
         <>
-          {i.codigo} · {i.produto} ·{" "}
+          <span className="hidden lg:inline">{i.codigo} · </span>{i.produto} ·{" "}
           <Link href={`/produtos/${i.id_produto}`} className="link-registro">cadastro completo</Link>
         </>
       )}

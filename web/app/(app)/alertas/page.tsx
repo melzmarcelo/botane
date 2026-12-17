@@ -79,7 +79,7 @@ function TabelaDeLotes({ lotes }: { lotes: Vencimento[] }) {
               </td>
               <td>
                 <LinkProduto id={v.id_produto} className="font-semibold">{v.produto}</LinkProduto>
-                <span className="mono ml-2 text-[12px] text-suave">{v.codigo}</span>
+                <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{v.codigo}</span>
               </td>
               <td className="mono text-[13px]">{v.lote ?? "—"}</td>
               <td className="text-suave">{v.local}</td>
@@ -263,7 +263,7 @@ export default function PaginaAlertas() {
                   <tr key={m.id}>
                     <td>
                       <LinkProduto id={m.id} className="font-semibold">{m.produto}</LinkProduto>
-                      <span className="mono ml-2 text-[12px] text-suave">{m.codigo}</span>
+                      <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{m.codigo}</span>
                     </td>
                     <td className={`num ${Number(m.saldo) <= 0 ? "text-erro" : ""}`}>
                       {Number(m.saldo)} {m.um_estoque ?? ""}

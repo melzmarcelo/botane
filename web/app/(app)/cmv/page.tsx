@@ -745,7 +745,7 @@ export default function PaginaCmv() {
                         <tr key={l.id_produto}>
                           <td>
                             <LinkProduto id={l.id_produto} className="font-semibold">{l.produto}</LinkProduto>
-                            <span className="mono ml-2 text-[12px] text-suave">{l.codigo}</span>
+                            <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{l.codigo}</span>
                           </td>
                           <td className="num text-suave">
                             {qtd(l.quantidade)}

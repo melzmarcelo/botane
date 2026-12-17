@@ -463,7 +463,7 @@ export default function PaginaVendas() {
                 {semBaixa.itens.map((l) => (
                   <tr key={l.id_produto}>
                     <td className="text-[13.5px]">
-                      <span className="mono text-suave">{l.codigo}</span> {l.produto}
+                      <span className="mono hidden text-suave lg:inline">{l.codigo} </span>{l.produto}
                     </td>
                     <td className="num whitespace-nowrap">
                       {qtd(l.quantidade)} {l.um_estoque ?? ""}

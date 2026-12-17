@@ -61,7 +61,7 @@ export default function ProdutosComValidade() {
                           title="abrir as validades no cadastro do produto">
                       {p.nome}
                     </Link>
-                    <span className="mono block text-[12px] text-suave">{p.codigo}</span>
+                    <span className="mono hidden lg:block text-[12px] text-suave">{p.codigo}</span>
                   </td>
                   <td className="text-[13px]">
                     {p.regras.map((r) => (

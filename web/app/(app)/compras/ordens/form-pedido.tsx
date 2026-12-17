@@ -3,7 +3,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
-import BuscaCadastro from "@/components/busca-cadastro";
+import BuscaCadastro, { rotuloProduto } from "@/components/busca-cadastro";
 import { Aviso, Campo, Modal } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
 import { useSessao } from "@/lib/sessao";
@@ -183,7 +183,7 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
             <BuscaCadastro key={rodada} id="ordem-produto" fonte={fonte} selecionado={produto}
                            autoFocus={rodada > 0} sugerirAoDigitar
                            aoEscolher={(i) => {
-                             if (i) void escolher(i.id, i.codigo ? `${i.codigo} · ${i.nome}` : i.nome, i.nome);
+                             if (i) void escolher(i.id, rotuloProduto(i.codigo, i.nome), i.nome);
                              else { setProduto(null); setOpcoes(null); setUm(""); }
                            }} />
           )}
@@ -208,7 +208,7 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
               {frequentes.map((f) => (
                 <button key={f.id} type="button" data-produto={f.id}
                         className="min-h-[36px] max-w-full rounded-full border border-linha2 bg-superficie px-3 py-1 text-left text-[13.5px] leading-tight hover:border-erva hover:text-erva"
-                        onClick={() => void escolher(f.id, f.codigo ? `${f.codigo} · ${f.nome}` : f.nome, f.nome, f)}>
+                        onClick={() => void escolher(f.id, rotuloProduto(f.codigo, f.nome), f.nome, f)}>
                   {f.nome} <span className="text-suave">· {qtd(f.quantidade)} {f.um}</span>
                 </button>
               ))}

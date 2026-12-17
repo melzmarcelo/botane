@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
-import BuscaCadastro from "@/components/busca-cadastro";
+import BuscaCadastro, { rotuloProduto } from "@/components/busca-cadastro";
 import { Aviso, Campo, Modal } from "@/components/ui";
 import { fonteFornecedores, fonteProdutos } from "@/lib/busca-cadastro";
 import { qtd, textoParaNumero } from "@/lib/numeros";
@@ -151,7 +151,7 @@ export function JanelaCorrigir({
   const fonteProd = useMemo(() => fonteProdutos(FILTRO_COMPRADOS, { comInativos: true }), []);
   const fonteForn = useMemo(() => fonteFornecedores(), []);
   const [produto, setProduto] = useState<{ id: number; rotulo: string } | null>(
-    item.id_produto ? { id: item.id_produto, rotulo: item.codigo ? `${item.codigo} · ${item.item}` : item.item } : null);
+    item.id_produto ? { id: item.id_produto, rotulo: rotuloProduto(item.codigo, item.item) } : null);
   // O fornecedor ESCOLHIDO para este item (não o principal do produto, que só aparece como dica).
   const [fornecedor, setFornecedor] = useState<{ id: number; rotulo: string } | null>(
     item.fornecedor_escolhido && item.id_fornecedor_principal
@@ -219,7 +219,7 @@ export function JanelaCorrigir({
         <Campo rotulo="Produto">
           <BuscaCadastro id="ordem-corrigir-produto" fonte={fonteProd} selecionado={produto} sugerirAoDigitar
                          disabled={soQuantidade}
-                         aoEscolher={(i) => setProduto(i ? { id: i.id, rotulo: i.codigo ? `${i.codigo} · ${i.nome}` : i.nome } : null)} />
+                         aoEscolher={(i) => setProduto(i ? { id: i.id, rotulo: rotuloProduto(i.codigo, i.nome) } : null)} />
         </Campo>
         {item.fora_do_cadastro && !produto && (
           <p className="-mt-1 text-[13px] text-suave">Pedido fora do cadastro: “{item.item}”.</p>

@@ -156,7 +156,7 @@ export default function Entradas({ d, situacao, aoSituacao, leitura, aoLeitura, 
                             p.id_produto ? (
                               <button type="button" className="link-registro text-left" title="ver o andamento deste produto"
                                       onClick={() => aoVerProduto(p.id_produto!)}>
-                                {p.codigo && <span className="mono font-normal text-suave">{p.codigo} · </span>}{p.produto}
+                                {p.codigo && <span className="mono hidden font-normal text-suave lg:inline">{p.codigo} · </span>}{p.produto}
                               </button>
                             ) : (
                               <span>{p.descricao_fornecedor} <Etiqueta cor="alerta">sem produto</Etiqueta></span>

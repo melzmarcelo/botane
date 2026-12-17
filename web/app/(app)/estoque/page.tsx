@@ -556,7 +556,7 @@ export default function PaginaEstoque() {
                         <tr key={s.id_produto}>
                           <td data-titulo>
                             <LinkProduto id={s.id_produto} className="font-semibold">{s.produto}</LinkProduto>
-                            <span className="mono ml-2 text-[12px] text-suave">{s.codigo}</span>
+                            <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{s.codigo}</span>
                             {s.abaixo_do_minimo && (
                               <span className="ml-2">
                                 <Etiqueta cor="alerta">abaixo do mínimo</Etiqueta>
@@ -630,7 +630,7 @@ export default function PaginaEstoque() {
                         <tr key={s.id_produto}>
                           <td>
                             <LinkProduto id={s.id_produto} className="font-semibold">{s.produto}</LinkProduto>
-                            <span className="mono ml-2 text-[12px] text-suave">{s.codigo}</span>
+                            <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{s.codigo}</span>
                             {s.abaixo_do_minimo && (
                               <span className="ml-2">
                                 <Etiqueta cor="alerta">abaixo do mínimo</Etiqueta>
@@ -697,7 +697,7 @@ export default function PaginaEstoque() {
                       <tr key={`${s.id_produto}-${s.id_local}`}>
                         <td data-titulo>
                           <LinkProduto id={s.id_produto} className="font-semibold">{s.produto}</LinkProduto>
-                          <span className="mono ml-2 text-[12px] text-suave">{s.codigo}</span>
+                          <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{s.codigo}</span>
                           {s.abaixo_do_minimo && (
                             <span className="ml-2">
                               <Etiqueta cor="alerta">abaixo do mínimo</Etiqueta>

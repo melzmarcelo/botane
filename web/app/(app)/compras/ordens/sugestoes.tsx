@@ -134,7 +134,7 @@ export default function JanelaSugestoes({
                   <div className="min-w-[12rem] flex-1">
                     <p className="font-semibold">
                       {s.nome}
-                      {s.codigo && <span className="mono ml-2 font-normal text-suave">{s.codigo}</span>}
+                      {s.codigo && <span className="mono hidden ml-2 font-normal text-suave lg:inline">{s.codigo}</span>}
                       {coberto && <span className="ml-2"><Etiqueta>já na lista</Etiqueta></span>}
                     </p>
                     <p className="text-[12.5px] text-suave">

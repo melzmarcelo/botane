@@ -227,7 +227,7 @@ export default function LancarLote({
                           <Link href={`/produtos/${p.id}`} className="link-registro" target="_blank">
                             {p.nome}
                           </Link>
-                          {p.codigo && <span className="mono block text-[12px] text-suave">{p.codigo}</span>}
+                          {p.codigo && <span className="mono hidden lg:block text-[12px] text-suave">{p.codigo}</span>}
                         </td>
                         <td>
                           {p.causa === "sem_unidade"

@@ -325,7 +325,7 @@ export default function DocumentosPorMotivo() {
                       <tbody>
                         {produtos.map((x) => (
                           <tr key={x.id_produto}>
-                            <td className="text-[13.5px]"><span className="mono text-suave">{x.codigo}</span> {x.produto}</td>
+                            <td className="text-[13.5px]"><span className="mono hidden text-suave lg:inline">{x.codigo} </span>{x.produto}</td>
                             <td className="num whitespace-nowrap">{qtd(x.quantidade)} {x.um_estoque ?? ""}</td>
                             <td className="num">{reais(x.custo)}</td>
                             <td className="num">{inteiro(x.documentos)}</td>

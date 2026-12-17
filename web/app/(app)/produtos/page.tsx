@@ -435,7 +435,7 @@ export default function PaginaProdutos() {
                   <Link href={`/produtos/${p.id}`} className="block">
                     <div className="flex items-start justify-between gap-3">
                       <span className="link-registro">{p.nome}</span>
-                      <span className="mono shrink-0 text-[12px] text-suave">{p.codigo}</span>
+                      <span className="mono hidden shrink-0 text-[12px] text-suave lg:inline">{p.codigo}</span>
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <Etiqueta>{nomeTipo(p.tipo)}</Etiqueta>

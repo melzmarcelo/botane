@@ -1283,3 +1283,11 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   desconto por quantidade, perfis tributários) e AÇÕES que não são "salvar o formulário" (custo informado, histórico).
   Teste: `scripts/verificar-rodape-salvar.mjs` — celular 390, tablet 820, computador 1366: rodapé visível sem
   rolar, nada por cima do botão, sem rolagem lateral, um salvar só. Tela nova com formulário entra na lista dele.
+- 🔑 **1.5.11 — código do produto só no computador** (dono, 17/12: "no mobile ou tablet, os campos Produto e demais
+  que mostram o código junto com a descrição: mostrar só a descrição"). `rotuloProduto(codigo, nome)` e `rotuloDe(item)`
+  em `components/busca-cadastro.tsx` devolvem "código · nome" só com `min-width: 1024px`; abaixo, só o nome. NUNCA
+  montar `${codigo} · ${nome}` à mão num rótulo de campo — usar a função. Nas listas, o `<span>` do código leva
+  `hidden lg:inline` (ou `hidden lg:block`). A busca segue achando pelo código.
+  ⚠️ Decide quando o rótulo é MONTADO (ao escolher), não a cada desenho — o rótulo é comparado com o texto do campo.
+  ⚠️ Puppeteer abre com 800px (faixa do tablet): teste que espere o código no campo tem de pôr viewport ≥ 1024.
+  Fora de propósito: telas em que o código É o assunto (plaqueta, NCM/CEST, vínculos, códigos do PDV).

@@ -328,7 +328,7 @@ export default function BuscaCadastro({
                     que é o que diferencia um produto do outro. */}
                 <p className="break-words text-[14px] leading-snug">
                   {item.nome}
-                  {item.codigo && <span className="mono ml-1.5 text-[12px] text-suave">{item.codigo}</span>}
+                  {item.codigo && <span className="mono ml-1.5 hidden text-[12px] text-suave lg:inline">{item.codigo}</span>}
                 </p>
                 {item.detalhe && <p className="text-[12.5px] text-suave">{item.detalhe}</p>}
               </li>
@@ -408,8 +408,26 @@ export default function BuscaCadastro({
   );
 }
 
+/**
+ * 🔑 1.5.11 (17/12/2026, dono: "no mobile ou tablet, os campos Produto e demais que mostram o código junto com a
+ * descrição: mostrar só a descrição — ajuda na visualização"). No computador (lg, 1024px) segue "código · nome";
+ * abaixo disso, só o nome. A busca continua achando pelo código.
+ * ⚠️ Decide na hora em que o rótulo é montado (ao escolher), não a cada desenho: o rótulo é comparado com o texto do
+ * campo para saber se mudou.
+ */
+export function rotuloProduto(codigo: string | null | undefined, nome: string | null | undefined): string {
+  const n = nome ?? "";
+  if (!codigo || !mostraCodigo()) return n;
+  return `${codigo} · ${n}`;
+}
+
 export function rotuloDe(item: ItemBusca): string {
-  return item.codigo ? `${item.codigo} · ${item.nome}` : item.nome;
+  return rotuloProduto(item.codigo, item.nome);
+}
+
+/** Só no computador: no celular e no tablet o código ocupa a linha que o nome precisa. */
+export function mostraCodigo(): boolean {
+  return typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches;
 }
 
 function Lupa() {
@@ -541,7 +559,7 @@ function Janela({
               const corpo = (
                 <>
                   {i.codigo && (
-                    <span className="mono shrink-0 text-[12.5px] text-suave">{i.codigo}</span>
+                    <span className="mono hidden shrink-0 text-[12.5px] text-suave lg:inline">{i.codigo}</span>
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14.5px]">{i.nome}</span>
@@ -766,7 +784,7 @@ function PerguntaInativo({
   aoAtivar: () => void;
 }) {
   const um = itens.length === 1;
-  const nomes = itens.map((i) => (i.codigo ? `${i.codigo} — ${i.nome}` : i.nome));
+  const nomes = itens.map((i) => rotuloDe(i));
   return (
     <Modal
       titulo={um ? "Produto inativo" : `${itens.length} produtos inativos`}

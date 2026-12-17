@@ -260,7 +260,7 @@ export default function PaginaFichas() {
                           case "produto": return (
                             <td key={c.chave}>
                               <Link href={`/fichas/${f.id}`} className="link-registro">{f.produto}</Link>
-                              <span className="mono ml-2 text-[12px] text-suave">{f.codigo}</span>
+                              <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{f.codigo}</span>
                             </td>
                           );
                           case "versao": return (

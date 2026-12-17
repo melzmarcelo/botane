@@ -149,7 +149,7 @@ export default function CustoGeral({ aoLancar }: { aoLancar: () => void }) {
                     <td>
                       <LinkProduto id={l.id_produto}>{l.produto}</LinkProduto>
                       {l.codigo && (
-                        <span className="mono ml-2 text-[12px] text-suave">{l.codigo}</span>
+                        <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{l.codigo}</span>
                       )}
                     </td>
                     <td className="text-suave">{l.local}</td>

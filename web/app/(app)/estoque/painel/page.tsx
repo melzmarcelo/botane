@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import BuscaCadastro from "@/components/busca-cadastro";
+import BuscaCadastro, { rotuloProduto } from "@/components/busca-cadastro";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import BotaoExportar from "@/components/exportar";
 import { Aviso, Carregando, Cartao, Vazio } from "@/components/ui";
@@ -182,7 +182,7 @@ export default function PainelDeEstoque() {
                   id="painel-estoque-produto"
                   fonte={PRODUTOS}
                   selecionado={prod && String(prod.produto.id) === idProduto
-                    ? { id: prod.produto.id, rotulo: `${prod.produto.codigo} · ${prod.produto.nome}` }
+                    ? { id: prod.produto.id, rotulo: rotuloProduto(prod.produto.codigo, prod.produto.nome) }
                     : idProduto ? { id: Number(idProduto), rotulo: "" } : null}
                   aoEscolher={(item: ItemBusca | null) => setIdProduto(item ? String(item.id) : "")}
                 />

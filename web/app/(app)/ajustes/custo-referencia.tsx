@@ -160,7 +160,7 @@ export default function CustoReferencia() {
                     <td>
                       <LinkProduto id={l.id_produto}>{l.produto}</LinkProduto>
                       {l.codigo && (
-                        <span className="mono ml-2 text-[12px] text-suave">{l.codigo}</span>
+                        <span className="mono hidden ml-2 text-[12px] text-suave lg:inline">{l.codigo}</span>
                       )}
                       <span className="block text-[12.5px] text-suave">{l.motivo}</span>
                       {l.confianca === "conferir" && (

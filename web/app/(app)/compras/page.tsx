@@ -720,7 +720,7 @@ export default function PaginaCompras() {
                       <span className="mono">{l.codigo_arquivado}</span> {l.arquivado}
                     </td>
                     <td className="text-[13.5px] font-medium text-erva">
-                      <span className="mono">{l.destino?.codigo}</span> {l.destino?.nome}
+                      <span className="mono hidden lg:inline">{l.destino?.codigo} </span>{l.destino?.nome}
                     </td>
                   </tr>
                 ))}

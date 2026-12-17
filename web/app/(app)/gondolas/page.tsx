@@ -11,7 +11,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
-import BuscaCadastro from "@/components/busca-cadastro";
+import BuscaCadastro, { rotuloProduto } from "@/components/busca-cadastro";
 import CabecalhoTela from "@/components/cabecalho-tela";
 import { Aviso, Campo, Carregando, Etiqueta, Modal, Vazio } from "@/components/ui";
 import { fonteProdutos } from "@/lib/busca-cadastro";
@@ -64,7 +64,7 @@ function JanelaItem({ idLocal, item, aoFechar, aoGravar }: {
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
         <Campo rotulo="Produto">
           <BuscaCadastro id="gondola-produto" fonte={fonte} selecionado={produto} autoFocus={!item} sugerirAoDigitar
-                         aoEscolher={(i) => setProduto(i ? { id: i.id, rotulo: i.codigo ? `${i.codigo} · ${i.nome}` : i.nome } : null)} />
+                         aoEscolher={(i) => setProduto(i ? { id: i.id, rotulo: rotuloProduto(i.codigo, i.nome) } : null)} />
         </Campo>
         <div role="radiogroup" aria-label="quando" className="flex flex-wrap gap-2">
           {(Object.keys(g.ROTULO_CAMADA) as g.Camada[]).map((t) => (
