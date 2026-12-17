@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
@@ -653,11 +654,6 @@ export default function PdvLegal() {
           </p>
 
           <div className="flex flex-wrap gap-2">
-            {podeConfigurar && (
-              <button className="btn btn-primario" type="submit" aria-busy={ocupado} disabled={ocupado}>
-                Salvar
-              </button>
-            )}
             <button
               className="btn btn-secundario"
               type="button"
@@ -713,6 +709,7 @@ export default function PdvLegal() {
               </>
             )}
           </div>
+          {podeConfigurar && <RodapeSalvar salvando={ocupado} />}
         </form>
 
         {/* 🔑 A lista vem do `filial/get` do PDV. Cada loja daqui leva SÓ o

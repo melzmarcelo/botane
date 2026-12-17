@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -112,11 +113,7 @@ export default function NovoPedido() {
         )}
       </Cartao>
       {/* 🔑 Etapa 2 do celular: o Salvar gruda no pé da tela (`barra-acao`). */}
-      <div className="barra-acao flex justify-end">
-        <button type="button" id="pedido-salvar" className="btn btn-primario" disabled={ocupado} onClick={() => void salvar()}>
-          {ocupado ? "Salvando…" : "Salvar pedido"}
-        </button>
-      </div>
+      <RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} rotulo="Salvar pedido" idBotao="pedido-salvar" />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { hoje } from "@/lib/datas";
@@ -341,9 +342,6 @@ export default function NotaManual({
       }
       acao={
         <div className="flex items-center gap-2">
-          <button className="btn btn-primario" onClick={gravar} aria-busy={ocupado} disabled={ocupado}>
-            {ocupado ? "Gravando…" : editando ? "Gravar correção" : "Gravar nota"}
-          </button>
           <button className="link-acao link-acao-erro" onClick={aoFechar}>
             cancelar
           </button>
@@ -601,6 +599,10 @@ export default function NotaManual({
           custo médio.
         </span>
       </p>
+      <div className="mt-4">
+        <RodapeSalvar salvando={ocupado} aoSalvar={() => void gravar()}
+                      rotulo={editando ? "Gravar correção" : "Gravar nota"} />
+      </div>
     </Cartao>
   );
 }

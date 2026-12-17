@@ -61,6 +61,8 @@ const ORIGEM: Record<string, string> = {
 // Componente de combo é o que se vende: o próprio combo fica de fora.
 const PRODUTOS = fonteProdutos();
 
+import { useParteQueGrava } from "@/components/partes-que-gravam";
+
 export default function ComposicaoKit({
   idProduto,
   podeEditar,
@@ -75,20 +77,22 @@ export default function ComposicaoKit({
   const [linhas, setLinhas] = useState<{ id: string; qtd: string; rotulo: string }[]>([]);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [gravado, setGravado] = useState("");
 
   const carregar = useCallback(async () => {
     try {
       const c = await api.get<Composicao>(`/produtos/${idProduto}/kit`);
       setDados(c);
-      setLinhas(
+      const lidas =
         c.itens.length
           ? c.itens.map((i) => ({
               id: String(i.id_componente),
               qtd: String(i.quantidade),
               rotulo: i.componente ?? "",
             }))
-          : [{ id: "", qtd: "1", rotulo: "" }],
-      );
+          : [{ id: "", qtd: "1", rotulo: "" }];
+      setLinhas(lidas);
+      setGravado(JSON.stringify(lidas.map((l) => [l.id, l.qtd])));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar a composição");
     }
@@ -98,7 +102,7 @@ export default function ComposicaoKit({
     void carregar();
   }, [carregar]);
 
-  async function salvar() {
+  async function salvar(): Promise<boolean> {
     setSalvando(true);
     setErro("");
     try {
@@ -111,12 +115,17 @@ export default function ComposicaoKit({
       const r = await api.put<{ message: string }>(`/produtos/${idProduto}/kit`, { itens });
       aviso.sucesso(r.message);
       await carregar();
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível gravar");
+      return false;
     } finally {
       setSalvando(false);
     }
   }
+
+  // 🔑 1.5.09: na tela do produto, quem grava é o Salvar do rodapé.
+  const pelaTela = useParteQueGrava("kit", !!dados && JSON.stringify(linhas.map((l) => [l.id, l.qtd])) !== gravado, salvar);
 
   if (!dados) return null;
 
@@ -128,11 +137,11 @@ export default function ComposicaoKit({
       titulo="O que vai no combo"
       descricao="Cada componente custa pela regra dele: o prato pela ficha vigente, a bebida pelo custo médio."
       acao={
-        podeEditar && (
+        podeEditar && !pelaTela && (
           <button
             type="button"
             className="btn btn-primario"
-            onClick={salvar}
+            onClick={() => void salvar()}
             aria-busy={salvando} disabled={salvando}
           >
             {salvando ? "Gravando…" : "Gravar composição"}

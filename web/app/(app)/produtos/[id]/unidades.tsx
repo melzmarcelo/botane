@@ -78,6 +78,8 @@ const naturalDoFator = (fator: number) => {
   return texto(Number(bruto.toFixed(4)));
 };
 
+import { useParteQueGrava } from "@/components/partes-que-gravam";
+
 export default function UnidadesDeCompra({
   idProduto,
   umEstoque,
@@ -92,6 +94,7 @@ export default function UnidadesDeCompra({
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [gravado, setGravado] = useState("");
 
   const carregar = useCallback(async () => {
     try {
@@ -100,7 +103,7 @@ export default function UnidadesDeCompra({
         api.get<UnidadeMedida[]>("/unidades-medida"),
       ]);
       setUms(m);
-      setLinhas(
+      const lidas: Linha[] =
         u.length
           ? u.map((x) => ({
               um: x.um,
@@ -114,8 +117,9 @@ export default function UnidadesDeCompra({
               padrao: x.padrao,
               observacao: x.observacao ?? "",
             }))
-          : [{ um: umEstoque ?? "", fator: "1", padrao: true, observacao: "" }],
-      );
+          : [{ um: umEstoque ?? "", fator: "1", padrao: true, observacao: "" }];
+      setLinhas(lidas);
+      setGravado(JSON.stringify(lidas));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar");
     }
@@ -125,7 +129,7 @@ export default function UnidadesDeCompra({
     void carregar();
   }, [carregar]);
 
-  async function salvar() {
+  async function salvar(): Promise<boolean> {
     setSalvando(true);
     setErro("");
     try {
@@ -155,13 +159,15 @@ export default function UnidadesDeCompra({
         setErro(`A equivalência de ${pequena.um} é fina demais para o sistema `
                 + `guardar. Use uma unidade maior nesta linha.`);
         setSalvando(false);
-        return;
+        return false;
       }
       const r = await api.put<{ message: string }>(`/produtos/${idProduto}/unidades`, { itens });
       aviso.sucesso(r.message);
       await carregar();
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível gravar");
+      return false;
     } finally {
       setSalvando(false);
     }
@@ -185,6 +191,9 @@ export default function UnidadesDeCompra({
     );
   }
 
+  // 🔑 1.5.09: na tela do produto, quem grava é o Salvar do rodapé.
+  const pelaTela = useParteQueGrava("unidades", !!linhas && JSON.stringify(linhas) !== gravado, salvar);
+
   if (!linhas) return null;
 
   return (
@@ -197,8 +206,8 @@ export default function UnidadesDeCompra({
           : "Defina a unidade de estoque antes de montar a conversão."
       }
       acao={
-        podeEditar && (
-          <button type="button" className="btn btn-primario" onClick={salvar} aria-busy={salvando} disabled={salvando}>
+        podeEditar && !pelaTela && (
+          <button type="button" className="btn btn-primario" onClick={() => void salvar()} aria-busy={salvando} disabled={salvando}>
             {salvando ? "Gravando…" : "Gravar unidades"}
           </button>
         )

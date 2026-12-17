@@ -1,5 +1,7 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
+import { PartesQueGravam, useRegistroDePartes } from "@/components/partes-que-gravam";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import CabecalhoTela from "@/components/cabecalho-tela";
@@ -72,6 +74,8 @@ export default function PaginaConfiguracaoDePrecificacao() {
   const [confirmando, setConfirmando] = useState<"seguir" | "propria" | null>(null);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  // 🔑 1.5.09: as taxas de pagamento gravam por rota própria, mas pelo MESMO Salvar do rodapé.
+  const { registro, alteradas, salvarPartes } = useRegistroDePartes();
 
   const podeEditar = pode("precificacao.configurar");
   const outrasLojas = (eu?.unidades ?? []).filter((u) => u.id !== unidade);
@@ -258,6 +262,7 @@ export default function PaginaConfiguracaoDePrecificacao() {
   );
 
   return (
+    <PartesQueGravam value={registro}>
     <div className="flex flex-col gap-6">
       <CabecalhoTela
         caminho="Precificação"
@@ -409,12 +414,10 @@ export default function PaginaConfiguracaoDePrecificacao() {
         </div>
       )}
 
-      {!travada && (
-        <div className="flex justify-end">
-          <button className="btn btn-primario" aria-busy={ocupado} disabled={ocupado} onClick={salvar}>
-            {ocupado ? "Salvando…" : "Salvar configuração"}
-          </button>
-        </div>
+      {podeEditar && (
+        <RodapeSalvar salvando={ocupado} rotulo="Salvar configuração"
+                      recado={alteradas > 0 ? <><span className="rodape-salvar-ponto" aria-hidden /> Alterações não salvas</> : undefined}
+                      aoSalvar={() => void (async () => { if (!travada) await salvar(); await salvarPartes(); })()} />
       )}
 
       {confirmando === "seguir" && (
@@ -452,5 +455,6 @@ export default function PaginaConfiguracaoDePrecificacao() {
         </Confirmacao>
       )}
     </div>
+    </PartesQueGravam>
   );
 }

@@ -23,6 +23,7 @@ export function RodapeSalvar({
   children,
   form,
   id = "rodape-salvar",
+  idBotao,
 }: {
   salvando?: boolean;
   /** Sem ele, o botão envia o `<form>` em volta. */
@@ -38,6 +39,8 @@ export function RodapeSalvar({
   /** O id do `<form>`, quando o rodapé fica FORA dele. */
   form?: string;
   id?: string;
+  /** O id do botão, quando um teste ou um atalho já o procurava por ele. */
+  idBotao?: string;
 }) {
   return (
     <div className="rodape-salvar nao-imprimir" id={id} role="region" aria-label="Salvar">
@@ -49,7 +52,7 @@ export function RodapeSalvar({
       <div className="flex items-center gap-2">
         {children}
         <BotaoSalvar salvando={salvando} aoSalvar={aoSalvar} rotulo={rotulo} desabilitado={desabilitado} form={form}
-                     id={`${id}-botao`} />
+                     id={idBotao ?? `${id}-botao`} />
       </div>
     </div>
   );

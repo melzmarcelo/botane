@@ -1268,6 +1268,18 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   (o do topo; `form="id"` quando fica fora do `<form>`). `components/abas-da-tela.tsx`: `AbasDaTela` +
   `useAbaDaTela` (aba na URL em `?parte=` — NÃO `aba`, que as listas já usam para situação).
   ⚠️ Comparar com o gravado tratando "" e null como iguais (senão apagar o que digitou deixa "não salvas").
-  PILOTO: Empresa (abas Dados / Custo centralizado / Arquivos sem dono) e Produto (rodapé no salvar principal).
-  ⚠️ PRODUTO ainda tem gravações próprias DENTRO das abas (preço daqui, unidades, validades, códigos, custo, kit,
-  entrega) — falta unificar: o Salvar da aba gravar também a parte dela.
+  🔑 Dono (17/12, depois do piloto): **SÓ no rodapé — o Salvar do topo saiu**; validar celular e tablet; espalhar.
+  🔑 **Partes que gravam por rota própria** (`components/partes-que-gravam.tsx`): a tela põe `PartesQueGravam` +
+  `useRegistroDePartes`; cada parte chama `useParteQueGrava(id, alterada, salvar)` e, recebendo `true`, ESCONDE o
+  botão dela. O Salvar do rodapé grava o principal e depois cada parte alterada. Usado no Produto (preço daqui,
+  unidades, validades, códigos/conversão, descrição do código, kit, entrega) e na Precificação (taxas).
+  ⚠️ O hook vai ANTES de qualquer `return` antecipado (a Precificação quebrou inteira por isso).
+  Abas novas: Empresa (Dados / Custo centralizado / Arquivos sem dono) e Loja (Cadastro / Parâmetros de operação).
+  Rodapé em: empresa, produto, fichas, perfil, usuários, pessoas, lojas, liberação, patrimônio (fora do form, com
+  `form=`, senão no celular só aparecia depois de rolar), vales/[id], vales/site, precificação, fidelidade, portal
+  (configurações e app), pedido novo, orçamento, nota digitada, etiquetas (modelo), PDV (padrões), WhatsApp e
+  notificações, integrações (Omie, PDV, e-mail, tradução), cardápio vivo (configuração).
+  FICAM DE FORA, de propósito: janelas (já têm o botão no pé), editores de LINHA (Cadastros, Salão e mesas, exceções,
+  desconto por quantidade, perfis tributários) e AÇÕES que não são "salvar o formulário" (custo informado, histórico).
+  Teste: `scripts/verificar-rodape-salvar.mjs` — celular 390, tablet 820, computador 1366: rodapé visível sem
+  rolar, nada por cima do botão, sem rolagem lateral, um salvar só. Tela nova com formulário entra na lista dele.

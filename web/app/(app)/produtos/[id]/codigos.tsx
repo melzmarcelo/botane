@@ -65,6 +65,8 @@ const ORIGEM: Record<string, string> = {
   MOVIDO: "veio de outro produto",
 };
 
+import { useParteQueGrava } from "@/components/partes-que-gravam";
+
 export default function CodigosDoProduto({
   idProduto,
   codigos,
@@ -122,14 +124,14 @@ export default function CodigosDoProduto({
 
   const chave = (c: CodigoExterno) => `${c.sistema}|${c.codigo}`;
 
-  async function gravar(c: CodigoExterno) {
+  async function gravar(c: CodigoExterno): Promise<boolean> {
     const k = chave(c);
     const valor = Number((rascunho[k] ?? "").replace(",", "."));
     if (!(valor > 0)) {
       // ⚠️ Zero faria a nota inteira entrar como nada, e é erro de digitação
       // plausível — a vírgula no lugar errado.
       aviso.erro("A conversão precisa ser maior que zero.");
-      return;
+      return false;
     }
     setSalvando(k);
     try {
@@ -149,12 +151,22 @@ export default function CodigosDoProduto({
         return resto;
       });
       aoMudar();
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível gravar a conversão");
+      return false;
     } finally {
       setSalvando("");
     }
   }
+
+  // 🔑 1.5.09: na tela do produto, as conversões digitadas gravam pelo Salvar do rodapé. ⚠️ Redigitar o MESMO número
+  // conta como alteração de propósito: confirmar o 1 que está ali é uma afirmação (ver o botão abaixo).
+  const pelaTela = useParteQueGrava("codigos", Object.keys(rascunho).length > 0, async () => {
+    let tudo = true;
+    for (const c of codigos) if (chave(c) in rascunho) tudo = (await gravar(c)) && tudo;
+    return tudo;
+  });
 
   // ⚠️ **O botão aparece mesmo com a tabela vazia**: os códigos PRINCIPAIS (o do
   // Omie e o EAN da coluna do cadastro) não são listados aqui, e são justamente
@@ -257,6 +269,7 @@ export default function CodigosDoProduto({
                   </td>
                   {podeEditar && (
                     <td className="whitespace-nowrap">
+                      {!pelaTela && (
                       <button
                         type="button"
                         className="btn btn-secundario"
@@ -270,6 +283,7 @@ export default function CodigosDoProduto({
                       >
                         {salvando === k ? "…" : "Gravar"}
                       </button>
+                      )}
                       <button
                         type="button"
                         className="link-acao link-acao-erro ml-3"

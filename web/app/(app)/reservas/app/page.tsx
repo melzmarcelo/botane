@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -281,12 +282,7 @@ export default function AppDeReservasPagina() {
       </div>
 
       {podeEditar && (
-        <div className="sticky bottom-3 z-10 flex justify-end">
-          <button className="btn btn-primario shadow-lg" id="app-salvar" onClick={() => void salvar()}
-                  aria-busy={ocupado} disabled={ocupado}>
-            {ocupado ? "…" : "Salvar app"}
-          </button>
-        </div>
+        <RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} rotulo="Salvar app" idBotao="app-salvar" />
       )}
     </div>
   );

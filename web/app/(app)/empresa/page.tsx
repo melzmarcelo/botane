@@ -7,7 +7,7 @@ import { useSessao } from "@/lib/sessao";
 import { avisarEmpresaMudou } from "@/lib/eventos";
 import { Aviso, Campo, Carregando, Cartao } from "@/components/ui";
 import ExplicaTela from "@/components/explica-tela";
-import { BotaoSalvar, RodapeSalvar } from "@/components/rodape-salvar";
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { AbasDaTela, useAbaDaTela } from "@/components/abas-da-tela";
 import ArquivosSemDono from "./arquivos-sem-dono";
 import CustoCentralizado from "./custo-centralizado";
@@ -130,7 +130,6 @@ export default function PaginaEmpresa() {
             vez basta.
           </ExplicaTela>
         </div>
-        {podeEditar && parte === "dados" && <BotaoSalvar salvando={salvando} form="form-empresa" id="empresa-salvar-topo" />}
       </header>
 
       <AbasDaTela abas={ABAS} atual={parte} aoTrocar={setParte} rotulo="Partes da empresa" />

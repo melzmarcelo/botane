@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
@@ -111,11 +112,7 @@ export default function PaginaPerfil() {
             </div>
           </div>
 
-          <div className="flex justify-end">
-            <button className="btn btn-primario" aria-busy={salvando} disabled={salvando}>
-              {salvando ? "Salvando…" : "Salvar"}
-            </button>
-          </div>
+          <RodapeSalvar salvando={salvando} />
         </form>
       </Cartao>
 

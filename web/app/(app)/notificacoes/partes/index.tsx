@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -110,12 +111,7 @@ export default function WhatsappDaLojaAba({
         aoTestar={() => aoTestar?.()}
       />
       {podeEditar && (
-        <div className="sticky bottom-3 z-10 flex justify-end">
-          <button className="btn btn-primario shadow-lg" onClick={() => void salvar()}
-                  aria-busy={ocupado} disabled={ocupado}>
-            {ocupado ? "…" : "Salvar WhatsApp"}
-          </button>
-        </div>
+        <RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} rotulo="Salvar WhatsApp" />
       )}
     </div>
   );

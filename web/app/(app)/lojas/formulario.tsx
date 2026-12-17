@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { FormEvent, useEffect, useState } from "react";
 
 import { Campo, Cartao } from "@/components/ui";
@@ -399,11 +400,7 @@ export default function FormularioLoja({
       </Cartao>
 
       {podeEditar && (
-        <div className="flex justify-end">
-          <button className="btn btn-primario" id="loja-salvar" aria-busy={ocupado} disabled={ocupado}>
-            {ocupado ? "Salvando…" : rotuloSalvar}
-          </button>
-        </div>
+        <RodapeSalvar salvando={ocupado} rotulo={rotuloSalvar} idBotao="loja-salvar" />
       )}
     </form>
   );

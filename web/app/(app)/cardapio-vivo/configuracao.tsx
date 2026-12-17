@@ -9,6 +9,7 @@
  * do dono — um layout só para o site inteiro.
  */
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useState } from "react";
 import { useAviso } from "@/components/aviso-flutuante";
 import { Campo, Cartao } from "@/components/ui";
@@ -125,11 +126,7 @@ export default function Configuracao({ dados, podeEditar, aoMudar }: Props) {
       </div>
 
       {podeEditar && (
-        <div className="mt-5 flex justify-end">
-          <button className="btn btn-primario" onClick={() => void gravar()} disabled={gravando} aria-busy={gravando}>
-            {gravando ? "Gravando…" : "Gravar"}
-          </button>
-        </div>
+        <div className="mt-5"><RodapeSalvar salvando={gravando} aoSalvar={() => void gravar()} rotulo="Gravar" /></div>
       )}
     </Cartao>
   );

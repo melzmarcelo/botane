@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useCallback, useEffect, useState } from "react";
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Cartao, Confirmacao } from "@/components/ui";
@@ -99,9 +100,6 @@ export default function TraducaoClaude() {
               Testar a chave
             </button>
           )}
-          <button className="btn btn-primario" onClick={() => void salvar()} aria-busy={ocupado} disabled={ocupado}>
-            Salvar
-          </button>
         </div>
       }
     >
@@ -170,6 +168,7 @@ export default function TraducaoClaude() {
           A tradução automática fica desligada. O que já foi traduzido continua no site.
         </Confirmacao>
       )}
+      <div className="mt-5"><RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} /></div>
     </Cartao>
   );
 }

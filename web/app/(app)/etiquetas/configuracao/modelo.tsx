@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -138,11 +139,7 @@ export default function ModeloDaEtiqueta({ podeEditar }: { podeEditar: boolean }
             Na impressora térmica, configure o papel no mesmo tamanho e a escala em 100%.
           </p>
           {podeEditar && (
-            <div className="flex justify-end">
-              <button className="btn btn-primario" aria-busy={ocupado} onClick={() => void salvar()}>
-                {ocupado ? "…" : "Salvar modelo"}
-              </button>
-            </div>
+            <RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} rotulo="Salvar modelo" />
           )}
         </fieldset>
       )}

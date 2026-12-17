@@ -15,35 +15,45 @@ import { pct, textoParaNumero } from "@/lib/numeros";
  * usar — e alimenta o custo estimado do cartão no painel de vendas.
  * ⚠️ Campo vazio é "não sei a taxa", diferente de zero.
  */
+import { useParteQueGrava } from "@/components/partes-que-gravam";
+
 export default function TaxasPagamentoCartao({ podeEditar }: { podeEditar: boolean }) {
   const aviso = useAviso();
   const [dados, setDados] = useState<TaxasPagamento | null>(null);
   const [valores, setValores] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
+  const [gravadas, setGravadas] = useState("{}");
 
   const preencher = (d: TaxasPagamento) => {
     setDados(d);
-    setValores(Object.fromEntries(d.linhas.map((l) => [l.grupo,
-      l.taxa_pct === null ? "" : String(l.taxa_pct).replace(".", ",")])));
+    const v = Object.fromEntries(d.linhas.map((l) => [l.grupo,
+      l.taxa_pct === null ? "" : String(l.taxa_pct).replace(".", ",")]));
+    setValores(v);
+    setGravadas(JSON.stringify(v));
   };
 
   useEffect(() => {
     taxasPagamento().then(preencher).catch(() => setDados(null));
   }, []);
 
-  async function salvar() {
+  async function salvar(): Promise<boolean> {
     setOcupado(true);
     try {
       const r = await gravarTaxas(Object.entries(valores).map(([grupo, v]) => ({
         grupo, taxa_pct: v.trim() ? textoParaNumero(v) : null })));
       preencher(r);
       aviso.sucesso(r.message);
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível salvar as taxas");
+      return false;
     } finally {
       setOcupado(false);
     }
   }
+
+  // 🔑 1.5.09: na tela de configuração, as taxas gravam pelo Salvar do rodapé.
+  const pelaTela = useParteQueGrava("taxas", JSON.stringify(valores) !== gravadas, salvar);
 
   if (!dados) return null;
   return (
@@ -72,7 +82,7 @@ export default function TaxasPagamentoCartao({ podeEditar }: { podeEditar: boole
               : <>Taxa média real dos últimos {dados.dias_do_mix} dias: <b>{pct(dados.taxa_media_real, 2)}</b> da
                   venda. É o percentual que a linha de cartão acima deveria ter.</>}
         </p>
-        {podeEditar && (
+        {podeEditar && !pelaTela && (
           <button type="button" className="btn btn-primario ml-auto" id="taxas-salvar"
                   disabled={ocupado} onClick={() => void salvar()}>
             Salvar taxas

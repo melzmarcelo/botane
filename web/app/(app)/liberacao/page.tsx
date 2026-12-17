@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useEffect, useMemo, useState } from "react";
 
 import ExplicaTela from "@/components/explica-tela";
@@ -99,10 +100,6 @@ export default function PaginaLiberacao() {
           <button type="button" className="btn" id="liberacao-tudo" onClick={() => setDesligadas(new Set())}>
             Ligar tudo
           </button>
-          <button type="button" className="btn btn-primario" id="liberacao-salvar"
-                  disabled={!situacao || salvando || !mudou} onClick={() => void salvar()}>
-            {salvando ? "Salvando…" : "Salvar"}
-          </button>
         </div>
       </header>
 
@@ -176,6 +173,8 @@ export default function PaginaLiberacao() {
           )}
         </>
       )}
+      <RodapeSalvar salvando={salvando} aoSalvar={() => void salvar()} desabilitado={!situacao || !mudou}
+                    alterado={!!mudou} idBotao="liberacao-salvar" />
     </div>
   );
 }

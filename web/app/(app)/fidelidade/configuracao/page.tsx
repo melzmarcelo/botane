@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -207,12 +208,7 @@ export default function ConfiguracaoDaFidelidade() {
               aoGravarLocal={setCfg}
             />
           )}
-          <div className="flex justify-end">
-            <button className="btn btn-primario" onClick={() => void salvar()}
-                    aria-busy={ocupado} disabled={ocupado}>
-              {ocupado ? "…" : "Salvar"}
-            </button>
-          </div>
+          <RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} />
         </div>
       </Cartao>
 

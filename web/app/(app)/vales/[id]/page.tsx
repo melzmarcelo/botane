@@ -8,6 +8,7 @@
  * ⚠️ A prova sai do que está GRAVADO: com alteração pendente, o botão grava antes.
  */
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -142,12 +143,6 @@ export default function PaginaDoVale() {
                     })}>
               {mudou ? "Gravar e imprimir prova" : "Imprimir prova"}
             </button>
-            {editavel && (
-              <button type="button" className="btn btn-primario" id="gravar-vale" disabled={!mudou || !!ocupado}
-                      onClick={() => void fazer("gravar", async () => { await gravar(); setOk("Vale gravado."); })}>
-                {ocupado === "gravar" ? "Gravando…" : "Gravar"}
-              </button>
-            )}
           </div>
         }
       />
@@ -479,6 +474,11 @@ export default function PaginaDoVale() {
           “{vale.nome}” e a imagem dele serão apagados. Não dá para desfazer. Para só parar de usar, desmarque
           “Ativo” e grave.
         </Confirmacao>
+      )}
+      {editavel && (
+        <RodapeSalvar salvando={ocupado === "gravar"} rotulo="Gravar" idBotao="gravar-vale" alterado={mudou}
+                      desabilitado={!mudou || !!ocupado}
+                      aoSalvar={() => void fazer("gravar", async () => { await gravar(); setOk("Vale gravado."); })} />
       )}
     </div>
   );

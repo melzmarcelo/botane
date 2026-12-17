@@ -3074,24 +3074,24 @@ try {
   await p.keyboard.press("Backspace");
   const duraApagado = await p.evaluate((sel) => ({
     valor: document.querySelector(sel)?.value,
-    salvarDesligado: [...document.querySelectorAll("button")]
-      .find((x) => x.textContent?.trim() === "Salvar validades")?.disabled,
+    // 1.5.09: um salvar por tela — o das validades virou o do rodapé do produto.
+    umSalvar: !!document.querySelector("#rodape-salvar-botao")
+      && ![...document.querySelectorAll("button")].some((x) => x.textContent?.trim() === "Salvar validades"),
   }), campoDura);
   checar("apagar o prazo deixa o campo VAZIO, sem virar 1 sozinho",
     duraApagado.valor === "", duraApagado);
-  checar("e o Salvar espera o número ser informado", duraApagado.salvarDesligado === true,
+  checar("e as validades gravam pelo Salvar do rodapé do produto (um salvar só)", duraApagado.umSalvar === true,
     duraApagado);
   await p.type(campoDura, "15");
   checar("digitar o prazo novo fica como foi digitado",
     (await p.evaluate((sel) => document.querySelector(sel)?.value, campoDura)) === "15");
   const { dados: regrasAntes } = await api("GET", `/etiquetas/validades/${prodVal.id}`, null, token);
   checar("e nada é gravado antes do Salvar validades", (regrasAntes ?? []).length === 0, regrasAntes);
-  await p.evaluate(() => [...document.querySelectorAll("button")]
-    .find((b) => b.textContent?.trim() === "Salvar validades")?.click());
+  await p.click("#rodape-salvar-botao");
   await p.waitForFunction(() => /validades salvas/i.test(document.body.innerText),
     { timeout: 10000 }).catch(() => {});
   const { dados: regrasDepois } = await api("GET", `/etiquetas/validades/${prodVal.id}`, null, token);
-  checar("Salvar validades grava a regra pelo cadastro do produto, com o prazo digitado",
+  checar("o Salvar do rodapé grava a regra pelo cadastro do produto, com o prazo digitado",
     (regrasDepois ?? []).length === 1 && regrasDepois[0].evento === "PRODUCAO"
       && Number(regrasDepois[0].prazo) === 15, regrasDepois);
 
@@ -5209,8 +5209,7 @@ try {
 
   const campoPeso = await p.$('section.cartao tbody input[aria-label="quantos G em 1 UN"]');
   await campoPeso.type("50");
-  await p.evaluate(() => [...document.querySelectorAll("button")]
-    .find((b) => /Gravar unidades/.test(b.textContent ?? ""))?.click());
+  await p.click("#rodape-salvar-botao");
   await p.waitForFunction(
     () => /gravada/i.test(document.body.innerText), { timeout: 10000 },
   ).catch(() => {});

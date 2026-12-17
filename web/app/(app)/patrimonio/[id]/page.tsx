@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -213,12 +214,6 @@ export default function FichaDoBem() {
               Registrar manutenção
             </button>
           )}
-          {podeCadastrar && (
-            <button type="submit" form="bem-form" className="btn btn-primario" id="bem-salvar"
-                    disabled={salvando} aria-busy={salvando}>
-              {novo ? "Cadastrar" : "Salvar"}
-            </button>
-          )}
         </div>
       </header>
 
@@ -249,6 +244,11 @@ export default function FichaDoBem() {
           </div>
         )}
       </form>
+      {/* 1.5.09: FORA do form (aponta para ele por `form=`), para grudar no pé da TELA — dentro, no celular, só
+          aparecia depois de rolar até o formulário. */}
+      {podeCadastrar && DO_FORMULARIO.includes(aba) && (
+        <RodapeSalvar salvando={salvando} rotulo={novo ? "Cadastrar" : "Salvar"} idBotao="bem-salvar" form="bem-form" />
+      )}
 
       {bem && aba === "manutencoes" && (
         <div role="tabpanel" aria-labelledby="aba-manutencoes">

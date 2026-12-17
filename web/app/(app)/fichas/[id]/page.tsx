@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -799,11 +800,6 @@ export default function EditorFicha() {
               Homologar
             </button>
           )}
-          {editavel && (
-            <button className="btn btn-primario" type="submit" aria-busy={salvando} disabled={salvando}>
-              {salvando ? "Salvando…" : nova ? "Criar ficha" : "Salvar"}
-            </button>
-          )}
         </div>
       </header>
 
@@ -1407,14 +1403,11 @@ export default function EditorFicha() {
       </Cartao>
 
       {editavel && (
-        <div className="flex justify-end gap-2">
+        <RodapeSalvar salvando={salvando} rotulo={nova ? "Criar ficha" : "Salvar"}>
           <Link href="/fichas" className="btn btn-secundario">
             Voltar
           </Link>
-          <button className="btn btn-primario" type="submit" aria-busy={salvando} disabled={salvando}>
-            {salvando ? "Salvando…" : nova ? "Criar ficha" : "Salvar"}
-          </button>
-        </div>
+        </RodapeSalvar>
       )}
     </form>
   );

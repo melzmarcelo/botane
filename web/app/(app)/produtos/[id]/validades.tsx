@@ -40,6 +40,8 @@ import {
  * digitação, o campo seleciona tudo ao receber o foco, e quem cobra o prazo é o
  * Salvar — que não liga enquanto houver linha sem número.
  */
+import { useParteQueGrava } from "@/components/partes-que-gravam";
+
 export default function ValidadesDoProduto({
   idProduto,
   validadeDias,
@@ -90,20 +92,30 @@ export default function ValidadesDoProduto({
     }
   }
 
-  async function salvar() {
-    if (!regras) return;
+  async function salvar(): Promise<boolean> {
+    if (!regras) return true;
+    // Linha sem prazo não vai ao servidor: diz aqui, na língua da tela.
+    if (semPrazo) {
+      aviso.erro("Validades: informe quanto dura em cada linha.");
+      return false;
+    }
     setOcupado(true);
     try {
       const r = await salvarValidades(idProduto, regras);
       setRegras(r.regras);
       setGravadas(JSON.stringify(r.regras));
       aviso.sucesso(r.message);
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível salvar as validades");
+      return false;
     } finally {
       setOcupado(false);
     }
   }
+
+  // 🔑 1.5.09: na tela do produto, quem grava é o Salvar do rodapé.
+  const pelaTela = useParteQueGrava("validades", mexido, salvar);
 
   const temRegraDeProducao = (regras ?? []).some((r) => r.evento === "PRODUCAO");
 
@@ -219,11 +231,13 @@ export default function ValidadesDoProduto({
                 ) : (
                   mexido && <span className="text-[12.5px] text-alerta">alterações não salvas</span>
                 )}
+                {!pelaTela && (
                 <button type="button" className="btn btn-primario"
                         disabled={ocupado || !mexido || semPrazo}
                         aria-busy={ocupado} onClick={() => void salvar()}>
                   {ocupado ? "…" : "Salvar validades"}
                 </button>
+                )}
               </span>
             </div>
           )}

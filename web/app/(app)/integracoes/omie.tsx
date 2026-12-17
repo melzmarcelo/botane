@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -487,15 +488,11 @@ export default function Omie() {
           />
 
           <div className="flex flex-wrap gap-2">
-            {podeConfigurar && (
-              <button className="btn btn-primario" type="submit" aria-busy={ocupado} disabled={ocupado}>
-                Salvar
-              </button>
-            )}
             <button className="btn btn-secundario" type="button" onClick={testar} aria-busy={ocupado} disabled={ocupado}>
               Testar conexão
             </button>
           </div>
+          {podeConfigurar && <RodapeSalvar salvando={ocupado} />}
         </form>
       </Cartao>
 

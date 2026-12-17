@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { api } from "@/lib/api";
@@ -354,14 +355,11 @@ export default function FormularioFornecedor({
         )}
       </Cartao>
 
-      <div className="flex flex-wrap gap-2">
-        <button className="btn btn-primario" type="submit" aria-busy={salvando} disabled={salvando}>
-          {salvando ? "Salvando…" : id ? "Salvar" : "Criar pessoa"}
-        </button>
+      <RodapeSalvar salvando={salvando} rotulo={id ? "Salvar" : "Criar pessoa"}>
         <Link href="/fornecedores" className="btn btn-secundario">
           Cancelar
         </Link>
-      </div>
+      </RodapeSalvar>
     </form>
   );
 }

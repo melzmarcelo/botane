@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -194,12 +195,10 @@ function Padroes({ podeGravar }: { podeGravar: boolean }) {
         </table>
       </div>
       {podeGravar && (
-        <div className="flex flex-wrap gap-2">
+        <RodapeSalvar salvando={gravando} aoSalvar={() => void gravar()} rotulo="Gravar padrões" idBotao="pdv-padroes-gravar">
           <button type="button" className="btn btn-secundario" onClick={usarSugestao}
                   disabled={!Object.keys(dados.sugestao).length}>Usar o que o PDV usa hoje</button>
-          <button type="button" className="btn btn-primario" id="pdv-padroes-gravar" disabled={gravando}
-                  onClick={() => void gravar()}>{gravando ? "Gravando…" : "Gravar padrões"}</button>
-        </div>
+        </RodapeSalvar>
       )}
     </div>
   );

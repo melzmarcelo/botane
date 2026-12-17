@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useEffect, useState } from "react";
 import { useAviso } from "@/components/aviso-flutuante";
 import { Aviso, Campo, Cartao } from "@/components/ui";
@@ -74,12 +75,6 @@ export default function AssistenteWhatsappConfig() {
     <Cartao
       titulo="Assistente no WhatsApp"
       descricao="Um número só, para toda a casa: cada funcionário vincula o próprio WhatsApp em Perfil e conversa com o sistema por ele, com as lojas e permissões do seu usuário."
-      acao={
-        <button className="btn btn-primario" onClick={() => void salvar()} aria-busy={ocupado} disabled={ocupado}
-                id="salvar-assistente">
-          Salvar
-        </button>
-      }
     >
       <div className="flex flex-col gap-4" id="config-assistente">
         {cfg.ativa ? (
@@ -229,6 +224,7 @@ export default function AssistenteWhatsappConfig() {
           <Aviso tipo="erro">Último envio falhou: {cfg.ultima_mensagem}</Aviso>
         )}
       </div>
+      <div className="mt-5"><RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} idBotao="salvar-assistente" /></div>
     </Cartao>
   );
 }

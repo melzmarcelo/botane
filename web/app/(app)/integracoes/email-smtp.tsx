@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAviso } from "@/components/aviso-flutuante";
@@ -110,9 +111,6 @@ export default function EmailSmtp() {
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-secundario" onClick={testar} aria-busy={ocupado} disabled={ocupado}>
             Enviar teste para mim
-          </button>
-          <button className="btn btn-primario" onClick={salvar} aria-busy={ocupado} disabled={ocupado}>
-            Salvar
           </button>
         </div>
       }
@@ -225,6 +223,7 @@ export default function EmailSmtp() {
           Último teste: <b>{cfg.ultimo_status}</b> — {cfg.ultima_mensagem}
         </p>
       )}
+      <div className="mt-5"><RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} /></div>
     </Cartao>
   );
 }

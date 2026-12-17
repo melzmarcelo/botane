@@ -16,6 +16,8 @@ import { moedaParaNumero, numeroParaMoeda } from "@/lib/numeros";
  * valor padrão por cidade; bairro fora da lista paga o padrão da cidade.
  * ⚠️ Salva à parte (botão próprio): é outra rota, e a tabela inteira é trocada de uma vez.
  */
+import { useParteQueGrava } from "@/components/partes-que-gravam";
+
 export default function EntregaDoProduto({ idProduto, nomeDaLoja, podeEditar }: {
   idProduto: number; nomeDaLoja: string; podeEditar: boolean;
 }) {
@@ -46,20 +48,25 @@ export default function EntregaDoProduto({ idProduto, nomeDaLoja, podeEditar }: 
     setAchadas([]);
   }
 
-  async function salvar() {
-    if (!cidades) return;
+  async function salvar(): Promise<boolean> {
+    if (!cidades) return true;
     setSalvando(true);
     try {
       const r = await salvarTabela(idProduto, cidades);
       setCidades(r.cidades);
       setMudou(false);
       aviso.sucesso(r.message);
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível salvar a tabela");
+      return false;
     } finally {
       setSalvando(false);
     }
   }
+
+  // 🔑 1.5.09: na tela do produto, quem grava é o Salvar do rodapé.
+  const pelaTela = useParteQueGrava("entrega", mudou, salvar);
 
   return (
     <Cartao
@@ -98,7 +105,7 @@ export default function EntregaDoProduto({ idProduto, nomeDaLoja, podeEditar }: 
                             tirar={() => mexer((l) => l.filter((_, j) => j !== i))} />
           ))}
 
-          {podeEditar && (
+          {podeEditar && !pelaTela && (
             <div className="flex items-center gap-3">
               <button type="button" className="btn btn-primario" id="salvar-entrega" disabled={salvando || !mudou}
                       aria-busy={salvando} onClick={() => void salvar()}>

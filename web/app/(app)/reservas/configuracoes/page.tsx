@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -204,11 +205,6 @@ export default function ConfiguracoesDeReservas() {
             Vale para esta loja. Outra loja com o portal tem a configuração dela.
           </ExplicaTela>
         </div>
-        {!somenteLeitura && (
-          <button className="btn btn-primario" onClick={() => void salvar()} aria-busy={ocupado} disabled={ocupado}>
-            {ocupado ? "Salvando…" : "Salvar"}
-          </button>
-        )}
       </div>
 
       {/* 🔑 **A tela DIZ o que ainda falta**, e quem conta é o servidor
@@ -577,6 +573,7 @@ export default function ConfiguracoesDeReservas() {
           </p>
         </div>
       </Cartao>
+      {!somenteLeitura && <RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} />}
     </div>
   );
 }

@@ -14,6 +14,8 @@ import type { CodigoExterno } from "./codigos";
  * rótulo não, e ficava preso: a descrição congela na nota em que se vinculou.
  * ⚠️ **Só o texto muda.** A conciliação casa pelo código, nunca pela descrição.
  */
+import { useParteQueGrava } from "@/components/partes-que-gravam";
+
 export default function DescricaoDoCodigo({
   idProduto,
   c,
@@ -33,11 +35,11 @@ export default function DescricaoDoCodigo({
       ? c.descricao_recente
       : null;
 
-  async function gravar() {
+  async function gravar(): Promise<boolean> {
     const t = (texto ?? "").trim();
     if (!t) {
       aviso.erro("Escreva o que este código é.");
-      return;
+      return false;
     }
     setSalvando(true);
     try {
@@ -45,12 +47,18 @@ export default function DescricaoDoCodigo({
       aviso.sucesso(r.message);
       setTexto(null);
       aoMudar();
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível gravar a descrição");
+      return false;
     } finally {
       setSalvando(false);
     }
   }
+
+  // 🔑 1.5.09: na tela do produto, a descrição corrigida grava pelo Salvar do rodapé (o Enter continua gravando).
+  const pelaTela = useParteQueGrava(`descricao|${c.sistema}|${c.codigo}`,
+    texto !== null && texto.trim() !== (c.descricao_externa ?? "").trim(), gravar);
 
   return (
     <>
@@ -84,10 +92,12 @@ export default function DescricaoDoCodigo({
               if (e.key === "Escape") { e.preventDefault(); setTexto(null); }
             }}
           />
+          {!pelaTela && (
           <button type="button" className="btn btn-secundario" disabled={salvando}
                   aria-busy={salvando} onClick={() => void gravar()}>
             {salvando ? "…" : "Gravar"}
           </button>
+          )}
           <button type="button" className="link-acao" onClick={() => setTexto(null)}>
             cancelar
           </button>

@@ -53,6 +53,7 @@ import NoPdv from "./no-pdv";
 import NcmCest from "./ncm-cest";
 import Voltar from "@/components/voltar";
 import { RodapeSalvar } from "@/components/rodape-salvar";
+import { PartesQueGravam, useRegistroDePartes } from "@/components/partes-que-gravam";
 
 type VinculoFornecedor = {
   id_fornecedor: number;
@@ -176,6 +177,11 @@ export default function FormularioProduto() {
    */
   const [codigoPdv, setCodigoPdv] = useState<string | null>(null);
   const [precoLoja, setPrecoLoja] = useState("");
+  // 1.5.09: o preço daqui que está gravado — o Salvar do rodapé só o regrava se mudou.
+  const [precoLojaGravado, setPrecoLojaGravado] = useState("");
+  // 🔑 1.5.09 (dono: "um salvar por página, inclusive como fez o produto"): as partes das abas que gravam por rota
+  // própria (unidades, validades, códigos, custo, kit, entrega) se inscrevem aqui, e o Salvar do rodapé grava todas.
+  const { registro: registroDePartes, alteradas: partesAlteradas, salvarPartes } = useRegistroDePartes();
   const [precoCasa, setPrecoCasa] = useState<number | null>(null);
   /**
    * 🔑 **Com UMA loja só, o campo edita o preço que VALE** (09/09/2026,
@@ -440,6 +446,7 @@ export default function FormularioProduto() {
         const daLoja = p.preco_loja as number | null;
         setPrecoCasa(casa ?? null);
         setPrecoLoja(numeroParaMoeda(daLoja));
+        setPrecoLojaGravado(numeroParaMoeda(daLoja));
         const umaLojaSo = (eu?.unidades.length ?? 0) <= 1;
         const daLojaVale = umaLojaSo && daLoja !== null && daLoja !== undefined;
         setPrecoEhDaLoja(daLojaVale);
@@ -488,9 +495,12 @@ export default function FormularioProduto() {
         preco_venda: valor,
       });
       setPrecoLoja(numeroParaMoeda(valor));
+      setPrecoLojaGravado(numeroParaMoeda(valor));
       aviso.sucesso(r.message);
+      return true;
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível salvar o preço");
+      return false;
     } finally {
       setSalvandoPreco(false);
     }
@@ -654,6 +664,9 @@ export default function FormularioProduto() {
         // mostrando 60,00 exatamente no momento em que o numero acabara de
         // mudar, e so o F5 revelava. O `recarga` refaz a busca da tela e dos
         // cartoes que leem do servidor.
+        // 🔑 1.5.09: depois do produto, o preço daqui e as partes das abas que mudaram — o MESMO Salvar.
+        if (precoLoja !== precoLojaGravado) await salvarPrecoDaLoja(moedaParaNumero(precoLoja));
+        await salvarPartes();
         setRecarga((n) => n + 1);
         aviso.sucesso(`${f.nome.trim()} salvo.`, {
           texto: "voltar para a lista",
@@ -698,6 +711,7 @@ export default function FormularioProduto() {
     // ⚠️ `noValidate`: a validação nativa roda ANTES do `onSubmit` e mostra o
     // balão do navegador — a caixa cinza que esta casa já baniu do resto do
     // sistema. Quem valida aqui somos nós; o servidor continua sendo a guarda.
+    <PartesQueGravam value={registroDePartes}>
     <form onSubmit={salvar} noValidate className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
@@ -785,9 +799,7 @@ export default function FormularioProduto() {
                 Revisar e ativar
               </button>
             )}
-            <button className="btn btn-primario" type="submit" aria-busy={salvando} disabled={salvando}>
-              {salvando ? "Salvando…" : novo ? "Criar produto" : "Salvar"}
-            </button>
+            {/* 1.5.09 (dono): o Salvar fica SÓ no rodapé fixo. */}
             </>
           )}
         </div>
@@ -1334,21 +1346,14 @@ export default function FormularioProduto() {
               </Campo>
               {podeEditar && (
                 <>
-                  <button
-                    type="button"
-                    className="btn btn-primario"
-                    aria-busy={salvandoPreco} disabled={salvandoPreco}
-                    onClick={() => void salvarPrecoDaLoja(moedaParaNumero(precoLoja))}
-                  >
-                    {salvandoPreco ? "Salvando…" : "Salvar preço daqui"}
-                  </button>
+                  {/* 1.5.09: o preço daqui grava pelo Salvar do rodapé, junto do resto. */}
                   {/* ⚠️ Apagar não é zerar: zero seria dizer que aqui o prato é de
                       graça. Limpar devolve o preço da casa. */}
                   <button
                     type="button"
                     className="link-acao-erro"
                     aria-busy={salvandoPreco} disabled={salvandoPreco}
-                    onClick={() => void salvarPrecoDaLoja(null)}
+                    onClick={() => setPrecoLoja("")}
                   >
                     usar o preço da casa
                   </button>
@@ -2212,12 +2217,15 @@ export default function FormularioProduto() {
 
       {/* 🔑 1.5.09: o rodapé FIXO de salvar — o mesmo Salvar do topo, sempre à mão enquanto se rola. */}
       {podeEditar && (
-        <RodapeSalvar salvando={salvando} rotulo={novo ? "Criar produto" : "Salvar"}>
+        <RodapeSalvar salvando={salvando} rotulo={novo ? "Criar produto" : "Salvar"}
+                      recado={!novo && (partesAlteradas > 0 || precoLoja !== precoLojaGravado)
+                        ? <><span className="rodape-salvar-ponto" aria-hidden /> Alterações não salvas</> : undefined}>
           <Link href="/produtos" className="btn btn-secundario">
             Voltar
           </Link>
         </RodapeSalvar>
       )}
     </form>
+    </PartesQueGravam>
   );
 }

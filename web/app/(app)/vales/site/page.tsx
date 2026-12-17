@@ -9,6 +9,7 @@
  * pelo app). Aqui ela só é mostrada, com o caminho para trocar.
  */
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -64,12 +65,6 @@ export default function VendaPeloSite() {
         titulo={<>Venda pelo site</>}
         explica={<>O cliente escolhe o vale no site, paga por Pix e envia o comprovante. A loja confere, confirma
           o pagamento na Emissão e envia o vale pelo WhatsApp.</>}
-        acoes={
-          <button type="button" className="btn btn-primario" id="gravar-site" disabled={gravando}
-                  onClick={() => void gravar()}>
-            {gravando ? "Gravando…" : "Gravar"}
-          </button>
-        }
       />
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       {ok && <Aviso tipo="ok">{ok}</Aviso>}
@@ -136,6 +131,7 @@ export default function VendaPeloSite() {
           )}
         </section>
       </div>
+      <RodapeSalvar salvando={gravando} aoSalvar={() => void gravar()} rotulo="Gravar" idBotao="gravar-site" />
     </div>
   );
 }

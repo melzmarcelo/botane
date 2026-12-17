@@ -1,5 +1,6 @@
 "use client";
 
+import { RodapeSalvar } from "@/components/rodape-salvar";
 import { useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -94,12 +95,10 @@ export default function FormularioDeOrcamento({ orcamento, aoSalvar, aoCancelar 
           <input id="orc-validade" className="campo mono mt-1.5" type="date" value={validade}
                  onChange={(e) => setValidade(e.target.value)} /></label>
       </Cartao>
-      <div className="flex flex-wrap justify-end gap-2">
+      <RodapeSalvar salvando={ocupado} aoSalvar={() => void salvar()} idBotao="orc-salvar"
+                    rotulo={criaVersao ? "Salvar como nova versão" : "Salvar orçamento"}>
         {aoCancelar && <button type="button" className="btn btn-secundario" onClick={aoCancelar}>Cancelar</button>}
-        <button type="button" id="orc-salvar" className="btn btn-primario" disabled={ocupado} onClick={() => void salvar()}>
-          {ocupado ? "Salvando…" : criaVersao ? "Salvar como nova versão" : "Salvar orçamento"}
-        </button>
-      </div>
+      </RodapeSalvar>
     </div>
   );
 }

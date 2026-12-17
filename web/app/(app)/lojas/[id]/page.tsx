@@ -12,6 +12,8 @@ import { useSessao } from "@/lib/sessao";
 import FormularioLoja, { corpoDaLoja, LOJA_VAZIA, LojaForm } from "../formulario";
 import Voltar from "@/components/voltar";
 import ExplicaTela from "@/components/explica-tela";
+import { RodapeSalvar } from "@/components/rodape-salvar";
+import { AbasDaTela, useAbaDaTela } from "@/components/abas-da-tela";
 
 /**
  * Uma loja: o cadastro dela e os parâmetros que mudam o comportamento do
@@ -152,6 +154,11 @@ const DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domi
 
 type Previa = { descricao: string; periodos: { inicio: string; fim: string; rotulo: string }[] };
 
+const ABAS_LOJA = [
+  { id: "cadastro", rotulo: "Cadastro" },
+  { id: "parametros", rotulo: "Parâmetros de operação" },
+];
+
 export default function PaginaLoja() {
   const aviso = useAviso();
   const { pode } = useSessao();
@@ -164,6 +171,7 @@ export default function PaginaLoja() {
   const [previa, setPrevia] = useState<Previa | null>(null);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [parte, setParte] = useAbaDaTela(ABAS_LOJA);
 
   useEffect(() => {
     if (!id) return;
@@ -286,6 +294,11 @@ export default function PaginaLoja() {
           "isto agora fica em tal tela" saiu — limpeza dos avisos de mudança de lugar.) */}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
+      {/* 🔑 1.5.09 (dono: "um salvar por página; mais de um, separar por aba"): cadastro e parâmetros gravam
+          separado — cada um na sua aba, com o seu rodapé. */}
+      <AbasDaTela abas={ABAS_LOJA} atual={parte} aoTrocar={setParte} rotulo="Partes da loja" />
+
+      {parte === "cadastro" && (
       <FormularioLoja
         valor={f}
         aoTrocar={setF}
@@ -295,17 +308,12 @@ export default function PaginaLoja() {
         podeEditar={podeEditar}
         eraMatriz={loja.matriz}
       />
+      )}
 
+      {parte === "parametros" && (
       <Cartao
         titulo="Parâmetros de operação"
         descricao={loja.nome}
-        acao={
-          podeEditar && param ? (
-            <button className="btn btn-primario" onClick={salvarParametros}>
-              Salvar
-            </button>
-          ) : undefined
-        }
       >
         {!param ? (
           <Carregando />
@@ -434,7 +442,11 @@ export default function PaginaLoja() {
             </ul>
           </div>
         )}
+        {podeEditar && param && (
+          <div className="mt-5"><RodapeSalvar aoSalvar={() => void salvarParametros()} idBotao="parametros-salvar" /></div>
+        )}
       </Cartao>
+      )}
     </div>
   );
 }
