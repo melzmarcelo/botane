@@ -259,7 +259,7 @@ export default function PaginaProducao() {
           id: x.id_produto,
           codigo: null,
           nome: x.produto,
-          detalhe: `ficha v${x.versao}`,
+          detalhe: x.status === "RASCUNHO" ? `ficha v${x.versao} · PROVISÓRIA` : `ficha v${x.versao}`,
         })),
         "nome do prato",
       ),

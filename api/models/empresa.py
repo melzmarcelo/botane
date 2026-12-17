@@ -138,6 +138,8 @@ class ParametrosUpdate(BaseModel):
     # 🔑 234 (17/12/2026, Lote 4 da análise de agilidade) — as duas nascem desligadas.
     ordem_aprovar_recorrentes: bool | None = None
     lancar_nota_ao_conciliar: bool | None = None
+    # 235: produzir pela ficha em RASCUNHO quando o produto não tem homologada (desligada).
+    produzir_ficha_rascunho: bool | None = None
     # 🔑 **`bloquear_saida_vencido` e `criar_produto_da_nota` saíram daqui**
     # (11/09/2026, decisão do dono: "tira os dois da tela"). Estavam na tela de
     # Lojas desde o começo e **ninguém os lia** — zero referências em serviço ou

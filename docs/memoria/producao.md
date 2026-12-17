@@ -847,3 +847,17 @@ Três ferramentas no conector (`services/mcp_ferramentas.py`): `criar_ficha_tecn
   - ⚠️ Não coberto: etiquetas impressas dessa produção continuam existindo, e a linha da
     agenda cumprida continua FEITA. O conector não ganhou a ferramenta — não foi pedido.
   - Cobertura: `tests/smoke_estorno_producao.py` (22) e o botão no `verificar.mjs`.
+
+## Produzir com ficha provisória (17/12/2026, 1.4.12, migração 235)
+- 🔑 Opção da loja `parametros.produzir_ficha_rascunho`, **DESLIGADA**. Ligada, o produto SEM ficha homologada
+  vigente se produz pela ÚLTIMA versão em RASCUNHO. Havendo homologada vigente, vale ela (o rascunho é a próxima
+  versão em preparo e não conta).
+- Um lugar só decide: `estoque.ficha_de_producao(cur, id_unidade, alias)` devolve a condição SQL. Usado em
+  `produzir`, `previsao_producao`, `quantidade_de_estoque`, agenda (`_produto` com loja, `sugestoes`),
+  `/producao-agenda/receitas` e Tarefas ▸ Produzir.
+- ⚠️ **A venda NÃO usa ficha provisória**: `producao_agenda._produto` sem `id_unidade` = só homologada. Senão a
+  venda de um prato em rascunho passaria a baixar insumo sem ninguém ter pedido.
+- O consumo é real (insumo sai ao custo de sempre); provisória é só a receita. A produção grava
+  `producoes.ficha_provisoria` e o Início mostra "Produzido com ficha provisória" (60 dias, enquanto não houver
+  homologada; para quem tem `fichas.visualizar`). Na tela Produção a receita aparece "· PROVISÓRIA".
+- Base local: 375 fichas valem para produzir desligada, 436 ligada. Suíte: `smoke_ficha_provisoria` (6).

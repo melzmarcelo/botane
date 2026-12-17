@@ -1510,6 +1510,26 @@ def _quanto_produzir(quantidade, medida: str | None, rendimento, porcoes,
     return qtd, lotes, por_receita
 
 
+def ficha_de_producao(cur, id_unidade: int, alias: str = "f") -> str:
+    """🔑 235 (17/12/2026): a condição SQL da ficha que VALE PARA PRODUZIR, num lugar só.
+
+    Sempre a HOMOLOGADA vigente. Com `parametros.produzir_ficha_rascunho` ligado na loja (desligado é o
+    padrão), o produto SEM homologada se produz pela última versão em RASCUNHO — a "ficha provisória".
+    ⚠️ Nunca as duas: havendo homologada vigente, o rascunho (a próxima versão em preparo) não vale.
+    """
+    cur.execute("SELECT produzir_ficha_rascunho FROM parametros WHERE id_unidade = %s", (id_unidade,))
+    par = cur.fetchone()
+    base = f"({alias}.status = 'HOMOLOGADA' AND {alias}.vigente_ate IS NULL)"
+    if not par or not par["produzir_ficha_rascunho"]:
+        return base
+    return (f"""({base} OR ({alias}.status = 'RASCUNHO'
+                 AND {alias}.versao = (SELECT max(r.versao) FROM fichas_tecnicas r
+                                        WHERE r.id_produto = {alias}.id_produto AND r.status = 'RASCUNHO')
+                 AND NOT EXISTS (SELECT 1 FROM fichas_tecnicas h
+                                  WHERE h.id_produto = {alias}.id_produto AND h.status = 'HOMOLOGADA'
+                                    AND h.vigente_ate IS NULL)))""")
+
+
 def quantidade_de_estoque(cur, id_unidade: int, id_produto: int, quantidade,
                          id_local: int | None = None, medida: str | None = None,
                          id_modo: int | None = None) -> dict:
@@ -1522,9 +1542,9 @@ def quantidade_de_estoque(cur, id_unidade: int, id_produto: int, quantidade,
     lembrar de traduzir, e a primeira que esquecesse produziria dois cookies.
     """
     cur.execute(
-        """SELECT f.id, f.rendimento_qtd, f.rendimento_um, f.porcoes, p.um_estoque
+        f"""SELECT f.id, f.rendimento_qtd, f.rendimento_um, f.porcoes, p.um_estoque
              FROM fichas_tecnicas f JOIN produtos p ON p.id = f.id_produto
-            WHERE f.id_produto = %s AND f.status = 'HOMOLOGADA' AND f.vigente_ate IS NULL""",
+            WHERE f.id_produto = %s AND {ficha_de_producao(cur, id_unidade)}""",
         (id_produto,),
     )
     ficha = cur.fetchone()
@@ -1680,7 +1700,7 @@ def previsao_producao(cur, id_unidade: int, id_produto: int, quantidade,
     from services import custos
 
     cur.execute(
-        """SELECT f.id, f.versao, f.rendimento_qtd, f.rendimento_um, f.porcoes,
+        f"""SELECT f.id, f.versao, f.rendimento_qtd, f.rendimento_um, f.porcoes,
                   -- 🔑 **O MODO DE PREPARO vem junto** (16/09/2026, pedido do dono:
                   -- *"quem vai ver esta tela precisa saber as quantidades e o modo
                   -- de preparo, não os custos"*). A folha que vai para a bancada
@@ -1691,7 +1711,7 @@ def previsao_producao(cur, id_unidade: int, id_produto: int, quantidade,
                   f.observacao AS ficha_observacao,
                   p.nome AS produto, p.codigo, p.um_estoque, p.id_local_padrao
              FROM fichas_tecnicas f JOIN produtos p ON p.id = f.id_produto
-            WHERE f.id_produto = %s AND f.status = 'HOMOLOGADA' AND f.vigente_ate IS NULL""",
+            WHERE f.id_produto = %s AND {ficha_de_producao(cur, id_unidade)}""",
         (id_produto,),
     )
     ficha = cur.fetchone()
@@ -2032,8 +2052,8 @@ def produzir(cur, *, id_unidade: int, id_produto: int, quantidade, id_local: int
     que algo se moveu.
     """
     cur.execute(
-        """SELECT id, versao, rendimento_qtd, rendimento_um, porcoes FROM fichas_tecnicas
-            WHERE id_produto = %s AND status = 'HOMOLOGADA' AND vigente_ate IS NULL""",
+        f"""SELECT id, versao, rendimento_qtd, rendimento_um, porcoes, status FROM fichas_tecnicas
+            WHERE id_produto = %s AND {ficha_de_producao(cur, id_unidade, "fichas_tecnicas")}""",
         (id_produto,),
     )
     ficha = cur.fetchone()
@@ -2093,8 +2113,8 @@ def produzir(cur, *, id_unidade: int, id_produto: int, quantidade, id_local: int
 
     cur.execute(
         """INSERT INTO producoes (id_unidade, id_local, id_produto, id_ficha, versao_ficha,
-                                  quantidade, observacao, id_usuario, id_venda, id_modo)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                  quantidade, observacao, id_usuario, id_venda, id_modo, ficha_provisoria)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         # ⚠️ `producoes.id_local` passa a ser o DESTINO (137): é a resposta que a
         # lista de produções dá para "onde está o que se fez".
         (id_unidade, local_produzido, id_produto, ficha["id"], ficha["versao"], qtd, observacao,
@@ -2105,7 +2125,9 @@ def produzir(cur, *, id_unidade: int, id_produto: int, quantidade, id_local: int
          # 🔑 **O modo fica congelado junto com a versão da ficha**, e pela
          # mesma razão: o rendimento divide o consumo, e o número tem de se
          # reproduzir daqui a seis meses.
-         modo["id_modo"]),
+         modo["id_modo"],
+         # 235: produzida pela ficha em RASCUNHO (opção da loja) — o Início cobra a homologação.
+         ficha["status"] != "HOMOLOGADA"),
     )
     id_producao = cur.fetchone()["id"]
 

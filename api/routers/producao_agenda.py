@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 import auditoria
 from database import get_cursor
 from seguranca import Contexto, requer_permissao, sem_custo, unidade_atual
+from services import estoque as estoque_motor
 from services import estoque
 from services import producao_agenda as motor
 
@@ -107,8 +108,10 @@ def receitas(ctx: Contexto = Depends(_planeja_ou_produz)) -> list[dict]:
     ⚠️ Declarada ANTES de `/{id_agenda}`, senão "receitas" seria lida como um número.
     """
     with get_cursor() as cur:
+        # 235: com a opção da loja, entra também o produto só com ficha em rascunho (`status` diz qual).
+        cond = estoque_motor.ficha_de_producao(cur, unidade_atual(cur, ctx))
         cur.execute(
-            """SELECT * FROM (
+            f"""SELECT * FROM (
                  SELECT DISTINCT ON (f.id_produto)
                         f.id, f.id_produto, p.nome AS produto, f.versao, f.status,
                         f.rendimento_qtd::float AS rendimento_qtd, f.rendimento_um
@@ -116,7 +119,7 @@ def receitas(ctx: Contexto = Depends(_planeja_ou_produz)) -> list[dict]:
                    JOIN produtos p ON p.id = f.id_produto
                   -- ⚠️ A VIGENTE, a mesma que a produção usa: oferecer a vencida era
                   -- oferecer uma receita que o botão Produzir recusa.
-                  WHERE f.status = 'HOMOLOGADA' AND f.vigente_ate IS NULL AND p.ativo
+                  WHERE {cond} AND p.ativo
                   ORDER BY f.id_produto, f.versao DESC) r
                 ORDER BY lower(produto)""")
         return [dict(r) for r in cur.fetchall()]

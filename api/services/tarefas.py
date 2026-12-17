@@ -124,7 +124,7 @@ def costume(cur, id_unidade: int, id_produto: int, tipo: str) -> float | None:
 def opcoes_de_producao(cur, ctx, id_unidade: int) -> dict:
     """A agenda de hoje (e o que atrasou) e as receitas, as da pessoa primeiro. Sem custo."""
     cur.execute(
-        """SELECT DISTINCT ON (f.id_produto)
+        f"""SELECT DISTINCT ON (f.id_produto)
                   f.id_produto, p.nome AS produto, p.um_estoque, f.foto_url, f.rendimento_um,
                   coalesce(p.id_setor_producao, p.id_setor) AS id_setor, s.nome AS setor,
                   coalesce(u.meus, 0) AS meus, coalesce(u.todos, 0) AS todos, u.costume
@@ -141,7 +141,7 @@ def opcoes_de_producao(cur, ctx, id_unidade: int) -> dict:
                    WHERE id_unidade = %s AND id_venda IS NULL
                      AND data > now() - interval '90 days'
                    GROUP BY id_produto) u ON u.id_produto = p.id
-            WHERE f.status = 'HOMOLOGADA' AND f.vigente_ate IS NULL AND p.ativo
+            WHERE {estoque.ficha_de_producao(cur, id_unidade)} AND p.ativo
               -- O feito na hora nasce e morre na venda: não se registra à mão.
               AND coalesce(p.modo_producao, '') <> 'NA_HORA'
             ORDER BY f.id_produto, f.versao DESC""",

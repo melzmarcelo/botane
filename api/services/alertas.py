@@ -32,6 +32,7 @@ CHAVES = {
     "compras.ordem_a_comprar": "compras.ordem_comprar",
     "cadastro.rascunho": "cadastros.produtos",
     "fichas.faltando": "fichas.visualizar",
+    "producao.ficha_provisoria": "fichas.visualizar",
     "cmv.sem_vinculo": "cmv.painel",
     "cmv.mes_aberto": "cmv.painel",
     # ⚠️ A falha vai para quem mexe na integração; a venda parada, para quem lê
@@ -275,6 +276,17 @@ def levantar(cur, id_unidade: int) -> list[dict]:
     juntar("estoque.provisorio", AVISO, "Saída com custo provisório", r.get("n"),
            "Saiu sem saldo e usou o último custo conhecido — o CMV do período fica aproximado.",
            "ver os movimentos", "/estoque")
+
+    # 235 (17/12/2026): produzido pela ficha em RASCUNHO (opção da loja). O consumo foi real; a receita, não
+    # conferida — cobra a homologação enquanto o produto seguir sem ficha homologada.
+    r = _um(cur, """
+        SELECT count(DISTINCT pr.id_produto) AS n FROM producoes pr
+         WHERE pr.id_unidade = %s AND pr.ficha_provisoria AND pr.data > now() - interval '60 days'
+           AND NOT EXISTS (SELECT 1 FROM fichas_tecnicas f WHERE f.id_produto = pr.id_produto
+                            AND f.status = 'HOMOLOGADA' AND f.vigente_ate IS NULL)""", (id_unidade,))
+    juntar("producao.ficha_provisoria", ATENCAO, "Produzido com ficha provisória", r.get("n"),
+           "A receita em rascunho já foi usada na produção: confira e homologue a ficha.",
+           "homologar", "/fichas")
 
     # ---------------------------------------------------------------- compras
     r = _um(cur, """

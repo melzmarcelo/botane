@@ -24,12 +24,16 @@ from services.custos import dec
 PLANEJADA, PRODUZIDA, CANCELADA = "PLANEJADA", "PRODUZIDA", "CANCELADA"
 
 
-def _produto(cur, id_produto: int) -> dict:
+def _produto(cur, id_produto: int, id_unidade: int | None = None) -> dict:
+    """⚠️ Sem `id_unidade`, só a ficha HOMOLOGADA conta — é o caso da produção disparada pela VENDA, que
+    não aceita ficha provisória (235): a venda de um rascunho passaria a baixar insumo sem ninguém pedir."""
+    cond = (motor.ficha_de_producao(cur, id_unidade) if id_unidade is not None
+            else "f.status = 'HOMOLOGADA'")
     cur.execute(
-        """SELECT p.id, p.nome, p.codigo, p.um_estoque, p.ativo, p.producao_propria,
+        f"""SELECT p.id, p.nome, p.codigo, p.um_estoque, p.ativo, p.producao_propria,
                   p.modo_producao, p.estoque_minimo, p.id_local_padrao,
                   (SELECT f.id FROM fichas_tecnicas f
-                    WHERE f.id_produto = p.id AND f.status = 'HOMOLOGADA'
+                    WHERE f.id_produto = p.id AND {cond}
                     ORDER BY f.versao DESC LIMIT 1) AS id_ficha
              FROM produtos p WHERE p.id = %s""",
         (id_produto,),
@@ -50,7 +54,7 @@ def agendar(cur, id_unidade: int, id_produto: int, data_prevista: date,
     duas linhas: quem agenda de novo está aumentando o lote, não abrindo outra
     produção — e duas linhas separadas virariam duas idas ao fogão.
     """
-    p = _produto(cur, id_produto)
+    p = _produto(cur, id_produto, id_unidade)
     if not p["ativo"]:
         raise HTTPException(status_code=400, detail=f"{p['nome']} está inativo.")
     if not p["id_ficha"]:
@@ -210,8 +214,9 @@ def sugestoes(cur, id_unidade: int) -> list[dict]:
     É a ponte entre o alerta e a ação: o alerta diz "vai faltar", e aqui está
     quanto falta para voltar ao mínimo, pronto para virar uma linha do plano.
     """
+    ficha = motor.ficha_de_producao(cur, id_unidade)
     cur.execute(
-        """SELECT p.id AS id_produto, p.codigo, p.nome AS produto, p.um_estoque,
+        f"""SELECT p.id AS id_produto, p.codigo, p.nome AS produto, p.um_estoque,
                   p.estoque_minimo, p.estoque_maximo,
                   coalesce(sum(s.quantidade), 0) AS saldo,
                   -- Repor até o MÁXIMO quando ele existe: produzir só até o
@@ -224,7 +229,7 @@ def sugestoes(cur, id_unidade: int) -> list[dict]:
             WHERE p.ativo AND p.producao_propria AND p.modo_producao = 'PARA_ESTOQUE'
               AND p.estoque_minimo IS NOT NULL
               AND EXISTS (SELECT 1 FROM fichas_tecnicas f
-                           WHERE f.id_produto = p.id AND f.status = 'HOMOLOGADA')
+                           WHERE f.id_produto = p.id AND {ficha})
               AND NOT EXISTS (SELECT 1 FROM producao_agenda a
                                WHERE a.id_produto = p.id AND a.status = 'PLANEJADA'
                                  AND a.data_prevista >= current_date)

@@ -79,6 +79,12 @@ const INTERRUPTORES: { campo: string; nome: string; explica: string }[] = [
       "no estoque na hora, sem o clique em Lançar.",
   },
   {
+    campo: "produzir_ficha_rascunho",
+    nome: "Produzir com ficha provisória",
+    explica: "Produto sem ficha homologada se produz pela ficha em rascunho. Os insumos saem de verdade; " +
+      "a produção fica marcada e o Início cobra a homologação. A venda não usa ficha provisória.",
+  },
+  {
     campo: "permitir_saldo_negativo",
     nome: "Permitir saída sem saldo",
     explica: "A cozinha usa antes de a nota chegar. Bloquear trava a operação; aqui o sistema avisa.",
