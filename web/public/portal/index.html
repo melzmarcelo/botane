@@ -1341,6 +1341,101 @@ body.sem-abas .rodape-passo { bottom: env(safe-area-inset-bottom); }
 .pronto-acoes:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .passo-riscos span { transition: none; } }
 
+/* 🔑 1.5.06 (17/12/2026, dono: "pode fazer no padrão do protótipo") — o INÍCIO e "Suas reservas" do protótipo.
+   No início a capa verde sai: topo claro com o idioma e o avatar, o nome da casa em itálico verde, a foto da casa
+   (a imagem do topo de Portal de Clientes ▸ App), a saudação grande e o botão verde de reservar. Fora do início a
+   faixa fina de sempre continua (com a cor do topo configurada). */
+body[data-tela-atual="inicio"] .capa {
+  background: transparent !important; color: var(--tinta); border-radius: 0; padding: 18px 22px 0;
+}
+body[data-tela-atual="inicio"] .capa::before, body[data-tela-atual="inicio"] .capa::after { display: none; }
+body[data-tela-atual="inicio"] .corpo { margin-top: 0; padding: 20px 22px 26px; gap: 18px; }
+body[data-tela-atual="inicio"] .idiomas { background: color-mix(in srgb, var(--linha) 70%, var(--papel)); }
+body[data-tela-atual="inicio"] .idiomas button { color: var(--tinta-suave); }
+body[data-tela-atual="inicio"] .idiomas button[aria-pressed="true"] { background: var(--superficie); color: var(--tinta); }
+body[data-tela-atual="inicio"] #estado { display: none; }
+body[data-tela-atual="inicio"] .avatar {
+  width: 40px; height: 40px; border: 0; background: var(--erva-clara); color: var(--erva-texto); font-weight: 600;
+}
+body[data-tela-atual="inicio"] .capa-casa { margin-top: 20px; gap: 12px; }
+body[data-tela-atual="inicio"] .marca { width: 46px; height: 46px; box-shadow: none; background: var(--erva); }
+body[data-tela-atual="inicio"] .marca.com-logo { background: #FFFFFF; border: 1px solid var(--linha); }
+body[data-tela-atual="inicio"] .saudacao { display: none; }
+body[data-tela-atual="inicio"] .capa h1 {
+  margin: 0; font: italic 500 25px/1.05 var(--serif); letter-spacing: 0; color: var(--erva-texto);
+}
+.foto-casa {
+  width: 100%; aspect-ratio: 16 / 10; border-radius: 20px; background: var(--superficie-2) center / cover no-repeat;
+}
+.ola h2 { margin: 0; font: 500 31px/1.12 var(--serif) !important; letter-spacing: -.01em; }
+.ola p { margin: 6px 0 0; color: var(--tinta-suave); font-size: 14.5px; line-height: 1.5; }
+.ola p:empty { display: none; }
+#ir-reservar.porta {
+  min-height: 56px; border-radius: 16px; background: var(--erva); color: #F6F2EA; border: 0; box-shadow: none;
+  justify-content: center; gap: 10px; padding: 0 18px;
+}
+#ir-reservar .porta-icone { width: auto; height: auto; background: transparent; color: inherit; }
+#ir-reservar .porta-icone svg { width: 20px; height: 20px; }
+#ir-reservar .porta-texto { flex: none; }
+#ir-reservar .porta-texto strong { font-size: 16px; font-weight: 600; color: inherit; }
+#ir-reservar .porta-texto small, #ir-reservar .seta { display: none; }
+/* O cartão fidelidade no ocre do protótipo. */
+.atalho-fidelidade { background: #F3E5D3 !important; color: #5A2F10 !important; border: 0 !important; box-shadow: none !important; }
+.atalho-fidelidade .ico { background: rgba(154, 106, 62, .16) !important; color: #7A4318 !important; }
+.atalho-fidelidade small { color: #7A4318 !important; }
+
+/* A próxima reserva (início) e a tela Suas reservas. */
+.bloco-cab { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.bloco-cab h3 { margin: 0; font: 600 13px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-suave); }
+.link-ver { border: 0; background: none; padding: 6px 0; cursor: pointer; color: var(--erva-texto); font: 500 13.5px var(--sans); }
+#proxima-cartao { cursor: pointer; }
+.minhas { display: flex; flex-direction: column; gap: 10px; }
+.res-cartao {
+  background: var(--superficie); border: 1px solid var(--linha) !important; border-radius: 18px !important;
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+}
+.res-linha { display: flex; gap: 16px; align-items: center; }
+.res-data {
+  width: 52px; flex: none; display: flex; flex-direction: column; align-items: center;
+  border-right: 1px solid var(--linha); padding-right: 14px;
+}
+.res-data .sem { font: 600 11px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--barro); }
+.res-data .dia { font: 400 28px/1.05 var(--serif); }
+.res-data .mes { font-size: 11px; color: var(--tinta-suave); }
+.res-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.res-info b { font-size: 15.5px; font-weight: 600; }
+.res-info small { display: block; font-size: 13.5px; color: var(--tinta-suave); }
+.chip-res {
+  align-self: flex-start; margin-top: 2px; border-radius: 999px; padding: 3px 10px;
+  font: 600 12px/1.4 var(--sans); color: #24503A; background: #E4EDE6;
+}
+.chip-res.aguarda { color: #7A4318; background: #F3E5D3; }
+.chip-res.feita { color: #4F5751; background: #ECE8E0; }
+.res-acoes { border-top: 1px solid var(--linha); padding-top: 12px; display: grid; }
+.res-acoes .cancelar-minha {
+  min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--barro); font: 600 14px var(--sans);
+}
+.res-acoes .cancelar-minha[data-certeza] { background: var(--barro); color: #fff; }
+.repetir {
+  border: 0; background: none; padding: 4px 0; text-align: left; cursor: pointer; color: var(--erva-texto);
+  font: 600 14px var(--sans);
+}
+.abas-minhas {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 14px; padding: 4px;
+  background: color-mix(in srgb, var(--linha) 70%, var(--papel));
+}
+.abas-minhas button {
+  height: 40px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+  font: 500 14.5px var(--sans); color: var(--tinta);
+}
+.abas-minhas button[aria-selected="true"] { background: var(--superficie); font-weight: 600; }
+[data-tela="minhas"] > h2 { font-size: 32px; }
+.minhas-link {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 48px;
+  padding: 0 16px; border: 1px solid var(--linha); border-radius: 14px; background: var(--superficie);
+  color: var(--erva-texto); font: 600 14.5px var(--sans); cursor: pointer;
+}
+
 </style>
 </head>
 <!-- 🔑 `carregando` (07/12/2026, pedido do dono: "no carregar dele, as vezes aparece botão que somem ao final do
@@ -1388,6 +1483,10 @@ body.sem-abas .rodape-passo { bottom: env(safe-area-inset-bottom); }
         <span class="osso osso-linha"></span>
       </div>
       <p class="carregando-aviso" role="status">Carregando…</p>
+      <!-- 🔑 1.5.06 (17/12/2026, protótipo do app): a foto da casa (a mesma imagem do topo, de Portal de Clientes ▸ App)
+           e a saudação grande, com o nome de quem já se identificou. -->
+      <div class="foto-casa" id="foto-casa" aria-hidden="true" hidden></div>
+      <div class="ola"><h2 id="ola">Olá!</h2><p id="ola-linha"></p></div>
       <!-- 🔑 A casa escolhida, e a saída para a outra. Só aparece com mais de
            uma loja no site — com uma, não há o que trocar. -->
       <p class="sub loja-atual" id="loja-atual" hidden></p>
@@ -1400,6 +1499,14 @@ body.sem-abas .rodape-passo { bottom: env(safe-area-inset-bottom); }
         <span class="porta-texto"><strong>Reserve sua Mesa</strong><small>Escolha o dia, o horário e quantas pessoas</small></span>
         <svg class="seta" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
       </button>
+      <!-- 🔑 1.5.06: a próxima reserva de quem já se identificou, com "Ver todas" (a tela Suas reservas). -->
+      <section class="proxima" id="proxima-reserva" aria-labelledby="t-proxima" hidden>
+        <div class="bloco-cab">
+          <h3 id="t-proxima">Sua próxima reserva</h3>
+          <button type="button" class="link-ver" id="ver-minhas">Ver todas</button>
+        </div>
+        <div id="proxima-cartao"></div>
+      </section>
       <!-- 🔑 **N catálogos** (pedido do dono, 05/11/2026). Quem monta é o `carregarCatalogos()`.
            🔑 04/12/2026 (pedido do dono: "não precisa a divisão de Catálogo, eles aparecem na sequência da reserva —
            assim fica duplicado"): faixas logo abaixo da reserva, sem título nem "Ver tudo" e sem o atalho Cardápio. -->
@@ -1535,10 +1642,10 @@ body.sem-abas .rodape-passo { bottom: env(safe-area-inset-bottom); }
       <!-- 🔑 **Pedido do dono (23/09/2026):** *"uma área dentro de Reserve sua
            mesa para Suas Reservas."* Só aparece para quem se identificou e tem
            reserva em aberto — sem nenhuma, é um título sobre coisa nenhuma. -->
-      <div class="minhas so-passo-1" id="suas-reservas" hidden>
-        <span class="rot">Suas reservas</span>
-        <div class="minhas" id="lista-minhas"></div>
-      </div>
+      <!-- 🔑 1.5.06: no protótipo a lista tem tela própria ("Suas reservas"); aqui fica só a entrada para ela. -->
+      <button type="button" class="minhas-link so-passo-1" id="suas-reservas" hidden>
+        <span id="suas-reservas-texto">Suas reservas</span><span aria-hidden="true">›</span>
+      </button>
       <!-- 🔑 **As pessoas vêm ANTES do horário, e a ordem é a regra.**
            "Esgotado" depende do tamanho do grupo: às 19h pode não haver mesa
            para 6 e haver para 2. Perguntar o horário primeiro faria a tela
@@ -1625,6 +1732,19 @@ body.sem-abas .rodape-passo { bottom: env(safe-area-inset-bottom); }
     <!-- ================= o cardápio: as categorias ================= -->
     <!-- 🔑 30/11/2026: a estrutura do LeadsFood nas cores da casa — a capa com a logo e, embaixo,
          um cartão de foto por seção. -->
+    <!-- ================= suas reservas (1.5.06, protótipo do app) ================= -->
+    <section class="tela" data-tela="minhas" aria-labelledby="t-minhas">
+      <button class="voltar" id="voltar-minhas" data-ir="inicio">‹ voltar</button>
+      <h2 id="t-minhas">Suas reservas</h2>
+      <div class="abas-minhas" role="tablist" aria-label="Suas reservas">
+        <button type="button" role="tab" data-minhas="proximas" aria-selected="true">Próximas</button>
+        <button type="button" role="tab" data-minhas="anteriores" aria-selected="false">Anteriores</button>
+      </div>
+      <div class="minhas" id="lista-minhas"></div>
+      <p class="sub-tela" id="minhas-vazio" hidden></p>
+      <button type="button" class="botao" id="minhas-nova">Reservar uma mesa</button>
+    </section>
+
     <section class="tela" data-tela="cardapio" aria-labelledby="t-cardapio">
       <div class="heroi" id="heroi-cardapio">
         <!-- 🔑 143: o "entre em contato" do catálogo, quando a casa o liga. -->
@@ -2403,6 +2523,21 @@ const TRADUCOES = {
   "Ocasião": ["Occasion", "Anlass"],
   "1 pessoa": ["1 person", "1 Person"],
   "Suas reservas": ["Your bookings", "Ihre Reservierungen"],
+  "Suas reservas ({n})": ["Your bookings ({n})", "Ihre Reservierungen ({n})"],
+  "Sua próxima reserva": ["Your next booking", "Ihre nächste Reservierung"],
+  "Ver todas": ["See all", "Alle ansehen"],
+  "Próximas": ["Upcoming", "Kommende"],
+  "Anteriores": ["Past", "Vergangene"],
+  "Concluída": ["Completed", "Abgeschlossen"],
+  "Reservar de novo, do mesmo jeito": ["Book again, the same way", "Noch einmal so reservieren"],
+  "Reservar uma mesa": ["Book a table", "Tisch reservieren"],
+  "Nenhuma reserva marcada.": ["No upcoming bookings.", "Keine anstehenden Reservierungen."],
+  "Suas visitas aparecem aqui depois que acontecem.": ["Your visits show up here once they happen.",
+    "Ihre Besuche erscheinen hier, sobald sie stattgefunden haben."],
+  "Uma mesa te espera.": ["A table is waiting for you.", "Ein Tisch wartet auf Sie."],
+  "Bom dia, {nome}.": ["Good morning, {nome}.", "Guten Morgen, {nome}."],
+  "Boa tarde, {nome}.": ["Good afternoon, {nome}.", "Guten Tag, {nome}."],
+  "Boa noite, {nome}.": ["Good evening, {nome}.", "Guten Abend, {nome}."],
   "Quantas pessoas": ["How many people", "Wie viele Personen"],
   "Que dia": ["Which day", "Welcher Tag"],
   "Horários com mesa": ["Times with a free table", "Zeiten mit freiem Tisch"],
@@ -2889,6 +3024,7 @@ function telaPodeAbrir(nome) {
     if (nome === "cardapio" || nome === "secao") return !!cardapio;
     if (nome === "pedido-pix") return !!pedidoPixAberto;
     if (nome === "perfil") return !!(eu.identificado && perfilAtual);
+    if (nome === "minhas") return !!(eu.identificado && minhasCache);
     if (nome === "vale-pix") return !!compraAberta;
   } catch { return false; }
   return true;
@@ -3013,6 +3149,7 @@ async function carregarCasa() {
   $("#nome-da-casa").textContent = casa.casa;
   $("#cf-casa").textContent = casa.casa;
   $("#saudacao").textContent = saudacao();
+  montarOla();
   // 🔑 **Só o nome da casa** (pedido do dono, 05/10/2026): o site deixou de ser só
   // de reservas — tem cardápio, pedido e fidelidade —, e o "— Reservas" na aba
   // dizia menos do que ele faz.
@@ -3051,6 +3188,8 @@ async function carregarCasa() {
     : [casa.endereco, casa.cidade && `${casa.cidade}/${casa.uf}`].filter(Boolean).join(" · ");
   $("#rodape").textContent =
     [casa.endereco, casa.cidade && `${casa.cidade}/${casa.uf}`].filter(Boolean).join(" · ");
+  // 1.5.06: no início, o aberto/fechado vai embaixo da saudação (a tarja fica nas outras telas).
+  $("#ola-linha").textContent = $("#estado").textContent;
 
   // 🔑 **Reservas visíveis no site** (migração 144, pedido do dono, 30/10/2026): desmarcado
   // em Reservas ▸ Configurações, o botão some. ⚠️ Só o botão: a agenda do balcão continua.
@@ -3110,6 +3249,18 @@ const ICONES = {
   pdf: _svg("M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h6", 30),
   presente: _svg("M4 11h16v9H4z M3 7h18v4H3z M12 7v13 M12 7c-1.5-3-5-3.5-5-1.2C7 7 9.5 7 12 7z M12 7c1.5-3 5-3.5 5-1.2C17 7 14.5 7 12 7z"),
 };
+
+/** 1.5.06 (protótipo do app): "Boa tarde, Camila." e, com reserva pelo site, "Uma mesa te espera." */
+function montarOla() {
+  const el = $("#ola");
+  if (!el) return;
+  const h = new Date().getHours();
+  const nome = (eu.identificado && (eu.nome || "").trim().split(/ +/)[0]) || "";
+  const base = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  const ola = nome ? t(base + ", {nome}.", { nome }) : t(base + "!");
+  const mesa = casa && casa.reservas_no_site !== false ? t("Uma mesa te espera.") : "";
+  el.innerHTML = esc(ola) + (mesa ? "<br>" + esc(mesa) : "");
+}
 
 /** "Bom dia!", "Boa tarde!" ou "Boa noite!", pela hora do APARELHO de quem lê. */
 function saudacao() {
@@ -3310,6 +3461,12 @@ function aplicarCoresDoApp(a) {
     // `?w=1200`: o servidor entrega a imagem reduzida (a mesma régua das fotos dos catálogos).
     if (img) capa.style.setProperty("--img-topo", `url("${img.startsWith("/") ? API + img : img}?w=1200")`);
     else capa.style.removeProperty("--img-topo");
+  }
+  // 1.5.06: no início a mesma imagem vira a foto da casa, abaixo do nome (protótipo do app).
+  const foto = $("#foto-casa");
+  if (foto) {
+    foto.hidden = !img;
+    foto.style.backgroundImage = img ? `url("${img.startsWith("/") ? API + img : img}?w=1200")` : "";
   }
 }
 
@@ -5052,6 +5209,7 @@ function lembrar() {
     }));
   } catch { /* aba privada ou armazenamento bloqueado: o site segue sem memória */ }
   montarAvatar();
+  montarOla();
 }
 
 function recordar() {
@@ -5540,6 +5698,11 @@ async function entregarCatalogo(alvo, nome) {
        rel="noopener">${t("Abrir {nome}", { nome: esc(alvo.nome) })}</a>`;
 }
 
+/* 🔑 1.5.06 (17/12/2026, protótipo do app): "Suas reservas" virou TELA, com Próximas e Anteriores, e o início mostra
+   a próxima. A rota devolve as duas listas; aqui se guarda a última resposta para as três vistas desenharem igual. */
+let minhasCache = null;
+let abaMinhas = "proximas";
+
 async function carregarMinhas() {
   let r;
   try {
@@ -5549,24 +5712,95 @@ async function carregarMinhas() {
     // reserva nova.
     return null;
   }
-  const lista = r.reservas || [];
-  $("#suas-reservas").hidden = !lista.length;
-  $("#lista-minhas").innerHTML = lista.map((x) => {
-    const quando = new Date(x.data + "T12:00")
-      .toLocaleDateString(LOCALE, { weekday: "short", day: "2-digit", month: "2-digit" });
-    return `<div class="minha">
-      <div><b>${esc(quando)} · ${esc(x.hora)}</b>
-        <small>${t(x.pessoas === 1 ? "{n} pessoa" : "{n} pessoas", { n: x.pessoas })}${
-          x.observacao ? " · " + esc(x.observacao) : ""}</small></div>
-      <div class="lado">
-        <span class="estado-minha">${x.confirmada ? "Confirmada" : "Aguardando a casa"}</span>
-        <button class="cancelar-minha" type="button"
-                data-data="${esc(x.data)}" data-hora="${esc(x.hora)}">Cancelar</button>
-      </div>
-    </div>`;
-  }).join("");
+  minhasCache = { reservas: r.reservas || [], anteriores: r.anteriores || [] };
+  desenharMinhas();
   return null;
 }
+
+/** O cartão de uma reserva: a data em coluna, a hora e as pessoas, o salão e a ocasião, e o estado. */
+function cartaoDeReserva(x, anterior) {
+  const d = new Date(x.data + "T12:00");
+  const sem = d.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", "");
+  const mes = d.toLocaleDateString(LOCALE, { month: "short" }).replace(".", "");
+  const sub = [x.salao, x.objetivo, x.duracao].filter(Boolean).map(esc).join(" · ");
+  const chip = anterior
+    ? `<span class="chip-res feita">${esc(t("Concluída"))}</span>`
+    : x.confirmada ? `<span class="chip-res">${esc(t("Confirmada"))}</span>`
+      : `<span class="chip-res aguarda">${esc(t("Aguardando a casa"))}</span>`;
+  const acoes = anterior
+    ? `<div class="res-acoes"><button type="button" class="repetir" data-pessoas="${x.pessoas}"
+         data-salao="${x.id_salao || ""}">${esc(t("Reservar de novo, do mesmo jeito"))}</button></div>`
+    : `<div class="res-acoes"><button class="cancelar-minha" type="button"
+         data-data="${esc(x.data)}" data-hora="${esc(x.hora)}">${esc(t("Cancelar"))}</button></div>`;
+  return `<article class="res-cartao">
+    <div class="res-linha">
+      <div class="res-data"><span class="sem">${esc(sem)}</span><span class="dia">${d.getDate()}</span>
+        <span class="mes">${esc(mes)}</span></div>
+      <div class="res-info"><b>${esc(x.hora)} · ${t(x.pessoas === 1 ? "{n} pessoa" : "{n} pessoas", { n: x.pessoas })}</b>
+        ${sub ? `<small>${sub}</small>` : ""}${!anterior && x.observacao ? `<small>${esc(x.observacao)}</small>` : ""}
+        ${chip}</div>
+    </div>
+    ${acoes}
+  </article>`;
+}
+
+/** Desenha as três vistas a partir de `minhasCache`: a tela, a próxima no início e a entrada no passo 1. */
+function desenharMinhas() {
+  const c = minhasCache || { reservas: [], anteriores: [] };
+  const abertas = c.reservas;
+  // A tela
+  document.querySelectorAll(".abas-minhas [data-minhas]").forEach((b) =>
+    b.setAttribute("aria-selected", String(b.dataset.minhas === abaMinhas)));
+  const lista = abaMinhas === "anteriores" ? c.anteriores : abertas;
+  $("#lista-minhas").innerHTML = lista.map((x) => cartaoDeReserva(x, abaMinhas === "anteriores")).join("");
+  const vazio = $("#minhas-vazio");
+  vazio.hidden = lista.length > 0;
+  vazio.textContent = abaMinhas === "anteriores"
+    ? t("Suas visitas aparecem aqui depois que acontecem.")
+    : t("Nenhuma reserva marcada.");
+  // O início
+  const proxima = abertas[0];
+  $("#proxima-reserva").hidden = !proxima;
+  $("#proxima-cartao").innerHTML = proxima
+    ? cartaoDeReserva(proxima, false).replace(/<div class="res-acoes">[\s\S]*?<\/div>/, "")
+    : "";
+  // O passo 1 da reserva
+  const n = abertas.length;
+  $("#suas-reservas").hidden = !n && !c.anteriores.length;
+  $("#suas-reservas-texto").textContent = n ? t("Suas reservas ({n})", { n }) : t("Suas reservas");
+}
+
+function abrirMinhas(aba) {
+  if (aba) abaMinhas = aba;
+  desenharMinhas();
+  ir("minhas");
+}
+
+document.querySelector(".abas-minhas").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-minhas]");
+  if (!b) return;
+  abaMinhas = b.dataset.minhas;
+  desenharMinhas();
+});
+$("#ver-minhas").addEventListener("click", () => abrirMinhas("proximas"));
+$("#proxima-cartao").addEventListener("click", () => abrirMinhas("proximas"));
+$("#suas-reservas").addEventListener("click", () => abrirMinhas(minhasCache && minhasCache.reservas.length ? "proximas" : "anteriores"));
+$("#minhas-nova").addEventListener("click", () => {
+  $("#voltar-reserva").dataset.ir = "minhas";
+  abrirReserva();
+});
+/* "Reservar de novo, do mesmo jeito": o mesmo tamanho de grupo e o mesmo salão; o dia e a hora a pessoa escolhe.
+   ⚠️ Se o salão estiver lotado no dia, `buscarHorarios` volta sozinho para "sem preferência". */
+$("#lista-minhas").addEventListener("click", (e) => {
+  const b = e.target.closest(".repetir");
+  if (!b) return;
+  const n = Number(b.dataset.pessoas) || 2;
+  $("#pessoas").value = String(n);
+  $("#pessoas").dispatchEvent(new Event("input", { bubbles: true }));
+  salaoEscolhido = b.dataset.salao ? Number(b.dataset.salao) : null;
+  $("#voltar-reserva").dataset.ir = "minhas";
+  abrirReserva();
+});
 
 /* 🔑 **Cancelar em dois toques.** O site não tem `confirm()` confiável, e um
    toque só cancelaria a mesa de quem esbarrou no botão rolando a tela. O
@@ -5577,7 +5811,7 @@ $("#lista-minhas").addEventListener("click", async (e) => {
   if (!b.hasAttribute("data-certeza")) {
     $("#lista-minhas").querySelectorAll("[data-certeza]").forEach((x) => {
       x.removeAttribute("data-certeza");
-      x.textContent = "Cancelar";
+      x.textContent = t("Cancelar");
     });
     b.setAttribute("data-certeza", "");
     b.textContent = "Cancelar mesmo?";
@@ -6395,6 +6629,8 @@ function carregarLoja() {
     .catch(() => { /* cada parte já trata o próprio erro na tela */ })
     .finally(terminarCarregamento);
   aceita.then(() => {
+    // 1.5.06: identificado nesta aba, o início já mostra a próxima reserva.
+    if (reservaOnline.aceita && eu.identificado && eu.telefone) void carregarMinhas();
     // ⚠️ Quem não marca pelo site continua vendo o aviso de que a mesa se
     // fecha pela conversa; quem marca, não — o rodapé diria o contrário do que
     // o botão logo acima faz.

@@ -360,8 +360,9 @@ st, r = minhas()
 checar("quem confere o nome ve as proprias reservas em aberto",
        st == 200 and len(r.get("reservas") or []) == 3, (st, r))
 checar("sem id nem mesa, so o que a pessoa marcou",
-       all(set(x) == {"data", "hora", "pessoas", "confirmada", "observacao"}
-           for x in (r.get("reservas") or [])), r)
+       # 1.5.06: mais o salao ESCOLHIDO (o id e o mesmo que a rota de horarios ja mostra), a ocasiao e o tempo.
+       all(set(x) == {"data", "hora", "pessoas", "confirmada", "observacao", "objetivo", "duracao", "salao", "id_salao"}
+           for x in (r.get("reservas") or []) + (r.get("anteriores") or [])), r)
 st, r = minhas(nome="Outra")
 checar("nome que nao confere e recusado com a mesma frase da reserva",
        st == 409 and "não confere" in (r.get("detail") or ""), (st, r))

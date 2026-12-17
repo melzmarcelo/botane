@@ -51,8 +51,12 @@ try {
       return (!t || t.hidden || getComputedStyle(t).display === "none") && !document.querySelector("#ir-cardapio");
     }));
   checar("os catálogos vêm logo depois da reserva",
-    await p.evaluate(() => document.querySelector("#ir-reservar").nextElementSibling?.matches("#loja-atual, #bloco-catalogos")
-      || document.querySelector("#ir-reservar").nextElementSibling?.id === "bloco-catalogos"));
+    // 1.5.06: entre os dois só pode ficar a próxima reserva do cliente (protótipo do app).
+    await p.evaluate(() => {
+      let el = document.querySelector("#ir-reservar").nextElementSibling;
+      while (el && el.matches("#proxima-reserva, #loja-atual")) el = el.nextElementSibling;
+      return el?.id === "bloco-catalogos";
+    }));
   checar("sem a foto de capa: cada faixa leva o ícone",
     await p.$$eval("#itens .cartao-catalogo .capa-cat img", (i) => i.length) === 0
     && await p.$$eval("#itens .cartao-catalogo .capa-cat svg", (i) => i.length) === catalogos.length);

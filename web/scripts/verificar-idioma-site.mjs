@@ -76,7 +76,7 @@ try {
   checar("o nome do catálogo vem traduzido do servidor", await texto(pg, `#itens [data-catalogo="${cat.id}"]`) === `Language ${MARCA}`);
   const estado = await texto(pg, "#estado");
   checar("a tarja de aberto/fechado em inglês", /^(Open now|Closed today|Closed · opens )/.test(estado), estado);
-  checar("placeholder traduzido", await pg.$eval("#observacao", (e) => e.placeholder) === "Birthday, high chair, dietary restrictions…");
+  checar("placeholder traduzido", await pg.$eval("#observacao", (e) => e.placeholder) === "Dietary restriction, high chair, a surprise cake…");
 
   await pg.$eval(`#itens [data-catalogo="${cat.id}"]`, (b) => b.click());
   await pg.waitForSelector(".acessar", { visible: true, timeout: 15000 });

@@ -1035,8 +1035,8 @@ def marcar_reserva(id_unidade: int, corpo: ReservaDoSite, pedido: Request) -> di
             "hora": corpo.hora.strftime("%H:%M"),
             "pessoas": corpo.pessoas,
             "duracao": feita.get("duracao"),
-            # 1.5.02: o código (R-123) e a ocasião, para o comprovante do app.
-            "id": feita["id"],
+            # 1.5.03: a ocasião, para o comprovante do app. ⚠️ O código da reserva (R-123) NÃO vai: é id interno, e
+            # a regra deste arquivo é não devolver nenhum (smoke_reserva_site confere).
             "objetivo": (corpo.objetivo or "").strip() or None,
         }
 
@@ -1076,21 +1076,47 @@ def minhas_reservas(id_unidade: int, corpo: ClienteDoSite, pedido: Request) -> d
         # é a mesma pessoa, e "Suas reservas" sem a que ela marcou por telefone
         # a faria marcar de novo. O balcão grava o número com máscara; a
         # comparação é pelos dígitos.
+        _COLUNAS = """r.data, r.hora, r.pessoas, r.status, r.observacao_cliente, r.objetivo, r.duracao,
+                      r.id_salao_preferido, s.nome AS salao"""
         cur.execute(
-            f"""SELECT data, hora, pessoas, status, observacao_cliente
-                  FROM reservas
-                 WHERE {_DO_CLIENTE}
-                 ORDER BY data, hora""",
+            f"""SELECT {_COLUNAS}
+                  FROM reservas r LEFT JOIN saloes s ON s.id = r.id_salao_preferido
+                 WHERE {_DO_CLIENTE.replace('id_unidade', 'r.id_unidade')}
+                 ORDER BY r.data, r.hora""",
             (id_unidade, cliente["id"], telefone),
         )
+        abertas = cur.fetchall()
+        # 🔑 1.5.06 (17/12/2026, protótipo aprovado): a aba "Anteriores", com "Reservar de novo, do mesmo jeito".
+        # Só as que ACONTECERAM (chegou/encerrada): a cancelada e o não comparecimento não são lembrança que o
+        # cliente queira repetir — e o "não veio" exposto no app seria constrangedor.
+        cur.execute(
+            f"""SELECT {_COLUNAS}
+                  FROM reservas r LEFT JOIN saloes s ON s.id = r.id_salao_preferido
+                 WHERE r.id_unidade = %s
+                   AND (r.id_cliente = %s
+                        OR regexp_replace(coalesce(r.telefone, ''), '[^0-9]', '', 'g') = %s)
+                   AND r.status IN ('CHEGOU', 'ENCERRADA')
+                 ORDER BY r.data DESC, r.hora DESC
+                 LIMIT 10""",
+            (id_unidade, cliente["id"], telefone),
+        )
+        anteriores = cur.fetchall()
+
+        def _linha(r: dict) -> dict:
+            return {
+                "data": r["data"].isoformat(),
+                "hora": r["hora"].strftime("%H:%M"),
+                "pessoas": r["pessoas"],
+                "confirmada": r["status"] == "CONFIRMADA",
+                "observacao": r["observacao_cliente"],
+                "objetivo": r["objetivo"],
+                "duracao": r["duracao"],
+                # O salão que a pessoa ESCOLHEU (211) — não a mesa.
+                "salao": r["salao"],
+                "id_salao": r["id_salao_preferido"],
+            }
         # ⚠️ **Nada de id nem de mesa**, como no resto deste arquivo.
-        return {"reservas": [{
-            "data": r["data"].isoformat(),
-            "hora": r["hora"].strftime("%H:%M"),
-            "pessoas": r["pessoas"],
-            "confirmada": r["status"] == "CONFIRMADA",
-            "observacao": r["observacao_cliente"],
-        } for r in cur.fetchall()]}
+        return {"reservas": [_linha(r) for r in abertas], "anteriores": [_linha(r) for r in anteriores]}
 
 
 @router.post("/{id_unidade}/reserva/cancelar")

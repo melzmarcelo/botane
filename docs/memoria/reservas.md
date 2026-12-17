@@ -1934,3 +1934,22 @@ Horário e o salão só aparecia quando havia escolha. Agora o detalhe (`agenda/
 podia TROCAR a data de nascimento dele — e com a fidelidade de aniversário, ganhar o prêmio fora do dia.
 `ajustar_pelo_site` agora só grava a data que falta; trocar a que já existe é 409 "fale com a casa". No app o campo
 fica desabilitado com a dica nova (pt/en/de). Corrigir continua livre no sistema, pela casa.
+
+- 🔑 **1.5.06 (17/12/2026, dono: "pode fazer no padrão do protótipo") — início e "Suas reservas" do app.**
+  - **Início**: a capa verde SAI só no início (topo claro: idioma, avatar, logo pequena e o nome da casa em itálico
+    verde). A imagem do topo (190) vira a **foto da casa** (`#foto-casa`, 16:10) abaixo do nome; a `cor_topo`
+    continua valendo na faixa fina das OUTRAS telas. Saudação grande `#ola` ("Boa tarde, Camila. / Uma mesa te
+    espera.", o nome só de quem está identificado; `#saudacao` segue existindo, escondido, e os testes o leem).
+    O aberto/fechado vai em `#ola-linha`; a tarja `#estado` fica escondida só no início. Reservar = botão verde
+    cheio de 56px. Cartão fidelidade no ocre do protótipo. ⚠️ `.corpo` do início tinha `margin-top:-46px` para
+    encavalar na capa verde — com o topo claro, zero.
+  - **Sua próxima reserva** (`#proxima-reserva`) logo abaixo do botão, com "Ver todas" — buscada ao abrir se a aba
+    já está identificada e a casa aceita reserva online.
+  - **Suas reservas virou TELA** (`data-tela="minhas"`, `#lista-minhas` mudou para lá) com Próximas/Anteriores.
+    No passo 1 da reserva ficou só a entrada (`#suas-reservas`, um botão). Anteriores = só CHEGOU/ENCERRADA (as
+    10 últimas): cancelada e "não veio" ficam de fora de propósito. "Reservar de novo, do mesmo jeito" repõe
+    pessoas e salão. ⚠️ **"Alterar" do protótipo NÃO foi feito**: o app não tem alteração de reserva, só cancelar.
+  - `/reserva/minhas` devolve `anteriores` e, em cada reserva, `objetivo`, `duracao`, `salao` e `id_salao` (o
+    id do SALÃO é público — a rota de horários já o mostra). ⚠️ O id da RESERVA continua proibido: a 1.5.03 tinha
+    posto `id` na resposta da reserva (para o "R-123" do comprovante) e o `smoke_reserva_site` pegou — tirado; o
+    comprovante fica sem código.
