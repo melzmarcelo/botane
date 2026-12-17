@@ -63,20 +63,31 @@ const { dados: oleo } = await api("POST", "/produtos", {
 }, token);
 checar("o produto sem fornecedor nasce", !!oleo?.id, oleo);
 
-const linhaCom = (p, texto) => p.evaluate((t) => {
+// 🔑 (17/12/2026, dono) A tela tem duas abas: Cadastro (pedir) e Ordens (a lista). Trocam só se preciso.
+const irPara = async (p, qual) => {
+  const seletor = `#ordem-tela-${qual}[aria-selected="false"]`;
+  if (await p.$(seletor)) {
+    await p.$eval(seletor, (e) => e.click());
+    await p.waitForSelector(`#ordem-tela-${qual}[aria-selected="true"]`, { timeout: 10000 }).catch(() => {});
+  }
+};
+const ordens = (p) => irPara(p, "ordens");
+const cadastro = (p) => irPara(p, "cadastro");
+const linhaCom = async (p, texto) => { await ordens(p); return p.evaluate((t) => {
   const li = [...document.querySelectorAll("#ordem-lista li")]
     .find((x) => x.innerText.toUpperCase().includes(t.toUpperCase()));
   return li ? { id: Number(li.dataset.ordemItem), texto: li.innerText } : null;
-}, texto);
-const esperarLinha = (p, texto) => p.waitForFunction((t) =>
+}, texto); };
+const esperarLinha = async (p, texto) => { await ordens(p); return p.waitForFunction((t) =>
   [...document.querySelectorAll("#ordem-lista li")]
-    .some((x) => x.innerText.toUpperCase().includes(t.toUpperCase())), { timeout: 30000 }, texto).catch(() => {});
+    .some((x) => x.innerText.toUpperCase().includes(t.toUpperCase())), { timeout: 30000 }, texto).catch(() => {}); };
 const clicar = async (p, seletor) => {
   await p.waitForSelector(seletor, { timeout: 20000 });
   await p.$eval(seletor, (e) => { e.scrollIntoView({ block: "center", behavior: "instant" }); e.click(); });
 };
 
 async function pedirPeloTeclado(p, quantidade, observacao) {
+  await cadastro(p);
   await p.waitForSelector("#ordem-produto", { timeout: 60000 });
   await p.click("#ordem-produto");
   await p.type("#ordem-produto", codigo);
@@ -112,8 +123,10 @@ try {
   checar("a linha aparece com quantidade e observação",
     !!l && /10/.test(l.texto) && l.texto.includes("a de sempre"), l);
   checar("sem escolher, o pedido sai para esta semana", !!l && /Esta semana/.test(l.texto), l);
+  await cadastro(p);
   checar("os quatro passos estão na tela", await p.evaluate(() =>
     document.querySelectorAll("#ordem-passos li").length === 4));
+  await ordens(p);
   // ⚠️ Cabeçalho e linhas eram grades separadas e a coluna de ações (auto) desalinhava tudo.
   // Oito colunas desde a do fornecedor (26/11/2026).
   const colunas = await p.evaluate(() => {
@@ -130,6 +143,7 @@ try {
   await p.waitForSelector("#ordem-somar", { timeout: 15000 }).catch(() => {});
   checar("pedir de novo pergunta", !!(await p.$("#ordem-somar")));
   await clicar(p, "#ordem-somar");
+  await ordens(p);
   await p.waitForFunction((m) => [...document.querySelectorAll("#ordem-lista li")]
     .some((x) => x.innerText.toUpperCase().includes(`FARINHA ORDEM ${m}`) && /\b12\b/.test(x.innerText)),
     { timeout: 15000 }, MARCA).catch(() => {});
@@ -137,6 +151,7 @@ try {
   checar("Somar vira 12 na mesma linha", !!l && /\b12\b/.test(l.texto), l);
 
   console.log("4. fora do cadastro");
+  await cadastro(p);
   await clicar(p, "#ordem-alternar");
   await p.waitForSelector("#ordem-descricao");
   await p.waitForFunction(() => document.querySelectorAll("#ordem-um option").length > 1, { timeout: 15000 });
@@ -268,6 +283,7 @@ try {
   checar("para a cozinha, o botão diz que vai para aprovação",
     /Enviar para aprovação/.test(await c.$eval("#ordem-adicionar", (e) => e.innerText).catch(() => "")));
   async function pedirLivre(pg, texto) {
+    await cadastro(pg);
     // ⚠️ Depois de um pedido, o formulário continua em "fora do cadastro": alternar de novo voltava à busca.
     if (!(await pg.$("#ordem-descricao"))) await clicar(pg, "#ordem-alternar");
     await pg.waitForSelector("#ordem-descricao");
@@ -353,7 +369,7 @@ try {
   // agrupar por ele, a janela de comprar já sugerindo, e de quem se comprou em Comprados.
   console.log("10. fornecedor e lista suspensa");
   await p.setViewport({ width: 1366, height: 1000 });
-  await p.goto(`${WEB}/compras/ordens?modo=item&aba=A_COMPRAR`, { waitUntil: "networkidle2", timeout: 180000 });
+  await p.goto(`${WEB}/compras/ordens?modo=item&aba=A_COMPRAR&tela=cadastro`, { waitUntil: "networkidle2", timeout: 180000 });
   await p.waitForSelector("#ordem-produto", { timeout: 60000 });
   // Vários resultados e clicar em outro campo: com a lista suspensa, a janela NÃO pula sozinha.
   await p.click("#ordem-produto");

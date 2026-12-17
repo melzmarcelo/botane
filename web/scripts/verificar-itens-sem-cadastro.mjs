@@ -100,7 +100,7 @@ try {
   const { dados: pedido } = await api("POST", "/ordens-compra", { descricao_livre: `Filme tela ${MARCA}`, quantidade: 4, um: "UN" }, token);
   ordens.push(pedido.id);
   const filme = await novo(`Filme cadastro ${MARCA}`);
-  await p.goto(`${WEB}/compras/ordens`, { waitUntil: "networkidle2" });
+  await p.goto(`${WEB}/compras/ordens?tela=ordens`, { waitUntil: "networkidle2" });
   await p.waitForSelector(`[data-ordem-item="${pedido.id}"]`, { timeout: 30000 });
   await p.click(`[data-ordem-item="${pedido.id}"] [data-acao="vincular"]`);
   await p.waitForSelector("#vincular-produto", { timeout: 10000 });

@@ -11,6 +11,7 @@ import BotaoExportar from "@/components/exportar";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import { Aviso, Campo, Carregando, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import VincularCadastro from "@/components/vincular-cadastro";
+import { useSearchParams } from "next/navigation";
 import { useEstadoNaUrl } from "@/lib/estado-na-url";
 import { qtd } from "@/lib/numeros";
 import {
@@ -136,6 +137,13 @@ export default function PaginaOrdemDeCompra() {
   // padrão por lista"); um item por vez continua a um clique, e fica na URL (`?modo=item`).
   const [modo, setModo] = useEstadoNaUrl<string>("modo", "lista", { atraso: 0 });
   const porLista = modo !== "item";
+  // 🔑 (17/12/2026, dono) Duas abas: CADASTRO (pedir) e ORDENS (o quadro dos pedidos). Na URL (`?tela=ordens`); quem
+  // chega com filtro da lista (alerta, sino, link de aba) cai direto em Ordens; quem não pede só vê Ordens.
+  const [tela, setTela] = useEstadoNaUrl<string>("tela", "", { atraso: 0 });
+  // ⚠️ Lido UMA vez, ao abrir: pedir troca a `aba` na URL, e isso não pode tirar a pessoa do Cadastro.
+  const params = useSearchParams();
+  const [veioPelaLista] = useState(() => params.has("aba"));
+  const naCadastro = podePedir && (tela === "cadastro" || (tela !== "ordens" && !veioPelaLista));
   const abaAtual: AbaOrdem = (ABAS_ORDEM as string[]).includes(aba) ? (aba as AbaOrdem) : "A_COMPRAR";
   const comData = abaAtual === "COMPRADO" || abaAtual === "RECUSADO";
   const [lista, setLista] = useState<OrdemItem[] | null>(null);
@@ -331,7 +339,25 @@ export default function PaginaOrdemDeCompra() {
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
-      {podePedir && !porLista && (
+      {podePedir && (
+        // Abas sublinhadas: o "Por lista / Um item por vez" logo abaixo é botão de alternar, e os dois não podem
+        // parecer a mesma coisa.
+        <div role="tablist" aria-label="Ordem de compra" id="ordem-telas"
+             className="-mb-2 flex gap-6 border-b border-linha">
+          <button type="button" role="tab" id="ordem-tela-cadastro" aria-selected={naCadastro}
+                  className={`-mb-px border-b-2 px-1 pb-2.5 text-[15px] ${naCadastro ? "border-erva font-semibold text-erva" : "border-transparent text-suave hover:text-tinta"}`}
+                  onClick={() => setTela("cadastro")}>
+            Cadastro
+          </button>
+          <button type="button" role="tab" id="ordem-tela-ordens" aria-selected={!naCadastro}
+                  className={`-mb-px border-b-2 px-1 pb-2.5 text-[15px] ${!naCadastro ? "border-erva font-semibold text-erva" : "border-transparent text-suave hover:text-tinta"}`}
+                  onClick={() => setTela("ordens")}>
+            Ordens{contagem ? ` (${(contagem.aguardando ?? 0) + (contagem.a_comprar ?? 0)})` : ""}
+          </button>
+        </div>
+      )}
+
+      {naCadastro && !porLista && (
         // ⚠️ No celular, duas colunas e só o título: com o texto, os passos tomavam meia tela
         // antes do formulário.
         <ol className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4" id="ordem-passos">
@@ -351,7 +377,7 @@ export default function PaginaOrdemDeCompra() {
 
       {/* 🔑 Em TODAS as abas (10/12/2026, pedido do dono): só nas abertas, ao escolher Comprados ou Recusados o quadro
           sumia e a lista subia para o lugar dele — a tela pulava debaixo do dedo. */}
-      {podePedir && (
+      {naCadastro && (
         <section className="cartao flex flex-col gap-4 p-5">
           <div role="group" aria-label="Jeito de pedir" id="ordem-modo"
                className="flex w-fit gap-1 rounded-lg border border-linha bg-superficie p-1">
@@ -383,6 +409,7 @@ export default function PaginaOrdemDeCompra() {
         </section>
       )}
 
+      {!naCadastro && (
       <section className="cartao p-5">
         <div className="flex flex-wrap items-center gap-2">
           {ABAS_ORDEM.map((a) => {
@@ -660,6 +687,7 @@ export default function PaginaOrdemDeCompra() {
         )}
         <Paginacao p={pag} rotulo="itens" />
       </section>
+      )}
 
       {sugestoes && podePedir && (
         <JanelaSugestoes aoFechar={() => setSugestoes(false)}

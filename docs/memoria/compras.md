@@ -1069,3 +1069,13 @@ por UM item sem produto, com a mercadoria toda fora do estoque (saldos negativos
   pode lançar, lança a nota (`routers/notas._lancar_ao_conciliar`, SAVEPOINT; recusa vira frase).
 - Os dois interruptores ficam na tela da loja (Lojas ▸ a loja), junto dos outros.
 - ⚠️ "Produzir com ficha provisória" NÃO foi feito: mexe em custo e CMV, depende de decisão do dono.
+
+- 🔑 **1.5.05 (17/12/2026, dono): Ordem de compra em DUAS ABAS** — *Cadastro* (passos + Por lista/Um item por vez) e
+  *Ordens* (o quadro com Aguardando/A comprar/Comprados/Recusados). Aba na URL (`?tela=cadastro|ordens`); sem ela,
+  abre em Cadastro, a não ser que o endereço traga `aba=` (sino, alertas, links) — aí abre em Ordens. ⚠️ O `aba=` é
+  lido UMA vez, ao abrir: pedir troca a `aba` na URL e isso não pode jogar a pessoa para Ordens no meio do pedido.
+  Quem não tem `compras.ordem_solicitar` não vê as abas, só Ordens. Abas SUBLINHADAS de propósito: o "Por lista /
+  Um item por vez" logo abaixo é alternador, e os dois não podiam parecer a mesma coisa.
+  ⚠️ `verificar-ordens-compra.mjs` ganhou `ordens(p)`/`cadastro(p)` (trocam só se preciso; `linhaCom`/`esperarLinha`
+  vão para Ordens sozinhos). Ele tinha **14 falhas ANTES desta mudança** (lista suspensa do Óleo, conferência da
+  lista, filtro) — mesmas 14 com e sem as abas; não investigadas.

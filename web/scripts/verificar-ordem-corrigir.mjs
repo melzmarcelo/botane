@@ -55,7 +55,7 @@ try {
   await p.goto(WEB + "/login", { timeout: 180000 });
   await p.evaluate((a, r) => { localStorage.setItem("botane.access", a); localStorage.setItem("botane.refresh", r); localStorage.setItem("botane.unidade", "1"); },
                    login.access_token, login.refresh_token);
-  await p.goto(`${WEB}/compras/ordens?busca=${MARCA}`, { waitUntil: "networkidle2", timeout: 180000 });
+  await p.goto(`${WEB}/compras/ordens?busca=${MARCA}&tela=ordens`, { waitUntil: "networkidle2", timeout: 180000 });
   await p.waitForSelector(`li[data-ordem-item="${item.id}"]`, { timeout: 30000 });
   checar("a linha mostra o fornecedor principal", /ATACADO CORRIGIR/i.test(await textoDaLinha(p)), await textoDaLinha(p));
 
