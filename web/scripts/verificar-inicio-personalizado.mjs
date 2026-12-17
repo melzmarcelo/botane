@@ -137,7 +137,7 @@ try {
   if (temPeriodo) checar("com o período uma posição acima (antes dos mais vendidos)",
     ordemDepois.indexOf("periodo") === ordemDepois.indexOf("mais_vendidos") - 1, ordemDepois);
   checar("a atenção ocupa a linha inteira",
-    await p.$eval('[data-bloco="atencao"]', (e) => e.className.includes("lg:col-span-12")));
+    await p.$eval('[data-bloco="atencao"]', (e) => e.className.includes("xl:col-span-12")));
   if (temTicket) checar("e a faixa sem o Ticket médio",
     !(await p.$$eval(".faixa-numero", (els) => els.some((e) => e.textContent.includes("Ticket médio")))));
 

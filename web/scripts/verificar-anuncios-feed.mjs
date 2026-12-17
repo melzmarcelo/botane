@@ -244,7 +244,8 @@ try {
     && /aplicar/.test(textos), textos.slice(0, 300));
 
   // A varredura dos arquivos sem dono (Administração ▸ Empresa): procurar e MOSTRAR, sem apagar.
-  await e.goto(`${WEB}/empresa`, { waitUntil: "networkidle2" });
+  // 1.5.09: os arquivos sem dono ganharam aba própria na Empresa.
+  await e.goto(`${WEB}/empresa?parte=arquivos`, { waitUntil: "networkidle2" });
   await e.waitForSelector("#orfaos-procurar", { timeout: 20000 }).catch(() => {});
   await e.click("#orfaos-procurar").catch(() => {});
   await e.waitForFunction(() => document.querySelector("#orfaos-resultado")

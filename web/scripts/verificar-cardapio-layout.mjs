@@ -151,7 +151,8 @@ try {
   checar("as partes aparecem em círculos, com o nome", secao.circulos === 3 && secao.nomes[0] === "Pra Dividir", secao);
   checar("a primeira parte começa acesa", secao.acesa === "Pra Dividir", secao.acesa);
   checar("no alto da página a barra fica por cima da capa, sem fundo", secao.solida === false);
-  checar("abre nas fotos grandes, de ponta a ponta da tela", secao.ver === "foto" && secao.larguraFoto === 390, secao);
+  // ⚠️ 1.3.152 (16/12, pedido do dono): o cardápio do app abre em LISTA; grade e fotos grandes ficam nos botões.
+  checar("abre em lista (a visualização padrão desde a 1.3.152)", secao.ver === "lista", secao);
   checar("o esgotado continua marcado", secao.esgotado);
   const textos = await p.$$eval("#pratos .grupo", (gs) => gs.map((g) => g.querySelector(".texto-grupo")?.textContent ?? ""));
   checar("a parte com texto mostra o texto; a sem texto, nada", textos.join("|") === "|a partir das 11:00|", textos);

@@ -3112,8 +3112,9 @@ try {
   checar("a Configuração de etiquetas deixou de ter o editor de validades",
     !configDeEtiquetas.editor && !configDeEtiquetas.titulos.includes("Validade por produto"),
     configDeEtiquetas);
-  checar("e avisa que a validade fica no cadastro, com o atalho para o produto",
-    configDeEtiquetas.avisa && configDeEtiquetas.atalho, configDeEtiquetas);
+  // 1.4.14 (dono): sem o aviso "agora fica em tal tela" — sobra o atalho para o produto.
+  checar("e o atalho leva ao produto, sem aviso de mudança de lugar",
+    !configDeEtiquetas.avisa && configDeEtiquetas.atalho, configDeEtiquetas);
 
   // 🔑 **Impressora e rolo** (22/10/2026, pedido do dono: *"podemos colocar qual
   // impressora vamos utilizar com seleção … e a seleção do tipo de rolo também"*). Na
@@ -5310,11 +5311,8 @@ try {
         c.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await assentar(300);
-      await p.evaluate(() => {
-        const c = document.querySelector('input[aria-label^="conversão de"]');
-        [...c.closest("tr").querySelectorAll("button")]
-          .find((b) => /Gravar/i.test(b.textContent ?? ""))?.click();
-      });
+      // 1.5.10: a conversão grava pelo Salvar do rodapé do produto (um salvar por tela).
+      await p.click("#rodape-salvar-botao");
       await p.waitForFunction(() => {
         const c = document.querySelector('input[aria-label^="conversão de"]');
         return Number(String(c?.value).replace(",", ".")) === 0.5
@@ -5365,10 +5363,8 @@ try {
   await p.keyboard.press("Tab");
   await esperarTexto(p, `Combo bebida ${marcaKit}`, 6000);
   await assentar(400);
-  await p.evaluate(() => {
-    [...document.querySelectorAll("button")]
-      .find((x) => /gravar composição/i.test(x.textContent))?.click();
-  });
+  // 1.5.10: a composição grava pelo Salvar do rodapé do produto (um salvar por tela).
+  await p.click("#rodape-salvar-botao");
   await assentar(1800);
   const textoGravado = await p.evaluate(() => document.body.innerText);
   checar("a composição grava pela tela", /(?:componente\(s\)|componentes|componente)/i.test(textoGravado),
@@ -5927,7 +5923,8 @@ try {
   await assentar(1600);
   const textoInicio = await p.evaluate(() => document.body.innerText);
   checar("o Início mostra o resumo de alertas",
-    listaAlertas.length === 0 || /Precisa de atenção/i.test(textoInicio),
+    // 1.5.02 (protótipo): o bloco virou "Precisa de você".
+    listaAlertas.length === 0 || /Precisa de (atenção|você)/i.test(textoInicio),
     textoInicio.slice(0, 160));
   checar("e traz os indicadores do mês", /Custo do que saiu/i.test(textoInicio),
     textoInicio.slice(0, 200));
@@ -7553,7 +7550,8 @@ try {
   // ⚠️ Os parametros sairam da LISTA e foram para dentro de cada loja —
   // consultar e cadastrar sao telas diferentes, como em Compras e Vendas.
   // O id 1 e a matriz, a mesma que a linha acima acabou de configurar.
-  await irPara(p, `${WEB}/lojas/1`);
+  // 1.5.10: os parâmetros ganharam aba própria na loja (cadastro e parâmetros gravam separado).
+  await irPara(p, `${WEB}/lojas/1?parte=parametros`);
   await assentar(1600);
   // ⚠️ O título está num `.rotulo`, que o CSS põe em maiúsculas — e `innerText`
   // devolve o texto RENDERIZADO, não o que está no JSX. Procurar pela frase
@@ -7861,8 +7859,10 @@ try {
     !/do mês/i.test(textoSemanal), (textoSemanal.match(/.{0,40}do mês.{0,40}/i) || [])[0]);
   // ⚠️ As contracoes: "desta semana" e "nesta semana", no feminino. Montar isso
   // na tela daria duas versoes da mesma verdade — por isso vem do servidor.
+  // 1.5.02: a contração mora no título do "Precisa de você" (o texto do quadro ficou mais curto).
+  const htmlSemanal = await p.evaluate(() => document.body.innerHTML);
   checar("com as contracoes no feminino",
-    /desta semana|nesta semana/i.test(textoSemanal), textoSemanal.slice(0, 600));
+    /desta semana|nesta semana/i.test(htmlSemanal), (htmlSemanal.match(/.{0,40}(deste|neste) mês.{0,20}/i) || [])[0]);
   // E o rotulo do cabecalho, que ja estava certo antes, continua.
   checar("e o cabecalho diz de onde ate onde",
     /semana de/i.test(textoSemanal), textoSemanal.slice(0, 200));
@@ -9448,11 +9448,12 @@ try {
 
   await irPara(p, `${WEB}/`);
   await p.waitForFunction(
-    () => /Para produzir/i.test(document.body.innerText), { timeout: 15000 },
+    () => /Produção do dia|Para produzir/i.test(document.body.innerText), { timeout: 15000 },
   ).catch(() => {});
+  // 1.5.02 (protótipo): "Produção do dia", em ladrilhos, com o título fora do cartão.
   const painelTela = await p.evaluate(() => {
-    const cartao = [...document.querySelectorAll("section.cartao")]
-      .find((c) => (c.querySelector("h2")?.textContent ?? "").includes("Para produzir"));
+    const cartao = [...document.querySelectorAll("section.cartao, section.secao-inicio")]
+      .find((c) => /Produção do dia|Para produzir/.test(c.querySelector("h2")?.textContent ?? ""));
     return {
       temCartao: !!cartao,
       // O caminho para a agenda inteira: o cartão mostra as primeiras linhas.
@@ -10692,7 +10693,8 @@ try {
   // assim as 13:00 aparece LIVRE para ela — porque o `ignorar` tira a propria
   // reserva da conta. Sem ele, a tela diria "sem mesa" apontando para a mesa que
   // a propria reserva ocupa.
-  checar("a reserva confirmada oferece alterar", await clicarQuando(p, "alterar"));
+  // ⚠️ exato: desde a 1.5.02 o menu de quem entrou (no pé da lateral) tem "Alterar senha", e o "contém" clicava nele.
+  checar("a reserva confirmada oferece alterar", await clicarQuando(p, "alterar", { exato: true }));
   // ⚠️ **Espera os HORARIOS, nao o titulo do cartao.** O titulo aparece no mesmo
   // instante do clique; os horarios so depois de a disponibilidade voltar do
   // servidor. Esperar pelo titulo lia a lista ainda vazia — e a falha dizia
@@ -10827,7 +10829,7 @@ try {
   await p.evaluate((n) => {
     const cartao = [...document.querySelectorAll("main section")][1].querySelectorAll(".cartao");
     const meu = [...cartao].find((c) => c.innerText.includes(`Nº ${n} ·`));
-    [...meu.querySelectorAll("button")].find((b) => /lan[çc]ado no PDV/i.test(b.textContent))?.click();
+    [...meu.querySelectorAll("button")].find((b) => /lan[çc](ado|ar) no PDV/i.test(b.textContent))?.click();
   }, pedido.numero);
   const campoCupom = await p.waitForSelector("dialog input, [role=dialog] input", { timeout: 8000 })
     .catch(() => null);
@@ -11177,7 +11179,7 @@ try {
   await p.waitForFunction((n, re) => {
     const t = [...document.querySelectorAll("main h2, main h3")].map((h) => h.textContent?.trim() ?? "")
       .find((x) => new RegExp(re).test(x)) ?? "";
-    return t.startsWith(`${n} nota`) && (n === "0" || /R\$/.test(t));
+    return t.startsWith(`${n} nota`);
   }, { timeout: 15000 }, aLancarTela, ehTituloNotas.source).catch(() => {});
   const tituloNotas = await p.evaluate((re) =>
     [...document.querySelectorAll("main h2, main h3")].map((h) => h.textContent?.trim() ?? "")
@@ -11185,7 +11187,8 @@ try {
   checar("'a lançar' vai na URL e o título conta as importadas, conciliadas e recebidas",
     p.url().includes("situacao=abertas") && tituloNotas.startsWith(`${aLancarTela} nota`),
     { url: p.url(), tituloNotas, aLancar });
-  checar("e o título traz o valor em reais", aLancar === 0 || /R\$/.test(tituloNotas), tituloNotas);
+  // ⚠️ Desde a 1.3.13x (pedido do dono) o título das notas NÃO traz mais o total em reais.
+  checar("e o título não traz mais o valor em reais", aLancar === 0 || !/R\$/.test(tituloNotas), tituloNotas);
   await p.click("#notas-limpar-filtros").catch(() => {});
   await p.waitForFunction(() => !location.search.includes("situacao="), { timeout: 6000 }).catch(() => {});
   checar("limpar filtros tira tudo da URL", !p.url().includes("situacao="), p.url());
