@@ -634,6 +634,8 @@ def estornar_lancamento(cur, id_nota: int, id_usuario: int, *, na_data_original:
     for m in movimentos:
         motor.estornar(cur, m["id"], id_usuario, motivo or f"Estorno da nota #{id_nota}",
                        data_movimento=m["data_movimento"] if na_data_original else None)
+    # 233: nenhum item segue no razão (inclusive os que entraram depois, numa nota lançada em parte).
+    cur.execute("UPDATE nota_itens SET lancado_em = NULL WHERE id_nota = %s", (id_nota,))
     cur.execute(
         # A nota que alguém marcou como RECEBIDA volta a recebida (168): a mercadoria
         # chegou, só o Omie desfez o recebimento dele.
@@ -644,12 +646,33 @@ def estornar_lancamento(cur, id_nota: int, id_usuario: int, *, na_data_original:
             WHERE id = %s""",
         (id_nota,),
     )
+    # A nota que foi lançada EM PARTE volta com o item pendente: IMPORTADA, como qualquer outra.
+    calcular_nota(cur, id_nota)
     return len(movimentos)
 
 
+def falta_lancar(cur, id_nota: int) -> dict:
+    """233: o que de uma nota ainda não está no razão. `pendentes` = sem produto; `prontos` =
+    vinculados e ainda não lançados (o vínculo foi feito por quem não pode lançar, ou o
+    lançamento automático foi recusado)."""
+    cur.execute(
+        """SELECT count(*) FILTER (WHERE id_produto IS NULL) AS pendentes,
+                  count(*) FILTER (WHERE id_produto IS NOT NULL) AS prontos
+             FROM nota_itens WHERE id_nota = %s AND NOT ignorado AND lancado_em IS NULL""",
+        (id_nota,),
+    )
+    return dict(cur.fetchone())
+
+
 def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
-                pode_retroativo: bool = False, aceitar_inativos: bool = False) -> dict:
-    """Transforma a nota em movimento de estoque. Só com tudo conciliado."""
+                pode_retroativo: bool = False, aceitar_inativos: bool = False,
+                parcial: bool = False) -> dict:
+    """Transforma a nota em movimento de estoque.
+
+    🔑 **`parcial` (233, 17/12/2026)**: lança o que já tem produto e deixa o item sem produto
+    pendente — a nota fica LANCADA e o item, na fila de conciliação. Numa nota já lançada em
+    parte, lança os itens vinculados depois. Sem `parcial`, continua exigindo tudo conciliado
+    (é o que a sincronização e o lote usam: nada entra pela metade sem alguém pedir)."""
     # 🔑 **`FOR UPDATE`, senão a guarda de "já lançada" não guarda.** Dois
     # cliques no botão de lançar leem a nota ABERTA os dois, passam os dois pela
     # conferência e lançam a mercadoria DUAS vezes no razão — que é append-only,
@@ -662,7 +685,12 @@ def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
     nota = cur.fetchone()
     if not nota:
         raise HTTPException(status_code=404, detail="Nota não encontrada")
-    if nota["status"] == "LANCADA":
+    ja_lancada = nota["status"] == "LANCADA"
+    if ja_lancada and not (parcial and falta_lancar(cur, id_nota)["prontos"]):
+        if parcial and falta_lancar(cur, id_nota)["pendentes"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Nada novo a lançar: os itens que faltam desta nota ainda estão sem produto.")
         raise HTTPException(status_code=400, detail="Esta nota já foi lançada no estoque.")
     if nota["status"] == "CANCELADA":
         raise HTTPException(
@@ -683,12 +711,12 @@ def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
         (id_nota,),
     )
     pendentes = cur.fetchone()["n"]
-    if pendentes:
+    if pendentes and not parcial:
         raise HTTPException(
             status_code=400,
             detail=(
                 f"{pendentes} item(ns) ainda sem produto vinculado. "
-                "Vincule ou marque como 'não controla estoque' antes de lançar."
+                "Vincule, marque como 'não controla estoque' ou lance só o que já está vinculado."
             ),
         )
 
@@ -703,6 +731,7 @@ def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
         """SELECT p.nome FROM nota_itens i
              JOIN produtos p ON p.id = i.id_produto
             WHERE i.id_nota = %s AND NOT i.ignorado AND p.um_estoque IS NULL
+              AND i.lancado_em IS NULL
             ORDER BY i.seq""",
         (id_nota,),
     )
@@ -726,7 +755,8 @@ def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
     cur.execute(
         """SELECT DISTINCT p.codigo, p.nome FROM nota_itens i
              JOIN produtos p ON p.id = i.id_produto
-            WHERE i.id_nota = %s AND NOT i.ignorado AND NOT p.ativo AND p.fundido_em IS NULL""",
+            WHERE i.id_nota = %s AND NOT i.ignorado AND NOT p.ativo AND p.fundido_em IS NULL
+              AND i.lancado_em IS NULL""",
         (id_nota,),
     )
     inativos = [f"{r['nome']} ({r['codigo']})" for r in cur.fetchall()]
@@ -749,12 +779,15 @@ def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
              FROM nota_itens i
              JOIN produtos p ON p.id = i.id_produto
             WHERE i.id_nota = %s AND i.id_produto IS NOT NULL AND NOT i.ignorado
+              AND i.lancado_em IS NULL
             ORDER BY i.seq""",
         (id_nota,),
     )
     itens = [dict(r) for r in cur.fetchall()]
     if not itens:
-        raise HTTPException(status_code=400, detail="Nada a lançar: todos os itens foram ignorados.")
+        raise HTTPException(status_code=400, detail=(
+            "Nada a lançar: nenhum item desta nota tem produto vinculado ainda." if pendentes
+            else "Nada a lançar: todos os itens foram ignorados."))
 
     lancados, valor = 0, Decimal(0)
     # Os produtos que já tinham movimento DEPOIS da data desta nota — a nota
@@ -779,6 +812,7 @@ def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
             pode_retroativo=pode_retroativo,
             aceita_inativo=aceitar_inativos,
         )
+        cur.execute("UPDATE nota_itens SET lancado_em = now() WHERE id = %s", (item["id"],))
         lancados += 1
         valor += dec(r["custo_total"])
         if r.get("fora_de_ordem"):
@@ -803,13 +837,15 @@ def lancar_nota(cur, id_nota: int, id_usuario: int, id_local: int | None = None,
             )
 
     cur.execute(
-        """UPDATE notas_entrada SET status = 'LANCADA', lancada_em = now(), lancada_por = %s,
+        """UPDATE notas_entrada SET status = 'LANCADA',
+                                    lancada_em = coalesce(lancada_em, now()),
+                                    lancada_por = coalesce(lancada_por, %s),
                                     id_local = coalesce(%s, id_local)
             WHERE id = %s""",
         (id_usuario, id_local, id_nota),
     )
     return {"itens_lancados": lancados, "valor": float(valor),
-            "fora_de_ordem": sorted(fora_de_ordem)}
+            "fora_de_ordem": sorted(fora_de_ordem), "pendentes": pendentes}
 
 
 # ---------------------------------------------------------------- sincronização

@@ -75,6 +75,8 @@ export type ItemNota = {
   /** O produto foi escolhido só para ESTA nota, sem ensinar o de-para do
    *  fornecedor (migração 132, pedido do dono de 23/10/2026). */
   so_nesta_nota?: boolean;
+  /** 233: quando ESTE item entrou no razão. Nulo numa nota lançada = ainda falta. */
+  lancado_em?: string | null;
 };
 
 /** O cabeçalho inteiro: é dele que a visualização e a correção se enchem. */
@@ -103,6 +105,8 @@ export type NotaDetalhe = Omit<Nota, "itens"> & {
   pode_receber: boolean;
   /** O limite de alta que esta loja configurou, em %. Zero desliga o aviso. */
   alerta_variacao_pct: number;
+  /** 233: o que ainda não está no razão — `pendentes` sem produto, `prontos` vinculados e não lançados. */
+  falta_lancar?: { pendentes: number; prontos: number };
 };
 
 export const CORES: Record<string, "erva" | "alerta" | "neutro"> = {

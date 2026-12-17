@@ -283,7 +283,7 @@ def levantar(cur, id_unidade: int) -> list[dict]:
          WHERE n.id_unidade = %s AND i.id_produto IS NULL AND NOT i.ignorado
            AND n.status NOT IN ('CANCELADA', 'NAO_ENCONTRADA')""", (id_unidade,))
     juntar("compras.pendencias", ATENCAO, "Nota parada esperando conciliação", r.get("n"),
-           "Tem item sem produto vinculado — a nota inteira não entra no estoque assim.",
+           "Tem item sem produto vinculado. O resto da nota pode ser lançado já; o item entra ao ser vinculado.",
            "conciliar agora", "/compras")
 
     r = _um(cur, """

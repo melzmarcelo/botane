@@ -73,6 +73,9 @@ class LancarRequest(BaseModel):
     # 🔑 Dar entrada mesmo em produto INATIVO (pedido do dono, 06/11/2026). Sem a
     # marca o lançamento recusa e nomeia os inativos; com ela, entram.
     aceitar_inativos: bool = False
+    # 🔑 233 (17/12/2026): lançar só o que já tem produto; o item sem produto fica na fila e
+    # entra sozinho quando for vinculado.
+    parcial: bool = False
 
 
 class AtualizarAbertasRequest(BaseModel):
@@ -779,6 +782,8 @@ def obter(id_nota: int,
                     cur, item.get("codigo_omie"), item.get("codigo_barras"),
                     item.get("codigo_fornecedor"), nota.get("id_fornecedor"))
         nota["itens"] = itens
+        # 233: o que ainda não está no razão — numa nota LANCADA, é a lançada em parte.
+        nota["falta_lancar"] = importador.falta_lancar(cur, id_nota)
     return nota
 
 
@@ -796,7 +801,7 @@ def _item_de_nota_aberta(cur, id_item: int) -> dict:
     cur.execute(
         """SELECT i.id, i.id_produto, i.id_nota, i.descricao_fornecedor,
                   i.codigo_fornecedor, i.codigo_barras, i.ncm, i.um_nota,
-                  n.status, n.id_fornecedor,
+                  n.status, n.id_fornecedor, i.lancado_em, i.ignorado,
                   p.nome AS produto_atual, p.codigo AS codigo_atual
              FROM nota_itens i
              JOIN notas_entrada n ON n.id = i.id_nota
@@ -807,7 +812,8 @@ def _item_de_nota_aberta(cur, id_item: int) -> dict:
     item = cur.fetchone()
     if not item:
         raise HTTPException(status_code=404, detail="Item não encontrado")
-    if item["status"] == "LANCADA":
+    # 🔑 233: na nota lançada EM PARTE, o item que ainda não entrou no razão se resolve normalmente.
+    if item["status"] == "LANCADA" and item["lancado_em"] is not None:
         raise HTTPException(
             status_code=409,
             detail=("Esta nota já foi lançada: a mercadoria está no razão, que não se "
@@ -819,6 +825,28 @@ def _item_de_nota_aberta(cur, id_item: int) -> dict:
         raise HTTPException(status_code=409,
                             detail="Esta nota não foi encontrada no Omie (foi excluída lá).")
     return item
+
+
+def _lancar_o_que_entrou(cur, ctx: Contexto, item: dict) -> str:
+    """233: numa nota lançada em parte, o item que acabou de ganhar produto entra no estoque já,
+    com a data da nota. ⚠️ Num SAVEPOINT: se o lançamento for recusado (produto sem unidade,
+    inativo, período fechado) o VÍNCULO fica e a recusa vira frase — o item aparece como
+    "vinculado, falta lançar" e o botão da nota resolve depois. Quem não tem `compras.lancar`
+    só vincula; quem lança termina."""
+    if item["status"] != "LANCADA":
+        return ""
+    if not ctx.pode("compras.lancar"):
+        return ". Falta lançar no estoque: peça a quem lança notas."
+    cur.execute("SAVEPOINT lancar_item")
+    try:
+        r = importador.lancar_nota(cur, item["id_nota"], ctx.id_usuario, None,
+                                   ctx.pode("estoque.retroativo"), parcial=True)
+    except HTTPException as e:
+        cur.execute("ROLLBACK TO SAVEPOINT lancar_item")
+        return f". Ainda não entrou no estoque: {e.detail}"
+    cur.execute("RELEASE SAVEPOINT lancar_item")
+    auditoria.registrar(cur, ctx.id_usuario, "nota", item["id_nota"], "lancar_item", depois=r)
+    return " — e já entrou no estoque, com a data da nota."
 
 
 @router.post("/itens/{id_item}/vincular")
@@ -848,12 +876,14 @@ def vincular(id_item: int, body: VincularRequest,
             antes={"id_produto": item["id_produto"], "produto": item["produto_atual"]},
             depois={"id_produto": body.id_produto, "aprender": body.aprender},
         )
+        estoque = _lancar_o_que_entrou(cur, ctx, item)
     if trocou:
         return r | {"message": (f"Item trocado de {item['produto_atual']} para o produto "
                                 "escolhido" + (" — e o código deste fornecedor passou a "
-                                               "apontar para ele" if body.aprender else ""))}
+                                               "apontar para ele" if body.aprender else "")) + estoque}
     return r | {"message": "Item vinculado"
-                + (" — as próximas notas deste fornecedor entram sozinhas" if body.aprender else "")}
+                + (" — as próximas notas deste fornecedor entram sozinhas" if body.aprender else "")
+                + estoque}
 
 
 class ProdutoDoItem(BaseModel):
@@ -979,13 +1009,14 @@ def criar_produto_do_item(id_item: int, body: ProdutoDoItem | None = None,
                                              ctx.id_usuario, True)
                 auditoria.registrar(cur, ctx.id_usuario, "produto", existente["id"],
                                     "vinculo_por_ean", depois={"id_item": id_item})
+                estoque = _lancar_o_que_entrou(cur, ctx, item)
                 return r | {
                     "id_produto": existente["id"],
                     "codigo": existente["codigo"],
                     "nome": existente["nome"],
                     "message": (f"O código de barras já é de {existente['nome']} "
                                 f"({existente['codigo']}) — vinculei a ele em vez de criar "
-                                "um segundo cadastro."),
+                                "um segundo cadastro." + estoque),
                 }
 
         cur.execute("SELECT nextval('seq_codigo_produto') AS n")
@@ -1014,6 +1045,7 @@ def criar_produto_do_item(id_item: int, body: ProdutoDoItem | None = None,
         r = importador.vincular_item(cur, id_item, id_produto, body.fator, ctx.id_usuario, True)
         auditoria.registrar(cur, ctx.id_usuario, "produto", id_produto, "criar_do_item",
                             depois={"nome": nome, "codigo": codigo, "id_item": id_item})
+        estoque = _lancar_o_que_entrou(cur, ctx, item)
 
     return r | {
         "id_produto": id_produto,
@@ -1021,7 +1053,7 @@ def criar_produto_do_item(id_item: int, body: ProdutoDoItem | None = None,
         "nome": nome,
         "message": (f"{nome} criado como rascunho ({codigo}) e vinculado"
                     + (f", no lugar de {item['produto_atual']}" if item["id_produto"] else "")
-                    + ". Complete a unidade e o fator no cadastro antes de ativar."),
+                    + ". Complete a unidade e o fator no cadastro antes de ativar." + estoque),
     }
 
 
@@ -1031,6 +1063,8 @@ def ignorar(id_item: int,
     """Item que não se controla em estoque (descartável avulso, serviço)."""
     _conferir_loja_do_item(ctx, id_item)
     with get_cursor() as cur:
+        # ⚠️ Item que já está no razão não se ignora (233): sumiria da nota e o movimento ficaria.
+        _item_de_nota_aberta(cur, id_item)
         cur.execute(
             "UPDATE nota_itens SET ignorado = true, id_produto = NULL WHERE id = %s RETURNING id_nota",
             (id_item,),
@@ -1050,10 +1084,13 @@ def lancar(id_nota: int, body: LancarRequest,
     with get_cursor() as cur:
         r = importador.lancar_nota(cur, id_nota, ctx.id_usuario, body.id_local,
                                    ctx.pode("estoque.retroativo"),
-                                   aceitar_inativos=body.aceitar_inativos)
-        auditoria.registrar(cur, ctx.id_usuario, "nota", id_nota, "lancar", depois=r)
+                                   aceitar_inativos=body.aceitar_inativos, parcial=body.parcial)
+        auditoria.registrar(cur, ctx.id_usuario, "nota", id_nota,
+                            "lancar_parcial" if r.get("pendentes") else "lancar", depois=r)
     aviso = motor_estoque.aviso_fora_de_ordem(len(r.get("fora_de_ordem") or []))
-    return r | {"message": f"{r['itens_lancados']} item(ns) lançado(s) no estoque"
+    falta = (f". {r['pendentes']} item(ns) sem produto ficam na fila e entram sozinhos ao serem vinculados"
+             if r.get("pendentes") else "")
+    return r | {"message": f"{r['itens_lancados']} item(ns) lançado(s) no estoque" + falta
                            + (f". {aviso}" if aviso else "")}
 
 

@@ -66,6 +66,9 @@ export default function PaginaNota() {
    * explicar o que a acao faz. */
   const [substituindo, setSubstituindo] = useState<ItemNota | null>(null);
   const [confirmandoInativos, setConfirmandoInativos] = useState(false);
+  /** 233: confirmação do lançamento em parte (o que já tem produto; o resto entra ao vincular). */
+  const [confirmandoParcial, setConfirmandoParcial] = useState(false);
+  const [parcialPedido, setParcialPedido] = useState(false);
   const [escolha, setEscolha] = useState<Record<number, string>>({});
   const [rotuloEscolhido, setRotuloEscolhido] = useState<Record<number, string>>({});
   /** Linhas já vinculadas que estão sendo TROCADAS — a mesma busca do pendente,
@@ -176,7 +179,7 @@ export default function PaginaNota() {
   /** Produtos INATIVOS ligados à nota (os fundidos ficam de fora: esses o servidor
    *  recusa sempre e diz para onde ir). */
   const inativos = (nota?.itens ?? []).filter(
-    (i) => i.id_produto && !i.ignorado && i.produto_ativo === false && !i.produto_fundido_em,
+    (i) => i.id_produto && !i.ignorado && !i.lancado_em && i.produto_ativo === false && !i.produto_fundido_em,
   );
 
   /**
@@ -184,21 +187,25 @@ export default function PaginaNota() {
    * *"caso quiser, pode dar entrada mesmo inativado"*). A caixa lista quais são, e
    * só então a nota vai com `aceitar_inativos`.
    */
-  async function lancar(aceitarInativos = false) {
+  async function lancar(aceitarInativos = false, parcial = parcialPedido) {
+    setParcialPedido(parcial);
     if (inativos.length && !aceitarInativos) {
+      setConfirmandoParcial(false);
       setConfirmandoInativos(true);
       return;
     }
     setConfirmandoInativos(false);
+    setConfirmandoParcial(false);
     setOcupado(true);
     try {
-      const r = await api.post<{ itens_lancados: number; valor: number }>(
+      const r = await api.post<{ itens_lancados: number; valor: number; pendentes?: number }>(
         `/notas/${id}/lancar`,
-        { aceitar_inativos: aceitarInativos },
+        { aceitar_inativos: aceitarInativos, parcial },
       );
       aviso.sucesso(
         `${plural(r.itens_lancados, "item", "itens")} no estoque, ${reais(Number(r.valor))} — o custo médio de ` +
-          "cada insumo foi recalculado.",
+          "cada insumo foi recalculado." +
+          (r.pendentes ? ` ${plural(r.pendentes, "item", "itens")} sem produto entra(m) ao ser(em) vinculado(s).` : ""),
       );
       await carregar();
     } catch (e) {
@@ -298,6 +305,9 @@ export default function PaginaNota() {
   const pendentes = nota.itens.filter((i) => !i.id_produto && !i.ignorado);
   const localDaNota = locais.find((l) => l.id === nota.id_local)?.nome ?? "";
   const lancada = nota.status === "LANCADA";
+  // 233: itens com produto que ainda não estão no razão (antes de lançar, todos os vinculados).
+  const vinculadosALancar = nota.itens.filter((i) => i.id_produto && !i.ignorado && !i.lancado_em);
+  const prontosDepois = lancada ? (nota.falta_lancar?.prontos ?? 0) : 0;
   /**
    * 🔑 **Cancelada no Omie** (09/10/2026, relato do dono: a nota 87313 foi
    * cancelada lá e seguia pendente aqui). Quem marca é o servidor, ao importar ou
@@ -324,6 +334,9 @@ export default function PaginaNota() {
         </h1>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <Etiqueta cor={CORES[nota.status]}>{rotuloStatus(nota.status)}</Etiqueta>
+          {lancada && !!(nota.falta_lancar?.pendentes || nota.falta_lancar?.prontos) && (
+            <span data-lancada-em-parte><Etiqueta cor="alerta">em parte</Etiqueta></span>
+          )}
           <Etiqueta>{ORIGENS[nota.origem] ?? nota.origem.toLowerCase()}</Etiqueta>
           {nota.chave_nfe && (
             <Etiqueta>
@@ -382,6 +395,29 @@ export default function PaginaNota() {
               title={pendentes.length ? "Há item sem produto vinculado" : undefined}
             >
               Lançar no estoque
+            </button>
+          )}
+          {/* 🔑 Lote 2 (233, 17/12/2026): um item sem produto não segura mais a nota inteira. */}
+          {!lancada && !cancelada && !naoEncontrada && pode("compras.lancar")
+            && !!pendentes.length && !!vinculadosALancar.length && (
+            <button
+              id="nota-lancar-parcial"
+              className="btn btn-secundario"
+              onClick={() => setConfirmandoParcial(true)}
+              aria-busy={ocupado} disabled={ocupado}
+              title="Lança os itens que já têm produto; os outros entram sozinhos quando forem vinculados"
+            >
+              Lançar o que já está vinculado ({vinculadosALancar.length} de {vinculadosALancar.length + pendentes.length})
+            </button>
+          )}
+          {lancada && prontosDepois > 0 && pode("compras.lancar") && (
+            <button
+              id="nota-lancar-faltantes"
+              className="btn btn-primario"
+              onClick={() => void lancar(false, true)}
+              aria-busy={ocupado} disabled={ocupado}
+            >
+              Lançar {plural(prontosDepois, "item que falta", "itens que faltam")}
             </button>
           )}
           {/* Nota digitada e ainda não lançada se corrige: quem digitou vinte
@@ -445,8 +481,18 @@ export default function PaginaNota() {
 
       {!!pendentes.length && (
         <Aviso tipo="info">
-          {plural(pendentes.length, "item", "itens")} sem produto vinculado. A nota não entra no estoque enquanto
-          isso — importar errado é pior que não importar. Se os produtos já foram cadastrados
+          {lancada ? (
+            <>
+              <b>Nota lançada em parte.</b> {plural(pendentes.length, "item", "itens")} sem produto
+              {pendentes.length === 1 ? " ficou" : " ficaram"} de fora — ao vincular, entra no estoque sozinho, com a
+              data da nota.
+            </>
+          ) : (
+            <>
+              {plural(pendentes.length, "item", "itens")} sem produto vinculado. Dá para lançar já o que está
+              vinculado; o resto entra quando for resolvido — importar errado é pior que não importar.
+            </>
+          )}{" "}Se os produtos já foram cadastrados
           depois desta nota,{" "}
           <button className="link-acao" onClick={reconciliar}>
             procure de novo
@@ -630,7 +676,7 @@ export default function PaginaNota() {
                               para escolher produto em item pendente. Trocar
                               antes de lançar é o que impede o erro de virar
                               razão, que é append-only. */}
-                          {pode("compras.conciliar") && nota.status !== "LANCADA" && (
+                          {pode("compras.conciliar") && (nota.status !== "LANCADA" || !i.lancado_em) && (
                             <button
                               type="button"
                               className="link-acao text-[12.5px]"
@@ -944,6 +990,30 @@ export default function PaginaNota() {
               ? <>O recebimento da <b>NF {nota.numero ?? "—"}</b> é apagado</>
               : <>A <b>NF {nota.numero ?? "—"}</b> volta a conciliada e o nome de quem recebeu</>}
             {" "}({nota.recebido_por}){nota.status === "IMPORTADA" ? "" : " é apagado"}, com a observação.
+          </p>
+        </Confirmacao>
+      )}
+
+      {confirmandoParcial && (
+        <Confirmacao
+          titulo="Lançar só o que já está vinculado?"
+          rotuloConfirmar={`Lançar ${plural(vinculadosALancar.length, "item", "itens")}`}
+          ocupado={ocupado}
+          aoCancelar={() => setConfirmandoParcial(false)}
+          aoConfirmar={() => void lancar(false, true)}
+        >
+          <p>
+            Entram no estoque agora <b>{plural(vinculadosALancar.length, "item", "itens")}</b>. Fica
+            {pendentes.length === 1 ? "" : "m"} de fora <b>{plural(pendentes.length, "item", "itens")}</b> sem
+            produto:
+          </p>
+          <ul className="mt-2 list-disc pl-5" data-lista-pendentes>
+            {pendentes.map((i) => <li key={i.id}>{i.descricao_fornecedor}</li>)}
+          </ul>
+          <p className="mt-3 text-[13.5px] text-suave">
+            {pendentes.length === 1 ? "Ele continua" : "Eles continuam"} na fila de conciliação. Ao vincular,
+            {pendentes.length === 1 ? " entra" : " entram"} no estoque sozinho{pendentes.length === 1 ? "" : "s"}, com a data
+            desta nota.
           </p>
         </Confirmacao>
       )}

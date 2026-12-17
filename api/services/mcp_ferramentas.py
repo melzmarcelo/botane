@@ -3148,7 +3148,11 @@ FERRAMENTAS: list[Ferramenta] = [
         "/notas/{id_nota}/lancar",
         {"id_nota": Param("integer", "Id da nota.", obrigatorio=True),
          "id_local": Param("integer", "Prateleira de entrada; sem ela, a padrão de cada "
-                                      "produto.", no_corpo=True)},
+                                      "produto.", no_corpo=True),
+         "parcial": Param("boolean", "Lançar só os itens que já têm produto (233). Os sem produto ficam "
+                                     "na fila e entram sozinhos, com a data da nota, quando forem vinculados. "
+                                     "Numa nota já lançada em parte, lança os vinculados depois.",
+                          no_corpo=True)},
         metodo="POST"),
 
     # ------------------------------------- melhorias (15/12/2026, migração 223)

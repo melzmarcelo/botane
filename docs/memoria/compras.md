@@ -524,7 +524,8 @@
   (`local_destino`). Ordem no lançamento: local do produto → local passado no lançar → local da
   nota.
 
-- Item de nota sem produto **não entra no estoque** e barra o lançamento da nota inteira.
+- Item de nota sem produto **não entra no estoque**. ⚠️ Barrava a nota inteira até a 1.4.09 — agora ela pode ser
+  lançada EM PARTE (ver "Nota lançada em parte", no fim deste arquivo).
 
 - ⚠️ No XML da NF-e, `vFrete` **ausente** e `vFrete` igual a **zero** são coisas diferentes:
   zero é o emitente dizendo "neste item não há frete". Tratar zero como ausente joga o item no
@@ -1031,3 +1032,25 @@ utilizamos o mesmo campo."* Sem coluna nova.
   Comprei/Aprovar ocupam a largura. ⚠️ Os roteiros clicam `data-acao="corrigir"` a 1366px, onde
   os botões continuam à vista — quem testar no celular precisa abrir o "⋯" antes.
 - Nas sugestões da busca (`BuscaCadastro`, todas as telas) o NOME vem antes do código.
+
+## Nota lançada em parte (17/12/2026, 1.4.09, migração 233 — Lote 2 da análise de agilidade)
+Pedido do dono: *"destravar a operação mantendo a constância e a validação de dados"*. No ar em 17/12 havia 64 notas paradas
+por UM item sem produto, com a mercadoria toda fora do estoque (saldos negativos, custo provisório).
+- 🔑 **A marca é POR ITEM**: `nota_itens.lancado_em`. A nota continua `LANCADA`; LANCADA com item não ignorado e sem
+  `lancado_em` = lançada em parte (`importador.falta_lancar` → `pendentes` sem produto, `prontos` vinculados e não lançados).
+  A migração preencheu os itens das notas já lançadas com `lancada_em` (a trava antiga garantia que todos tinham produto).
+- `lancar_nota(..., parcial=True)` / `POST /notas/{id}/lancar {parcial:true}`: lança só o vinculado e sem marca. Numa
+  LANCADA, lança os `prontos`. ⚠️ **Sem `parcial` nada muda**: sincronização, "lançar as recebidas" e o lote continuam
+  exigindo tudo conciliado — nada entra pela metade sem alguém pedir.
+- 🔑 **Vincular (ou criar o produto) num item pendente de nota lançada já lança** (`routers/notas._lancar_o_que_entrou`),
+  com a DATA DA NOTA, num SAVEPOINT: recusa (sem unidade, inativo, período fechado) não desfaz o vínculo — vira frase, e o
+  item fica "pronto" para o botão "Lançar N itens que faltam". Sem `compras.lancar`, só vincula.
+- Item com `lancado_em` não se reponta nem se ignora (`_item_de_nota_aberta`, agora também no ignorar — antes o ignorar não
+  olhava o status e podia tirar da nota um item já no razão).
+- Estorno: estorna TODOS os movimentos NOTA da nota (o tardio também), limpa `lancado_em` e chama `calcular_nota` — com
+  pendente, volta a IMPORTADA.
+- ⚠️ A cascata de `reconciliar` e o repontar de arquivados/mover códigos seguem fora de nota LANCADA: item pendente de nota
+  lançada em parte só se resolve pela linha (vincular/criar), que é o caminho que lança.
+- Tela: "Lançar o que já está vinculado (N de M)" com confirmação listando o que fica de fora; etiqueta "em parte"; aviso
+  próprio. Conector: `lancar_nota` ganhou `parcial`. Alerta "Nota parada esperando conciliação" com o texto novo.
+- Cobertura: `smoke_nota_lancada_em_parte.py` (22, transação desfeita).
