@@ -66,9 +66,10 @@ try {
 
   console.log("1. a aba WhatsApp da loja: mais um número, principal e conectado");
   await p.goto(`${WEB}/lojas/1`, { waitUntil: "networkidle2" });
-  await p.waitForSelector("#whatsapps-na-aba", { timeout: 20000 }).catch(() => {});
-  checar("o cadastro da loja não tem mais a lista: aponta para a aba WhatsApp",
-    !!(await p.$("#whatsapps-na-aba")) && !(await p.$("#whatsapps-da-loja")));
+  await p.waitForSelector("main h1", { timeout: 20000 }).catch(() => {});
+  // 17/12/2026: o aviso "ficam em Administração ▸ WhatsApp" saiu (limpeza das telas, pedido do dono).
+  checar("o cadastro da loja não tem mais a lista nem o aviso de mudança",
+    !(await p.$("#whatsapps-na-aba")) && !(await p.$("#whatsapps-da-loja")));
   await p.goto(`${WEB}/notificacoes?loja=1&aba=numeros`, { waitUntil: "networkidle2" });
   await p.waitForSelector("#whatsapps-da-loja", { timeout: 20000 }).catch(() => {});
   checar("a aba mostra a lista, com o principal primeiro",

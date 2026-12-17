@@ -14,7 +14,6 @@ import CustoGeral from "./custo-geral";
 import CustoReferencia from "./custo-referencia";
 import ExplicaTela from "@/components/explica-tela";
 import BotaoExportar from "@/components/exportar";
-import Link from "next/link";
 import LinkProduto from "@/components/link-produto";
 
 /**
@@ -520,13 +519,6 @@ export default function PaginaAjustes() {
             );
           })}
         </div>
-        {/* Quem vinha transferir aqui acha o caminho novo. */}
-        {pode("estoque.transferencias") && (
-          <p className="mt-3 text-[13.5px] text-suave" id="ajustes-transferencia-mudou">
-            Transferência entre locais agora fica em{" "}
-            <Link href="/estoque/transferencias" className="link-acao">Estoque ▸ Transferências</Link>.
-          </p>
-        )}
       </Cartao>
 
       {atual && (

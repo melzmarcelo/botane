@@ -74,9 +74,9 @@ try {
 
   console.log("\n2. de onde saiu");
   await p.goto(`${WEB}/lojas/1`, { waitUntil: "networkidle2", timeout: 120000 });
-  await p.waitForSelector("#loja-whatsapp-link", { timeout: 20000 }).catch(() => {});
-  checar("o cadastro da loja aponta para Administração ▸ Notificações",
-    await p.$eval("#loja-whatsapp-link a", (a) => a.getAttribute("href")).catch(() => null) === "/notificacoes?loja=1");
+  await p.waitForSelector("main h1", { timeout: 20000 }).catch(() => {});
+  // 17/12/2026: o aviso "o WhatsApp desta loja fica em Administração ▸ Notificações" saiu (limpeza das telas).
+  checar("o cadastro da loja não tem mais o aviso de mudança", !(await p.$("#loja-whatsapp-link")));
   await p.goto(`${WEB}/integracoes`, { waitUntil: "networkidle2", timeout: 120000 });
   await p.waitForFunction(() => /Omie/.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
   checar("Integrações não tem mais a aba Assistente",

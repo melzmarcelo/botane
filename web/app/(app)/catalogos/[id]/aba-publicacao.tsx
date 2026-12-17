@@ -170,7 +170,6 @@ export default function AbaPublicacao({ capa, podeEditar, aoMudar }: Props) {
               )}
             </div>
           )}
-          <p className="mt-3 text-[13px] text-suave">Aparência e mesas ficam em Cardápio Vivo ▸ Configuração.</p>
         </Cartao>
       )}
       {configVivo && (

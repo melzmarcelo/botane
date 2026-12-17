@@ -572,9 +572,8 @@ export default function ConfiguracoesDeReservas() {
           {/* ⚠️ **Em branco não é vazio: é o padrão.** Quem apagar o campo sem
               querer não fica com o cliente abrindo o WhatsApp mudo. */}
           <p className="text-[13px] text-suave">
-            Deixando em branco, o site usa a mensagem padrão. O número sai de
-            Administração ▸ Empresa ▸ WhatsApp — sem ele, o site mostra o telefone e o
-            endereço no lugar do botão.
+            Deixando em branco, o site usa a mensagem padrão. Sem número de WhatsApp na loja, o site
+            mostra o telefone e o endereço no lugar do botão.
           </p>
         </div>
       </Cartao>

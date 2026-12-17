@@ -1182,3 +1182,14 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   `.valor-oculto` o elemento de todo texto com "R$"; `html[data-ocultar-valores]` borra. Tocar revela 5 s.
 - ⚠️ Só acrescenta CLASSE, nunca parte nó de texto (o React atualizaria um nó fora da página). Escolha por aparelho
   (localStorage `botane.ocultar_valores`). Impressão sai com os valores. Valor sem "R$" (ex.: só número) não borra.
+
+## Sem aviso de "isto mudou de lugar" (17/12/2026, 1.4.14, pedido do dono)
+- 🔑 Quando um processo muda de tela, a tela antiga NÃO ganha aviso do tipo "agora fica em tal tela". O dono
+  pediu a limpeza: a informação vira ruído depois da primeira semana. O caminho novo vai no Help (Novidades).
+- Removidos: Ajustes ("Transferência entre locais agora fica em…"), Etiquetas ▸ Configuração (validade no cadastro),
+  cadastro da loja (WhatsApp em Administração — os dois avisos), Catálogo ▸ Publicação ("Aparência e mesas ficam
+  em…"); Reservas ▸ Configuração deixou de citar o caminho velho "Administração ▸ Empresa ▸ WhatsApp".
+- Ficaram, de propósito: dicas que dizem DE ONDE VEM um dado usado na tela (ex.: Wi-Fi no cadastro da loja,
+  chave da Anthropic em Integrações ▸ Tradução) e o cartão "Em outras telas" do App de reservas — não são mudança.
+- Testes do navegador ajustados para exigir a AUSÊNCIA do aviso: verificar-operacional, verificar-whatsapps,
+  verificar-whatsapp-unico.

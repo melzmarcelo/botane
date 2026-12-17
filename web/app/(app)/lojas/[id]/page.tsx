@@ -282,12 +282,8 @@ export default function PaginaLoja() {
         </ExplicaTela>
       </header>
 
-      {/* 🔑 (04/12/2026) O WhatsApp da loja saiu daqui: tudo dele mora em Administração ▸ WhatsApp. */}
-      <p className="-mt-2 text-[13.5px] text-suave" id="loja-whatsapp-link">
-        Números, avisos, notificações e envios do WhatsApp desta loja:{" "}
-        <Link href={`/notificacoes?loja=${loja.id}`} className="link-acao">Administração ▸ Notificações</Link>.
-      </p>
-
+      {/* 🔑 (04/12/2026) O WhatsApp da loja mora em Administração ▸ WhatsApp. (17/12/2026, pedido do dono: o aviso
+          "isto agora fica em tal tela" saiu — limpeza dos avisos de mudança de lugar.) */}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       <FormularioLoja

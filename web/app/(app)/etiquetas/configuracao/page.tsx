@@ -1,7 +1,6 @@
 "use client";
 
 import CabecalhoTela from "@/components/cabecalho-tela";
-import { Aviso } from "@/components/ui";
 import { useSessao } from "@/lib/sessao";
 
 import ModeloDaEtiqueta from "./modelo";
@@ -32,11 +31,6 @@ export default function ConfiguracaoDeEtiquetas() {
         explica="O modelo da etiqueta desta loja — o tamanho do rolo e o que aparece nela. A validade de cada produto se cadastra no próprio produto."
       />
       <ModeloDaEtiqueta podeEditar={podeEditar} />
-      <Aviso tipo="info">
-        <b>A validade de cada produto agora fica no cadastro dele</b>, na aba Estoque: o
-        campo “Validade (dias)” e, logo abaixo, as regras por situação (depois de produzir,
-        abrir ou descongelar). A lista abaixo mostra quem já tem regra e leva direto para lá.
-      </Aviso>
       <ProdutosComValidade />
     </div>
   );

@@ -190,8 +190,9 @@ try {
     await p.goto(`${WEB}/ajustes`, { waitUntil: "networkidle2", timeout: 120000 });
     await esperar(1000);
     const tipos = await p.$$eval("main button[aria-pressed] span:first-child", (l) => l.map((x) => x.textContent.trim()));
-    checar("Ajustes não oferece mais a transferência, e diz onde ela está",
-      !tipos.includes("Transferência") && !!(await p.$('#ajustes-transferencia-mudou a[href="/estoque/transferencias"]')), tipos);
+    // 17/12/2026: o aviso "agora fica em Estoque ▸ Transferências" saiu (limpeza das telas, pedido do dono).
+    checar("Ajustes não oferece mais a transferência, nem o aviso de mudança",
+      !tipos.includes("Transferência") && !(await p.$("#ajustes-transferencia-mudou")), tipos);
     await tipo(p, "Saída");
     await buscar(p, "Buscar produto", `TELA EM UM ${MARCA}`);
     s = await seletor(p, "#ajuste-local");
