@@ -21,6 +21,7 @@ import PaletaTelas from "@/components/paleta-telas";
 import Rolagem from "@/components/rolagem";
 import { VigiaDeValores } from "@/components/ocultar-valores";
 import Icone from "@/components/icone";
+import { useEhComputador } from "@/lib/midia";
 
 /**
  * 🔑 **O MENU saiu daqui em 15/09/2026** e mora em `lib/menu.ts`: a mesma
@@ -45,10 +46,13 @@ function Marca({
   logo,
   nome,
   loja,
+  quebra = false,
 }: {
   logo: string | null;
   nome: string;
   loja?: React.ReactNode;
+  /** 1.5.02: na lateral o nome quebra em duas linhas em vez de ser cortado. */
+  quebra?: boolean;
 }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -57,7 +61,7 @@ function Marca({
         <img src={logo} alt="" className="h-8 w-8 shrink-0 rounded object-contain" />
       ) : null}
       <span className="flex min-w-0 flex-col leading-none">
-        <span className="marca-nome truncate text-[21px]">{nome}</span>
+        <span className={`marca-nome text-[21px] ${quebra ? "leading-[1.1]" : "truncate"}`}>{nome}</span>
         {loja}
       </span>
     </span>
@@ -66,6 +70,8 @@ function Marca({
 
 function Casca({ children }: { children: React.ReactNode }) {
   const { eu, carregando, semConexao, recarregar, pode, unidade } = useSessao();
+  // ⚠️ Antes de qualquer retorno antecipado (regra dos hooks).
+  const computador = useEhComputador();
   const caminho = usePathname();
   const router = useRouter();
   // 🔑 **A tela simples da equipe** (172): sem menu lateral nem busca, abre direto nas tarefas.
@@ -200,6 +206,10 @@ function Casca({ children }: { children: React.ReactNode }) {
       <span className="etiqueta-loja max-w-[180px] truncate">{loja.apelido ?? loja.nome}</span>
     ) : null;
 
+  // 🔑 1.5.02: no computador, a moldura do protótipo — sem barra no topo; marca, loja, busca e quem
+  // entrou moram na lateral. A tela simples da equipe (sem menu) continua com a barra.
+  const moldura = computador && !simples;
+
   const navegacao = (
     <MenuLateral
       enviaAoPdv={!!eu?.enviar_ao_pdv}
@@ -227,7 +237,7 @@ function Casca({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen">
       {/* A barra do topo atravessa a tela inteira — inclusive no desktop, onde
           antes só existia no celular. É ela que carrega a marca e quem entrou. */}
-      <BarraSuperior
+      {!moldura && <BarraSuperior
         marca={<Marca logo={marca.logo} nome={marca.nome} />}
         loja={daLoja}
         aoAbrirMenu={simples ? undefined : () => {
@@ -235,7 +245,7 @@ function Casca({ children }: { children: React.ReactNode }) {
           if (window.matchMedia("(min-width: 1024px)").matches) mudarRecolhido(!recolhido);
           else setAberto(true);
         }}
-      />
+      />}
 
       {/* ⚠️ **276px, e nao 240** (15/09/2026, relatado pelo dono: *"alguns itens
           cortaram a descricao"*). Com o icone (e, na epoca, o alfinete), a coluna de 240
@@ -255,7 +265,7 @@ function Casca({ children }: { children: React.ReactNode }) {
       {/* ⚠️ `top-16` e `h-[calc(100vh-4rem)]`: a barra do topo tem 64px desde a 1.3.0, e sem
           descontá-los o menu ficava com o próprio topo escondido atrás dela. */}
       {!simples && <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[292px] flex-col overflow-y-auto border-r border-linha bg-lateral transition-transform duration-200 lg:sticky lg:top-16 lg:z-auto lg:h-[calc(100vh-4rem)] lg:w-auto lg:translate-x-0 ${recolhido ? "menu-recolhido" : ""} ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[292px] flex-col overflow-y-auto border-r border-linha bg-lateral transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-[calc(100vh-2rem)] lg:w-auto lg:translate-x-0 ${recolhido ? "menu-recolhido" : ""} ${
           aberto ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -273,9 +283,32 @@ function Casca({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
+        {/* 🔑 1.5.02 (protótipo): no computador, a marca com "Gestão" embaixo, a loja e o botão de
+            recolher no alto da lateral. */}
+        {moldura && (
+          <div className="lateral-topo flex shrink-0 flex-col gap-3 px-5 pb-1 pt-6">
+            <div className="flex items-center justify-between gap-2">
+              <span className="pe-lateral-texto min-w-0">
+                <Marca logo={marca.logo} nome={marca.nome} quebra
+                       loja={<span className="marca-sub mt-1.5">Gestão</span>} />
+              </span>
+              <button type="button" onClick={() => mudarRecolhido(!recolhido)}
+                      aria-label={recolhido ? "Abrir o menu" : "Recolher o menu"} title={recolhido ? "Abrir o menu" : "Recolher o menu"}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-[#e8e1d3] hover:text-tinta">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                     strokeLinecap="round" aria-hidden><path d={recolhido ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6"} /></svg>
+              </button>
+            </div>
+            {daLoja && <div className="pe-lateral-texto lateral-loja">{daLoja}</div>}
+          </div>
+        )}
+
         {/* min-h-0 + overflow no meio: sem isso o flex comprime os grupos do menu
             quando ele cresce, e os rótulos se sobrepõem. */}
         <div className="min-h-0 flex-1 overflow-y-auto">{navegacao}</div>
+
+        {/* Quem entrou, no pé — o menu dele abre para cima. */}
+        {moldura && <BarraSuperior variante="lateral" marca={null} aoAbrirMenu={() => {}} />}
       </aside>}
 
       {/* ⚠️ `pb-14`: o rodapé é FIXO, então ele não empurra nada — sem a folga,
@@ -435,7 +468,8 @@ function MenuLateral({
           para onde vai deixa de navegar pela árvore. */}
       {/* 🔑 1.3.0: no computador a busca foi para a barra do topo (`BarraSuperior`, que
           leva o `id="menu-busca"`); esta fica para a gaveta do celular. */}
-      <button type="button" className="menu-busca lg:hidden" onClick={abrirBuscaDeTelas}>
+      {/* 🔑 1.5.02: sem a barra do topo, a busca é a da lateral em todo tamanho, e leva o id da bateria. */}
+      <button type="button" id="menu-busca" className="menu-busca" onClick={abrirBuscaDeTelas}>
         <Icone nome="lupa" tamanho={16} />
         <span>Buscar tela…</span>
         {/* ⚠️ Só no ponteiro: no telefone não há `Ctrl`, e anunciar um atalho

@@ -28,34 +28,43 @@ const hojeIso = () => new Date().toLocaleDateString("sv-SE");
 function Etq({ tom, children }: { tom?: "alerta" | "erro" | "erva"; children: React.ReactNode }) {
   const cls = tom === "alerta" ? "bg-alerta-claro text-alerta" : tom === "erro" ? "bg-erro-claro text-erro"
     : tom === "erva" ? "bg-erva-claro text-erva" : "bg-superficie2 text-suave";
-  return <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${cls}`}>{children}</span>;
+  return <span className={`rounded-full px-2.5 py-[3px] text-[12px] font-semibold ${cls}`}>{children}</span>;
 }
 
+/**
+ * 🔑 1.5.02 (protótipo de 17/12/2026): o título FORA do cartão, em serifada, com as contagens e o
+ * link à direita; as linhas dentro do cartão, divididas por fio.
+ */
 function Lista({ titulo, href, rotuloLink, etiquetas, vazio, children }: {
   titulo: string; href: string; rotuloLink: string; etiquetas: React.ReactNode; vazio: string | null;
   children: React.ReactNode;
 }) {
   return (
-    <section className="cartao flex min-w-0 flex-col p-4">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h2 className="text-[15px] font-bold">{titulo}</h2>
-        <Link href={href} className="link-acao text-[13px]">{rotuloLink} ›</Link>
+    <section className="secao-inicio">
+      <div className="secao-inicio-topo">
+        <h2>{titulo}</h2>
+        <Link href={href} className="secao-inicio-link">{rotuloLink}</Link>
       </div>
-      <div className="mb-2 flex flex-wrap gap-1.5">{etiquetas}</div>
-      {vazio ? <p className="text-[14px] text-suave">{vazio}</p> : (
-        <ul className="lista-rolante flex flex-col text-[13.5px]">{children}</ul>
-      )}
+      <div className="flex flex-wrap gap-1.5 empty:hidden">{etiquetas}</div>
+      <div className="cartao overflow-hidden">
+        {vazio ? <p className="px-[18px] py-4 text-[14px] text-suave">{vazio}</p> : (
+          <ul className="lista-rolante flex flex-col">{children}</ul>
+        )}
+      </div>
     </section>
   );
 }
 
-function Linha({ quando, href, texto, direita, tomQuando }: {
-  quando: string; href: string; texto: string; direita: React.ReactNode; tomQuando?: "erro";
+function Linha({ quando, href, texto, detalhe, direita, tomQuando }: {
+  quando: string; href: string; texto: string; detalhe?: string; direita: React.ReactNode; tomQuando?: "erro";
 }) {
   return (
-    <li className="flex items-baseline gap-2.5 border-t border-linha py-2 first:border-t-0">
-      <span className={`mono w-[54px] flex-none text-[12.5px] ${tomQuando === "erro" ? "text-erro" : "text-suave"}`}>{quando}</span>
-      <Link href={href} className="link-registro min-w-0 flex-1 truncate font-normal">{texto}</Link>
+    <li className="linha-inicio linha-inicio-grade">
+      <span className={`text-[14px] font-semibold tabular-nums ${tomQuando === "erro" ? "text-erro" : ""}`}>{quando}</span>
+      <Link href={href} className="flex min-w-0 flex-col gap-px text-tinta no-underline hover:text-erva">
+        <b className="truncate text-[14.5px] font-semibold">{texto}</b>
+        {detalhe && <span className="truncate text-[13px] text-suave">{detalhe}</span>}
+      </Link>
       <span className="flex-none">{direita}</span>
     </li>
   );
@@ -63,7 +72,7 @@ function Linha({ quando, href, texto, direita, tomQuando }: {
 
 export function ListaDePedidos({ p }: { p: PedidosDoInicio }) {
   return (
-    <Lista titulo="Pedidos do site" href="/pedidos/painel" rotuloLink="painel"
+    <Lista titulo="Pedidos do site" href="/pedidos/painel" rotuloLink="Abrir o painel"
            vazio={p.linhas.length ? null : "Nenhum pedido em aberto."}
            etiquetas={<>
              {p.novos > 0 && <Etq tom="alerta">{p.novos} a confirmar</Etq>}
@@ -75,7 +84,7 @@ export function ListaDePedidos({ p }: { p: PedidosDoInicio }) {
         const hora = new Date(l.para_quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
         return (
           <Linha key={l.id} href={`/pedidos/${l.id}`} quando={d === hojeIso() ? hora : `${diaCurto(d)}`}
-                 texto={`Nº ${l.numero} · ${l.nome}`}
+                 texto={l.nome} detalhe={`Pedido nº ${l.numero}`}
                  direita={l.situacao === "CONFIRMADO" && !l.lancado_pdv_em
                    ? <Etq tom="erro">sem PDV</Etq>
                    : <Etq tom={COR[l.situacao] === "alerta" ? "alerta" : COR[l.situacao] === "erva" ? "erva" : undefined}>
@@ -88,38 +97,59 @@ export function ListaDePedidos({ p }: { p: PedidosDoInicio }) {
 
 export function ListaDeMesas({ r }: { r: Reservas }) {
   return (
-    <Lista titulo="Mesas" href="/reservas/agenda?visao=dia" rotuloLink="agenda"
+    <Lista titulo="Reservas de hoje" href="/reservas/agenda?visao=dia" rotuloLink="Abrir agenda"
            vazio={r.total ? null : "Nada marcado daqui para a frente."}
-           etiquetas={<>
-             <Etq>{r.hoje} hoje</Etq>
-             <Etq>{r.pessoas_hoje} pessoas hoje</Etq>
-             {r.pendentes > 0 && <Etq tom="alerta">{r.pendentes} a confirmar</Etq>}
-           </>}>
+           etiquetas={null}>
       {r.linhas.map((l) => (
-        <Linha key={l.id} href="/reservas/agenda" quando={l.data === hojeIso() ? l.hora : `${diaCurto(l.data)}`}
-               texto={l.status === "PENDENTE" ? `${l.nome} · a confirmar` : l.nome}
-               direita={<span className="mono text-[12.5px] text-suave">{l.pessoas} p</span>} />
+        <Linha key={l.id} href="/reservas/agenda?visao=dia"
+               quando={l.data === hojeIso() ? l.hora.slice(0, 5) : `${diaCurto(l.data)}`}
+               texto={l.nome}
+               detalhe={`${plural(l.pessoas, "pessoa", "pessoas")}${l.data === hojeIso() ? "" : ` · ${l.hora.slice(0, 5)}`}`}
+               direita={l.status === "PENDENTE" ? <Etq tom="alerta">Aguardando</Etq> : <Etq tom="erva">Confirmada</Etq>} />
       ))}
     </Lista>
   );
 }
 
+/**
+ * 🔑 1.5.02 (protótipo): a produção em LADRILHOS, não em lista — o nome, a quantidade e o setor.
+ * ⚠️ O protótipo marcava as feitas com ✓; aqui só chegam as que FALTAM (o servidor não manda as
+ * feitas), então o quadradinho fica vazio, e vermelho quando a produção está atrasada.
+ */
 export function ListaDeProducao({ p }: { p: Producao }) {
+  const contagem = [p.hoje ? `${p.hoje} para hoje` : "", p.atrasadas ? plural(p.atrasadas, "atrasada", "atrasadas") : "",
+    `${p.total} na semana`].filter(Boolean).join(" · ");
   return (
-    <Lista titulo="Para produzir" href="/producao" rotuloLink="agenda"
-           vazio={p.total ? null : `Nada planejado para os próximos sete dias${p.todos_setores ? "" : " nos seus setores"}.`}
-           etiquetas={<>
-             <Etq>{p.hoje} hoje</Etq>
-             {p.atrasadas > 0 && <Etq tom="erro">{plural(p.atrasadas, "atrasada", "atrasadas")}</Etq>}
-             <Etq>{p.total} na semana</Etq>
-           </>}>
-      {p.linhas.map((l) => (
-        <Linha key={l.id} href={`/produtos/${l.id_produto}`} tomQuando={l.atrasada ? "erro" : undefined}
-               quando={l.data_prevista === hojeIso() ? "hoje" : diaCurto(l.data_prevista)}
-               texto={l.produto}
-               direita={<span className="mono text-[12.5px] text-suave">
-                 {l.quantidade.toLocaleString("pt-BR")} {l.um_estoque ?? ""}</span>} />
-      ))}
-    </Lista>
+    <section className="secao-inicio">
+      <div className="secao-inicio-topo">
+        <h2>Produção do dia</h2>
+        <Link href="/producao" className="secao-inicio-link" title="abrir a produção">{contagem}</Link>
+      </div>
+      {!p.total ? (
+        <div className="cartao px-[18px] py-4 text-[14px] text-suave">
+          Nada planejado para os próximos sete dias{p.todos_setores ? "" : " nos seus setores"}.
+        </div>
+      ) : (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+          {p.linhas.map((l) => (
+            <li key={l.id}>
+              <Link href={`/produtos/${l.id_produto}`}
+                    className="ladrilho-producao flex items-center gap-3 rounded-[14px] border border-linha bg-superficie px-4 py-3.5 text-tinta no-underline hover:border-linha2">
+                <span aria-hidden className={`h-[22px] w-[22px] flex-none rounded-[7px] border-[1.5px] ${
+                  l.atrasada ? "border-erro" : "border-[#c9c1b1]"}`} />
+                <span className="flex min-w-0 flex-1 flex-col gap-px">
+                  <b className="truncate text-[14px] font-semibold">{l.produto}</b>
+                  <span className={`truncate text-[12.5px] ${l.atrasada ? "text-erro" : "text-suave"}`}>
+                    {l.quantidade.toLocaleString("pt-BR")} {l.um_estoque ?? ""}
+                    {l.setor ? ` · ${l.setor.toLowerCase()}` : ""}
+                    {l.data_prevista === hojeIso() ? "" : ` · ${l.atrasada ? "atrasada, " : ""}${diaCurto(l.data_prevista)}`}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

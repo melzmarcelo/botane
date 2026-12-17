@@ -16,6 +16,7 @@ import DetalheDaReserva from "./detalhe";
 import ExcecaoDoDia from "./excecao";
 import { NovaReserva, Remarcar } from "./formularios";
 import LinhaDoTempo from "./linha-do-tempo";
+import DiaComDetalhe from "./dia-com-detalhe";
 import { ADIANTE, COR, ROTULO, podeAlterar } from "./status";
 
 /**
@@ -39,6 +40,13 @@ import { ADIANTE, COR, ROTULO, podeAlterar } from "./status";
 
 /** A data de HOJE no relógio de quem usa. ⚠️ Era `toISOString()`, que é UTC: das
  *  21h à meia-noite a agenda abria no dia seguinte. */
+/** "2026-12-20" mais N dias, no calendário (meio-dia evita o pulo do horário de verão). */
+const somarDias = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00`);
+  d.setDate(d.getDate() + n);
+  return `${mesDe(d)}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 const hoje = () => {
   const d = new Date();
   return `${mesDe(d)}-${String(d.getDate()).padStart(2, "0")}`;
@@ -50,7 +58,8 @@ export default function AgendaDoDia() {
   const [visao, setVisao] = useEstadoNaUrl<string>("visao", "mes", { atraso: 0 });
   const [mes, setMes] = useEstadoNaUrl<string>("mes", mesDe(new Date()), { atraso: 0 });
   const [dia, setDia] = useEstadoNaUrl<string>("dia", hoje(), { atraso: 0 });
-  const [modo, setModo] = useEstadoNaUrl<string>("modo", "tempo", { atraso: 0 });
+  // 🔑 1.5.02: o padrão é o dia do protótipo (lista por turno + detalhe ao lado); linha do tempo e lista seguem a um clique.
+  const [modo, setModo] = useEstadoNaUrl<string>("modo", "dia", { atraso: 0 });
   // 🔑 (09/12/2026, pedido do dono) A agenda de OUTRA loja, SÓ PARA VER: marcar, alterar, mudar a situação e a
   // exceção do dia ficam na loja do seletor (a API grava sempre nela). Sem "rede": a agenda é de uma loja só.
   const [lojas, setLojas] = useEstadoNaUrl<string>("lojas", "", { atraso: 0 });
@@ -156,6 +165,27 @@ export default function AgendaDoDia() {
     weekday: "long", day: "2-digit", month: "long",
   }));
 
+  const abas = (
+    <div className="flex gap-1" role="tablist" aria-label="como ver o dia">
+      {[
+        { v: "dia", r: "Do dia" },
+        { v: "tempo", r: "Linha do tempo" },
+        { v: "lista", r: "Lista" },
+      ].map((o) => (
+        <button
+          key={o.v}
+          type="button"
+          role="tab"
+          aria-selected={modo === o.v}
+          className={`btn ${modo === o.v ? "btn-primario" : "btn-secundario"} px-3 py-1 text-[13px]`}
+          onClick={() => setModo(o.v)}
+        >
+          {o.r}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -172,12 +202,19 @@ export default function AgendaDoDia() {
           >
             Volta para o calendário
           </button>
-          <h1 className="titulo">{nomeDoDia}</h1>
-          <ExplicaTela>
-            Quem vem, quando, e em que mesa. A casa decide a mesa — o cliente reserva lugar.
-          </ExplicaTela>
+          <p className="text-[13px] text-suave">Reservas · {nomeDaOutra?.apelido ?? nomeDaOutra?.nome ?? (eu?.unidades ?? []).find((u) => u.id === unidade)?.apelido ?? "agenda do dia"}</p>
+          <h1 className="font-titulo text-[30px] font-medium leading-[1.1] tracking-[-0.015em] sm:text-[36px]">{nomeDoDia}</h1>
         </div>
         <div className="flex flex-wrap items-end gap-2">
+          {/* 🔑 1.5.02 (protótipo): ‹ Hoje › num grupo só. */}
+          <div className="flex overflow-hidden rounded-xl border border-[#e0d9cb] bg-superficie" role="group" aria-label="trocar de dia">
+            <button type="button" aria-label="Dia anterior" className="h-[42px] w-11 hover:bg-superficie2"
+                    onClick={() => setDia(somarDias(dia, -1))}>‹</button>
+            <button type="button" className="h-[42px] border-x border-[#e0d9cb] px-3.5 text-[14px] font-semibold hover:bg-superficie2"
+                    onClick={() => setDia(hoje())}>Hoje</button>
+            <button type="button" aria-label="Próximo dia" className="h-[42px] w-11 hover:bg-superficie2"
+                    onClick={() => setDia(somarDias(dia, 1))}>›</button>
+          </div>
           <Campo rotulo="Dia">
             <input
               className="campo mono"
@@ -187,9 +224,6 @@ export default function AgendaDoDia() {
               onChange={(e) => setDia(e.target.value || hoje())}
             />
           </Campo>
-          <button className="btn btn-secundario" onClick={() => setDia(hoje())}>
-            hoje
-          </button>
           {/* 🔑 A folha da recepção (23/10/2026): o dia que está na tela. */}
           <BotaoExportar relatorio="reservas-dia" rotulo="Reservas do dia (PDF)"
                          iniciais={{ data: dia, ...(outra ? { lojas } : {}) }} formatoPadrao="pdf" />
@@ -241,16 +275,15 @@ export default function AgendaDoDia() {
         />
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      {/* 🔑 1.5.02 (protótipo): os números do dia numa linha, não em três cartões. */}
+      <div className="flex flex-wrap gap-x-7 gap-y-2 border-b border-linha pb-4 text-[13.5px] text-suave" id="agenda-resumo">
         {[
           { n: agenda.ativas, r: "reservas ativas" },
           { n: agenda.esperados, r: "pessoas esperadas" },
+          { n: agenda.reservas.filter((r) => r.status === "PENDENTE").length, r: "aguardando confirmação", tom: "text-[#7a4318]" },
           { n: agenda.lugares, r: "lugares no salão" },
         ].map((t) => (
-          <div key={t.r} className="cartao px-4 py-3">
-            <b className="mono block text-[26px] leading-none">{t.n}</b>
-            <span className="text-[12.5px] text-suave">{t.r}</span>
-          </div>
+          <span key={t.r}><b className={`text-[18px] font-medium tabular-nums ${t.tom ?? "text-tinta"}`}>{t.n}</b> {t.r}</span>
         ))}
       </div>
 
@@ -277,7 +310,7 @@ export default function AgendaDoDia() {
         />
       )}
 
-      {reservaAberta && !confirmar && !remarcando && (
+      {reservaAberta && modo !== "dia" && !confirmar && !remarcando && (
         <DetalheDaReserva
           reserva={reservaAberta}
           dia={dia}
@@ -317,29 +350,23 @@ export default function AgendaDoDia() {
         </Confirmacao>
       )}
 
+      {modo === "dia" ? (
+        // 🔑 1.5.02: o dia do protótipo vem SEM o cartão de fora — as listas e o painel já são cartões.
+        <div className="flex flex-col gap-4">
+          <div className="flex justify-end">{abas}</div>
+          <DiaComDetalhe agenda={agenda} selecionada={aberta} aoSelecionar={setAberta}
+                         podeEditar={podeEditar} ocupado={ocupado}
+                         aoMudar={(r, para, rotulo) => void mudar(r, para, rotulo)}
+                         aoAlterar={(r) => setRemarcando(r)} />
+        </div>
+      ) : (
       <Cartao
         titulo={`Reservas de ${dia.split("-").reverse().join("/")}`}
         acao={
           // 🔑 **A linha do tempo é o padrão; a lista continua a um clique.** A
           // lista é a tela de antes, com as ações na linha — quem já trabalhava
           // nela não perde nada.
-          <div className="flex gap-1" role="tablist" aria-label="como ver o dia">
-            {[
-              { v: "tempo", r: "Linha do tempo" },
-              { v: "lista", r: "Lista" },
-            ].map((o) => (
-              <button
-                key={o.v}
-                type="button"
-                role="tab"
-                aria-selected={modo === o.v}
-                className={`btn ${modo === o.v ? "btn-primario" : "btn-secundario"} px-3 py-1 text-[13px]`}
-                onClick={() => setModo(o.v)}
-              >
-                {o.r}
-              </button>
-            ))}
-          </div>
+          abas
         }
       >
         {modo === "tempo" ? (
@@ -464,6 +491,7 @@ export default function AgendaDoDia() {
           </div>
         )}
       </Cartao>
+      )}
     </div>
   );
 }

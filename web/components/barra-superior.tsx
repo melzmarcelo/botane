@@ -5,11 +5,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
-import Icone from "@/components/icone";
 import { BotaoOcultarValores, ItemOcultarValores } from "@/components/ocultar-valores";
 import { api } from "@/lib/api";
 import { gravarAtalhos, MAX_ATALHOS, nomeCompletoDaTela, useAtalhos } from "@/lib/atalhos-inicio";
-import { abrirBuscaDeTelas } from "@/lib/eventos";
 import { useSessao } from "@/lib/sessao";
 
 /**
@@ -27,7 +25,10 @@ export default function BarraSuperior({
   marca,
   loja,
   aoAbrirMenu,
+  variante = "topo",
 }: {
+  /** 🔑 1.5.02: "lateral" é o pé do menu no computador (moldura do protótipo, sem barra no topo). */
+  variante?: "topo" | "lateral";
   marca: React.ReactNode;
   /** A loja atual, como etiqueta (ou o seletor, com mais de uma). */
   loja?: React.ReactNode;
@@ -110,111 +111,14 @@ export default function BarraSuperior({
   const item =
     "block w-full rounded px-3 py-2 text-left text-[14px] text-tinta no-underline hover:bg-superficie2";
 
-  return (
-    <header
-      id="barra-superior"
-      className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-linha bg-papel/95 px-4 backdrop-blur-sm sm:px-6"
-    >
-      {aoAbrirMenu && <button
-        // 🔑 1.3.0: o ☰ do protótipo, em todo tamanho — no computador recolhe a lateral em ícones.
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] hover:bg-superficie2"
-        onClick={aoAbrirMenu}
-        aria-label="Abrir menu"
-        title="Recolher ou abrir o menu"
-      >
-        <span className="flex flex-col gap-[3px]">
-          <span className="block h-[2px] w-4 bg-tinta" />
-          <span className="block h-[2px] w-4 bg-tinta" />
-          <span className="block h-[2px] w-4 bg-tinta" />
-        </span>
-      </button>}
-
-      <div className="min-w-0 flex-1 lg:w-[252px] lg:flex-none">{marca}</div>
-
-      {/* 🔑 1.3.0: a busca de telas no topo, como no protótipo aprovado (no celular ela fica na
-          gaveta do menu). ⚠️ O `id="menu-busca"` mora aqui agora: é por ele que a bateria acha
-          o botão que abre a mesma busca do Ctrl+K. */}
-      <div className="hidden min-w-0 flex-1 lg:flex">
-        {aoAbrirMenu && <button type="button" id="menu-busca" className="busca-topo" onClick={abrirBuscaDeTelas}>
-          <Icone nome="lupa" tamanho={17} />
-          <span className="min-w-0 flex-1 truncate">Buscar telas…</span>
-          <span className="menu-tecla">Ctrl K</span>
-        </button>}
-      </div>
-
-      {/* 🔑 05/12/2026: a estrela favorita a tela aberta nos atalhos do Início. */}
-      {aoAbrirMenu && <EstrelaDaTela caminho={caminho} />}
-
-      {/* ⚠️ Visível também no celular: com várias lojas, a etiqueta é o seletor — é o único
-          lugar de trocar de loja. */}
-      {loja && <div className="min-w-0 shrink">{loja}</div>}
-      {atualizado && (
-        <span className="hidden shrink-0 text-[12.5px] text-suave md:inline" title="quando esta tela buscou os dados">
-          atualizado às {atualizado}
-        </span>
-      )}
-
-      {/* 🔑 Melhoria #7 (17/12/2026): esconder os valores, como no app do banco. ⚠️ No celular o topo não tem lugar
-          (o olho encavalava no seletor de loja e no avatar): lá ele mora no menu do usuário. */}
-      <BotaoOcultarValores className="hidden sm:flex" />
-      {/* Ajuda e alertas à mão, como no protótipo (continuam também no menu do usuário). */}
-      <Link href="/ajuda" aria-label="Ajuda" title="Ajuda"
-            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-superficie2 hover:text-tinta sm:flex">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-             strokeLinejoin="round" aria-hidden><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14 M12 17.5h.01" /></svg>
-      </Link>
-      <Link href="/alertas" id="sino-alertas" aria-label={nAlertas ? `Alertas: ${nAlertas}` : "Alertas"} title={dicaSino}
-            className="relative hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-superficie2 hover:text-tinta sm:flex">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-             strokeLinejoin="round" aria-hidden><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z M10 20a2 2 0 0 0 4 0" /></svg>
-        {nAlertas > 0 && (
-          <span id="sino-contagem" data-critico={alertas?.critico ? "1" : "0"}
-                className={`absolute right-0.5 top-0.5 min-w-[18px] rounded-full px-1 text-center text-[10.5px] font-bold leading-[18px] ${corSelo}`}>
-            {nAlertas > 9 ? "9+" : nAlertas}
-          </span>
-        )}
-      </Link>
-
-      <div className="relative shrink-0" ref={caixa}>
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={aberto}
-          onClick={() => setAberto((a) => !a)}
-          className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 hover:bg-superficie2 sm:pr-2.5"
-        >
-          <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-erva-claro text-[12.5px] font-extrabold text-erva">
-            {iniciais || "?"}
-            {/* No celular o sino some: o ponto no avatar avisa que há alerta no menu. */}
-            {nAlertas > 0 && (
-              <span id="avatar-ponto" aria-hidden
-                    className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-superficie sm:hidden ${
-                      alertas?.critico ? "bg-erro" : "bg-alerta"}`} />
-            )}
-          </span>
-          {/* O nome some no celular: 32 caracteres ao lado do avatar empurram a
-              marca para fora. O avatar continua sendo o alvo. */}
-          <span className="hidden max-w-[180px] flex-col items-start leading-tight sm:flex">
-            <span className="max-w-full truncate text-[13.5px] font-bold">{eu.nome}</span>
-            <span className="max-w-full truncate text-[12px] text-suave">{eu.papeis[0] ?? ""}</span>
-          </span>
-          <svg viewBox="0 0 10 6" aria-hidden className="h-[6px] w-[10px] shrink-0 text-suave">
-            <path
-              d="M1 1l4 4 4-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-
+  const menuUsuario = (
+    <>
         {aberto && (
           <div
             role="menu"
             id="menu-usuario"
-            className="cartao absolute right-0 z-50 mt-1.5 w-[236px] p-1.5 shadow-[0_10px_30px_rgba(0,0,0,.14)]"
+            className={`cartao absolute z-50 w-[236px] p-1.5 shadow-[0_10px_30px_rgba(0,0,0,.14)] ${
+              variante === "lateral" ? "bottom-full left-0 mb-1.5" : "right-0 mt-1.5"}`}
           >
             {/* Quem sou eu, dito uma vez: no celular o nome não cabe no botão. */}
             <div className="border-b border-linha px-3 pb-2 pt-1.5">
@@ -269,6 +173,149 @@ export default function BarraSuperior({
             </div>
           </div>
         )}
+    </>
+  );
+
+  const ajuda = (
+    <Link href="/ajuda" aria-label="Ajuda" title="Ajuda"
+          className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-superficie2 hover:text-tinta sm:flex">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+           strokeLinejoin="round" aria-hidden><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14 M12 17.5h.01" /></svg>
+    </Link>
+  );
+  const sino = (
+    <Link href="/alertas" id="sino-alertas" aria-label={nAlertas ? `Alertas: ${nAlertas}` : "Alertas"} title={dicaSino}
+          className="relative hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-superficie2 hover:text-tinta sm:flex">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+           strokeLinejoin="round" aria-hidden><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z M10 20a2 2 0 0 0 4 0" /></svg>
+      {nAlertas > 0 && (
+        <span id="sino-contagem" data-critico={alertas?.critico ? "1" : "0"}
+              className={`absolute right-0.5 top-0.5 min-w-[18px] rounded-full px-1 text-center text-[10.5px] font-bold leading-[18px] ${corSelo}`}>
+          {nAlertas > 9 ? "9+" : nAlertas}
+        </span>
+      )}
+    </Link>
+  );
+
+  // 🔑 **O pé do menu no computador** (1.5.02, protótipo): quem entrou embaixo, à esquerda, com o
+  // menu dele abrindo para CIMA; e numa linha acima, os mesmos botões que o topo tinha — favoritar a
+  // tela, esconder valores, ajuda e alertas — e o "atualizado às" (pedido do dono, 29/09/2026).
+  if (variante === "lateral") {
+    return (
+      <div id="pe-lateral" className="flex flex-col gap-1 border-t border-linha px-3 pb-3 pt-2">
+        <div className="pe-lateral-botoes flex items-center gap-0.5">
+          {aoAbrirMenu && <EstrelaDaTela caminho={caminho} />}
+          <BotaoOcultarValores className="hidden sm:flex" />
+          {ajuda}
+          {sino}
+          {atualizado && (
+            <span className="pe-lateral-texto ml-auto pr-1 text-[11.5px] text-suave" title="quando esta tela buscou os dados">
+              {atualizado}
+            </span>
+          )}
+        </div>
+        <div className="relative" ref={caixa}>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={aberto}
+            onClick={() => setAberto((a) => !a)}
+            className="flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-[#e8e1d3]"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-erva-claro text-[13px] font-semibold text-erva">
+              {iniciais || "?"}
+            </span>
+            <span className="pe-lateral-texto flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="truncate text-[13.5px] font-semibold">{eu.nome}</span>
+              <span className="truncate text-[12px] text-suave">{eu.papeis[0] ?? ""}</span>
+            </span>
+          </button>
+          {menuUsuario}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <header
+      id="barra-superior"
+      className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-linha bg-papel/95 px-4 backdrop-blur-sm sm:px-6"
+    >
+      {aoAbrirMenu && <button
+        // 🔑 1.3.0: o ☰ do protótipo, em todo tamanho — no computador recolhe a lateral em ícones.
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] hover:bg-superficie2"
+        onClick={aoAbrirMenu}
+        aria-label="Abrir menu"
+        title="Recolher ou abrir o menu"
+      >
+        <span className="flex flex-col gap-[3px]">
+          <span className="block h-[2px] w-4 bg-tinta" />
+          <span className="block h-[2px] w-4 bg-tinta" />
+          <span className="block h-[2px] w-4 bg-tinta" />
+        </span>
+      </button>}
+
+      <div className="min-w-0 flex-1 lg:w-[252px] lg:flex-none">{marca}</div>
+
+      {/* 1.5.02: a busca de telas saiu do topo — no computador não há topo (a moldura é a lateral), e
+          no celular ela sempre esteve na gaveta. */}
+      <div className="min-w-0 flex-1" />
+
+      {/* 🔑 05/12/2026: a estrela favorita a tela aberta nos atalhos do Início. */}
+      {aoAbrirMenu && <EstrelaDaTela caminho={caminho} />}
+
+      {/* ⚠️ Visível também no celular: com várias lojas, a etiqueta é o seletor — é o único
+          lugar de trocar de loja. */}
+      {loja && <div className="min-w-0 shrink">{loja}</div>}
+      {atualizado && (
+        <span className="hidden shrink-0 text-[12.5px] text-suave md:inline" title="quando esta tela buscou os dados">
+          atualizado às {atualizado}
+        </span>
+      )}
+
+      {/* 🔑 Melhoria #7 (17/12/2026): esconder os valores, como no app do banco. ⚠️ No celular o topo não tem lugar
+          (o olho encavalava no seletor de loja e no avatar): lá ele mora no menu do usuário. */}
+      <BotaoOcultarValores className="hidden sm:flex" />
+      {/* Ajuda e alertas à mão, como no protótipo (continuam também no menu do usuário). */}
+      {ajuda}
+      {sino}
+
+      <div className="relative shrink-0" ref={caixa}>
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={aberto}
+          onClick={() => setAberto((a) => !a)}
+          className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 hover:bg-superficie2 sm:pr-2.5"
+        >
+          <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-erva-claro text-[12.5px] font-extrabold text-erva">
+            {iniciais || "?"}
+            {/* No celular o sino some: o ponto no avatar avisa que há alerta no menu. */}
+            {nAlertas > 0 && (
+              <span id="avatar-ponto" aria-hidden
+                    className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-superficie sm:hidden ${
+                      alertas?.critico ? "bg-erro" : "bg-alerta"}`} />
+            )}
+          </span>
+          {/* O nome some no celular: 32 caracteres ao lado do avatar empurram a
+              marca para fora. O avatar continua sendo o alvo. */}
+          <span className="hidden max-w-[180px] flex-col items-start leading-tight sm:flex">
+            <span className="max-w-full truncate text-[13.5px] font-bold">{eu.nome}</span>
+            <span className="max-w-full truncate text-[12px] text-suave">{eu.papeis[0] ?? ""}</span>
+          </span>
+          <svg viewBox="0 0 10 6" aria-hidden className="h-[6px] w-[10px] shrink-0 text-suave">
+            <path
+              d="M1 1l4 4 4-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+
+        {menuUsuario}
       </div>
     </header>
   );

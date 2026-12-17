@@ -151,16 +151,18 @@ export default function Inicio() {
   const spans = larguras(desenhados);
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.02em] sm:text-[28px]">
-            {saudacao()}{primeiroNome ? `, ${primeiroNome}` : ""}
-          </h1>
-          <p className="mt-1 text-[15px] text-suave">
-            {SEMANA[agora.getDay()]}, {agora.getDate()} de {MESES[agora.getMonth()]} · período:{" "}
-            <b className="text-tinta">{p.periodo.rotulo}</b>
+    <div className="flex flex-col gap-8">
+      {/* 🔑 1.5.02 (protótipo de 17/12/2026): a data em cima, pequena; a saudação grande na serifada;
+          à direita, as três ações do dia — pedir compra, produzir e lançar nota (cada uma só para quem pode). */}
+      <header className="entra-suave flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[13px] text-suave">
+            {SEMANA[agora.getDay()][0].toUpperCase() + SEMANA[agora.getDay()].slice(1)}, {agora.getDate()} de {MESES[agora.getMonth()]}
+            {" · "}período de {p.periodo.rotulo}
           </p>
+          <h1 className="font-titulo text-[34px] font-medium leading-[1.1] tracking-[-0.015em] sm:text-[40px]">
+            {saudacao()}{primeiroNome ? `, ${primeiroNome}` : ""}.
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {!editando && (
@@ -174,14 +176,13 @@ export default function Inicio() {
               Personalizar
             </button>
           )}
-          {d && <Link href="/vendas/painel" className="btn btn-secundario">Painel de vendas</Link>}
-          {pode("bi.estudio") && (
-            <Link href="/bi" className="btn btn-primario">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
-                   strokeLinecap="round" aria-hidden><path d="M12 5v14 M5 12h14" /></svg>
-              Nova análise
-            </Link>
+          {(pode("compras.ordem_solicitar") || pode("compras.ordem_comprar")) && (
+            <Link href="/compras/ordens" className="btn btn-secundario">Pedir compra</Link>
           )}
+          {(pode("producao.registrar") || pode("producao.agenda")) && (
+            <Link href="/producao" className="btn btn-secundario">Produzir</Link>
+          )}
+          {pode("compras.notas") && <Link href="/compras" className="btn btn-primario">Lançar nota</Link>}
         </div>
       </header>
 
@@ -208,7 +209,7 @@ export default function Inicio() {
           largura mínima e a tela rola para o lado. ⚠️ items-start: cada cartão na altura do
           PRÓPRIO conteúdo. */}
       {/* 16/12/2026 (tablet): 12 colunas só a partir de xl — em lg o menu lateral toma 276px e um quadro de 4 colunas ficava com ~200px. */}
-      <div className="grid items-start gap-4 xl:grid-cols-12" data-grade-inicio>
+      <div className="grid items-start gap-x-7 gap-y-8 xl:grid-cols-12" data-grade-inicio>
         {desenhados.map((b, i) => (
           <div key={b.id} data-bloco={b.id} className={`min-w-0 ${SPAN[spans.get(b.id) ?? b.largura]}`}>
             {editando ? (

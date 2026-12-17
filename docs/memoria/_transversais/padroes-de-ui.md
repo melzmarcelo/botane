@@ -1212,3 +1212,16 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   do ícone (ícone volta no menu recolhido) e seções em letra normal, `.link-acao` sem pílula (texto verde),
   cabeçalho de tabela sem faixa bege, `.rotulo` sem MAIÚSCULA espaçada, barra do topo no creme.
   "Precisa de atenção": linhas por fio e número colorido sem selo.
+- 🔑 **1.5.02 — moldura, Início e agenda do protótipo** (dono: "coloca tudo igual ao protótipo").
+  - **No computador não há barra no topo** (`useEhComputador`, `lib/midia.ts`, 1024px): marca com "GESTÃO",
+    loja e botão de recolher no alto da lateral (`.lateral-topo`); a busca (`#menu-busca`) na lateral em todo
+    tamanho; quem entrou no PÉ da lateral (`BarraSuperior variante="lateral"`, `#pe-lateral`), menu abrindo
+    para cima, com estrela, olho, ajuda, sino e "atualizado às" numa linha acima. ⚠️ É hook e não CSS: as
+    duas molduras têm os mesmos ids e buscam os alertas — montar as duas duplicaria. Celular igual a antes.
+  - **Início**: data pequena em cima, "Bom dia, Fulano." em 40px; ações Pedir compra / Produzir / Lançar nota
+    (por permissão; Painel de vendas e Nova análise saíram do cabeçalho). Ordem padrão: números, "Precisa de
+    você" (ponto + assunto + botão com o `acao` do alerta) ao lado de "Reservas de hoje", "Produção do dia" em
+    ladrilhos, o resto depois. Títulos FORA do cartão (`.secao-inicio`). Quem personalizou segue com a sua ordem.
+  - **Agenda do dia**: modo padrão `dia` (`dia-com-detalhe.tsx`): reservas por turno (almoço < 15h, tarde < 18h,
+    noite) e a escolhida num painel ao lado, com as MESMAS ações (`ADIANTE`); ‹ Hoje › num grupo; números numa
+    linha. Linha do tempo e lista seguem nas abas (as suítes usam `modo=lista`).

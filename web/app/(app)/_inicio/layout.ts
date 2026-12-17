@@ -31,12 +31,12 @@ export const CHAVE_LAYOUT = "painel:inicio";
 export const NOMES: Record<IdBloco, string> = {
   hoje: "Vendas do dia (indicadores)",
   faturamento: "Faturamento por dia",
-  atencao: "Precisa de atenção",
+  atencao: "Precisa de você",
   atalhos: "Atalhos",
   mais_vendidos: "Mais vendidos",
   periodo: "Período até agora",
   pedidos: "Pedidos do site",
-  mesas: "Mesas do dia",
+  mesas: "Reservas de hoje",
   producao: "Produção do dia",
   custo: "Onde o custo pesa",
   casa: "A casa",
@@ -62,16 +62,18 @@ export const LARGURAS: { valor: Largura; nome: string }[] = [
 /** O padrão é a tela de antes (protótipo aprovado em 05/11/2026), quadro a quadro. */
 export const PADRAO: LayoutInicio = {
   versao: 1,
+  // 🔑 1.5.02 (protótipo de 17/12/2026): os números, depois o que precisa de você ao lado das reservas
+  // de hoje, a produção do dia; o resto da casa vem depois. Quem já personalizou segue com a sua.
   blocos: [
     { id: "hoje", largura: 12 },
+    { id: "atencao", largura: 6 },
+    { id: "mesas", largura: 6 },
+    { id: "producao", largura: 12 },
     { id: "faturamento", largura: 8 },
-    { id: "atencao", largura: 4 },
-    { id: "atalhos", largura: 4 },
-    { id: "mais_vendidos", largura: 8 },
-    { id: "periodo", largura: 12 },
     { id: "pedidos", largura: 4 },
-    { id: "mesas", largura: 4 },
-    { id: "producao", largura: 4 },
+    { id: "mais_vendidos", largura: 8 },
+    { id: "atalhos", largura: 4 },
+    { id: "periodo", largura: 12 },
     { id: "custo", largura: 8 },
     { id: "casa", largura: 4 },
   ],

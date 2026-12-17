@@ -8453,7 +8453,7 @@ try {
     };
   });
   const ajudaNoMenuDoUsuario = await p.evaluate(async () => {
-    document.querySelector("#barra-superior button[aria-haspopup='menu']")?.click();
+    (document.querySelector("#barra-superior button[aria-haspopup='menu']") ?? document.querySelector("#pe-lateral button[aria-haspopup='menu']"))?.click();
     await new Promise((r) => setTimeout(r, 200));
     const tem = [...document.querySelectorAll("#menu-usuario a")]
       .some((a) => a.getAttribute("href") === "/ajuda");
@@ -8500,17 +8500,23 @@ try {
 
   console.log("10d. a barra superior, o menu do usuario e o rodape");
   await p.goto(`${WEB}/`, { waitUntil: "networkidle0" });
-  await p.waitForSelector("#barra-superior");
+  // 🔑 1.5.02 (17/12/2026, protótipo): no COMPUTADOR não há barra no topo — quem entrou mora no pé da
+  // lateral (#pe-lateral), com o menu abrindo para cima. No celular continua o canto superior direito.
+  await p.waitForSelector("#barra-superior, #pe-lateral");
 
   // 🔑 Quem entrou fica no canto superior DIREITO, que e onde todo mundo
   // procura. Antes era o pe do menu lateral — no celular, com a gaveta fechada,
   // sair do sistema exigia abrir o menu e rolar ate o fim.
   const barraTopo = await p.evaluate(() => {
-    const b = document.querySelector("#barra-superior");
+    const b = document.querySelector("#barra-superior") ?? document.querySelector("#pe-lateral");
     if (!b) return null;
+    const lateral = b.id === "pe-lateral";
     const botao = b.querySelector("button[aria-haspopup='menu']");
     const r = botao?.getBoundingClientRect();
     return {
+      lateral,
+      // no pé da lateral: metade de baixo da tela, à esquerda
+      noPe: r ? r.top > window.innerHeight / 2 && r.left < window.innerWidth / 2 : false,
       temBotao: !!botao,
       texto: botao?.innerText ?? "",
       // Do meio da tela para a direita: e a posicao que faz a convencao valer.
@@ -8518,9 +8524,10 @@ try {
       topo: Math.round(b.getBoundingClientRect().top),
     };
   });
-  checar("a barra superior existe e fica no topo", barraTopo && barraTopo.topo === 0, barraTopo);
-  checar("o nome de quem entrou vira o controle, no canto direito",
-    barraTopo?.temBotao && barraTopo.aDireita, barraTopo);
+  checar("quem entrou tem lugar fixo: a barra no topo (celular) ou o pé da lateral (computador)",
+    !!barraTopo && (barraTopo.lateral ? barraTopo.noPe : barraTopo.topo === 0), barraTopo);
+  checar("o nome de quem entrou vira o controle",
+    barraTopo?.temBotao && (barraTopo.lateral || barraTopo.aDireita), barraTopo);
 
   // ⚠️ Clique DENTRO da pagina, nao pelo `p.click`. O `p.click` do puppeteer
   // rola o elemento e espera ele ficar estavel, e essa dança estourou o
@@ -8528,7 +8535,7 @@ try {
   // ponto que nao tem defeito nenhum. O elemento e um botao simples: mandar o
   // clique de dentro do documento faz a mesma coisa e nao depende de layout.
   await p.evaluate(() =>
-    document.querySelector("#barra-superior button[aria-haspopup='menu']")?.click());
+    (document.querySelector("#barra-superior button[aria-haspopup='menu']") ?? document.querySelector("#pe-lateral button[aria-haspopup='menu']"))?.click());
   await p.waitForSelector("#menu-usuario");
   const itensDoMenu = await p.evaluate(() =>
     [...document.querySelectorAll("#menu-usuario a, #menu-usuario button")]
@@ -8554,7 +8561,7 @@ try {
   // ponto que nao tem defeito nenhum. O elemento e um botao simples: mandar o
   // clique de dentro do documento faz a mesma coisa e nao depende de layout.
   await p.evaluate(() =>
-    document.querySelector("#barra-superior button[aria-haspopup='menu']")?.click());
+    (document.querySelector("#barra-superior button[aria-haspopup='menu']") ?? document.querySelector("#pe-lateral button[aria-haspopup='menu']"))?.click());
   await p.waitForSelector("#menu-usuario");
   // ⚠️ **A tela do Perfil se alcanca pelo ENDERECO, nao encenando o clique.**
   // Que o item existe e para onde ele aponta ja esta afirmado acima; clicar num
@@ -9521,8 +9528,9 @@ try {
   // menu lateral virou só navegacao. A gaveta do celular continua com ela,
   // porque a gaveta cobre a barra.
   const logoNaBarra = await p.evaluate(
-    () => !!document.querySelector("#barra-superior img"));
-  checar("logo aparece na barra superior", logoNaBarra);
+    () => !!document.querySelector("#barra-superior img, .lateral-topo img"));
+  // 1.5.02: no computador a marca mora no alto da lateral (não há barra no topo).
+  checar("logo aparece na marca (topo no celular, lateral no computador)", logoNaBarra);
 
   // 🔑 **A bateria APAGAVA a logo do cliente.** Ela subia esta de teste por
   // cima e depois chamava `DELETE /empresa/logo` — "a real é a que o cliente
