@@ -1342,3 +1342,87 @@ html[data-ocultar-valores] .valor-oculto:not(.valor-revelado) {
 @media print {
   html[data-ocultar-valores] .valor-oculto { filter: none !important; }
 }
+
+/* =====================================================================================
+   🔑 1.5 — AFINAÇÃO (17/12/2026, dono: "não achei parecido com o protótipo, ainda com
+   cara artificial"). O que dava a cara de painel pronto não era a cor, eram os pesos e
+   as caixas: negrito 800 em todo número, cada indicador um cartão com sombra, cada
+   alerta uma caixinha com selo, menu de ícones em fila, títulos de seção em MAIÚSCULA e
+   botões-pílula em tudo. Aqui fica o que o protótipo faz, sem mexer em tela.
+   ⚠️ Fora de camada de propósito: vence os utilitários (`font-extrabold`, `text-[16px]`).
+   ===================================================================================== */
+
+/* Pesos: o mais pesado do sistema passa a ser 600. 800 em número é o que mais "grita". */
+.font-extrabold, .font-black { font-weight: 600; }
+.font-bold { font-weight: 600; }
+
+/* Títulos: a tela respira mais, o título manda. */
+.titulo { font-size: 32px; letter-spacing: -0.015em; }
+main .cartao h2, main section > div > h2 { font-size: 20px; }
+
+/* Cartão sem sombra: fio quente e só. */
+.cartao { box-shadow: none; }
+
+/* Faixa de números: UM bloco, divido por fios (como no protótipo), não seis cartões. */
+.faixa-hoje {
+  gap: 1px !important;
+  background: var(--color-linha);
+  border: 1px solid var(--color-linha);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.faixa-hoje > .cartao, .faixa-hoje > * {
+  border: 0;
+  border-radius: 0;
+  animation: none;
+}
+.faixa-hoje .faixa-valor { font-weight: 500; letter-spacing: -0.02em; }
+.faixa-hoje > a:hover { background: #fbf9f4; }
+
+/* Menu: pontinho no lugar do ícone (o ícone volta quando o menu está recolhido),
+   seções em letra normal, item aberto em 600. */
+.menu-item > .menu-ico svg, .menu-grupo > .menu-ico svg { display: none; }
+  .menu-item > .menu-ico, .menu-grupo > .menu-ico { flex-basis: 7px; }
+  .menu-item > .menu-ico::before, .menu-grupo > .menu-ico::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c9c1b1;
+  }
+  .menu-item-ativo > .menu-ico::before, .menu-grupo-ativo > .menu-ico::before { background: var(--color-erva); }
+  .menu-filhos .menu-item > .menu-ico { display: none; }
+  .menu-recolhido .menu-ico svg { display: block !important; }
+  .menu-recolhido .menu-ico::before { display: none; }
+  .menu-recolhido .menu-item > .menu-ico, .menu-recolhido .menu-grupo > .menu-ico { flex-basis: 18px; }
+.menu-item-ativo, .menu-grupo-ativo { font-weight: 600; }
+.secao-menu {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-suave);
+  padding-top: 18px;
+}
+
+/* Links de ação: sem a pílula com borda — texto verde em 600, sublinhado ao passar.
+   ⚠️ O alvo continua com 28px de altura (o padding fica, a borda some). */
+.link-acao {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-erva);
+  padding-inline: 8px;
+}
+.link-acao:hover:not(:disabled) { background: var(--color-superficie2); border-color: transparent; }
+
+/* Tabela: cabeçalho sem a faixa bege, em letra normal e fio embaixo. */
+.tabela th { background: transparent; font-weight: 500; font-size: 12.5px; }
+.tabela td { border-top-color: #efeae0; }
+.tabela tbody tr:hover td { background: #faf7f1; }
+
+/* Rótulo (cabeçalho de lista, legenda pequena): em letra normal, não em MAIÚSCULA espaçada —
+   o versalete em tudo era um dos traços de "painel pronto". A primeira letra sobe onde o
+   rótulo é bloco (célula de grade, parágrafo). */
+.rotulo {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.rotulo::first-letter { text-transform: uppercase; }

@@ -1205,3 +1205,10 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
 - Site do cliente: só o corpo trocou (Nunito → Figtree). O título é a fonte DA CASA (Cardápio Vivo ▸ Aparência);
   na base local foi posta em LORA para validar — no ar, o dono escolhe lá.
 - `verificar.mjs` (normas de UX) passou a esperar Figtree na célula e na prosa.
+- 🔑 **1.5.01 — afinação** (dono: "não achei parecido com o protótipo, cara artificial"). A cor e a fonte não
+  bastaram: o que dava cara de painel pronto eram os PESOS e as CAIXAS. Bloco "AFINAÇÃO" no fim do
+  `globals.css`: negrito máximo 600 (`font-bold`/`font-extrabold`), título de tela 32px, h2 de cartão 20px,
+  cartão sem sombra, faixa de números do Início num bloco só dividido por fios, menu com pontinho no lugar
+  do ícone (ícone volta no menu recolhido) e seções em letra normal, `.link-acao` sem pílula (texto verde),
+  cabeçalho de tabela sem faixa bege, `.rotulo` sem MAIÚSCULA espaçada, barra do topo no creme.
+  "Precisa de atenção": linhas por fio e número colorido sem selo.

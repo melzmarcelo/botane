@@ -113,7 +113,7 @@ export default function BarraSuperior({
   return (
     <header
       id="barra-superior"
-      className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-linha bg-superficie/95 px-4 backdrop-blur-sm sm:px-6"
+      className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-linha bg-papel/95 px-4 backdrop-blur-sm sm:px-6"
     >
       {aoAbrirMenu && <button
         // 🔑 1.3.0: o ☰ do protótipo, em todo tamanho — no computador recolhe a lateral em ícones.

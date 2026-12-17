@@ -14,9 +14,9 @@ import type { Alerta } from "./tipos";
  * seta. ⚠️ A cor nunca vai sozinha: o selo carrega o número e a linha o título.
  */
 const SELO: Record<Alerta["severidade"], string> = {
-  critico: "bg-erro-claro text-erro",
-  atencao: "bg-alerta-claro text-alerta",
-  aviso: "bg-[#e3ecf7] text-[#1f4c80]",
+  critico: "text-erro",
+  atencao: "text-alerta",
+  aviso: "text-[#1f4c80]",
 };
 
 export default function Atencao({ alertas, deste }: { alertas: Alerta[]; deste: string }) {
@@ -31,12 +31,13 @@ export default function Atencao({ alertas, deste }: { alertas: Alerta[]; deste: 
       {!alertas.length ? (
         <p className="text-[14px] text-suave">Nada pendente agora.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        // 🔑 1.5: linhas divididas por fio dentro do cartão (como no protótipo), não uma caixinha por alerta.
+        <ul className="-mx-2 flex flex-col divide-y divide-[#efeae0]">
           {alertas.slice(0, 6).map((a) => (
             <li key={a.chave}>
               <Link href={a.href} title={`${a.detalhe} — ${a.acao}`}
-                    className="flex items-center gap-3 rounded-xl border border-[#eef0ec] px-3 py-2.5 no-underline transition-colors hover:border-linha2 hover:bg-[#f8faf7]">
-                <span className={`mono inline-flex h-9 min-w-9 flex-none items-center justify-center rounded-[10px] px-1.5 text-[14px] font-extrabold ${SELO[a.severidade] ?? SELO.atencao}`}>
+                    className="flex items-center gap-3 rounded-lg px-2 py-3 no-underline transition-colors hover:bg-[#faf7f1]">
+                <span className={`mono inline-flex min-w-9 flex-none justify-end text-[17px] font-semibold tabular-nums ${SELO[a.severidade] ?? SELO.atencao}`}>
                   {a.quantidade}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
