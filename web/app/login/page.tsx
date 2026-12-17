@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { Aviso } from "@/components/ui";
 import MarcaDeEntrada from "@/components/marca-de-entrada";
+import { Ilustracao } from "@/components/ilustracoes";
 
 export default function Login() {
   const [usuario, setUsuario] = useState("");
@@ -32,27 +33,32 @@ export default function Login() {
     // o painel da casa à esquerda e o formulário à direita. ⚠️ No celular o painel some: lá o
     // que importa é chegar ao campo sem rolar.
     <main className="flex min-h-screen">
+      {/* 🔑 1.5.08 (17/12/2026): o painel no verde-petróleo do site botanedeliecafe.com.br, com a frase em caixa
+          alta espaçada (como o herói do site) e os desenhos de legumes em terracota e pêssego. */}
       <section
         aria-hidden
-        className="hidden flex-1 flex-col justify-between gap-12 bg-[#17271f] px-14 py-12 text-white lg:flex"
+        className="relative hidden flex-1 flex-col justify-between gap-12 overflow-hidden bg-[#005046] px-14 py-12 text-white lg:flex"
       >
-        <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#bfe3cb" strokeWidth="2"
-               strokeLinecap="round" strokeLinejoin="round"><path d="M5 19c0-8 6-14 14-14 0 8-6 14-14 14z M5 19l7-7" /></svg>
-        </span>
-        <div className="max-w-[460px]">
-          <p className="font-titulo text-[40px] font-medium leading-[1.12] tracking-[-0.01em]">
-            Toda a operação da casa, num lugar só.
+        <Ilustracao nome="cenoura" className="pointer-events-none absolute -right-6 top-10 w-40 rotate-[24deg] opacity-90" />
+        <Ilustracao nome="morango" className="pointer-events-none absolute right-40 top-36 w-20 -rotate-12 opacity-90" />
+        <Ilustracao nome="folha" traco="#F7BD96" miolo="transparent"
+                    className="pointer-events-none absolute -bottom-6 right-16 w-44 rotate-[8deg] opacity-80" />
+        <Ilustracao nome="espiral" traco="#F7BD96" className="pointer-events-none absolute bottom-40 right-64 w-24 opacity-70" />
+        <Ilustracao nome="beterraba" className="pointer-events-none absolute -left-4 bottom-8 w-24 -rotate-6 opacity-80" />
+        <span className="text-[13px] font-semibold uppercase tracking-[0.22em] text-[#F7BD96]">comida de raiz</span>
+        <div className="relative max-w-[460px]">
+          <p className="text-[32px] font-medium uppercase leading-[1.25] tracking-[0.06em] text-[#E8EBDD]">
+            Toda a operação da casa, num lugar <strong className="font-bold text-white">só</strong>.
           </p>
-          <p className="mt-4 text-[16px] leading-relaxed text-[#c5d6cb]">
+          <p className="mt-5 text-[16px] leading-relaxed text-[#cfe0da]">
             Compras, estoque, produção, vendas e custos ligados entre si, com relatórios prontos.
           </p>
-          <ul className="mt-8 flex flex-col gap-3.5 text-[15px] text-[#e4eee7]">
+          <ul className="mt-8 flex flex-col gap-3.5 text-[15px] text-[#eef3ef]">
             {["Telas limpas, com o mesmo padrão em todo o sistema",
               "Estoque, fichas e CMV conversando entre si",
               "No computador, no tablet e no celular"].map((t) => (
               <li key={t} className="flex items-center gap-3">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8fd1a6" strokeWidth="2.2"
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F7BD96" strokeWidth="2.2"
                      strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
                 {t}
               </li>

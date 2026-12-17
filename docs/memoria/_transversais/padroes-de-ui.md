@@ -1254,3 +1254,10 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   Vivo) continua por cima — ganhou a opção **ASAP** (api `FONTES`, configuracao.tsx, cardapio-vivo.tsx e
   `FONTES_DA_CASA`). ⚠️ Base local trocada para ASAP; **no ar, a fonte e a cor do app são as que a casa escolheu em
   Aparência** — para o app ficar como o site, a casa escolhe "Asap" lá (ou limpa a cor principal).
+- 🔑 **1.5.08 — mais do site institucional**: os **legumes em traço** (cenoura, morango, folha, espiral, beterraba)
+  DESENHADOS aqui no espírito das ilustrações do site (que lá são PNG hospedados — não foram baixados): terracota
+  #E48058 no traço, pêssego #F7BD96 no miolo, sempre `aria-hidden`. Moram em `web/components/ilustracoes.tsx` E,
+  copiados, em `site/index.html` (procure "ILUSTRACOES") — mudou num, muda no outro. Usados no painel do LOGIN
+  (agora verde-petróleo, frase em caixa alta espaçada, "comida de raiz" em pêssego), no pé do início do app e acima de
+  "Mesa reservada.". App: lema "comida de raiz" sob o nome da casa (só no início; nome de marca, não se traduz) e o
+  "Fale com a gente" no cartão pêssego bem arredondado dos depoimentos do site (só no tema claro).

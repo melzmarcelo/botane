@@ -1413,6 +1413,30 @@ body[data-tela-atual="inicio"] .capa h1 {
 .chip-res.feita { color: #4F5751; background: #ECE8E0; }
 .res-acoes { border-top: 1px solid var(--linha); padding-top: 12px; display: grid; }
 
+/* 🔑 1.5.08 (17/12/2026): mais do site institucional — os legumes em traço (terracota e pêssego), o lema "comida de
+   raiz" em caixa alta espaçada e o cartão arredondado dos depoimentos (pêssego claro) no "Fale com a gente". */
+:root { --terracota: #E48058; --pessego: #F7BD96; }
+.lema { display: none; }
+body[data-tela-atual="inicio"] .lema {
+  display: block; margin: 3px 0 0; font: 600 10.5px/1 var(--sans); letter-spacing: .22em; text-transform: uppercase;
+  color: #B0502B;
+}
+.enfeite { display: flex; justify-content: center; align-items: flex-end; gap: 6px; pointer-events: none; }
+.enfeite svg { height: auto; }
+.enfeite-pe { margin-top: 10px; opacity: .85; }
+.enfeite-pe .e1 { width: 44px; transform: rotate(-18deg); }
+.enfeite-pe .e2 { width: 30px; }
+.enfeite-pe .e3 { width: 34px; transform: rotate(10deg); }
+.enfeite-pe .e4 { width: 46px; transform: rotate(14deg); }
+.enfeite-pronto { margin: 4px 0 -4px; }
+.enfeite-pronto .e1 { width: 46px; transform: rotate(-20deg); }
+.enfeite-pronto .e2 { width: 58px; }
+.enfeite-pronto .e3 { width: 42px; transform: rotate(22deg); }
+@media not (prefers-color-scheme: dark) {
+  .porta-contato { background: #FBEEE4 !important; border: 0 !important; border-radius: 28px !important; }
+  .porta-contato .porta-icone { background: #FFFFFF !important; color: #B0502B !important; }
+}
+
 /* 🔑 1.5.07 (17/12/2026, dono: "pegar alguns contextos do site botanedeliecafe.com.br, como fonte e cores"): o texto
    em ASAP e, no tema claro, o verde-petróleo #005046, o creme e as linhas do site. A Aparência da casa (Cardápio Vivo)
    continua mandando: cor e fonte configuradas lá passam por cima destas. */
@@ -1474,6 +1498,8 @@ body[data-tela-atual="inicio"] .capa h1 {
       <div>
         <p class="saudacao" id="saudacao">Olá!</p>
         <h1 id="nome-da-casa">Botané Deli e Café</h1>
+        <!-- 1.5.08: o lema do site institucional (botanedeliecafe.com.br). Nome de marca: não se traduz. -->
+        <p class="lema" translate="no">comida de raiz</p>
       </div>
     </div>
   </header>
@@ -1542,6 +1568,9 @@ body[data-tela-atual="inicio"] .capa h1 {
       </div>
       <!-- 🔑 04/12/2026 (pedido do dono): "aparecer mais embaixo a wifi e senha quando tiver cadastrado". -->
       <div class="wifi-casa" id="wifi-casa" hidden></div>
+      <!-- 🔑 1.5.08 ILUSTRACOES: os legumes do site institucional, em traço (o mesmo desenho de
+           web/components/ilustracoes.tsx — mudou lá, muda aqui). Só enfeite. -->
+      <div class="enfeite enfeite-pe" aria-hidden="true"><svg class="e1" viewBox="0 0 120 160" fill="none" stroke="var(--terracota)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M38 46 C50 40 72 40 84 46 L64 150 C62 155 58 155 57 150 Z" fill="var(--pessego)"/><path d="M45 62 L79 58"/><path d="M48 82 L75 78"/><path d="M52 102 L71 99"/><path d="M56 122 L67 120"/><path d="M60 44 C55 28 46 18 36 14"/><path d="M62 43 C62 28 66 15 74 8"/><path d="M65 44 C72 33 84 29 93 31"/></svg><svg class="e2" viewBox="0 0 120 160" fill="none" stroke="var(--terracota)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M62 84 C62 74 76 74 76 86 C76 101 52 103 50 86 C48 64 82 60 90 84 C97 107 64 124 42 104"/></svg><svg class="e3" viewBox="0 0 120 160" fill="none" stroke="var(--terracota)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M60 52 C30 50 24 86 44 114 C51 125 57 131 60 131 C63 131 69 125 76 114 C96 86 90 50 60 52 Z" fill="var(--pessego)"/><path d="M41 54 L50 41 L56 51 L62 36 L68 51 L75 41 L81 55"/><path d="M50 72 l2 4"/><path d="M66 70 l2 4"/><path d="M58 86 l2 4"/><path d="M46 94 l2 4"/><path d="M72 90 l2 4"/><path d="M60 106 l2 4"/></svg><svg class="e4" viewBox="0 0 120 160" fill="none" stroke="var(--terracota)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 140 C22 82 60 32 108 20 C104 76 70 124 22 140 Z" fill="var(--pessego)"/><path d="M22 140 C50 102 78 62 108 20"/><path d="M45 108 L40 88"/><path d="M58 92 L54 70"/><path d="M72 74 L70 52"/><path d="M52 116 L70 116"/><path d="M66 98 L84 96"/></svg></div>
     </section>
 
     <!-- ================= todos os catálogos ================= -->
@@ -1729,6 +1758,7 @@ body[data-tela-atual="inicio"] .capa h1 {
          porta sem mesa. Agora há mesa — e o texto muda conforme a casa confirme
          na hora ou vá olhar depois. -->
     <section class="tela" data-tela="pronto" aria-labelledby="t-pronto">
+      <div class="enfeite enfeite-pronto" aria-hidden="true"><svg class="e1" viewBox="0 0 120 160" fill="none" stroke="var(--terracota)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 140 C22 82 60 32 108 20 C104 76 70 124 22 140 Z" fill="var(--pessego)"/><path d="M22 140 C50 102 78 62 108 20"/><path d="M45 108 L40 88"/><path d="M58 92 L54 70"/><path d="M72 74 L70 52"/><path d="M52 116 L70 116"/><path d="M66 98 L84 96"/></svg><svg class="e2" viewBox="0 0 120 160" fill="none" stroke="var(--terracota)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M60 76 C42 58 16 74 30 100 C40 116 56 126 60 142 C64 126 80 116 90 100 C104 74 78 58 60 76 Z" fill="var(--pessego)"/><path d="M60 76 C58 58 52 44 40 34"/><path d="M60 74 C62 54 70 40 84 30"/><path d="M40 34 C30 40 26 52 34 60 C44 56 46 44 40 34"/><path d="M84 30 C96 34 100 46 92 56 C82 54 78 42 84 30"/></svg><svg class="e3" viewBox="0 0 120 160" fill="none" stroke="var(--terracota)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M38 46 C50 40 72 40 84 46 L64 150 C62 155 58 155 57 150 Z" fill="var(--pessego)"/><path d="M45 62 L79 58"/><path d="M48 82 L75 78"/><path d="M52 102 L71 99"/><path d="M56 122 L67 120"/><path d="M60 44 C55 28 46 18 36 14"/><path d="M62 43 C62 28 66 15 74 8"/><path d="M65 44 C72 33 84 29 93 31"/></svg></div>
       <div class="selo-ok" aria-hidden="true"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
       <h2 id="t-pronto">Pronto!</h2>
       <div class="regras" id="aviso-pronto"></div>
