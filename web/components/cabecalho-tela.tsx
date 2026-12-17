@@ -49,7 +49,7 @@ export default function CabecalhoTela({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+    <header className="entra-suave flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       {/* ⚠️ `min-w-[15rem]`, e nunca `min-w-0` — ver a nota do componente. */}
       <div className="min-w-[15rem] flex-1">
         {caminho && <p className="rotulo">{caminho}</p>}

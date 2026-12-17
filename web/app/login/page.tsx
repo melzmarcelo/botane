@@ -41,7 +41,7 @@ export default function Login() {
                strokeLinecap="round" strokeLinejoin="round"><path d="M5 19c0-8 6-14 14-14 0 8-6 14-14 14z M5 19l7-7" /></svg>
         </span>
         <div className="max-w-[460px]">
-          <p className="text-[40px] font-extrabold leading-[1.12] tracking-[-0.02em]">
+          <p className="font-titulo text-[40px] font-medium leading-[1.12] tracking-[-0.01em]">
             Toda a operação da casa, num lugar só.
           </p>
           <p className="mt-4 text-[16px] leading-relaxed text-[#c5d6cb]">
@@ -65,7 +65,7 @@ export default function Login() {
       <div className="flex flex-1 items-center justify-center px-5 py-12">
       <div className="w-full max-w-[400px]">
         <MarcaDeEntrada grande />
-        <h2 className="mt-8 text-[22px] font-extrabold tracking-[-0.02em]">Bem-vindo de volta</h2>
+        <h2 className="mt-8 font-titulo text-[24px] font-medium tracking-[-0.01em]">Bem-vindo de volta</h2>
         <p className="mt-1 text-[15px] text-suave">Entre para continuar de onde parou.</p>
 
         <form onSubmit={entrar} className="mt-6 flex flex-col gap-4">

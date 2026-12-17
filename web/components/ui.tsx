@@ -23,7 +23,7 @@ export function Cartao({
       {(titulo || acao) && (
         <header className="flex items-start justify-between gap-4 border-b border-linha px-5 py-4">
           <div>
-            {titulo && <h2 className="text-[17px] font-bold tracking-tight">{titulo}</h2>}
+            {titulo && <h2 className="titulo-cartao">{titulo}</h2>}
             {/* 🔑 A descrição do cartão é PROSA: ela explica, não se varre. Fica na
                 serifada, que é a voz da casa — o resto da tela virou sem-serifa
                 para o dado denso. Um lugar só, e todos os cartões seguem. */}

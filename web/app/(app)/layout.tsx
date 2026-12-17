@@ -57,7 +57,7 @@ function Marca({
         <img src={logo} alt="" className="h-8 w-8 shrink-0 rounded object-contain" />
       ) : null}
       <span className="flex min-w-0 flex-col leading-none">
-        <span className="truncate text-[19px] font-extrabold tracking-[-0.03em]">{nome}</span>
+        <span className="marca-nome truncate text-[21px]">{nome}</span>
         {loja}
       </span>
     </span>

@@ -58,7 +58,7 @@ const SCRIPT = `
       '<li>Abra o sistema pelo Chrome atualizado (n\\u00e3o pelo navegador que veio de f\\u00e1brica).</li>' +
       '<li>Se j\\u00e1 estiver atualizado, toque em <b>Limpar e recarregar</b>.</li>' +
       '</ol>' +
-      '<p><button style="' + b + 'background:#2c6a4a;color:#fff" onclick="location.reload()">Tentar de novo</button>' +
+      '<p><button style="' + b + 'background:#24503a;color:#fff" onclick="location.reload()">Tentar de novo</button>' +
       '<button style="' + b + 'background:#e8efe9;color:#1f2a24" onclick="window.__botaneLimpar()">Limpar e recarregar</button></p>' +
       '<p style="font-size:13px;color:#555;margin-top:20px">Para o suporte &mdash; o navegador deste aparelho:<br>' +
       '<code style="word-break:break-all">' + esc(navigator.userAgent) + '</code>' +

@@ -7,18 +7,24 @@
    letra virou uma só: Plus Jakarta Sans. O verde-erva continua o acento.
    ⚠️ O que é norma NÃO afrouxou: a borda de campo segue acima de 3,0 (WCAG 1.4.11), o texto
    suave acima de 4,5 e o botão com 44px — o protótipo tinha bordas de 1,2 e botão de 40. */
+/* 🔑 **Layout 1.5 (17/12/2026, pedido do dono: "mais leve e visualmente bonito, sem cara de IA, sem perder a
+   essência"; protótipo aprovado no canvas "Botané — app de reservas e novo layout do sistema").** O papel voltou
+   ao CREME da casa (o do site do cliente), a lateral é um bege um degrau abaixo, o verde ficou mais fundo, os
+   títulos de tela e de cartão ganharam a Lora (serifada calma) e o resto é Figtree. Contraste conferido:
+   suave ≥ 4,98 em todos os fundos, borda de campo (linha2) ≥ 3,28. Transições curtas, desligadas em
+   "reduzir movimento". */
 @theme {
   /* O papel é o fundo da página; a superfície é o cartão que pousa sobre ele.
      A distância entre os dois é o que faz o cartão existir — com os dois quase
      brancos, a tela virava uma folha só e a hierarquia sumia. */
-  --color-papel: #f4f5f2;
+  --color-papel: #f6f2ea;
   --color-superficie: #ffffff;
-  --color-superficie2: #f1f3ef;
+  --color-superficie2: #f1ece2;
   /* O fundo do menu lateral: um degrau acima do papel, abaixo do cartão. */
-  --color-lateral: #fafbf9;
-  --color-tinta: #1c2420;
-  --color-suave: #58625b;
-  --color-linha: #e3e6e0;
+  --color-lateral: #f1ece2;
+  --color-tinta: #1d2721;
+  --color-suave: #5e6760;
+  --color-linha: #e7e1d5;
   /* ⚠️ **Escurecida de #bfc8b6 em 14/09/2026.** Ela é a borda de campo e de
      botão, e a WCAG 1.4.11 pede contraste 3,0 para a fronteira de um elemento
      de interface — a antiga dava **1,69**: a linha que diz "aqui é um campo
@@ -28,7 +34,7 @@
      3,25 sobre o papel, passando nos dois fundos em que um campo aparece.
      🔑 **1.3.0: #808a83**, mais suave para o layout novo e ainda dentro da norma: 3,57 sobre o
      cartão, 3,26 sobre o papel novo e 3,20 sobre a `superficie2`. */
-  --color-linha2: #808a83;
+  --color-linha2: #7b847d;
   /* 🔑 **O sublinhado do nome do registro tem cor PRÓPRIA**, e isto apareceu ao
      escurecer a borda: as duas coisas usavam `linha2`, e são trabalhos
      opostos. A borda do campo precisa de CONTRASTE (a norma pede 3,0 para
@@ -36,9 +42,9 @@
      contrário — ele aparece vinte vezes seguidas e some de tão presente.
      Escurecer a borda tornaria o sublinhado mais pesado justamente quando o
      objetivo era aliviá-lo. */
-  --color-sublinhado: #bfc8b6;
-  --color-erva: #2c6a4a;
-  --color-erva-claro: #e3efe7;
+  --color-sublinhado: #cbc3b2;
+  --color-erva: #24503a;
+  --color-erva-claro: #e4ede6;
   /* 🔑 A SEGUNDA série de um gráfico (04/11/2026: ano anterior × atual, clientes únicos ×
      check-ins). Só para marca, nunca para texto. Conferida com a erva no validador de
      paleta: separação para daltônico 15 (protan), visão normal 21,5, contraste ≥ 3:1. ⚠️ O
@@ -60,15 +66,17 @@
 
   /* 🔑 1.3.0: UMA família para título, controle, dado e prosa — a Plus Jakarta Sans. As três
      de antes (Bricolage, Inter e Newsreader) faziam cada tipo de texto falar com uma voz. */
-  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Figtree", "Segoe UI", system-ui, sans-serif;
+  /* 1.5: a serifada dos TÍTULOS (tela e cartão) e da marca. Só neles: controle, dado e prosa seguem na Figtree. */
+  --font-titulo: "Lora", Georgia, "Times New Roman", serif;
   /* 🔑 **A família do dado denso** (14/09/2026, pedido do dono: *"deixando com
      letras amigáveis e bonitas… a funcionalidade mais simples no dia a dia"*).
      A serifada era o padrão do `body`, e com isso carregava as CÉLULAS das
      tabelas: vinte linhas de nome de produto em serifada, negrito e sublinhado
      ao mesmo tempo. Ela continua — mas onde é boa, que é a frase que se LÊ.
      ⚠️ Título, campo e botão já eram Bricolage; isto muda o corpo, não eles. */
-  --font-leitura: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
-  --font-corpo: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-leitura: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --font-corpo: "Figtree", "Segoe UI", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
 
@@ -106,11 +114,34 @@ h1, h2, h3, h4, th, button, label, input, select, textarea {
    ⚠️ O tamanho é o da maioria (26px, 30px a partir de `sm`), para a mudança
    não redesenhar tela nenhuma — o ganho aqui é ter UMA definição, não uma nova. */
 .titulo {
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 800;
+  font-family: var(--font-titulo);
+  font-size: 27px;
+  font-weight: 500;
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
+}
+/* 1.5: o título do cartão na mesma serifada, um degrau abaixo. */
+.titulo-cartao {
+  font-family: var(--font-titulo);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+}
+/* 🔑 1.5: TODO título de tela (h1) e de seção (h2) dentro do sistema na serifada — muitas telas escrevem o
+   seu com utilitárias (`text-[17px] font-bold`), e sem esta regra metade ficaria na voz antiga.
+   ⚠️ Sem camada de propósito: vence o `font-bold` do Tailwind. Classe (`.rotulo`, `.titulo`) ainda manda. */
+main h1, main h2 {
+  font-family: var(--font-titulo);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+/* 1.5: a marca da empresa no topo e na lateral. */
+.marca-nome {
+  font-family: var(--font-titulo);
+  font-style: italic;
+  font-weight: 500;
+  color: var(--color-erva);
 }
 @media (min-width: 640px) {
   .titulo { font-size: 30px; }
@@ -264,10 +295,10 @@ h1, h2, h3, h4, th, button, label, input, select, textarea {
     font-family: var(--font-display);
     font-size: 14.5px;
     font-weight: 500;
-    color: #38423c;
+    color: #3a443d;
     transition: background-color 0.15s ease, color 0.15s ease;
   }
-  .menu-item:hover { background: #edf0eb; }
+  .menu-item:hover { background: #e8e1d3; }
   .menu-ico { display: grid; place-items: center; flex: 0 0 18px; color: var(--color-suave); }
   .menu-item-ativo {
     background: var(--color-erva-claro);
@@ -304,11 +335,11 @@ h1, h2, h3, h4, th, button, label, input, select, textarea {
     font-family: var(--font-display);
     font-size: 14.5px;
     font-weight: 500;
-    color: #38423c;
+    color: #3a443d;
     cursor: pointer;
     transition: background-color 0.15s ease;
   }
-  .menu-grupo:hover { background: #edf0eb; }
+  .menu-grupo:hover { background: #e8e1d3; }
   /* "Você está aqui" com o grupo recolhido: o título é a única pista que sobra. */
   .menu-grupo-ativo { color: var(--color-erva); font-weight: 700; }
   .menu-grupo-ativo .menu-ico { color: var(--color-erva); }
@@ -611,9 +642,18 @@ h1, h2, h3, h4, th, button, label, input, select, textarea {
    borda leve já separa um do outro; o halo largo de antes pesava no layout suave. */
 .cartao {
   border: 1px solid var(--color-linha);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--color-superficie);
-  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.04);
+  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.04);
+  animation: entra-suave 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+/* 🔑 1.5: o que aparece na tela (cartão, cabeçalho, janela) sobe 6px e surge, em um terço de segundo.
+   ⚠️ Só no NASCER do elemento: nada fica escondido esperando, e "reduzir movimento" desliga tudo. */
+@keyframes entra-suave { from { opacity: 0; transform: translateY(6px); } }
+.entra-suave { animation: entra-suave 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .cartao, .entra-suave { animation: none; }
+  .btn:not(:disabled):active { transform: none; }
 }
 
 /* ---- o balão de recado ----
@@ -674,15 +714,17 @@ h1, h2, h3, h4, th, button, label, input, select, textarea {
     border-radius: 10px;
     border: 1px solid transparent;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
   }
+  /* 1.5: o botão afunda de leve ao toque. */
+  .btn:not(:disabled):active { transform: scale(0.98); }
   .btn:focus-visible { outline: 2px solid var(--color-erva); outline-offset: 2px; }
   /* Para linha de tabela e barra de filtro, onde 44px empurram o resto da tela
      para baixo. ⚠️ Continua acima dos 24×24 que a norma exige como mínimo. */
   .btn-pequeno { min-height: 36px; padding: 8px 14px; font-size: 13px; }
 
   .btn-primario { background: var(--color-erva); color: #fff; box-shadow: 0 1px 2px rgba(20, 40, 30, 0.18); }
-  .btn-primario:hover { background: #24563c; }
+  .btn-primario:hover { background: #1b3e2c; }
   /* 1.3.0: o secundário é branco com borda leve e escurece no hover, sem virar verde —
      verde fica para o que é a ação da tela. */
   .btn-secundario {
@@ -690,12 +732,12 @@ h1, h2, h3, h4, th, button, label, input, select, textarea {
     border-color: var(--color-linha2);
     color: var(--color-tinta);
   }
-  .btn-secundario:hover { background: #f7f8f5; border-color: #5f6a62; }
+  .btn-secundario:hover { background: #faf7f1; border-color: #5f6a62; }
   /* O terciário é ação de verdade sem peso visual: "ver movimentos", "voltar
      para a lista". Ele tem ÁREA e responde ao ponteiro — é o que o separa de um
      link solto no meio do texto. */
   .btn-terciario { background: transparent; border-color: transparent; color: var(--color-suave); }
-  .btn-terciario:hover { background: #eceFea; color: var(--color-tinta); }
+  .btn-terciario:hover { background: #efe9dd; color: var(--color-tinta); }
   /* 🔑 **O de risco tem cara de risco, e mesmo assim não é vermelho cheio.**
      Botão sólido vermelho atrai o clique justamente onde ele não deve ser
      atraído; a borda e a tinta bastam para dizer "aqui se apaga alguma coisa". */

@@ -1193,3 +1193,15 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
   chave da Anthropic em Integrações ▸ Tradução) e o cartão "Em outras telas" do App de reservas — não são mudança.
 - Testes do navegador ajustados para exigir a AUSÊNCIA do aviso: verificar-operacional, verificar-whatsapps,
   verificar-whatsapp-unico.
+
+## Layout 1.5 (17/12/2026, pedido do dono: "mais leve e bonito, sem cara de IA, sem perder a essência")
+- Protótipo no canvas "Botané — app de reservas e novo layout do sistema" (fonte em `.analise/prototipo-ux/`).
+- 🔑 Tudo pelas peças globais (`globals.css`), sem mexer em tela: papel CREME #f6f2ea (o do site), lateral bege
+  #f1ece2, erva #24503a, linhas quentes; Figtree em controle/dado/prosa; **Lora** (`--font-titulo`) em `.titulo`,
+  `.titulo-cartao`, na marca (`.marca-nome`, itálico) e em TODO `main h1, main h2` (regra sem camada, vence o
+  `font-bold` das telas que escrevem o título com utilitárias). Contraste conferido: suave ≥ 4,98, linha2 ≥ 3,28.
+- Transições: cartão e cabeçalho de tela surgem subindo 6px em 0,32s (`entra-suave`), botão afunda 2% ao toque;
+  tudo some com "reduzir movimento".
+- Site do cliente: só o corpo trocou (Nunito → Figtree). O título é a fonte DA CASA (Cardápio Vivo ▸ Aparência);
+  na base local foi posta em LORA para validar — no ar, o dono escolhe lá.
+- `verificar.mjs` (normas de UX) passou a esperar Figtree na célula e na prosa.
