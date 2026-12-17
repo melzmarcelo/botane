@@ -6,6 +6,7 @@ caminho, não a permissão. ⚠️ Nada aqui devolve custo.
 
 from datetime import date
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, Query, Response
 
 import auditoria
@@ -64,6 +65,8 @@ def resumo(ctx: Contexto = Depends(contexto_atual)) -> dict:
                            # Com uma só, o botão abre direto nela.
                            "unica": abertas[0]["id"] if len(abertas) == 1 else None}
         r["feitos"] = servico.feitos_hoje(cur, u, ctx.id_usuario)
+        if ctx.pode("estoque.ajuste"):
+            r["feitos_da_equipe"] = servico.feitos_da_equipe(cur, u, ctx.id_usuario)
         r["minutos_para_desfazer"] = servico.MINUTOS_PARA_DESFAZER
     return r
 
@@ -208,8 +211,14 @@ def meus_pedidos(ctx: Contexto = Depends(_pedir)) -> list[dict]:
         return pagina(cur, sql, params, limite=60, offset=0)
 
 
+class DesfazerRequest(BaseModel):
+    """Lote 4: o gestor desfazendo o de outra pessoa (ou fora do prazo) diz o porquê."""
+    motivo: str | None = Field(default=None, max_length=200)
+
+
 @router.post("/{id_envio}/desfazer", status_code=201)
-def desfazer(id_envio: int, ctx: Contexto = Depends(contexto_atual)) -> dict:
+def desfazer(id_envio: int, body: DesfazerRequest | None = None,
+             ctx: Contexto = Depends(contexto_atual)) -> dict:
     """🔑 Sem `estoque.ajuste`, de propósito: só o próprio lançamento, por 15 minutos e se nada
     foi usado (ver o service). ⚠️ E ainda com a chave da tarefa: quem a perdeu não desfaz mais."""
     with get_cursor() as cur:
@@ -223,10 +232,11 @@ def desfazer(id_envio: int, ctx: Contexto = Depends(contexto_atual)) -> dict:
                      servico.PERDA: "estoque.perdas"}.get(linha["tipo"])
             if chave:
                 requer_permissao(chave)(ctx)
-        r = servico.desfazer(cur, ctx, u, id_envio)
+        r = servico.desfazer(cur, ctx, u, id_envio, (body.motivo if body else None))
         ref = r.pop("referencias")
         auditoria.registrar(cur, ctx.id_usuario, "tarefa", id_envio, "desfazer",
-                            antes={"tipo": r["tipo"], **ref}, id_unidade=u)
+                            antes={"tipo": r["tipo"], **ref},
+                            depois={"motivo": body.motivo} if body and body.motivo else None, id_unidade=u)
         if ref.get("id_agenda"):
             auditoria.registrar(cur, ctx.id_usuario, "producao_agenda", ref["id_agenda"],
                                 "desfazer", depois={"status": producao_agenda.PLANEJADA},

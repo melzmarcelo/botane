@@ -88,6 +88,19 @@ def feitos_hoje(cur, id_unidade: int, id_usuario: int) -> list[dict]:
     return [dict(r) for r in cur.fetchall()]
 
 
+def feitos_da_equipe(cur, id_unidade: int, id_usuario: int) -> list[dict]:
+    """Lote 4 (17/12/2026): o que OS OUTROS lançaram hoje nesta loja — para o gestor (`estoque.ajuste`)
+    desfazer o engano sem esperar quem lançou nem passar pelo estorno movimento a movimento."""
+    cur.execute(
+        """SELECT e.id, e.tipo, e.resumo, e.criado_em, e.desfeito_em, u.nome AS quem,
+                  (e.desfeito_em IS NULL AND e.tipo = ANY(%s)) AS pode_desfazer
+             FROM tarefa_envios e LEFT JOIN usuarios u ON u.id = e.id_usuario
+            WHERE e.id_unidade = %s AND e.id_usuario <> %s AND e.criado_em >= current_date
+            ORDER BY e.criado_em DESC LIMIT 60""",
+        (list(DESFAZIVEIS), id_unidade, id_usuario))
+    return [dict(r) for r in cur.fetchall()]
+
+
 def costume(cur, id_unidade: int, id_produto: int, tipo: str) -> float | None:
     """A quantidade de costume (a mediana de 90 dias), para avisar do que foge muito dela.
 
@@ -582,7 +595,7 @@ def pedir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
 
 # ------------------------------------------------------------------ desfazer
 
-def desfazer(cur, ctx, id_unidade: int, id_envio: int) -> dict:
+def desfazer(cur, ctx, id_unidade: int, id_envio: int, motivo_gestor: str | None = None) -> dict:
     """A pessoa desfaz o PRÓPRIO lançamento, por pouco tempo e se nada dele foi usado.
 
     🔑 **Continua sendo estorno** (ou o cancelamento da remessa, que não lançou nada): o razão
@@ -590,22 +603,28 @@ def desfazer(cur, ctx, id_unidade: int, id_envio: int) -> dict:
     pessoa, tem menos de 15 minutos e o que entrou ainda está onde entrou.
     """
     # ⚠️ FOR UPDATE: dois toques não desfazem duas vezes.
+    # 🔑 Lote 4 (17/12/2026): o gestor (`estoque.ajuste`) desfaz o de QUALQUER pessoa da loja, fora do
+    # prazo também, com motivo — que vai no estorno. Quem lançou segue com as três travas de sempre.
     cur.execute(
         """SELECT *, criado_em > now() - make_interval(mins => %s) AS no_prazo
              FROM tarefa_envios
-            WHERE id = %s AND id_usuario = %s AND id_unidade = %s FOR UPDATE""",
-        (MINUTOS_PARA_DESFAZER, id_envio, ctx.id_usuario, id_unidade))
+            WHERE id = %s AND id_unidade = %s FOR UPDATE""",
+        (MINUTOS_PARA_DESFAZER, id_envio, id_unidade))
     envio = cur.fetchone()
-    if not envio or envio["tipo"] not in DESFAZIVEIS:
+    gestor = ctx.pode("estoque.ajuste")
+    if not envio or envio["tipo"] not in DESFAZIVEIS or (envio["id_usuario"] != ctx.id_usuario and not gestor):
         raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
     if envio["desfeito_em"]:
         raise HTTPException(status_code=409, detail="Este lançamento já foi desfeito.")
-    if not envio["no_prazo"]:
+    pelo_gestor = envio["id_usuario"] != ctx.id_usuario or not envio["no_prazo"]
+    if pelo_gestor and not gestor:
         raise HTTPException(
             status_code=409,
             detail=f"Passaram mais de {MINUTOS_PARA_DESFAZER} minutos. Fale com o gestor.")
+    if pelo_gestor and len((motivo_gestor or "").strip()) < 3:
+        raise HTTPException(status_code=400, detail="Diga o motivo: ele fica no estorno.")
     ref = envio["referencias"]
-    motivo = "Desfeito por quem lançou"
+    motivo = f"Desfeito pelo gestor: {motivo_gestor.strip()[:200]}" if pelo_gestor else "Desfeito por quem lançou"
     extra = ""
     if envio["tipo"] == PRODUCAO:
         extra = _desfazer_producao(cur, ctx, id_unidade, ref, motivo)

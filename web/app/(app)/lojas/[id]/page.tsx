@@ -65,6 +65,19 @@ const INTERRUPTORES: { campo: string; nome: string; explica: string }[] = [
     nome: "Travar lançamento em período fechado",
     explica: "Depois do fechamento, ninguém lança para trás sem permissão de reabertura.",
   },
+  // 🔑 234 (17/12/2026, Lote 4 da análise de agilidade): nascem desligadas — o dono decide.
+  {
+    campo: "ordem_aprovar_recorrentes",
+    nome: "Aprovar sozinho o pedido de compra de sempre",
+    explica: "Produto que esta loja já aprovou nos últimos 90 dias, até a maior quantidade aprovada, " +
+      "vai direto para A comprar. O que é novo ou maior continua indo para aprovação.",
+  },
+  {
+    campo: "lancar_nota_ao_conciliar",
+    nome: "Lançar a nota ao conciliar o último item",
+    explica: "Quando o último item da nota ganha produto, e quem vinculou pode lançar, a nota entra " +
+      "no estoque na hora, sem o clique em Lançar.",
+  },
   {
     campo: "permitir_saldo_negativo",
     nome: "Permitir saída sem saldo",

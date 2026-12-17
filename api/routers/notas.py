@@ -834,7 +834,7 @@ def _lancar_o_que_entrou(cur, ctx: Contexto, item: dict) -> str:
     "vinculado, falta lançar" e o botão da nota resolve depois. Quem não tem `compras.lancar`
     só vincula; quem lança termina."""
     if item["status"] != "LANCADA":
-        return ""
+        return _lancar_ao_conciliar(cur, ctx, item["id_nota"])
     if not ctx.pode("compras.lancar"):
         return ". Falta lançar no estoque: peça a quem lança notas."
     cur.execute("SAVEPOINT lancar_item")
@@ -847,6 +847,29 @@ def _lancar_o_que_entrou(cur, ctx: Contexto, item: dict) -> str:
     cur.execute("RELEASE SAVEPOINT lancar_item")
     auditoria.registrar(cur, ctx.id_usuario, "nota", item["id_nota"], "lancar_item", depois=r)
     return " — e já entrou no estoque, com a data da nota."
+
+
+def _lancar_ao_conciliar(cur, ctx: Contexto, id_nota: int) -> str:
+    """234 (Lote 4, 17/12/2026): com `parametros.lancar_nota_ao_conciliar` ligado, o vínculo que resolve o
+    ÚLTIMO item lança a nota inteira — sem o clique em "Lançar". Desligado (o padrão), nada muda.
+    ⚠️ Só a nota que ficou CONCILIADA/RECEBIDA (nada pendente) e só para quem pode lançar. Recusa (inativo,
+    sem unidade, período fechado) não desfaz o vínculo: vira frase, e o botão de sempre continua lá."""
+    cur.execute(
+        """SELECT n.status, coalesce(p.lancar_nota_ao_conciliar, false) AS ligado
+             FROM notas_entrada n LEFT JOIN parametros p ON p.id_unidade = n.id_unidade
+            WHERE n.id = %s""", (id_nota,))
+    n = cur.fetchone()
+    if not n or not n["ligado"] or n["status"] not in ("CONCILIADA", "RECEBIDA") or not ctx.pode("compras.lancar"):
+        return ""
+    cur.execute("SAVEPOINT lancar_ao_conciliar")
+    try:
+        r = importador.lancar_nota(cur, id_nota, ctx.id_usuario, None, ctx.pode("estoque.retroativo"))
+    except HTTPException as e:
+        cur.execute("ROLLBACK TO SAVEPOINT lancar_ao_conciliar")
+        return f". A nota está conciliada, mas não entrou sozinha no estoque: {e.detail}"
+    cur.execute("RELEASE SAVEPOINT lancar_ao_conciliar")
+    auditoria.registrar(cur, ctx.id_usuario, "nota", id_nota, "lancar_ao_conciliar", depois=r)
+    return f". Era o último item: a nota entrou no estoque ({r['itens_lancados']} item(ns))."
 
 
 @router.post("/itens/{id_item}/vincular")
@@ -1074,7 +1097,8 @@ def ignorar(id_item: int,
             raise HTTPException(status_code=404, detail="Item não encontrado")
         r = importador.calcular_nota(cur, linha["id_nota"])
         auditoria.registrar(cur, ctx.id_usuario, "nota_item", id_item, "ignorar")
-    return r | {"message": "Item marcado como fora do estoque"}
+        estoque = _lancar_ao_conciliar(cur, ctx, linha["id_nota"])
+    return r | {"message": "Item marcado como fora do estoque" + estoque}
 
 
 @router.post("/{id_nota}/lancar")

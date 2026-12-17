@@ -271,6 +271,10 @@ export default function PaginaOrdemDeCompra() {
   // antes da aprovação existir (`aprovado_por` nulo) segue como era.
   const podeMexer = (i: OrdemItem) => podeComprar || podeAprovar ||
     (i.criado_por === eu?.id && (i.status === "AGUARDANDO" || !i.aprovado_por));
+  // 🔑 Lote 4 (17/12/2026): aprovado, quem pediu ainda CORRIGE a quantidade (aumentar volta para aprovação)
+  // e aponta o produto; cancelar continua com quem compra ou aprova.
+  const soQuantidade = (i: OrdemItem) => !podeMexer(i) && i.criado_por === eu?.id && i.status === "A_COMPRAR";
+  const podeCorrigir = (i: OrdemItem) => podeMexer(i) || soQuantidade(i);
   const selecionados = (lista ?? []).filter((i) => marcados.has(i.id));
   const comCaixinha = (abaAtual === "A_COMPRAR" && podeComprar) ||
     (abaAtual === "AGUARDANDO" && podeAprovar);
@@ -536,7 +540,7 @@ export default function PaginaOrdemDeCompra() {
                       {i.item}
                       {i.fora_do_cadastro && <span className="ml-2"><Etiqueta>fora do cadastro</Etiqueta></span>}
                       {/* 175: o ajuste posterior — ligar ao produto quando ele existir (até depois de comprado). */}
-                      {i.fora_do_cadastro && i.status !== "RECUSADO" && podeMexer(i) && (
+                      {i.fora_do_cadastro && i.status !== "RECUSADO" && (podeMexer(i) || i.criado_por === eu?.id) && (
                         <button type="button" className="link-acao ml-2 text-[13px]" data-acao="vincular"
                                 onClick={() => setVinculando(i)}>apontar produto</button>
                       )}
@@ -625,17 +629,19 @@ export default function PaginaOrdemDeCompra() {
                         {/* 🔑 Lote 1 (17/12/2026): no celular, Corrigir e Cancelar (raros) ficam atrás do
                             "⋯" — o cartão encurta e o Comprei não divide o dedo com eles. Na largura de
                             tabela continuam à vista. */}
-                        {podeMexer(i) && (
+                        {podeCorrigir(i) && (
                           <button type="button" className="btn btn-terciario btn-pequeno @min-[60rem]:hidden"
                                   aria-expanded={maisAcoes === i.id} aria-label={`mais ações de ${i.item}`}
                                   data-acao="mais" onClick={() => setMaisAcoes((m) => m === i.id ? null : i.id)}>⋯</button>
                         )}
-                        {podeMexer(i) && (
+                        {podeCorrigir(i) && (
                           <span className={`${maisAcoes === i.id ? "flex" : "hidden"} gap-1 @min-[60rem]:flex`}>
                             <button type="button" className="btn btn-terciario btn-pequeno" data-acao="corrigir"
                                     onClick={() => { setMaisAcoes(null); setCorrigindo(i); }}>Corrigir</button>
-                            <button type="button" className="btn btn-terciario btn-pequeno" data-acao="cancelar"
-                                    onClick={() => { setMaisAcoes(null); setCancelando(i); }}>Cancelar</button>
+                            {podeMexer(i) && (
+                              <button type="button" className="btn btn-terciario btn-pequeno" data-acao="cancelar"
+                                      onClick={() => { setMaisAcoes(null); setCancelando(i); }}>Cancelar</button>
+                            )}
                           </span>
                         )}
                       </>
@@ -674,7 +680,7 @@ export default function PaginaOrdemDeCompra() {
                        }} />
       )}
       {corrigindo && (
-        <JanelaCorrigir item={corrigindo} aoFechar={() => setCorrigindo(null)}
+        <JanelaCorrigir item={corrigindo} aoFechar={() => setCorrigindo(null)} soQuantidade={soQuantidade(corrigindo)}
                         aoSalvar={(m) => { setCorrigindo(null); aviso.sucesso(m); void carregar(); }} />
       )}
       {recusando && (

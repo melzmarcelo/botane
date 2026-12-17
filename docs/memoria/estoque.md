@@ -1230,3 +1230,7 @@ Pedido do dono: "incluir itens em remessa que não foi recebida" e "unificar rem
   propósito, como o seletor do topo — quem recebe é a loja do seletor (`_exigir_loja` no servidor).
 - Estoque com "abaixo do mínimo": aviso com "Pedir a compra do que falta" → `/compras/ordens?sugestoes=1`
   (a janela de sugestões já calcula a quantidade). Só para quem tem `compras.ordem_solicitar`.
+- 🔑 (1.4.11, Lote 4) **O gestor desfaz o lançamento de outra pessoa** pelas Tarefas: quem tem `estoque.ajuste` vê
+  "O que a equipe lançou hoje" (`feitos_da_equipe`) e desfaz o de qualquer um da loja, fora do prazo também, COM
+  motivo (400 sem ele) — o motivo vai no estorno ("Desfeito pelo gestor: …") e na auditoria. Quem lançou segue com
+  as travas de sempre (15 minutos). ⚠️ `smoke_tarefas` passou a esperar 400 (não 404) do administrador sem motivo.

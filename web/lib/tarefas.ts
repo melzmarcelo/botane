@@ -63,6 +63,8 @@ export type Resumo = {
   contar: { abertas: number; faltam: number; unica: number | null } | null;
   feitos: Feito[];
   minutos_para_desfazer: number;
+  /** Lote 4 (17/12/2026): só para quem tem `estoque.ajuste` — o que os outros lançaram hoje na loja. */
+  feitos_da_equipe?: (Feito & { quem: string | null })[];
 };
 
 export type Receita = {
@@ -118,7 +120,8 @@ export type SugestaoDePedido = {
 export type RespostaDeEnvio = { id_envio: number; message: string; repetido: boolean };
 
 export const resumoDasTarefas = () => api.get<Resumo>("/tarefas");
-export const desfazerEnvio = (id: number) => api.post<{ message: string }>(`/tarefas/${id}/desfazer`);
+export const desfazerEnvio = (id: number, motivo?: string) =>
+  api.post<{ message: string }>(`/tarefas/${id}/desfazer`, motivo ? { motivo } : undefined);
 
 export const opcoesDeProducao = () =>
   api.get<{ agenda: LinhaDaAgenda[]; receitas: Receita[] }>("/tarefas/produzir");

@@ -75,6 +75,39 @@ with get_conn() as conn:
         except Exception as e:  # noqa: BLE001
             checar("somar_em na linha de outro não aumenta a dela", False, e)
 
+        # Lote 4 (17/12/2026): aprovado, quem pediu diminui (segue aprovado) e aumenta (volta para aprovação).
+        cur.execute("SAVEPOINT corrige")
+        base = {"um": p["um_estoque"], "observacao": None, "_enviados": {"quantidade", "um", "observacao"}}
+        x = oc.corrigir(cur, u, r2["id"], b, False, {**base, "quantidade": 4}, False)
+        checar("aprovado: quem pediu DIMINUI e segue A_COMPRAR", x["status"] == "A_COMPRAR", x)
+        x = oc.corrigir(cur, u, r2["id"], b, False, {**base, "quantidade": 9}, False)
+        cur.execute("SELECT status, aprovado_por FROM ordem_compra_itens WHERE id = %s", (r2["id"],))
+        st = cur.fetchone()
+        checar("aprovado: quem pediu AUMENTA e volta para aprovação",
+               x["status"] == "AGUARDANDO" and st["status"] == "AGUARDANDO" and st["aprovado_por"] is None, (x, st))
+        cur.execute("ROLLBACK TO SAVEPOINT corrige")
+        cur.execute("SELECT sigla FROM unidades_medida WHERE upper(sigla) <> upper(%s) LIMIT 1", (p["um_estoque"],))
+        outra = cur.fetchone()["sigla"]
+        try:
+            oc.corrigir(cur, u, r2["id"], b, False, {**base, "um": outra, "quantidade": 5}, False)
+            checar("aprovado: quem pediu não troca a unidade", False)
+        except Exception as e:  # noqa: BLE001
+            checar("aprovado: quem pediu não troca a unidade", getattr(e, "status_code", 0) == 409, e)
+        cur.execute("ROLLBACK TO SAVEPOINT corrige")
+
+        # 234 (Lote 4): o pedido "de sempre" nasce aprovado SÓ com a opção da loja ligada.
+        cur.execute("SAVEPOINT sempre")
+        cur.execute("UPDATE ordem_compra_itens SET aprovado_por = %s, aprovado_em = now() WHERE id = %s", (a, r2["id"]))
+        n1 = oc.adicionar(cur, u, b, {**item, "quantidade": 3}, False)
+        checar("opção desligada: o de sempre ainda vai para aprovação", n1["status"] == "AGUARDANDO", n1)
+        cur.execute("UPDATE parametros SET ordem_aprovar_recorrentes = true WHERE id_unidade = %s", (u,))
+        n2 = oc.adicionar(cur, u, b, {**item, "quantidade": 5}, False)
+        checar("opção ligada: até a maior aprovada nasce A_COMPRAR", n2["status"] == "A_COMPRAR"
+               and n2.get("aprovado_sozinho") and not n2["somado"], n2)
+        n3 = oc.adicionar(cur, u, b, {**item, "quantidade": 6}, False)
+        checar("opção ligada: acima da maior aprovada vai para aprovação", n3["status"] == "AGUARDANDO", n3)
+        cur.execute("ROLLBACK TO SAVEPOINT sempre")
+
         o = oc.opcoes_do_produto(cur, u, p["id"])
         checar("opções dizem de quem é cada linha aberta",
                {x["criado_por"] for x in o["abertos"]} >= {a, b}, o["abertos"])
@@ -85,8 +118,11 @@ with get_conn() as conn:
         checar("frequentes: o produto que a pessoa pediu, com a ÚLTIMA quantidade dela",
                any(f["id"] == p["id"] and float(f["quantidade"]) == 12 for f in fa), fa[:3])
         fb = oc.frequentes(cur, u, b, limite=1000)
-        checar("frequentes de outra pessoa trazem a quantidade DELA",
-               any(f["id"] == p["id"] and float(f["quantidade"]) == 5 for f in fb), fb[:3])
+        cur.execute("""SELECT quantidade FROM ordem_compra_itens WHERE id_unidade = %s AND criado_por = %s
+                        AND id_produto = %s ORDER BY criado_em DESC, id DESC LIMIT 1""", (u, b, p["id"]))
+        ultima_b = float(cur.fetchone()["quantidade"])
+        checar("frequentes de outra pessoa trazem a ÚLTIMA quantidade DELA",
+               any(f["id"] == p["id"] and float(f["quantidade"]) == ultima_b for f in fb), (ultima_b, fb[:3]))
 
         saida = exp._ordens_compra_simples(cur, u, {})
         minhas = [l for l in saida.linhas if l["item"] == p["nome"]]

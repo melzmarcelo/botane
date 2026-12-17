@@ -276,7 +276,7 @@ def frequentes(cur, id_unidade: int, id_usuario: int, limite: int = 8) -> list[d
              JOIN produtos p ON p.id = m.id_produto
              JOIN LATERAL (SELECT quantidade, um FROM ordem_compra_itens x
                             WHERE x.id_unidade = %s AND x.criado_por = %s AND x.id_produto = m.id_produto
-                            ORDER BY x.criado_em DESC LIMIT 1) u ON true
+                            ORDER BY x.criado_em DESC, x.id DESC LIMIT 1) u ON true
             WHERE p.ativo
             ORDER BY m.vezes DESC, m.ultimo DESC
             LIMIT %s""", (id_unidade, id_usuario, id_unidade, id_usuario, limite * 2))
@@ -375,6 +375,25 @@ def _situacao_nova(pode_aprovar: bool) -> str:
     return A_COMPRAR if pode_aprovar else AGUARDANDO
 
 
+def de_sempre(cur, id_unidade: int, id_produto: int, um: str, quantidade) -> bool:
+    """234 (Lote 4, 17/12/2026): o pedido "de sempre" — com `parametros.ordem_aprovar_recorrentes` ligado,
+    produto que ESTA loja já aprovou nos últimos 90 dias, na mesma unidade, numa quantidade que não passa
+    da maior aprovada nesse período. Desligado (o padrão), nunca."""
+    cur.execute("SELECT ordem_aprovar_recorrentes FROM parametros WHERE id_unidade = %s", (id_unidade,))
+    par = cur.fetchone()
+    if not par or not par["ordem_aprovar_recorrentes"]:
+        return False
+    cur.execute(
+        """SELECT max(quantidade) AS maior FROM ordem_compra_itens
+            WHERE id_unidade = %s AND id_produto = %s AND upper(um) = upper(%s)
+              AND aprovado_por IS NOT NULL AND aprovado_por <> criado_por
+              AND status IN ('A_COMPRAR', 'COMPRADO')
+              AND aprovado_em >= now() - interval '90 days'""",
+        (id_unidade, id_produto, um))
+    maior = cur.fetchone()["maior"]
+    return maior is not None and Decimal(str(quantidade)) <= Decimal(str(maior))
+
+
 def adicionar(cur, id_unidade: int, id_usuario: int, dados: dict, pode_aprovar: bool) -> dict:
     """Um item na lista.
 
@@ -395,6 +414,14 @@ def adicionar(cur, id_unidade: int, id_usuario: int, dados: dict, pode_aprovar: 
         _exigir_comprado(produto)
     um = _sigla(cur, dados["um"], produto)
     observacao = _texto(dados.get("observacao"))
+    # 🔑 234: o pedido de sempre nasce aprovado (opção da loja, desligada por padrão). ⚠️ Não soma em linha
+    # nenhuma: somado, passaria da maior quantidade aprovada sem ninguém ver.
+    automatico = (not pode_aprovar and produto is not None
+                  and de_sempre(cur, id_unidade, produto["id"], um, dados["quantidade"]))
+    if automatico:
+        pode_aprovar = True
+        situacao = _situacao_nova(True)
+        dados = {**dados, "somar_em": None}
 
     alvo = None
     if dados.get("somar_em"):
@@ -440,9 +467,10 @@ def adicionar(cur, id_unidade: int, id_usuario: int, dados: dict, pode_aprovar: 
          pode_aprovar, pode_aprovar, id_usuario))
     nome = produto["nome"] if produto else livre
     return {"id": cur.fetchone()["id"], "somado": False, "quantidade": dados["quantidade"],
-            "item": nome, "status": situacao,
-            "message": f"{nome} na lista." if pode_aprovar
-                       else f"{nome} foi para aprovação."}
+            "item": nome, "status": situacao, "aprovado_sozinho": automatico,
+            "message": (f"{nome} na lista — aprovado sozinho: é o pedido de sempre." if automatico
+                        else f"{nome} na lista." if pode_aprovar
+                        else f"{nome} foi para aprovação.")}
 
 
 def _exigir_nao_aprovado(linha: dict, pode_mais: bool) -> None:
@@ -458,12 +486,25 @@ def _exigir_nao_aprovado(linha: dict, pode_mais: bool) -> None:
 
 def corrigir(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: bool,
              dados: dict, pode_aprovar: bool = False) -> dict:
-    """Aprovado, quem só pediu não corrige (`_exigir_nao_aprovado`)."""
+    """Aprovado, quem só pediu corrige pouco (Lote 4 da análise de agilidade, 17/12/2026): DIMINUIR a
+    quantidade, a urgência e a observação seguem aprovadas; AUMENTAR volta o pedido para aprovação;
+    trocar produto, unidade ou fornecedor continua sendo de quem compra ou aprova."""
     linha = _travar(cur, id_unidade, id_item)
     exigir_dono_ou_comprador(linha, id_usuario, pode_comprar or pode_aprovar)
     _exigir_aberto(cur, linha)
-    _exigir_nao_aprovado(linha, pode_comprar or pode_aprovar)
     enviados = dados.get("_enviados") or set()
+    volta_para_aprovacao = False
+    if linha["status"] == A_COMPRAR and linha["aprovado_por"] and not (pode_comprar or pode_aprovar):
+        troca = (("id_produto" in enviados and dados.get("id_produto")
+                  and dados["id_produto"] != linha["id_produto"])
+                 or ("id_fornecedor" in enviados and dados.get("id_fornecedor") != linha["id_fornecedor"])
+                 or (dados.get("um") or "").strip().upper() != (linha["um"] or "").upper())
+        if troca:
+            raise HTTPException(
+                status_code=409,
+                detail="Este pedido já foi aprovado: quem pediu muda só a quantidade, a urgência e a "
+                       "observação. Para trocar produto, unidade ou fornecedor, fale com quem aprova.")
+        volta_para_aprovacao = Decimal(str(dados["quantidade"])) > Decimal(str(linha["quantidade"]))
     # 🔑 216 (14/12/2026, dono): trocar o item e o fornecedor, com motivo e quem alterou.
     id_produto = linha["id_produto"]
     muda_produto = "id_produto" in enviados and dados.get("id_produto") and dados["id_produto"] != linha["id_produto"]
@@ -507,6 +548,9 @@ def corrigir(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: 
                  linha["observacao"], linha["urgencia"])
     depois = foto(id_produto, id_fornecedor, dados["quantidade"], um, _texto(dados.get("observacao")),
                   dados.get("urgencia") or linha["urgencia"])
+    if volta_para_aprovacao:
+        cur.execute("""UPDATE ordem_compra_itens SET status = %s, aprovado_em = NULL, aprovado_por = NULL
+                        WHERE id = %s""", (AGUARDANDO, id_item))
     if motivo:
         import json
         cur.execute("""UPDATE ordem_compra_itens SET alterado_em = now(), alterado_por = %s, alterado_motivo = %s
@@ -515,7 +559,9 @@ def corrigir(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: 
                        VALUES (%s, %s, %s, %s, %s)""",
                     (id_item, id_usuario, motivo, json.dumps(antes), json.dumps(depois)))
     return {"id": id_item, "antes": antes, "depois": {**depois, "motivo": motivo},
-            "message": "Pedido alterado." if (muda_produto or muda_fornecedor) else "Pedido corrigido."}
+            "status": AGUARDANDO if volta_para_aprovacao else linha["status"],
+            "message": ("Quantidade aumentada: o pedido voltou para aprovação." if volta_para_aprovacao
+                        else "Pedido alterado." if (muda_produto or muda_fornecedor) else "Pedido corrigido.")}
 
 
 def vincular(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: bool,
@@ -532,10 +578,8 @@ def vincular(cur, id_unidade: int, id_item: int, id_usuario: int, pode_comprar: 
         raise HTTPException(status_code=409, detail="Este item já é de um produto do cadastro.")
     if linha["status"] in (CANCELADO, RECUSADO):
         raise HTTPException(status_code=409, detail="Item cancelado ou recusado não se vincula.")
-    # ⚠️ A regra do corrigir (165/166): depois de aprovado, quem só pediu não mexe mais (nem no comprado).
-    if not (pode_comprar or pode_aprovar) and linha["status"] != AGUARDANDO and linha["aprovado_por"]:
-        raise HTTPException(status_code=409,
-                            detail="Este pedido já foi aprovado: quem compra ou aprova é quem o vincula ao cadastro.")
+    # 🔑 Lote 4 (17/12/2026): quem pediu também aponta o produto depois de aprovado — dizer QUAL cadastro é
+    # o que foi pedido não muda o pedido, e quem pediu é quem melhor sabe. (Antes só quem compra ou aprova.)
     produto = _produto(cur, id_produto)
     if not produto["ativo"] or produto["status"] == "ARQUIVADO":
         raise HTTPException(status_code=409, detail=f"{produto['nome']} está inativo.")
@@ -867,5 +911,10 @@ def adicionar_lote(cur, id_unidade: int, id_usuario: int, itens: list[dict],
         feitos.append(adicionar(cur, id_unidade, id_usuario, dados, pode_aprovar))
     n = len(feitos)
     frase = "1 item" if n == 1 else f"{n} itens"
+    sozinhos = sum(1 for f in feitos if f.get("aprovado_sozinho"))
+    if not pode_aprovar and sozinhos:
+        return {"ids": [f["id"] for f in feitos], "itens": feitos,
+                "message": f"{frase}: {sozinhos} aprovado(s) sozinho(s) (pedido de sempre), "
+                           f"{n - sozinhos} para aprovação."}
     return {"ids": [f["id"] for f in feitos], "itens": feitos,
             "message": f"{frase} na lista." if pode_aprovar else f"{frase} para aprovação."}

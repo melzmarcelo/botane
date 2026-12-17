@@ -282,7 +282,11 @@ checar("aparece em “O que eu fiz hoje”, com o botão", meu["pode_desfazer"],
 st, r = chamar("POST", f"/tarefas/{feito['id_envio']}/desfazer", {}, token=outra)
 checar("outra pessoa não desfaz (404)", st == 404, (st, r))
 st, r = chamar("POST", f"/tarefas/{feito['id_envio']}/desfazer", {}, token=adm)
-checar("nem o administrador por aqui: ele tem o estorno", st == 404, st)
+# Lote 4 (17/12/2026): o gestor (estoque.ajuste) desfaz o de outra pessoa — mas só dizendo o motivo.
+checar("o gestor desfaz o de outra pessoa só com motivo (400 sem ele)", st == 400 and "motivo" in r["detail"], (st, r))
+st, tela_adm = chamar("GET", "/tarefas", token=adm)
+checar("o gestor vê o que a equipe lançou hoje",
+       any(f["id"] == feito["id_envio"] for f in tela_adm.get("feitos_da_equipe") or []), tela_adm.get("feitos_da_equipe"))
 f0 = saldo(farinha, local["A"])
 st, r = chamar("POST", f"/tarefas/{feito['id_envio']}/desfazer", {}, token=cozinha)
 checar("quem lançou desfaz, e os dois lados voltam",

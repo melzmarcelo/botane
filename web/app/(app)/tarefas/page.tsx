@@ -34,6 +34,8 @@ export default function PaginaTarefas() {
   const [r, setR] = useState<Resumo | null>(null);
   const [erro, setErro] = useState("");
   const [desfazendo, setDesfazendo] = useState<number | null>(null);
+  const [motivoDe, setMotivoDe] = useState<number | null>(null);
+  const [motivo, setMotivo] = useState("");
 
   const carregar = useCallback(async () => {
     try {
@@ -50,10 +52,12 @@ export default function PaginaTarefas() {
     return () => clearInterval(t);
   }, [carregar]);
 
-  async function desfazer(id: number) {
+  async function desfazer(id: number, motivo?: string) {
     setDesfazendo(id);
     try {
-      aviso.sucesso((await desfazerEnvio(id)).message);
+      aviso.sucesso((await desfazerEnvio(id, motivo)).message);
+      setMotivoDe(null);
+      setMotivo("");
     } catch (e) {
       aviso.erro(e instanceof Error ? e.message : "Não foi possível desfazer");
     } finally {
@@ -118,6 +122,45 @@ export default function PaginaTarefas() {
             Dá para desfazer produções, transferências e perdas por até {r.minutos_para_desfazer} minutos, se
             nada foi usado. Depois disso, fale com o gestor.
           </p>
+        </section>
+      )}
+
+      {/* 🔑 Lote 4 (17/12/2026): o gestor desfaz o engano de quem lançou, com motivo — sem esperar a
+          pessoa nem estornar movimento a movimento. */}
+      {!!r?.feitos_da_equipe?.length && (
+        <section className="cartao p-4" id="tarefas-feitos-equipe">
+          <h2 className="text-[16px] font-bold">O que a equipe lançou hoje</h2>
+          <ul className="mt-2 divide-y divide-linha">
+            {r.feitos_da_equipe.map((f) => (
+              <li key={f.id} data-feito-equipe={f.id} className="flex flex-col gap-2 py-3">
+                <span className="flex items-center gap-3">
+                  <span className="mono shrink-0 text-[13px] text-suave">
+                    {new Date(f.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                  <span className={`min-w-0 flex-1 text-[15px] ${f.desfeito_em ? "text-suave line-through" : ""}`}>
+                    {f.resumo} <span className="text-[13px] text-suave">· {f.quem ?? "—"}</span>
+                  </span>
+                  {f.desfeito_em ? <Etiqueta>desfeito</Etiqueta> : f.pode_desfazer && motivoDe !== f.id ? (
+                    <button type="button" className="btn btn-secundario" data-desfazer-equipe={f.id}
+                            disabled={desfazendo !== null} onClick={() => { setMotivoDe(f.id); setMotivo(""); }}>
+                      Desfazer
+                    </button>
+                  ) : null}
+                </span>
+                {motivoDe === f.id && (
+                  <span className="flex flex-wrap gap-2">
+                    <input className="campo min-w-0 flex-1" autoFocus maxLength={200} value={motivo}
+                           placeholder="Motivo (fica no estorno)" aria-label="Motivo"
+                           onChange={(e) => setMotivo(e.target.value)} />
+                    <button type="button" className="btn btn-primario" aria-busy={desfazendo === f.id}
+                            disabled={desfazendo !== null || motivo.trim().length < 3}
+                            onClick={() => void desfazer(f.id, motivo.trim())}>Desfazer</button>
+                    <button type="button" className="btn btn-terciario" onClick={() => setMotivoDe(null)}>Voltar</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>

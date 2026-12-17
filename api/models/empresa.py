@@ -135,6 +135,9 @@ class ParametrosUpdate(BaseModel):
     alerta_variacao_preco_pct: float | None = Field(default=None, ge=0, le=999)
     # 🔑 A meta de food cost (migração 102): a marca na régua do Início. Nulo = sem meta.
     meta_food_cost_pct: float | None = Field(default=None, ge=0, le=100)
+    # 🔑 234 (17/12/2026, Lote 4 da análise de agilidade) — as duas nascem desligadas.
+    ordem_aprovar_recorrentes: bool | None = None
+    lancar_nota_ao_conciliar: bool | None = None
     # 🔑 **`bloquear_saida_vencido` e `criar_produto_da_nota` saíram daqui**
     # (11/09/2026, decisão do dono: "tira os dois da tela"). Estavam na tela de
     # Lojas desde o começo e **ninguém os lia** — zero referências em serviço ou

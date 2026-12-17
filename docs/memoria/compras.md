@@ -1054,3 +1054,18 @@ por UM item sem produto, com a mercadoria toda fora do estoque (saldos negativos
 - Tela: "Lançar o que já está vinculado (N de M)" com confirmação listando o que fica de fora; etiqueta "em parte"; aviso
   próprio. Conector: `lancar_nota` ganhou `parcial`. Alerta "Nota parada esperando conciliação" com o texto novo.
 - Cobertura: `smoke_nota_lancada_em_parte.py` (22, transação desfeita).
+
+## Lote 4 da análise de agilidade (17/12/2026, 1.4.11, migração 234)
+- 🔑 **Aprovado, quem pediu ainda corrige a QUANTIDADE** (`ordens_compra.corrigir`): diminuir, urgência e
+  observação seguem aprovados; AUMENTAR volta a linha para AGUARDANDO (limpa `aprovado_por/em`); trocar
+  produto, unidade ou fornecedor = 409 ("é com quem aprova"). Cancelar continua só com quem compra/aprova.
+  Tela: Corrigir aparece para o dono do pedido aprovado, com produto/unidade/fornecedor travados e o aviso.
+- Quem pediu também APONTA o produto do item fora do cadastro depois de aprovado (antes só quem compra/aprova).
+- 🔑 Opção da loja `ordem_aprovar_recorrentes` (234, DESLIGADA): pedido de produto já aprovado nesta loja em 90
+  dias, mesma unidade, até a MAIOR quantidade aprovada, nasce A_COMPRAR (`de_sempre`; `aprovado_sozinho` na
+  resposta). ⚠️ Só conta aprovação de OUTRA pessoa (`aprovado_por <> criado_por`) — senão o pedido do próprio
+  aprovador e os aprovados sozinhos virariam precedente de si mesmos. O de sempre NÃO soma em linha aberta.
+- 🔑 Opção da loja `lancar_nota_ao_conciliar` (234, DESLIGADA): vincular/criar/ignorar o ÚLTIMO item, por quem
+  pode lançar, lança a nota (`routers/notas._lancar_ao_conciliar`, SAVEPOINT; recusa vira frase).
+- Os dois interruptores ficam na tela da loja (Lojas ▸ a loja), junto dos outros.
+- ⚠️ "Produzir com ficha provisória" NÃO foi feito: mexe em custo e CMV, depende de decisão do dono.

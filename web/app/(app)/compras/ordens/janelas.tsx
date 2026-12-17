@@ -140,7 +140,10 @@ export function JanelaCorrigir({
   item,
   aoFechar,
   aoSalvar,
+  soQuantidade = false,
 }: {
+  /** Lote 4 (17/12/2026): quem pediu, com o pedido já aprovado — muda quantidade, urgência e observação. */
+  soQuantidade?: boolean;
   item: OrdemItem;
   aoFechar: () => void;
   aoSalvar: (mensagem: string) => void;
@@ -207,8 +210,15 @@ export function JanelaCorrigir({
            }>
       <form onSubmit={salvar} className="flex flex-col gap-3">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        {soQuantidade && (
+          <Aviso tipo="info">
+            Pedido já aprovado: diminuir segue aprovado; <b>aumentar volta para aprovação</b>. Trocar produto,
+            unidade ou fornecedor é com quem aprova.
+          </Aviso>
+        )}
         <Campo rotulo="Produto">
           <BuscaCadastro id="ordem-corrigir-produto" fonte={fonteProd} selecionado={produto} sugerirAoDigitar
+                         disabled={soQuantidade}
                          aoEscolher={(i) => setProduto(i ? { id: i.id, rotulo: i.codigo ? `${i.codigo} · ${i.nome}` : i.nome } : null)} />
         </Campo>
         {item.fora_do_cadastro && !produto && (
@@ -220,13 +230,15 @@ export function JanelaCorrigir({
                    onChange={(e) => setQuantidade(e.target.value)} />
           </Campo>
           <Campo rotulo="Unidade">
-            <select className="campo" id="ordem-corrigir-um" value={um} onChange={(e) => setUm(e.target.value)}>
+            <select className="campo" id="ordem-corrigir-um" value={um} disabled={soQuantidade}
+                    onChange={(e) => setUm(e.target.value)}>
               {unidades.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </Campo>
         </div>
         <Campo rotulo="Fornecedor" opcional>
           <BuscaCadastro id="ordem-corrigir-fornecedor" fonte={fonteForn} selecionado={fornecedor} sugerirAoDigitar
+                         disabled={soQuantidade}
                          aoEscolher={(f) => setFornecedor(f ? { id: f.id, rotulo: f.nome } : null)} />
         </Campo>
         {!fornecedor && item.fornecedor_principal && !item.fornecedor_escolhido && (

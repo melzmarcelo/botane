@@ -86,6 +86,21 @@ with get_conn() as conn:
             cur.execute("UPDATE nota_itens SET id_produto = NULL WHERE id = %s", (it_b["id"],))
             importador.calcular_nota(cur, id_nota)
 
+        # 234 (Lote 4): lançar ao conciliar o último item — só com a opção da loja ligada.
+        lanca0 = SimpleNamespace(id_usuario=eu, pode=lambda chave: True)
+        cur.execute("SAVEPOINT ao_conciliar")
+        importador.vincular_item(cur, it_b["id"], pb, None, eu, False)
+        frase = rota._lancar_o_que_entrou(cur, lanca0, rota._item_de_nota_aberta(cur, it_b["id"]) | {"status": "IMPORTADA"})
+        cur.execute("SELECT status FROM notas_entrada WHERE id = %s", (id_nota,))
+        checar("opção desligada: conciliar o último item NÃO lança", frase == "" and cur.fetchone()["status"] != "LANCADA",
+               frase)
+        cur.execute("UPDATE parametros SET lancar_nota_ao_conciliar = true WHERE id_unidade = %s", (u,))
+        frase = rota._lancar_ao_conciliar(cur, lanca0, id_nota)
+        cur.execute("SELECT status FROM notas_entrada WHERE id = %s", (id_nota,))
+        checar("opção ligada: o último item lança a nota", "entrou no estoque" in frase
+               and cur.fetchone()["status"] == "LANCADA", frase)
+        cur.execute("ROLLBACK TO SAVEPOINT ao_conciliar")
+
         e = recusa(lambda: importador.lancar_nota(cur, id_nota, eu, pode_retroativo=True))
         checar("sem parcial, a nota com item pendente é recusada e a frase oferece o lançamento em parte",
                e is not None and "só o que já está vinculado" in str(e.detail), e and e.detail)
