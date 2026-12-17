@@ -247,11 +247,49 @@ def opcoes_do_produto(cur, id_unidade: int, id_produto: int,
               AND i.status IN ('AGUARDANDO', 'A_COMPRAR')
               AND (%s::int IS NULL OR i.criado_por = %s)
             ORDER BY i.criado_em""", (id_unidade, id_produto, criado_por, criado_por))
+    abertos = [dict(r) for r in cur.fetchall()]
+    # 🔑 Lote 1 da análise de agilidade (17/12/2026): quem pede no celular vê o nome inteiro e
+    # quanto a loja ainda tem, para não pedir o produto errado nem o que já sobra.
+    cur.execute("""SELECT coalesce(sum(quantidade), 0) AS saldo FROM estoque_saldos
+                    WHERE id_unidade = %s AND id_produto = %s""", (id_unidade, id_produto))
     return {
         "id": p["id"], "nome": p["nome"], "unidades": unidades,
         "um_padrao": unidades[0]["um"] if unidades else None,
-        "abertos": [dict(r) for r in cur.fetchall()],
+        "abertos": abertos,
+        "saldo": cur.fetchone()["saldo"], "um_estoque": p["um_estoque"],
     }
+
+
+def frequentes(cur, id_unidade: int, id_usuario: int, limite: int = 8) -> list[dict]:
+    """Os produtos que ESTA pessoa mais pediu nesta loja nos últimos 90 dias, com a última
+    quantidade e unidade — um toque no celular escolhe e já preenche (17/12/2026). Só o que
+    ainda se pode pedir: ativo e comprado (mesma regra de `_exigir_comprado`)."""
+    cur.execute(
+        """WITH meus AS (
+               SELECT i.id_produto, count(*) AS vezes, max(i.criado_em) AS ultimo
+                 FROM ordem_compra_itens i
+                WHERE i.id_unidade = %s AND i.criado_por = %s AND i.id_produto IS NOT NULL
+                  AND i.criado_em >= now() - interval '90 days'
+                GROUP BY i.id_produto)
+           SELECT m.id_produto AS id, p.nome, p.codigo, u.quantidade, u.um
+             FROM meus m
+             JOIN produtos p ON p.id = m.id_produto
+             JOIN LATERAL (SELECT quantidade, um FROM ordem_compra_itens x
+                            WHERE x.id_unidade = %s AND x.criado_por = %s AND x.id_produto = m.id_produto
+                            ORDER BY x.criado_em DESC LIMIT 1) u ON true
+            WHERE p.ativo
+            ORDER BY m.vezes DESC, m.ultimo DESC
+            LIMIT %s""", (id_unidade, id_usuario, id_unidade, id_usuario, limite * 2))
+    saida = []
+    for r in cur.fetchall():
+        try:
+            _exigir_comprado(_produto(cur, r["id"]))
+        except HTTPException:
+            continue
+        saida.append(dict(r))
+        if len(saida) >= limite:
+            break
+    return saida
 
 
 def _sigla(cur, um: str, produto: dict | None) -> str:

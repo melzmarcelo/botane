@@ -79,8 +79,7 @@ export function VigiaDeValores() {
   return null;
 }
 
-/** O olho do topo. */
-export function BotaoOcultarValores({ className = "" }: { className?: string }) {
+function useOculto(): [boolean, () => void] {
   const [oculto, setOculto] = useState(false);
   useEffect(() => {
     setOculto(ligado());
@@ -89,9 +88,26 @@ export function BotaoOcultarValores({ className = "" }: { className?: string }) 
     return () => window.removeEventListener(EVENTO, aoMudar);
   }, []);
   const alternar = () => {
-    localStorage.setItem(CHAVE, oculto ? "0" : "1");
+    localStorage.setItem(CHAVE, ligado() ? "0" : "1");
     window.dispatchEvent(new Event(EVENTO));
   };
+  return [oculto, alternar];
+}
+
+/** No menu do usuário, para o celular — no topo dele o olho encavalava no seletor de loja (1.4.07). */
+export function ItemOcultarValores({ className = "", aoClicar }: { className?: string; aoClicar?: () => void }) {
+  const [oculto, alternar] = useOculto();
+  return (
+    <button type="button" id="ocultar-valores-menu" className={className}
+            onClick={() => { alternar(); aoClicar?.(); }}>
+      {oculto ? "Mostrar os valores" : "Esconder os valores"}
+    </button>
+  );
+}
+
+/** O olho do topo. */
+export function BotaoOcultarValores({ className = "" }: { className?: string }) {
+  const [oculto, alternar] = useOculto();
   const rotulo = oculto ? "Mostrar os valores" : "Esconder os valores";
   return (
     <button type="button" id="ocultar-valores" aria-pressed={oculto} aria-label={rotulo} title={rotulo}

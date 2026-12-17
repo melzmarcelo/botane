@@ -78,6 +78,13 @@ def opcoes_do_produto(id_produto: int, ctx: Contexto = Depends(_ver)) -> dict:
                                          servico.so_de(ctx.pode, ctx.id_usuario))
 
 
+@router.get("/frequentes")
+def frequentes(ctx: Contexto = Depends(_ver)) -> list[dict]:
+    """O que a própria pessoa mais pede nesta loja — atalhos do pedido no celular."""
+    with get_cursor() as cur:
+        return servico.frequentes(cur, unidade_atual(cur, ctx), ctx.id_usuario)
+
+
 @router.get("/sugestoes")
 def sugestoes(ctx: Contexto = Depends(_ver)) -> list[dict]:
     """O que está abaixo do mínimo e se compra, já na unidade de pedir (etapa 2)."""

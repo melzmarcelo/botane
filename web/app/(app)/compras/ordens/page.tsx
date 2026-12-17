@@ -149,6 +149,7 @@ export default function PaginaOrdemDeCompra() {
   const [marcados, setMarcados] = useState<Set<number>>(new Set());
   const [comprando, setComprando] = useState<OrdemItem[] | null>(null);
   const [corrigindo, setCorrigindo] = useState<OrdemItem | null>(null);
+  const [maisAcoes, setMaisAcoes] = useState<number | null>(null);
   const [cancelando, setCancelando] = useState<OrdemItem | null>(null);
   // 175: o item fora do cadastro que está sendo ligado a um produto.
   const [vinculando, setVinculando] = useState<OrdemItem | null>(null);
@@ -542,7 +543,7 @@ export default function PaginaOrdemDeCompra() {
                     </p>
                     <p className="text-[13px] text-suave"><ObservacaoDoItem texto={i.observacao} /></p>
                   </div>
-                  <span className="mono w-full @min-[60rem]:w-auto">
+                  <span className="mono">
                     {qtd(i.quantidade)} {i.um}
                     {i.quantidade_pedida && (
                       <span className="block text-[12px] text-suave">pedido: {qtd(i.quantidade_pedida)} {i.um}</span>
@@ -610,24 +611,32 @@ export default function PaginaOrdemDeCompra() {
                     {aberta ? (
                       <>
                         {abaAtual === "A_COMPRAR" && podeComprar && (
-                          <button type="button" className="btn btn-secundario btn-pequeno" data-acao="comprei"
+                          <button type="button" className="btn btn-secundario btn-pequeno min-h-[40px] flex-1 @min-[60rem]:min-h-0 @min-[60rem]:flex-none" data-acao="comprei"
                                   onClick={() => setComprando([i])}>Comprei</button>
                         )}
                         {abaAtual === "AGUARDANDO" && podeAprovar && (
                           <>
-                            <button type="button" className="btn btn-secundario btn-pequeno" data-acao="aprovar"
+                            <button type="button" className="btn btn-secundario btn-pequeno min-h-[40px] flex-1 @min-[60rem]:min-h-0 @min-[60rem]:flex-none" data-acao="aprovar"
                                     disabled={ocupado} onClick={() => void aprovar([i.id])}>Aprovar</button>
                             <button type="button" className="btn btn-terciario btn-pequeno" data-acao="recusar"
                                     disabled={ocupado} onClick={() => setRecusando([i])}>Recusar</button>
                           </>
                         )}
+                        {/* 🔑 Lote 1 (17/12/2026): no celular, Corrigir e Cancelar (raros) ficam atrás do
+                            "⋯" — o cartão encurta e o Comprei não divide o dedo com eles. Na largura de
+                            tabela continuam à vista. */}
                         {podeMexer(i) && (
-                          <button type="button" className="btn btn-terciario btn-pequeno" data-acao="corrigir"
-                                  onClick={() => setCorrigindo(i)}>Corrigir</button>
+                          <button type="button" className="btn btn-terciario btn-pequeno @min-[60rem]:hidden"
+                                  aria-expanded={maisAcoes === i.id} aria-label={`mais ações de ${i.item}`}
+                                  data-acao="mais" onClick={() => setMaisAcoes((m) => m === i.id ? null : i.id)}>⋯</button>
                         )}
                         {podeMexer(i) && (
-                          <button type="button" className="btn btn-terciario btn-pequeno" data-acao="cancelar"
-                                  onClick={() => setCancelando(i)}>Cancelar</button>
+                          <span className={`${maisAcoes === i.id ? "flex" : "hidden"} gap-1 @min-[60rem]:flex`}>
+                            <button type="button" className="btn btn-terciario btn-pequeno" data-acao="corrigir"
+                                    onClick={() => { setMaisAcoes(null); setCorrigindo(i); }}>Corrigir</button>
+                            <button type="button" className="btn btn-terciario btn-pequeno" data-acao="cancelar"
+                                    onClick={() => { setMaisAcoes(null); setCancelando(i); }}>Cancelar</button>
+                          </span>
                         )}
                       </>
                     ) : abaAtual === "COMPRADO" && podeComprar && (

@@ -81,7 +81,15 @@ export type OpcoesDoProduto = {
     /** 15/12/2026: só se soma na linha da MESMA pessoa. */
     criado_por?: number | null;
   }[];
+  /** 17/12/2026: quanto a loja ainda tem, na unidade de estoque. */
+  saldo?: number | string;
+  um_estoque?: string | null;
 };
+
+/** 17/12/2026: o que a pessoa mais pede, para escolher num toque no celular. */
+export type Frequente = { id: number; nome: string; codigo: string | null; quantidade: number | string; um: string };
+
+export const frequentesOrdem = () => api.get<Frequente[]>("/ordens-compra/frequentes");
 
 export type NovoItem = {
   id_produto?: number;

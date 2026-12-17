@@ -289,15 +289,17 @@ export default function BuscaCadastro({
               </li>
             ) : sugestoes.map((item, n) => (
               <li key={item.id} role="option" aria-selected={n === marcada} data-sugestao={item.id}
-                  className={`cursor-pointer px-3 py-1.5 ${n === marcada ? "bg-erva-claro" : "hover:bg-erva-claro/60"}`}
+                  className={`cursor-pointer px-3 py-2 sm:py-1.5 ${n === marcada ? "bg-erva-claro" : "hover:bg-erva-claro/60"}`}
                   // ⚠️ `mousedown` sem padrão: senão o campo perde o foco antes do clique, e o
                   // blur resolveria o texto digitado por conta própria.
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setMarcada(n)}
                   onClick={() => escolherDaLista(item, true)}>
-                <p className="text-[14px]">
-                  {item.codigo && <span className="mono mr-1.5 text-suave">{item.codigo}</span>}
+                {/* 17/12/2026: o NOME primeiro — no celular o código na frente empurrava o fim do nome,
+                    que é o que diferencia um produto do outro. */}
+                <p className="break-words text-[14px] leading-snug">
                   {item.nome}
+                  {item.codigo && <span className="mono ml-1.5 text-[12px] text-suave">{item.codigo}</span>}
                 </p>
                 {item.detalhe && <p className="text-[12.5px] text-suave">{item.detalhe}</p>}
               </li>

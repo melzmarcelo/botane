@@ -1018,3 +1018,16 @@ utilizamos o mesmo campo."* Sem coluna nova.
   observação começa com "Marca: Tirol", e a lista destaca o trecho (`ObservacaoDoItem`). Relatórios/PDF já levam a
   observação inteira.
 - Cobertura: `smoke_ordem_por_pessoa.py` (17).
+
+## Ordem de compra no celular — Lote 1 da análise de agilidade (17/12/2026, 1.4.08)
+- 🔑 O produto escolhido aparece INTEIRO num cartão abaixo da busca, com "Na loja agora" (saldo
+  somado dos locais da loja, na unidade de estoque — `opcoes_do_produto` devolve `saldo`/`um_estoque`).
+  O campo de uma linha cortava o fim do nome, e era aí que se pedia o produto errado.
+- 🔑 "Você costuma pedir": `GET /ordens-compra/frequentes` — os 8 produtos que A PRÓPRIA pessoa mais
+  pediu nesta loja em 90 dias, com a última quantidade e unidade dela; um toque escolhe e preenche.
+  Só ativo e comprado (produzido fica fora, mesma regra de `_exigir_comprado`).
+- No celular o resumo com Enviar fica `sticky` acima da barra de baixo (48px + rodapé 32px).
+- No cartão da lista (abaixo de 60rem de contêiner), Corrigir e Cancelar ficam atrás do "⋯";
+  Comprei/Aprovar ocupam a largura. ⚠️ Os roteiros clicam `data-acao="corrigir"` a 1366px, onde
+  os botões continuam à vista — quem testar no celular precisa abrir o "⋯" antes.
+- Nas sugestões da busca (`BuscaCadastro`, todas as telas) o NOME vem antes do código.

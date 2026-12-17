@@ -14,6 +14,8 @@ import { qtd, textoParaNumero } from "@/lib/numeros";
 import {
   AbaOrdem,
   FILTRO_COMPRADOS,
+  Frequente,
+  frequentesOrdem,
   NovoItem,
   OpcoesDoProduto,
   opcoesDoProduto,
@@ -57,6 +59,14 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
   const [rodada, setRodada] = useState(0);
   const campoQtd = useRef<HTMLInputElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
+  const [frequentes, setFrequentes] = useState<Frequente[]>([]);
+
+  // 🔑 Lote 1 (17/12/2026): os produtos que a pessoa mais pede viram botões — um toque escolhe e
+  // já traz a última quantidade. Recarrega a cada pedido feito (`rodada`). Falhar aqui não
+  // atrapalha o pedido: sem a lista, a busca continua igual.
+  useEffect(() => {
+    frequentesOrdem().then(setFrequentes).catch(() => setFrequentes([]));
+  }, [rodada]);
 
   useEffect(() => {
     if (!foraDoCadastro || siglas.length) return;
@@ -65,13 +75,15 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
       .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar as unidades"));
   }, [foraDoCadastro, siglas.length]);
 
-  async function escolher(id: number, rotulo: string, nome: string) {
+  async function escolher(id: number, rotulo: string, nome: string, ultimo?: Frequente) {
     setProduto({ id, rotulo, nome });
     setErro("");
     try {
       const o = await opcoesDoProduto(id);
       setOpcoes(o);
-      setUm(o.um_padrao ?? "");
+      const umUltimo = ultimo && o.unidades.some((u) => u.um === ultimo.um) ? ultimo.um : null;
+      setUm(umUltimo ?? o.um_padrao ?? "");
+      if (umUltimo) setQuantidade(qtd(ultimo!.quantidade));
       if (!o.um_padrao) setSiglas((await unidadesDeMedida()).map((u) => u.sigla));
       campoQtd.current?.focus();
     } catch (e) {
@@ -176,6 +188,33 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
                            }} />
           )}
         </Campo>
+        {/* 🔑 Lote 1 (17/12/2026): no celular o campo de uma linha cortava o fim do nome — e era
+            aí que se pedia o produto errado. O escolhido aparece inteiro, com o que a loja tem. */}
+        {!foraDoCadastro && produto && (
+          <div id="ordem-escolhido" className="mt-2 rounded-lg border border-erva/30 bg-erva-claro/50 px-3 py-2">
+            <p className="break-words text-[15px] font-semibold leading-snug text-tinta">{produto.nome}</p>
+            {opcoes?.saldo !== undefined && (
+              <p className="mt-0.5 text-[13px] text-suave">
+                Na loja agora: <strong className={Number(opcoes.saldo) <= 0 ? "text-erro" : "text-tinta"}>
+                  {qtd(opcoes.saldo)} {opcoes.um_estoque ?? ""}</strong>
+              </p>
+            )}
+          </div>
+        )}
+        {!foraDoCadastro && !produto && frequentes.length > 0 && (
+          <div className="mt-2" id="ordem-frequentes">
+            <p className="text-[13px] text-suave">Você costuma pedir:</p>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {frequentes.map((f) => (
+                <button key={f.id} type="button" data-produto={f.id}
+                        className="min-h-[36px] max-w-full rounded-full border border-linha2 bg-superficie px-3 py-1 text-left text-[13.5px] leading-tight hover:border-erva hover:text-erva"
+                        onClick={() => void escolher(f.id, f.codigo ? `${f.codigo} · ${f.nome}` : f.nome, f.nome, f)}>
+                  {f.nome} <span className="text-suave">· {qtd(f.quantidade)} {f.um}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <p className="mt-1.5 text-[13px] text-suave">
           {foraDoCadastro ? <>Está no cadastro? </> : <>Não achou? </>}
           <button type="button" className="font-semibold text-erva underline underline-offset-2 hover:text-tinta"
@@ -244,7 +283,9 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
                 }}>+ Marca preferida</button>
       </Campo>
 
-      <div className="flex flex-col gap-3 rounded-lg bg-erva-claro/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      {/* 🔑 Lote 1 (17/12/2026): no celular o Enviar fica preso acima da barra de baixo (48px + o
+          rodapé de 32px) enquanto o formulário está na tela — não se rola até o fim para pedir. */}
+      <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex flex-col gap-3 rounded-lg bg-erva-claro px-4 py-3 shadow-md sm:static sm:flex-row sm:items-center sm:justify-between sm:bg-erva-claro/60 sm:shadow-none"
            id="ordem-resumo">
         <p className="text-[14px]">
           <span className="text-suave">Resumo: </span>

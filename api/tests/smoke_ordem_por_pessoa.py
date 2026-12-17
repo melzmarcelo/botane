@@ -78,6 +78,15 @@ with get_conn() as conn:
         o = oc.opcoes_do_produto(cur, u, p["id"])
         checar("opções dizem de quem é cada linha aberta",
                {x["criado_por"] for x in o["abertos"]} >= {a, b}, o["abertos"])
+        # Lote 1 da agilidade (17/12/2026): saldo da loja ao escolher e os mais pedidos de cada um.
+        checar("opções trazem o saldo da loja e a unidade de estoque",
+               "saldo" in o and o["um_estoque"] == p["um_estoque"], (o.get("saldo"), o.get("um_estoque")))
+        fa = oc.frequentes(cur, u, a, limite=1000)
+        checar("frequentes: o produto que a pessoa pediu, com a ÚLTIMA quantidade dela",
+               any(f["id"] == p["id"] and float(f["quantidade"]) == 12 for f in fa), fa[:3])
+        fb = oc.frequentes(cur, u, b, limite=1000)
+        checar("frequentes de outra pessoa trazem a quantidade DELA",
+               any(f["id"] == p["id"] and float(f["quantidade"]) == 5 for f in fb), fb[:3])
 
         saida = exp._ordens_compra_simples(cur, u, {})
         minhas = [l for l in saida.linhas if l["item"] == p["nome"]]
