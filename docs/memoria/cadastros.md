@@ -1614,3 +1614,17 @@ baixar as fontes e regerar (`.analise/ler_ncm.py`, `ler_cest.py`).
   (não existe / CEST de outro NCM), Buscar por palavra e os CESTs do NCM a um toque.
 - Preencher pelo PDV (menu PDV ▸ Preparo do envio): só o VAZIO; o diferente fica listado. Fecha a pendência de envio
   que a própria cópia abriu (o valor veio de lá), mas não a que já existia.
+
+## Produto inativo na busca, com "deseja ativar?" (17/12/2026, 1.4.13, pedido do dono)
+- 🔑 `fonteProdutos(filtro, { comInativos: true })` lista também os inativos (`incluir_inativos=true`; a API já
+  ordena os ativos primeiro) e marca INATIVO/RASCUNHO no detalhe. A fonte ganha `reativavel`.
+- 🔑 `BuscaCadastro` intercepta a escolha de inativo numa fonte `reativavel` e abre `PerguntaInativo`:
+  "Ativar e usar" chama `POST /produtos/{id}/reativar` (`cadastros.produtos`) e só então entrega o item;
+  "Não ativar" volta ao campo. Escolha de vários: os ativos seguem, a pergunta vale para os inativos juntos.
+  Sem a permissão, o aviso só manda pedir a quem cuida do cadastro.
+- ⚠️ Fundido (`fundido_em`) NÃO se reativa pela busca: 409 nomeando o cadastro que ficou. O caminho com
+  confirmação continua sendo o cadastro (`confirmar_reativacao`).
+- Ligado em: ordem de compra (um item, por lista, corrigir), Tarefas ▸ Pedir e Transferir, solicitação (nova e
+  incluir), transferência em lote, incluir na remessa, nota (vincular), nota manual e `VincularCadastro` (apontar
+  produto na remessa/ordem/receber, inventário sem cadastro). Rascunho já aparecia (é ativo); só ganhou a marca.
+- Help: regra `#produto-inativo-na-busca` na seção 24, ponteiros na 25 e na conciliação de notas, novidades 17/12.

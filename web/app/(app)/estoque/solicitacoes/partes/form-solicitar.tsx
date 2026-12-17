@@ -25,7 +25,7 @@ import {
  */
 export default function FormSolicitar({ lojas, aoPedir }: { lojas: Loja[]; aoPedir: () => void }) {
   const aviso = useAviso();
-  const fonte = useMemo(() => fonteProdutos("controla_estoque=true"), []);
+  const fonte = useMemo(() => fonteProdutos("controla_estoque=true", { comInativos: true }), []);
   const [produto, setProduto] = useState<{ id: number; nome: string } | null>(null);
   const [um, setUm] = useState("");
   const [abertos, setAbertos] = useState<Awaited<ReturnType<typeof opcoesDoProdutoSolicitado>>["abertos"]>([]);

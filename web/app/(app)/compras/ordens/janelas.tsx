@@ -148,7 +148,7 @@ export function JanelaCorrigir({
   aoFechar: () => void;
   aoSalvar: (mensagem: string) => void;
 }) {
-  const fonteProd = useMemo(() => fonteProdutos(FILTRO_COMPRADOS), []);
+  const fonteProd = useMemo(() => fonteProdutos(FILTRO_COMPRADOS, { comInativos: true }), []);
   const fonteForn = useMemo(() => fonteFornecedores(), []);
   const [produto, setProduto] = useState<{ id: number; rotulo: string } | null>(
     item.id_produto ? { id: item.id_produto, rotulo: item.codigo ? `${item.codigo} · ${item.item}` : item.item } : null);

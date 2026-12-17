@@ -1,8 +1,9 @@
 "use client";
 
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { FonteBusca, ItemBusca } from "@/lib/busca-cadastro";
-import { Carregando, Modal, Vazio } from "@/components/ui";
+import { FonteBusca, ItemBusca, reativarProduto } from "@/lib/busca-cadastro";
+import { Aviso, Carregando, Modal, Vazio } from "@/components/ui";
+import { useSessao } from "@/lib/sessao";
 import { semAcento } from "@/lib/texto";
 
 /**
@@ -44,13 +45,13 @@ function comAFrase(itens: ItemBusca[], termo: string): ItemBusca[] {
 export default function BuscaCadastro({
   fonte,
   selecionado,
-  aoEscolher,
+  aoEscolher: aoEscolherOriginal,
   disabled = false,
   required = false,
   autoFocus = false,
   className = "",
   id,
-  aoEscolherVarios,
+  aoEscolherVarios: aoEscolherVariosOriginal,
   jaEscolhidos,
   // 🔑 03/12/2026, pedido do dono: "a lista suspensa em todas as buscas de produto e demais no
   // sistema, igual à ordem de compra" — ligada por padrão; quem precisar do Tab antigo passa `false`.
@@ -83,6 +84,34 @@ export default function BuscaCadastro({
    */
   sugerirAoDigitar?: boolean;
 }) {
+  const { pode } = useSessao();
+  /**
+   * 🔑 (17/12/2026, pedido do dono) **Inativo escolhido pergunta "deseja ativar?"** antes de chegar à tela —
+   * só nas fontes `reativavel` (produtos com `comInativos`). Na escolha de vários, os ativos seguem e a
+   * pergunta vale para os inativos juntos; recusar devolve só os ativos.
+   */
+  const [inativos, setInativos] = useState<{ itens: ItemBusca[]; resto: ItemBusca[]; multi: boolean } | null>(null);
+  const [ativando, setAtivando] = useState(false);
+  const [erroAtivar, setErroAtivar] = useState<string | null>(null);
+  const aoEscolher = useCallback((item: ItemBusca | null) => {
+    if (item && fonte.reativavel && item.bruto?.ativo === false) {
+      setErroAtivar(null);
+      setInativos({ itens: [item], resto: [], multi: false });
+      return;
+    }
+    aoEscolherOriginal(item);
+  }, [fonte.reativavel, aoEscolherOriginal]);
+  const aoEscolherVarios = aoEscolherVariosOriginal
+    ? (itens: ItemBusca[]) => {
+        const ina = fonte.reativavel ? itens.filter((i) => i.bruto?.ativo === false) : [];
+        if (!ina.length) {
+          aoEscolherVariosOriginal(itens);
+          return;
+        }
+        setErroAtivar(null);
+        setInativos({ itens: ina, resto: itens.filter((i) => !ina.includes(i)), multi: true });
+      }
+    : undefined;
   const [texto, setTexto] = useState(selecionado?.rotulo ?? "");
   const [aberto, setAberto] = useState(false);
   const [resolvendo, setResolvendo] = useState(false);
@@ -332,6 +361,47 @@ export default function BuscaCadastro({
               : undefined
           }
           jaEscolhidos={jaEscolhidos}
+        />
+      )}
+      {inativos && (
+        <PerguntaInativo
+          itens={inativos.itens}
+          podeAtivar={pode("cadastros.produtos")}
+          ativando={ativando}
+          erro={erroAtivar}
+          aoCancelar={() => {
+            const { resto, multi } = inativos;
+            setInativos(null);
+            if (multi && resto.length) aoEscolherVariosOriginal?.(resto);
+            setTexto(selecionado?.rotulo ?? "");
+            requestAnimationFrame(() => campo.current?.focus());
+          }}
+          aoAtivar={async () => {
+            setAtivando(true);
+            setErroAtivar(null);
+            try {
+              const prontos: ItemBusca[] = [];
+              for (const i of inativos.itens) {
+                await reativarProduto(i.id);
+                prontos.push({
+                  ...i,
+                  detalhe: i.detalhe?.replace(/^INATIVO( · )?/, "") || null,
+                  bruto: { ...(i.bruto ?? {}), ativo: true },
+                });
+              }
+              const { resto, multi } = inativos;
+              setInativos(null);
+              if (multi) aoEscolherVariosOriginal?.([...resto, ...prontos]);
+              else {
+                aoEscolherOriginal(prontos[0]);
+                setTexto(rotuloDe(prontos[0]));
+              }
+            } catch (e) {
+              setErroAtivar(e instanceof Error ? e.message : "Não foi possível ativar.");
+            } finally {
+              setAtivando(false);
+            }
+          }}
         />
       )}
     </>
@@ -676,5 +746,60 @@ export function FiltroCadastro({
         />
       )}
     </>
+  );
+}
+
+/** A pergunta do inativo escolhido (17/12/2026). Sem `cadastros.produtos`, só avisa a quem pedir. */
+function PerguntaInativo({
+  itens,
+  podeAtivar,
+  ativando,
+  erro,
+  aoCancelar,
+  aoAtivar,
+}: {
+  itens: ItemBusca[];
+  podeAtivar: boolean;
+  ativando: boolean;
+  erro: string | null;
+  aoCancelar: () => void;
+  aoAtivar: () => void;
+}) {
+  const um = itens.length === 1;
+  const nomes = itens.map((i) => (i.codigo ? `${i.codigo} — ${i.nome}` : i.nome));
+  return (
+    <Modal
+      titulo={um ? "Produto inativo" : `${itens.length} produtos inativos`}
+      aoFechar={aoCancelar}
+      largura="480px"
+      rodape={
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <button type="button" className="btn btn-secundario" onClick={aoCancelar} disabled={ativando}>
+            {podeAtivar ? "Não ativar" : "Fechar"}
+          </button>
+          {podeAtivar && (
+            <button id="busca-ativar-inativo" type="button" className="btn btn-primario" onClick={aoAtivar}
+                    disabled={ativando}>
+              {ativando ? "Ativando…" : um ? "Ativar e usar" : "Ativar todos e usar"}
+            </button>
+          )}
+        </div>
+      }
+    >
+      <div id="busca-pergunta-inativo" className="space-y-3 text-[14px]">
+        <p>
+          {um ? <><strong>{nomes[0]}</strong> está inativo.</> : "Estes produtos estão inativos:"}
+          {" "}
+          {podeAtivar ? (um ? "Deseja ativar?" : "Deseja ativar todos?")
+            : "Peça a quem cuida do cadastro de produtos para reativar."}
+        </p>
+        {!um && (
+          <ul className="list-disc pl-5">
+            {nomes.map((n) => <li key={n}>{n}</li>)}
+          </ul>
+        )}
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      </div>
+    </Modal>
   );
 }

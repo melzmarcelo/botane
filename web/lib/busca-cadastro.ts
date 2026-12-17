@@ -29,6 +29,11 @@ export type FonteBusca = {
   /** Como chamar UMA linha desta fonte, para as frases da tela. */
   singular: string;
   /**
+   * 🔑 (17/12/2026) A fonte traz também os INATIVOS, e o campo de busca pergunta "deseja ativar?" quando um
+   * deles é escolhido (`BuscaCadastro`). Só as fontes de produto que pedem (`comInativos`).
+   */
+  reativavel?: boolean;
+  /**
    * 🔑 **`offset` existe para a janela PAGINAR de verdade** (09/09/2026,
    * pedido do dono). Antes ela só sabia "mostrar mais": pedia
    * `limite = 25 x pagina` e trazia tudo DESDE O COMEÇO de novo — para chegar
@@ -52,6 +57,11 @@ export type FonteBusca = {
   }>;
 };
 
+/** Reativa o produto inativo escolhido numa busca (`POST /produtos/{id}/reativar`, `cadastros.produtos`). */
+export function reativarProduto(id: number) {
+  return api.post<{ id: number; message: string }>(`/produtos/${id}/reativar`);
+}
+
 type ProdutoBruto = {
   id: number;
   codigo: string;
@@ -61,6 +71,8 @@ type ProdutoBruto = {
   tipo: string;
   controla_estoque: boolean;
   nome_curto?: string | null;
+  ativo?: boolean;
+  status?: string | null;
 };
 
 /**
@@ -83,14 +95,27 @@ export function fonteProdutos(
    * onde se lança venda: o nome de cadastro desce para o detalhe, para ninguém confundir
    * dois pratos de mesmo nome curto.
    */
-  { nomeCurto = false }: { nomeCurto?: boolean } = {},
+  {
+    nomeCurto = false,
+    comInativos = false,
+  }: {
+    nomeCurto?: boolean;
+    /**
+     * 🔑 (17/12/2026, pedido do dono) Lista também os inativos — os ativos primeiro, a API já ordena assim —
+     * e o campo pergunta se deseja ativar o inativo escolhido. Ligado na ordem de compra, na solicitação, na
+     * transferência e no recebimento. O rascunho já vinha (é ativo); agora leva a marca no detalhe.
+     */
+    comInativos?: boolean;
+  } = {},
 ): FonteBusca {
   return {
     titulo: "Buscar produto",
     placeholder: "código ou nome",
     singular: "produto",
+    reativavel: comInativos,
     async buscar(termo, limite, offset = 0) {
       const q = new URLSearchParams({ limite: String(limite) });
+      if (comInativos) q.set("incluir_inativos", "true");
       if (offset) q.set("offset", String(offset));
       if (termo.trim()) q.set("busca", termo.trim());
       const { itens, total } = await api.listar<ProdutoBruto>(
@@ -106,7 +131,8 @@ export function fonteProdutos(
             codigo: p.codigo,
             nome: curto ?? p.nome,
             detalhe:
-              [curto ? `cadastro: ${p.nome}` : null, p.um_estoque, p.categoria]
+              [p.ativo === false ? "INATIVO" : null, p.status === "RASCUNHO" ? "RASCUNHO" : null,
+               curto ? `cadastro: ${p.nome}` : null, p.um_estoque, p.categoria]
                 .filter(Boolean).join(" · ") || null,
             bruto: p as unknown as Record<string, unknown>,
           };

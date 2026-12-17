@@ -11,7 +11,7 @@ import { type Local } from "@/lib/cadastros";
 import { textoParaNumero } from "@/lib/numeros";
 import { incluirNaRemessa, ondeTemSaldo } from "@/lib/transferencias-estoque";
 
-const PRODUTOS = fonteProdutos("controla_estoque=true");
+const PRODUTOS = fonteProdutos("controla_estoque=true", { comInativos: true });
 
 // 232 (melhoria #8): `livre` = item fora do cadastro, pelo nome (sem `id_produto`), sem baixa na origem.
 type Linha = { id_produto: number | null; nome: string; um: string; quantidade: number; id_local_origem: number; local: string;

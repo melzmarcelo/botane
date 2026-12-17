@@ -29,7 +29,7 @@ export default function VincularCadastro({ descricao, filtro = "", unidadeAtual,
   aoVincular: (idProduto: number, um: string | null) => Promise<void>;
   aoFechar: () => void;
 }) {
-  const fonte = useMemo(() => fonteProdutos(filtro), [filtro]);
+  const fonte = useMemo(() => fonteProdutos(filtro, { comInativos: true }), [filtro]);
   const [produto, setProduto] = useState<{ id: number; rotulo: string } | null>(null);
   const [unidades, setUnidades] = useState<string[]>([]);
   const [um, setUm] = useState("");

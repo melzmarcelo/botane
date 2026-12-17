@@ -29,7 +29,7 @@ type Item = {
 };
 type Rascunho = { destino: Destino | null; itens: Item[] };
 const VAZIO: Rascunho = { destino: null, itens: [] };
-const PRODUTOS = fonteProdutos("controla_estoque=true");
+const PRODUTOS = fonteProdutos("controla_estoque=true", { comInativos: true });
 
 export default function PaginaTransferir() {
   const aviso = useAviso();

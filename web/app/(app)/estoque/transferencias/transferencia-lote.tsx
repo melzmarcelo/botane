@@ -41,7 +41,7 @@ type Item = {
   livre?: boolean;
 };
 
-const PRODUTOS = fonteProdutos("controla_estoque=true");
+const PRODUTOS = fonteProdutos("controla_estoque=true", { comInativos: true });
 
 export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void }) {
   const router = useRouter();

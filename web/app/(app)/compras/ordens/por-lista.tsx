@@ -149,7 +149,7 @@ export default function PedidoPorLista({ aoPedir, podeAprovar, destino }: {
   destino?: DestinoDaLista;
 }) {
   const aviso = useAviso();
-  const fonte = useMemo(() => fonteProdutos(destino?.filtro ?? FILTRO_COMPRADOS), [destino?.filtro]);
+  const fonte = useMemo(() => fonteProdutos(destino?.filtro ?? FILTRO_COMPRADOS, { comInativos: true }), [destino?.filtro]);
   const RASCUNHO = destino?.rascunho ?? RASCUNHO_ORDEM;
   const [texto, setTexto] = useState("");
   const [conferido, setConferido] = useState<string | null>(null);

@@ -31,7 +31,7 @@ type Linha = {
   pedido: number | null;
   opcoes: OndeTem[]; origem: string; quantidade: string; vai: boolean;
 };
-const PRODUTOS = fonteProdutos("controla_estoque=true");
+const PRODUTOS = fonteProdutos("controla_estoque=true", { comInativos: true });
 const quando = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 const texto = (v: number) => String(v).replace(".", ",");

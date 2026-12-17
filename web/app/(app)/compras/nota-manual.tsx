@@ -84,7 +84,7 @@ export type NotaParaEditar = {
 };
 
 // Só produto que controla estoque entra numa nota de entrada.
-const PRODUTOS = fonteProdutos("controla_estoque=true");
+const PRODUTOS = fonteProdutos("controla_estoque=true", { comInativos: true });
 const FORNECEDORES = fonteFornecedores();
 
 export default function NotaManual({

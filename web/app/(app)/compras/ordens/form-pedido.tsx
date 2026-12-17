@@ -42,7 +42,7 @@ export default function FormPedido({ aoPedir, podeAprovar }: {
 }) {
   const aviso = useAviso();
   const { eu } = useSessao();
-  const fonte = useMemo(() => fonteProdutos(FILTRO_COMPRADOS), []);
+  const fonte = useMemo(() => fonteProdutos(FILTRO_COMPRADOS, { comInativos: true }), []);
   const [produto, setProduto] = useState<{ id: number; rotulo: string; nome: string } | null>(null);
   const [opcoes, setOpcoes] = useState<OpcoesDoProduto | null>(null);
   const [foraDoCadastro, setForaDoCadastro] = useState(false);

@@ -1455,6 +1455,11 @@
         reconhece sozinha. Item que não achou dono fica na fila de pendências — e o botão
         <em>Reconciliar</em> passa a cascata de novo quando o cadastro fica pronto.
       </p>
+      <p>
+        Ao vincular à mão, a busca mostra também os produtos <strong>inativos</strong> e os em <strong>rascunho</strong>.
+        Escolher um inativo pergunta se deseja ativá-lo — ver
+        <a href="#produto-inativo-na-busca">produto inativo na busca</a>.
+      </p>
 
       <h3>Os cadastros vêm junto com as vendas</h3>
       <p>
@@ -4462,6 +4467,23 @@
           fora do cadastro, não tem categoria e sai só sem esse filtro).
         </p>
       </div>
+      <div class="regra" id="produto-inativo-na-busca">
+        <p class="rotulo">Produto inativo ou em rascunho na busca</p>
+        <p>
+          Na busca de produto da <strong>ordem de compra</strong>, da <strong>solicitação</strong>, da
+          <strong>transferência</strong> e do <strong>recebimento</strong> (vincular o item da nota, apontar o produto da
+          remessa, nota manual) aparecem também os produtos <strong>inativos</strong> — depois dos ativos, com a marca
+          <em>INATIVO</em> — e os em <strong>rascunho</strong>, com a marca <em>RASCUNHO</em>. Ao escolher um inativo, o
+          sistema avisa que ele está inativo e pergunta <strong>se deseja ativar</strong>: <em>Ativar e usar</em> reativa
+          o cadastro e segue com ele; <em>Não ativar</em> volta para a busca. Escolhendo vários de uma vez, os ativos
+          entram e a pergunta vale para os inativos juntos.
+        </p>
+        <p>
+          Ativar pede a permissão de <strong>cadastro de produtos</strong>; sem ela, o aviso diz para pedir a quem cuida
+          do cadastro. O produto que foi <strong>juntado a outro numa fusão</strong> não se reativa por aqui: o aviso
+          mostra qual cadastro ficou, e é esse que se escolhe.
+        </p>
+      </div>
       <p>
         <strong>Comprado não é recebido</strong>: a ordem não mexe em estoque, custo nem nota — o estoque entra pela
         nota de entrada, como sempre. Os pedidos esperando aprovação e os esperando compra viram
@@ -4495,6 +4517,8 @@
           confere e envia tudo de uma vez) ou <strong>Um item por vez</strong> (qual produto, quanto — na unidade do
           estoque —, para quando e uma observação).</li>
       </ul>
+      <p>Na busca de produto da transferência e da solicitação, o <strong>inativo</strong> também aparece, e escolhê-lo
+        pergunta se deseja ativar — ver <a href="#produto-inativo-na-busca">produto inativo na busca</a>.</p>
       <p>Quem <strong>atende</strong> (a matriz, ou a loja a quem se pediu) marca os itens em <strong>Solicitados</strong>
         e dá o destino, em lote:</p>
       <ol>
@@ -4915,6 +4939,11 @@
         <table>
           <thead><tr><th>Quando</th><th>O que entrou</th><th>Onde ler</th></tr></thead>
           <tbody>
+<tr><td class="mono">17/12</td><td><strong>Produto inativo na busca</strong>: ordem de compra, solicitação, transferência e recebimento listam também os produtos inativos (marcados <em>INATIVO</em>) e os em rascunho (<em>RASCUNHO</em>). Escolher um inativo pergunta se deseja ativar — <em>Ativar e usar</em> reativa e segue</td><td><a href="#produto-inativo-na-busca">24</a></td></tr>
+<tr><td class="mono">17/12</td><td><strong>Produzir com ficha provisória</strong> (opção da loja, desligada): o produto sem ficha homologada se produz pela ficha em rascunho; os insumos saem de verdade, a receita aparece como <em>PROVISÓRIA</em> em Produção e o Início cobra a homologação. A venda não usa ficha provisória</td><td><a href="#producao">Produção</a></td></tr>
+<tr><td class="mono">17/12</td><td><strong>Pedido aprovado</strong>: quem pediu ainda <strong>diminui</strong> a quantidade (segue aprovado); aumentar volta para aprovação; trocar produto, unidade ou fornecedor é com quem aprova. Duas opções da loja, desligadas: <strong>aprovar sozinho o pedido de sempre</strong> (já aprovado em 90 dias, até a maior quantidade) e <strong>lançar a nota ao conciliar o último item</strong>. Nas Tarefas, o gestor vê <strong>O que a equipe lançou hoje</strong> e desfaz o de outra pessoa, com motivo</td><td><a href="#ordem-compra">24</a></td></tr>
+<tr><td class="mono">17/12</td><td><strong>Nota lançada em parte</strong>: item sem produto não segura mais a nota — <em>Lançar o que já está vinculado</em> lança o resto, e o pendente entra sozinho no estoque, com a data da nota, quando for vinculado. Tarefas ▸ Receber aponta o produto do item fora do cadastro e mostra as remessas das suas outras lojas; Estoque abaixo do mínimo ganha <em>Pedir a compra do que falta</em></td><td><a href="#nota">Notas</a></td></tr>
+<tr><td class="mono">17/12</td><td><strong>Ordem de compra no celular</strong>: o produto escolhido aparece inteiro, com o saldo da loja; <strong>Você costuma pedir</strong> traz os seus 8 mais pedidos com a última quantidade; o Enviar fica fixo embaixo</td><td><a href="#ordem-compra">24</a></td></tr>
 <tr><td class="mono">16/12</td><td><strong>Agenda de reservas</strong>: o detalhe da reserva mostra em linhas próprias o <strong>Tempo</strong> escolhido pelo cliente (ex.: Evento especial · 2h · sai por volta de 17:30) e o <strong>Salão</strong> preferido (ou “sem preferência”); na lista do dia, o tempo aparece sob a hora de saída e o salão sob a mesa, e <strong>clicar na reserva abre o detalhe</strong> (como na linha do tempo)</td><td><a href="#navegar">4</a></td></tr>
 <tr><td class="mono">16/12</td><td><strong>Ordem de compra: marca preferida</strong> — escreva <strong>Marca: Tirol</strong> na observação do item (ou use “+ Marca preferida”); a lista destaca a marca, e pedidos do mesmo produto com marcas diferentes ficam em linhas separadas. <strong>Desconto por quantidade</strong>: passou do limite, o desconto vale para a quantidade inteira (limite 50: 51 unidades → desconto nas 51). <strong>Melhorias</strong> viram <strong>tarefas</strong>, e a escolha da tela mostra só as telas do seu menu</td><td><a href="#navegar">4</a></td></tr>
 <tr><td class="mono">16/12</td><td><strong>App de reservas: cardápio abre em lista</strong> — a lista virou a visualização padrão (grade e fotos grandes continuam nos botões do topo)</td><td><a href="#navegar">4</a></td></tr>

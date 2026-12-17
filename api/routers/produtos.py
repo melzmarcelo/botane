@@ -1472,6 +1472,35 @@ def revisar(id_produto: int,
     return {"message": "Produto revisado e ativo"}
 
 
+@router.post("/{id_produto}/reativar")
+def reativar(id_produto: int,
+             ctx: Contexto = Depends(requer_permissao("cadastros.produtos"))) -> dict:
+    """Reativa o cadastro inativo escolhido numa busca (17/12/2026, pedido do dono: a ordem de compra, a
+    transferência, a solicitação e o recebimento listam os inativos e perguntam "deseja ativar?").
+
+    ⚠️ O cadastro absorvido numa fusão NÃO se reativa por aqui: os códigos dele já respondem pelo que ficou,
+    e reativá-lo criaria um segundo cadastro do mesmo produto. A frase manda escolher o que ficou; o caminho
+    com confirmação continua sendo o cadastro (`confirmar_reativacao`)."""
+    with get_cursor() as cur:
+        cur.execute("SELECT id, nome, ativo, fundido_em FROM produtos WHERE id = %s FOR UPDATE", (id_produto,))
+        p = cur.fetchone()
+        if not p:
+            raise HTTPException(status_code=404, detail="Produto não encontrado")
+        if p["ativo"]:
+            return {"id": id_produto, "message": f"{p['nome']} já está ativo."}
+        if p["fundido_em"]:
+            cur.execute("SELECT codigo, nome FROM produtos WHERE id = %s", (p["fundido_em"],))
+            vivo = cur.fetchone() or {}
+            raise HTTPException(
+                status_code=409,
+                detail=(f"{p['nome']} foi juntado a {vivo.get('codigo', '?')} — {vivo.get('nome', 'outro produto')} "
+                        "numa fusão. Escolha esse, que é o cadastro que ficou."))
+        cur.execute("UPDATE produtos SET ativo = true WHERE id = %s", (id_produto,))
+        auditoria.registrar(cur, ctx.id_usuario, "produto", id_produto, "reativar",
+                            antes={"ativo": False}, depois={"ativo": True})
+    return {"id": id_produto, "message": f"{p['nome']} reativado."}
+
+
 @router.delete("/{id_produto}")
 def desativar(id_produto: int,
               ctx: Contexto = Depends(requer_permissao("cadastros.produtos"))) -> dict:

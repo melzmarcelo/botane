@@ -44,7 +44,7 @@ export default function PaginaPedir() {
   const aviso = useAviso();
   const { pode } = useSessao();
   const aprova = pode("compras.ordem_aprovar");
-  const fonte = useMemo(() => fonteProdutos(FILTRO_COMPRADOS), []);
+  const fonte = useMemo(() => fonteProdutos(FILTRO_COMPRADOS, { comInativos: true }), []);
   const [opcoes, setOpcoes] = useState<{
     frequentes: SugestaoDePedido[]; equipe: SugestaoDePedido[]; minimo: SugestaoDePedido[];
   } | null>(null);

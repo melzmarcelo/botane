@@ -39,7 +39,7 @@ import { custo, pct, plural } from "@/lib/numeros";
  */
 
 // Item de nota vira movimento de estoque: só produto que controla estoque.
-const PRODUTOS = fonteProdutos("controla_estoque=true");
+const PRODUTOS = fonteProdutos("controla_estoque=true", { comInativos: true });
 
 export default function PaginaNota() {
   const { id } = useParams<{ id: string }>();
