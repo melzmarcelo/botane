@@ -125,6 +125,10 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
 
     vistos: set[tuple[int, int]] = set()
     for item, id_origem, id_destino_item in zip(itens, origens, destinos_item):
+        if not item.get("id_produto"):
+            # 232 (melhoria #8): item fora do cadastro — pelo nome, sem baixa na origem.
+            _item_livre(cur, id_transferencia, item, id_origem, id_destino_item)
+            continue
         id_produto, qtd = int(item["id_produto"]), dec(item["quantidade"])
         if qtd <= 0:
             raise HTTPException(status_code=400, detail="Quantidade precisa ser maior que zero.")
@@ -167,6 +171,72 @@ def enviar(cur, *, itens: list[dict], id_usuario: int, id_local_destino: int | N
             "destino": f"{destino['nome']} · {destino['loja']}"}
 
 
+def _item_livre(cur, id_transferencia: int, item: dict, id_origem: int, id_destino: int | None) -> int:
+    """Põe na remessa um item que AINDA NÃO ESTÁ NO CADASTRO (232, melhoria #8, pedido do dono, 17/12/2026).
+
+    🔑 Vai pelo nome, como o "fora do cadastro" da ordem de compra, e **sai sem baixa na origem**: lá ele nunca foi
+    contado como produto, e tirar agora deixaria o estoque da origem errado. Na chegada (ou antes) alguém aponta o
+    produto — então ele ENTRA no destino — ou recebe sem estoque, e fica só o registro.
+    """
+    nome = (item.get("descricao_livre") or "").strip()
+    if not nome:
+        raise HTTPException(status_code=400, detail="Escolha o produto ou escreva o nome do item fora do cadastro.")
+    qtd = dec(item["quantidade"])
+    if qtd <= 0:
+        raise HTTPException(status_code=400, detail="Quantidade precisa ser maior que zero.")
+    cur.execute(
+        """INSERT INTO transferencia_itens
+               (id_transferencia, id_produto, descricao_livre, um_livre, sem_baixa_origem, id_local_origem,
+                qtd_enviada, observacao, id_local_destino)
+           VALUES (%s, NULL, %s, %s, true, %s, %s, %s, %s) RETURNING id""",
+        (id_transferencia, nome[:160], (item.get("um_livre") or "").strip()[:20] or None, id_origem, qtd,
+         item.get("observacao"), id_destino))
+    return cur.fetchone()["id"]
+
+
+def _produto_de_estoque(cur, id_produto: int) -> dict:
+    cur.execute("SELECT id, nome, controla_estoque, ativo FROM produtos WHERE id = %s", (id_produto,))
+    p = cur.fetchone()
+    if not p:
+        raise HTTPException(status_code=404, detail="Produto não encontrado")
+    if not p["controla_estoque"]:
+        raise HTTPException(status_code=400, detail=f"{p['nome']} não controla estoque — escolha outro.")
+    return p
+
+
+def apontar_produto(cur, *, id_transferencia: int, id_item: int, id_produto: int | None) -> dict:
+    """Aponta o produto do cadastro para um item que foi FORA DO CADASTRO (232, melhoria #8).
+
+    🔑 Não é "vincular" (o vínculo de códigos da nota/PDV é outra coisa): só diz qual produto é aquele item. Ele
+    continua sem baixa na origem; na chegada entra no destino como esse produto. `id_produto=None` desfaz.
+    """
+    r = _remessa(cur, id_transferencia, travar=True)
+    if r["status"] not in (ABERTA, "PROGRAMADA"):
+        raise HTTPException(status_code=409, detail="A remessa já foi recebida ou cancelada: não dá mais para apontar.")
+    cur.execute("SELECT * FROM transferencia_itens WHERE id = %s AND id_transferencia = %s FOR UPDATE",
+                (id_item, id_transferencia))
+    i = cur.fetchone()
+    if not i:
+        raise HTTPException(status_code=404, detail="Item não encontrado nesta remessa.")
+    if not i["sem_baixa_origem"]:
+        raise HTTPException(status_code=400, detail="Só se aponta produto em item que foi fora do cadastro.")
+    nome = None
+    if id_produto:
+        p = _produto_de_estoque(cur, int(id_produto))
+        nome = p["nome"]
+        cur.execute("""SELECT 1 FROM transferencia_itens WHERE id_transferencia = %s AND id_produto = %s
+                          AND id_local_origem = %s AND id <> %s""",
+                    (id_transferencia, p["id"], i["id_local_origem"], id_item))
+        if cur.fetchone():
+            raise HTTPException(status_code=409,
+                                detail=f"{nome} já está nesta remessa saindo do mesmo local. Some a quantidade nele.")
+    cur.execute("UPDATE transferencia_itens SET id_produto = %s WHERE id = %s", (id_produto or None, id_item))
+    return {"id": id_transferencia, "id_item": id_item, "id_produto": id_produto or None,
+            "id_unidade_origem": r["id_unidade_origem"], "id_unidade_destino": r["id_unidade_destino"],
+            "message": (f"“{i['descricao_livre']}” agora é {nome}." if nome
+                        else f"“{i['descricao_livre']}” voltou a ser item fora do cadastro.")}
+
+
 def _remessa(cur, id_transferencia: int, travar: bool = False) -> dict:
     """A remessa, opcionalmente TRAVADA até o fim da transação.
 
@@ -207,13 +277,16 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
 
     cur.execute(
         """SELECT i.*, p.nome, p.um_estoque
-             FROM transferencia_itens i JOIN produtos p ON p.id = i.id_produto
-            WHERE i.id_transferencia = %s ORDER BY p.nome, i.id""", (id_transferencia,))
+             FROM transferencia_itens i LEFT JOIN produtos p ON p.id = i.id_produto
+            WHERE i.id_transferencia = %s ORDER BY coalesce(p.nome, i.descricao_livre), i.id""", (id_transferencia,))
     itens = cur.fetchall()
 
     resultado, faltas = [], []
     for item in itens:
         escolha = conferido.get(item["id"]) or {}
+        if item["sem_baixa_origem"]:
+            resultado.append(_receber_livre(cur, r, item, escolha, observacao, id_usuario))
+            continue
         enviada = dec(item["qtd_enviada"])
         bruto = escolha.get("qtd_recebida")
         recebida = enviada if bruto is None else dec(bruto)
@@ -305,6 +378,53 @@ def receber(cur, *, id_transferencia: int, conferido: dict[int, dict], id_usuari
     return {"id": id_transferencia, "itens": resultado, "faltas": faltas}
 
 
+def _receber_livre(cur, r: dict, item: dict, escolha: dict, observacao: str | None, id_usuario: int) -> dict:
+    """Recebe um item que foi FORA DO CADASTRO (232, melhoria #8).
+
+    🔑 Nada sai da origem (ele nunca foi contado lá). Com produto apontado — antes, ou agora em `escolha["id_produto"]`
+    —, ENTRA no destino como entrada manual pelo custo médio da loja, ligada à remessa (`origem_tipo='REMESSA'`: o
+    Excluir da remessa a estorna). Sem produto, ou com `escolha["sem_estoque"]`, fica só o registro.
+    ⚠️ Não é TRANSFERENCIA_ENTRADA: essa exige o par de saída do outro lado, e a apuração do CMV procura por ele.
+    """
+    id_t = r["id"]
+    enviada = dec(item["qtd_enviada"])
+    bruto = escolha.get("qtd_recebida")
+    recebida = enviada if bruto is None else dec(bruto)
+    if recebida < 0:
+        raise HTTPException(status_code=400, detail="Quantidade recebida não pode ser negativa.")
+    id_produto = escolha.get("id_produto") or item["id_produto"]
+    sem_estoque = bool(escolha.get("sem_estoque")) or not id_produto
+    nome = item["descricao_livre"]
+    entrada = None
+    id_local_entrada = None
+    if id_produto:
+        p = _produto_de_estoque(cur, int(id_produto))
+        nome = p["nome"]
+    if not sem_estoque and recebida > 0:
+        id_local_entrada = (escolha.get("id_local_destino") or item["id_local_destino"] or r["id_local_destino"]
+                            or local_sugerido(cur, int(id_produto), r["id_unidade_destino"]))
+        if not id_local_entrada:
+            raise HTTPException(status_code=400, detail="A loja de destino não tem local de estoque cadastrado.")
+        if _local(cur, id_local_entrada)["id_unidade"] != r["id_unidade_destino"]:
+            raise HTTPException(status_code=400, detail="O local de entrada tem de ser da loja que está recebendo.")
+        entrada = motor.lancar(
+            cur, id_unidade=r["id_unidade_destino"], id_local=id_local_entrada, id_produto=int(id_produto),
+            tipo="ENTRADA_MANUAL", quantidade=recebida, origem_tipo="REMESSA", origem_id=id_t,
+            observacao=(f"Remessa {id_t}: chegou fora do cadastro como “{item['descricao_livre']}”"
+                        + (f" — {observacao}" if observacao else "")),
+            id_usuario=id_usuario)
+    cur.execute(
+        """UPDATE transferencia_itens
+              SET qtd_recebida = %s, id_produto = %s, id_movimento_entrada = %s, recebido_sem_estoque = %s,
+                  observacao = coalesce(%s, observacao), id_local_destino = %s
+            WHERE id = %s""",
+        (recebida, id_produto or None, entrada and entrada["id"], entrada is None, escolha.get("observacao"),
+         id_local_entrada, item["id"]))
+    return {"id_produto": id_produto or None, "produto": nome, "enviada": float(enviada),
+            "recebida": float(recebida), "falta": float(enviada - recebida), "fora_do_cadastro": True,
+            "sem_estoque": entrada is None}
+
+
 def excluir(cur, *, id_transferencia: int, id_usuario: int) -> dict:
     """APAGA a remessa — só o programador (pedido do dono, 10/12/2026: remessas de teste na produção).
 
@@ -392,6 +512,8 @@ NAO_RECEBIDAS = (ABERTA, "PROGRAMADA")
 def _item_na_remessa(cur, id_transferencia: int, *, id_produto: int, id_local_origem: int, quantidade,
                      id_local_destino: int | None, observacao: str | None) -> bool:
     """Põe a linha na remessa; se o produto já sai do mesmo local, SOMA. Devolve True quando somou."""
+    if not id_produto:
+        raise HTTPException(status_code=400, detail="Item sem produto: use o item fora do cadastro.")
     cur.execute(
         """INSERT INTO transferencia_itens
                (id_transferencia, id_produto, id_local_origem, qtd_enviada, observacao, id_local_destino)
@@ -425,6 +547,14 @@ def incluir_itens(cur, *, id_transferencia: int, itens: list[dict], id_usuario: 
                     if r["status"] == "RECEBIDA" else f"A remessa {id_transferencia} está cancelada."))
     novos, somados = 0, 0
     for item in itens:
+        if not item.get("id_produto"):
+            id_destino = int(item["id_local_destino"]) if item.get("id_local_destino") else None
+            if id_destino and _local(cur, id_destino)["id_unidade"] != r["id_unidade_destino"]:
+                raise HTTPException(status_code=400, detail="O local de entrada precisa ser da loja que recebe.")
+            _item_livre(cur, id_transferencia, item, int(item.get("id_local_origem") or r["id_local_origem"]),
+                        id_destino)
+            novos += 1
+            continue
         id_produto, qtd = int(item["id_produto"]), dec(item["quantidade"])
         if qtd <= 0:
             raise HTTPException(status_code=400, detail="Quantidade precisa ser maior que zero.")
@@ -489,6 +619,12 @@ def juntar(cur, *, ids: list[int], id_usuario: int) -> dict:
     alvo, outras = remessas[0], remessas[1:]
     movidos = 0
     for r in outras:
+        # 232: o item fora do cadastro muda de remessa como está (não soma: não há produto para somar).
+        cur.execute("""UPDATE transferencia_itens
+                          SET id_transferencia = %s, id_local_destino = coalesce(id_local_destino, %s)
+                        WHERE id_transferencia = %s AND sem_baixa_origem""",
+                    (alvo["id"], r["id_local_destino"], r["id"]))
+        movidos += cur.rowcount
         cur.execute("""SELECT id_produto, id_local_origem, qtd_enviada, id_local_destino, observacao
                          FROM transferencia_itens WHERE id_transferencia = %s ORDER BY id""", (r["id"],))
         for i in cur.fetchall():
@@ -587,7 +723,10 @@ def obter(cur, id_transferencia: int) -> dict:
     cur.execute(
         """SELECT i.id, i.id_produto, i.qtd_enviada, i.qtd_recebida, i.observacao,
                   i.id_movimento_saida, i.id_movimento_entrada, i.id_movimento_perda,
-                  p.nome, p.codigo, p.um_estoque, i.id_local_origem, lio.nome AS local_origem_item,
+                  -- 232: item fora do cadastro — o nome escrito e se já apontaram o produto.
+                  coalesce(p.nome, i.descricao_livre) AS nome, p.codigo, coalesce(p.um_estoque, i.um_livre) AS um_estoque,
+                  i.sem_baixa_origem AS fora_do_cadastro, i.descricao_livre, i.recebido_sem_estoque,
+                  i.id_local_origem, lio.nome AS local_origem_item,
                   i.id_local_destino, lid.nome AS local_destino_item,
                   -- O saldo de HOJE na prateleira de onde vai sair: quem
                   -- confere precisa saber se a baixa vai deixar a origem
@@ -595,17 +734,18 @@ def obter(cur, id_transferencia: int) -> dict:
                   coalesce((SELECT s.quantidade FROM estoque_saldos s
                              WHERE s.id_produto = i.id_produto
                                AND s.id_local = i.id_local_origem), 0) AS saldo_origem
-             FROM transferencia_itens i JOIN produtos p ON p.id = i.id_produto
+             FROM transferencia_itens i LEFT JOIN produtos p ON p.id = i.id_produto
              JOIN locais_estoque lio ON lio.id = i.id_local_origem
              LEFT JOIN locais_estoque lid ON lid.id = i.id_local_destino
-            WHERE i.id_transferencia = %(t)s ORDER BY p.nome, i.id""",
+            WHERE i.id_transferencia = %(t)s ORDER BY coalesce(p.nome, i.descricao_livre), i.id""",
         {"t": id_transferencia})
     itens = [dict(i) for i in cur.fetchall()]
     # 🔑 182: em trânsito, cada item já vem com o local SUGERIDO para entrar — a tela de receber pré-escolhe.
     if cabecalho["status"] == ABERTA:
         for i in itens:
             i["id_local_sugerido"] = (i["id_local_destino"] or cabecalho["id_local_destino"]
-                                      or local_sugerido(cur, i["id_produto"], cabecalho["id_unidade_destino"]))
+                                      or (local_sugerido(cur, i["id_produto"], cabecalho["id_unidade_destino"])
+                                          if i["id_produto"] else None))
     if not cabecalho.get("local_destino"):
         cabecalho["local_destino"] = ("no recebimento" if cabecalho["status"] == "RECEBIDA"
                                       else "a definir na filial")
@@ -625,6 +765,6 @@ def em_transito_por_local(cur, id_unidade: int) -> dict[tuple[int, int], float]:
     cur.execute(
         """SELECT i.id_produto, i.id_local_origem, sum(i.qtd_enviada) AS qtd
              FROM transferencia_itens i JOIN transferencias t ON t.id = i.id_transferencia
-            WHERE t.status = %s AND t.id_unidade_origem = %s
+            WHERE t.status = %s AND t.id_unidade_origem = %s AND NOT i.sem_baixa_origem
             GROUP BY 1, 2""", (ABERTA, id_unidade))
     return {(l["id_produto"], l["id_local_origem"]): float(l["qtd"]) for l in cur.fetchall()}

@@ -152,7 +152,11 @@ export type Remessa = {
 };
 export type RemessaAberta = Omit<Remessa, "itens"> & {
   status: string;
-  itens: { id: number; nome: string; um_estoque: string | null; qtd_enviada: number | string }[];
+  itens: {
+    id: number; nome: string; um_estoque: string | null; qtd_enviada: number | string;
+    /** 232 (melhoria #8): foi pelo nome, sem baixa na origem; `id_produto` nulo até alguém apontar. */
+    fora_do_cadastro?: boolean; id_produto: number | null;
+  }[];
 };
 /** ⚠️ A rota traz as duas pontas; aqui só interessa o que CHEGA nesta loja. */
 export const remessasAReceber = async (unidade: number) =>

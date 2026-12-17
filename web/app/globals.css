@@ -1287,3 +1287,16 @@ input.interruptor:disabled { cursor: not-allowed; opacity: 0.55; }
 .link-estica::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 /* 12. Atalhos de data (Hoje, Na semana…) com altura de dedo. */
 @media (pointer: coarse) { .atalho-data { min-height: 40px; padding-inline: 14px; font-size: 14px; } }
+
+/* 🔑 Esconder valores (melhoria #7, 17/12/2026): o olho do topo liga `html[data-ocultar-valores]`, e o vigia
+   (components/ocultar-valores.tsx) marca com `.valor-oculto` todo elemento que mostra "R$". Tocar revela por 5 s.
+   ⚠️ Impressão e PDF saem com os valores: documento é documento. */
+html[data-ocultar-valores] .valor-oculto:not(.valor-revelado) {
+  filter: blur(7px);
+  cursor: pointer;
+  user-select: none;
+  transition: filter 0.15s;
+}
+@media print {
+  html[data-ocultar-valores] .valor-oculto { filter: none !important; }
+}

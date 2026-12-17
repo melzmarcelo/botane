@@ -30,7 +30,10 @@ class TarefaProduzir(Envio):
 
 
 class ItemTransferir(BaseModel):
-    id_produto: int
+    # 232 (melhoria #8): sem produto = item FORA DO CADASTRO, pelo nome; só em remessa para outra loja.
+    id_produto: int | None = None
+    descricao_livre: str | None = Field(default=None, max_length=160)
+    um_livre: str | None = Field(default=None, max_length=20)
     id_local_origem: int
     quantidade: Decimal = Quantidade
 

@@ -54,8 +54,13 @@ export const listarTransferencias = (parametros: Record<string, string>) =>
 export const transferirEmLote = (corpo: {
   /** 182: INTERNA = `id_local_destino`; para a FILIAL = `id_unidade_destino`, sem local (ela escolhe ao receber). */
   chave: string; id_local_destino?: number; id_unidade_destino?: number; observacao: string | null;
-  itens: { id_produto: number; id_local_origem: number; quantidade: number }[];
+  itens: ItemQueVai[];
 }) => api.post<RespostaTransferir>("/tarefas/transferir", corpo);
+
+/** O item da remessa: um produto do cadastro, ou (232, melhoria #8) um item FORA DO CADASTRO, pelo nome. */
+export type ItemQueVai =
+  | { id_produto: number; id_local_origem: number; quantidade: number }
+  | { descricao_livre: string; um_livre: string | null; id_local_origem: number; quantidade: number };
 
 /** 04/12/2026: a folha da remessa no padrão do sistema — o PDF com o timbre da casa, numa aba nova. */
 export const imprimirRemessa = (idRemessa: number) => api.abrir(`/transferencias/${idRemessa}/remessa.pdf`);
@@ -83,10 +88,18 @@ export const cancelarRemessa = (id: number) =>
   api.post<{ message: string }>(`/transferencias/${id}/cancelar`, {});
 
 /** 🔑 (16/12/2026, melhoria #6) Itens a mais numa remessa programada ou a caminho — só a loja que manda. */
-export type ItemAMais = { id_produto: number; quantidade: number; id_local_origem: number; observacao?: string | null };
+export type ItemAMais = {
+  id_produto?: number; quantidade: number; id_local_origem: number; observacao?: string | null;
+  /** 232: item fora do cadastro (sem `id_produto`). */
+  descricao_livre?: string; um_livre?: string | null;
+};
 export const incluirNaRemessa = (id: number, itens: ItemAMais[]) =>
   api.post<{ message: string; novos: number; somados: number }>(`/transferencias/${id}/itens`, { itens });
 
 /** (melhoria #6) Junta remessas não recebidas, da loja atual para a mesma loja, na de número mais baixo. */
 export const juntarRemessas = (ids: number[]) =>
   api.post<{ id: number; juntadas: number[]; message: string }>("/transferencias/juntar", { ids });
+
+/** 232 (melhoria #8): qual produto do cadastro é o item que foi fora do cadastro (nulo desfaz). */
+export const apontarProdutoNaRemessa = (id: number, idItem: number, idProduto: number | null) =>
+  api.post<{ message: string }>(`/transferencias/${id}/itens/${idItem}/produto`, { id_produto: idProduto });

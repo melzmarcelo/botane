@@ -377,7 +377,10 @@ class InventarioResponse(BaseModel):
 # Remessa entre lojas
 # ---------------------------------------------------------------------------
 class RemessaItem(BaseModel):
-    id_produto: int
+    # 232 (melhoria #8): sem produto, o item vai FORA DO CADASTRO pelo nome (`descricao_livre`) e sai sem baixa.
+    id_produto: int | None = None
+    descricao_livre: str | None = Field(default=None, max_length=160)
+    um_livre: str | None = Field(default=None, max_length=20)
     quantidade: float = Field(gt=0)
     observacao: str | None = None
     # 🔑 (16/12/2026) Cada item pode dizer de onde sai e onde entra: uma remessa só leva produtos de vários
@@ -414,6 +417,14 @@ class ItemConferido(BaseModel):
     observacao: str | None = None
     # 🔑 182: onde o item ENTRA na loja que recebe (local dela). Nulo = o da remessa, ou o sugerido.
     id_local_destino: int | None = None
+    # 232: item fora do cadastro — o produto apontado na chegada, ou receber só o registro, sem estoque.
+    id_produto: int | None = None
+    sem_estoque: bool = False
+
+
+class ApontarProduto(BaseModel):
+    """232: qual produto do cadastro é o item que foi fora do cadastro (nulo desfaz)."""
+    id_produto: int | None = None
 
 
 class RecebimentoRequest(BaseModel):

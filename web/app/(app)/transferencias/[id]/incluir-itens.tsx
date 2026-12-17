@@ -13,7 +13,9 @@ import { incluirNaRemessa, ondeTemSaldo } from "@/lib/transferencias-estoque";
 
 const PRODUTOS = fonteProdutos("controla_estoque=true");
 
-type Linha = { id_produto: number; nome: string; um: string; quantidade: number; id_local_origem: number; local: string };
+// 232 (melhoria #8): `livre` = item fora do cadastro, pelo nome (sem `id_produto`), sem baixa na origem.
+type Linha = { id_produto: number | null; nome: string; um: string; quantidade: number; id_local_origem: number; local: string;
+               livre?: boolean };
 
 /**
  * 🔑 (16/12/2026, melhoria #6, pedido do dono) Incluir itens numa remessa que ainda NÃO foi recebida.
@@ -29,6 +31,9 @@ export default function IncluirItens({ id, idUnidadeOrigem, lojaDestino, emTrans
   const [locais, setLocais] = useState<Local[]>([]);
   const [produto, setProduto] = useState<{ id: number; rotulo: string; nome: string; um: string } | null>(null);
   const [quantidade, setQuantidade] = useState("");
+  const [livre, setLivre] = useState(false);
+  const [nomeLivre, setNomeLivre] = useState("");
+  const [umLivre, setUmLivre] = useState("UN");
   const [local, setLocal] = useState("");
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [erro, setErro] = useState("");
@@ -55,6 +60,18 @@ export default function IncluirItens({ id, idUnidadeOrigem, lojaDestino, emTrans
 
   function acrescentar() {
     const n = textoParaNumero(quantidade);
+    if (livre) {
+      if (!nomeLivre.trim()) return setErro("Escreva o nome do item.");
+      if (!n || n <= 0) return setErro("Informe a quantidade.");
+      const origem = Number(local) || locais[0]?.id;
+      if (!origem) return setErro("Esta loja não tem local de estoque.");
+      setLinhas((a) => [...a, { id_produto: null, nome: nomeLivre.trim(), um: umLivre.trim(), quantidade: n,
+                                id_local_origem: origem, local: "", livre: true }]);
+      setNomeLivre("");
+      setQuantidade("");
+      setErro("");
+      return;
+    }
     if (!produto) return setErro("Escolha o produto.");
     if (!n || n <= 0) return setErro("Informe a quantidade.");
     if (!local) return setErro("Escolha de onde sai.");
@@ -70,8 +87,9 @@ export default function IncluirItens({ id, idUnidadeOrigem, lojaDestino, emTrans
     if (!linhas.length) return setErro("Acrescente pelo menos um produto à lista.");
     setOcupado(true);
     try {
-      const r = await incluirNaRemessa(id, linhas.map(({ id_produto, quantidade, id_local_origem }) =>
-        ({ id_produto, quantidade, id_local_origem })));
+      const r = await incluirNaRemessa(id, linhas.map((l) => (l.livre
+        ? { descricao_livre: l.nome, um_livre: l.um || null, quantidade: l.quantidade, id_local_origem: l.id_local_origem }
+        : { id_produto: l.id_produto!, quantidade: l.quantidade, id_local_origem: l.id_local_origem })));
       aviso.sucesso(r.message);
       setLinhas([]);
       setAberto(false);
@@ -100,30 +118,48 @@ export default function IncluirItens({ id, idUnidadeOrigem, lojaDestino, emTrans
         {emTransito && <> Se a folha já foi impressa, <strong>imprima de novo</strong> para {lojaDestino} conferir tudo.</>}
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_8rem_minmax(0,1fr)_auto] sm:items-end">
-        <Campo rotulo="Produto">
-          <BuscaCadastro fonte={PRODUTOS} id="remessa-incluir-produto" selecionado={produto}
-                         aoEscolher={(i) => void escolher(i)} />
-        </Campo>
-        <Campo rotulo={`Quantidade${produto?.um ? ` (${produto.um})` : ""}`}>
+        {livre ? (
+          <Campo rotulo="Item fora do cadastro" dica="vai sem baixa aqui; quem recebe diz qual produto é">
+            <input className="campo" id="remessa-incluir-livre" maxLength={160} value={nomeLivre} autoFocus
+                   placeholder="o nome do item" onChange={(e) => setNomeLivre(e.target.value)} />
+          </Campo>
+        ) : (
+          <Campo rotulo="Produto">
+            <BuscaCadastro fonte={PRODUTOS} id="remessa-incluir-produto" selecionado={produto}
+                           aoEscolher={(i) => void escolher(i)} />
+          </Campo>
+        )}
+        <Campo rotulo={`Quantidade${livre ? "" : produto?.um ? ` (${produto.um})` : ""}`}>
           <input className="campo text-right" inputMode="decimal" id="remessa-incluir-qtd" value={quantidade}
                  onChange={(e) => setQuantidade(e.target.value)}
                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); acrescentar(); } }} />
         </Campo>
-        <Campo rotulo="Sai de">
-          <select className="campo" id="remessa-incluir-local" value={local} onChange={(e) => setLocal(e.target.value)}>
-            <option value="">— escolha —</option>
-            {locais.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-          </select>
-        </Campo>
+        {livre ? (
+          <Campo rotulo="Unidade">
+            <input className="campo" maxLength={20} value={umLivre} onChange={(e) => setUmLivre(e.target.value)} />
+          </Campo>
+        ) : (
+          <Campo rotulo="Sai de">
+            <select className="campo" id="remessa-incluir-local" value={local} onChange={(e) => setLocal(e.target.value)}>
+              <option value="">— escolha —</option>
+              {locais.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+            </select>
+          </Campo>
+        )}
         <button type="button" className="btn btn-secundario" id="remessa-incluir-acrescentar" onClick={acrescentar}>
           Acrescentar
         </button>
       </div>
+      <button type="button" className="link-acao mt-2 text-[13px]" id="remessa-incluir-alternar-livre"
+              onClick={() => { setLivre(!livre); setErro(""); }}>
+        {livre ? "← escolher um produto do cadastro" : "+ item fora do cadastro"}
+      </button>
       {!!linhas.length && (
         <ul className="mt-3 flex flex-col divide-y divide-linha text-[14px]" id="remessa-incluir-lista">
           {linhas.map((l, k) => (
             <li key={k} className="flex items-center justify-between gap-3 py-2">
-              <span>{l.nome} <span className="text-suave">· {l.quantidade.toLocaleString("pt-BR")} {l.um} · sai de {l.local}</span></span>
+              <span>{l.nome} <span className="text-suave">· {l.quantidade.toLocaleString("pt-BR")} {l.um} · {l.livre
+                ? "fora do cadastro, sem baixa" : `sai de ${l.local}`}</span></span>
               <button type="button" className="link-acao" onClick={() => setLinhas((a) => a.filter((_, j) => j !== k))}>
                 tirar
               </button>

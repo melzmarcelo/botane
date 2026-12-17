@@ -537,7 +537,7 @@ export default function PaginaOrdemDeCompra() {
                       {/* 175: o ajuste posterior — ligar ao produto quando ele existir (até depois de comprado). */}
                       {i.fora_do_cadastro && i.status !== "RECUSADO" && podeMexer(i) && (
                         <button type="button" className="link-acao ml-2 text-[13px]" data-acao="vincular"
-                                onClick={() => setVinculando(i)}>vincular ao cadastro</button>
+                                onClick={() => setVinculando(i)}>apontar produto</button>
                       )}
                     </p>
                     <p className="text-[13px] text-suave"><ObservacaoDoItem texto={i.observacao} /></p>

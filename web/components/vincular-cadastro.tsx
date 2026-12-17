@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * "Vincular ao cadastro" (migração 175): um item que entrou SÓ com a descrição (ordem de compra ou inventário)
- * passa a ser um produto do cadastro.
+ * "Apontar produto" (migração 175; era "Vincular ao cadastro"): um item que entrou SÓ com a descrição (ordem de
+ * compra, inventário e, desde a 232, remessa) passa a ser um produto do cadastro.
+ * 🔑 (17/12/2026, melhoria #8, dono) O nome mudou: "vincular" se confundia com o vínculo de códigos das notas e do PDV,
+ * e isto não cria vínculo nenhum — só diz qual produto do cadastro é aquele item.
  *
  * 🔑 Pedido do dono (02/12/2026): *"colocaria somente uma descrição para posterior ajuste/cadastro"*.
  * A janela busca o produto; se ele ainda não existe, "Cadastrar o produto" abre o cadastro numa aba nova já
@@ -56,7 +58,7 @@ export default function VincularCadastro({ descricao, filtro = "", unidadeAtual,
     try {
       await aoVincular(produto.id, unidadeAtual !== undefined && um ? um : null);
     } catch (x) {
-      setErro(x instanceof Error ? x.message : "Não foi possível vincular");
+      setErro(x instanceof Error ? x.message : "Não foi possível apontar o produto");
       setOcupado(false);
     }
   }
@@ -64,7 +66,7 @@ export default function VincularCadastro({ descricao, filtro = "", unidadeAtual,
   const mudouUnidade = unidadeAtual !== undefined && !!um && um.toUpperCase() !== unidadeAtual.toUpperCase();
 
   return (
-    <Modal titulo="Vincular ao cadastro" descricao={`“${descricao}”`} aoFechar={aoFechar} largura="560px">
+    <Modal titulo="Apontar o produto" descricao={`“${descricao}”`} aoFechar={aoFechar} largura="560px">
       <form onSubmit={gravar} className="flex flex-col gap-4" id="vincular-form">
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
         <Campo rotulo="Qual produto do cadastro é este?">
@@ -93,7 +95,7 @@ export default function VincularCadastro({ descricao, filtro = "", unidadeAtual,
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="btn btn-secundario" onClick={aoFechar}>Voltar</button>
           <button className="btn btn-primario" id="vincular-gravar" disabled={!produto || ocupado}>
-            {ocupado ? "Vinculando…" : "Vincular"}
+            {ocupado ? "Apontando…" : "Apontar"}
           </button>
         </div>
       </form>

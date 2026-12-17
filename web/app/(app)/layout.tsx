@@ -19,6 +19,7 @@ import BarraInferior from "@/components/barra-inferior";
 import BarraNavegacao from "@/components/barra-navegacao";
 import PaletaTelas from "@/components/paleta-telas";
 import Rolagem from "@/components/rolagem";
+import { VigiaDeValores } from "@/components/ocultar-valores";
 import Icone from "@/components/icone";
 
 /**
@@ -331,6 +332,8 @@ function Casca({ children }: { children: React.ReactNode }) {
           as páginas estáticas da casca. */}
       <Suspense fallback={null}>
         <Rolagem />
+        {/* Melhoria #7: borra os valores em reais quando o olho do topo está fechado. */}
+        <VigiaDeValores />
       </Suspense>
     </div>
   );

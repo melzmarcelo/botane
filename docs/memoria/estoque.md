@@ -1203,3 +1203,21 @@ Pedido do dono: "incluir itens em remessa que não foi recebida" e "unificar rem
   no razão; o rastro é o "Juntou as remessas …" da que ficou + auditoria "juntar". Migração **231** apagou as antigas
   (no ar 160–163, juntadas na 159), só as vazias, canceladas e sem movimento. Juntar com nº que sumiu = 404.
 - Suíte: `api/tests/smoke_remessa_incluir_juntar.py` (transação desfeita, 22 checagens).
+
+## Remessa com item fora do cadastro (1.4.07, 17/12/2026, melhoria #8, migração 232)
+- `transferencia_itens.id_produto` pode ser nulo: o item vai pelo NOME (`descricao_livre`, `um_livre`) com
+  `sem_baixa_origem = true` — **sai sem baixa na origem** (lá ele nunca foi contado como produto; decisão do dono).
+- **Apontar produto** (`POST /transferencias/{id}/itens/{id_item}/produto`, qualquer dos dois lados, só antes de
+  receber): diz qual produto é. Continua sem baixa na origem.
+- **Receber** (`_receber_livre`): com produto (apontado antes ou `id_produto` no conferido) → `ENTRADA_MANUAL` no
+  destino pelo custo médio da loja, `origem_tipo='REMESSA'`/`origem_id=remessa` (o Excluir da remessa estorna).
+  ⚠️ NÃO é `TRANSFERENCIA_ENTRADA`: essa exige o par de saída, e a apuração do CMV procura por ele. Sem produto ou
+  `sem_estoque` → `recebido_sem_estoque`, só o registro. Falta de item livre não vira perda.
+- Em trânsito por local ignora o livre; juntar leva o livre como está (não soma). Item livre dentro da mesma loja
+  (`tarefas.transferir` interna) é recusado.
+- Telas: "+ item fora do cadastro" na Nova transferência (só para outra loja) e no Incluir itens; na remessa, a
+  etiqueta e "apontar produto" (janela `components/vincular-cadastro.tsx`, que mudou de nome na tela: **"vincular ao
+  cadastro" virou "apontar produto"** também na Ordem de compra e no Inventário — confundia com o vínculo de códigos).
+  Tarefas ▸ Receber avisa e manda apontar na remessa. Conector: `apontar_produto_na_remessa`, `descricao_livre` em
+  `enviar_remessa`/`incluir_na_remessa`, `id_produto`/`sem_estoque` em `receber_transferencia`.
+- Suíte: `smoke_remessa_fora_do_cadastro` (20).

@@ -1176,3 +1176,9 @@ do `<td>`. E a classe `num` (~450 células) nunca tinha sido definida.
 - Coluna lateral fixa (Início, Etiquetas): só a partir de `xl`.
 - Conferência: no ar, iframe de 1024 e 800px em cada rota medindo `scrollWidth > clientWidth` (o Chrome maximizado
   não encolhe com resize_window).
+
+## Esconder valores (1.4.07, 17/12/2026, melhoria #7)
+- Olho no topo (`BotaoOcultarValores`, barra-superior) + `VigiaDeValores` na casca: um MutationObserver marca com
+  `.valor-oculto` o elemento de todo texto com "R$"; `html[data-ocultar-valores]` borra. Tocar revela 5 s.
+- ⚠️ Só acrescenta CLASSE, nunca parte nó de texto (o React atualizaria um nó fora da página). Escolha por aparelho
+  (localStorage `botane.ocultar_valores`). Impressão sai com os valores. Valor sem "R$" (ex.: só número) não borra.

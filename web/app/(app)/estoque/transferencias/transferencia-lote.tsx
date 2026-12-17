@@ -37,6 +37,8 @@ type Item = {
   /** "" = ainda não escolhido. */
   origem: string;
   quantidade: string;
+  /** 232 (melhoria #8): item FORA DO CADASTRO — vai pelo nome, sem baixa na origem; só para outra loja. */
+  livre?: boolean;
 };
 
 const PRODUTOS = fonteProdutos("controla_estoque=true");
@@ -79,6 +81,16 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
   const idLojaDestino = tipo.startsWith("loja:") ? Number(tipo.slice(5)) : null;
   const destinos = locais ?? [];
   const idDestino = idLojaDestino ? null : (Number(destino) || null);
+
+  /** 232: mais uma linha de item fora do cadastro (o `id_produto` negativo só a distingue das outras). */
+  function incluirLivre() {
+    const linha = proxima.current++;
+    const principal = locais?.[0];
+    setItens((l) => [...l, {
+      linha, id_produto: -linha, nome: "", um: "UN", semSaldo: false, livre: true, quantidade: "",
+      opcoes: principal ? [{ id_local: principal.id, local: principal.nome, quantidade: 0 }] : [],
+      origem: principal ? String(principal.id) : "" }]);
+  }
 
   const n = (i: Item) => textoParaNumero(i.quantidade) ?? 0;
   const tem = (i: Item) => Number(i.opcoes.find((o) => String(o.id_local) === i.origem)?.quantidade ?? 0);
@@ -163,10 +175,11 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
   }
 
   const faltaOrigem = itens.some((i) => !i.origem);
+  const faltaNome = itens.some((i) => i.livre && !i.nome.trim());
   const faltaQtd = itens.some((i) => n(i) <= 0);
-  const vaiFicarNegativo = itens.filter((i) => i.origem && n(i) > tem(i));
+  const vaiFicarNegativo = itens.filter((i) => !i.livre && i.origem && n(i) > tem(i));
   const temDestino = !!idDestino || !!idLojaDestino;
-  const pronto = temDestino && itens.length > 0 && !faltaOrigem && !faltaQtd;
+  const pronto = temDestino && itens.length > 0 && !faltaOrigem && !faltaQtd && !faltaNome;
   const nomeDestino = useMemo(() => {
     if (idLojaDestino) {
       const f = filiais.find((x) => x.id === idLojaDestino);
@@ -183,7 +196,9 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
       const r = await transferirEmLote({
         chave, ...(idLojaDestino ? { id_unidade_destino: idLojaDestino } : { id_local_destino: idDestino! }),
         observacao: observacao.trim() || null,
-        itens: itens.map((i) => ({ id_produto: i.id_produto, id_local_origem: Number(i.origem), quantidade: n(i) })),
+        itens: itens.map((i) => (i.livre
+          ? { descricao_livre: i.nome.trim(), um_livre: i.um.trim() || null, id_local_origem: Number(i.origem), quantidade: n(i) }
+          : { id_produto: i.id_produto, id_local_origem: Number(i.origem), quantidade: n(i) })),
       });
       // 🔑 (03/12/2026) A remessa sai com a opção de IMPRIMIR: a folha vai junto para a filial conferir pelo número.
       // (04/12/2026) No padrão do sistema: o PDF com o timbre da casa, numa aba (o toque do aviso libera a aba).
@@ -220,7 +235,12 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
             {!!filiais.length && (
               <Campo rotulo="Transferência" dica={idLojaDestino ? "A filial escolhe o local ao receber." : "Entre locais desta loja."}>
                 <select className="campo" id="transf-tipo" value={tipo}
-                        onChange={(e) => { setTipo(e.target.value); setDestino(""); }}>
+                        onChange={(e) => {
+                          setTipo(e.target.value);
+                          setDestino("");
+                          // 232: item fora do cadastro só vai para outra loja (aqui dentro não há o que mover).
+                          if (!e.target.value.startsWith("loja:")) setItens((l) => l.filter((i) => !i.livre));
+                        }}>
                   <option value="interna">Interna (nesta loja)</option>
                   {filiais.map((f) => <option key={f.id} value={`loja:${f.id}`}>Para {f.nome}</option>)}
                 </select>
@@ -241,7 +261,12 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
             <BuscaCadastro key={incluidos} fonte={PRODUTOS} selecionado={null} autoFocus={incluidos > 0}
                            aoEscolher={(i) => void incluir(i)}
                            aoEscolherVarios={(l) => void incluirVarios(l)}
-                           jaEscolhidos={[...new Set(itens.map((i) => i.id_produto))]} />
+                           jaEscolhidos={[...new Set(itens.filter((i) => !i.livre).map((i) => i.id_produto))]} />
+            {/* 232 (melhoria #8, pedido do dono): o que ainda não está no cadastro vai pelo nome, sem baixa aqui. */}
+            {idLojaDestino && (
+              <button type="button" className="link-acao mt-1.5 text-[13px]" id="transf-incluir-livre"
+                      onClick={incluirLivre}>+ item fora do cadastro</button>
+            )}
           </Campo>
         </div>
         {buscando && <p className="text-[13.5px] text-suave">Vendo onde o produto está…</p>}
@@ -253,6 +278,32 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
               const pergunta = !i.origem;
               // Ainda há local com saldo que nenhuma linha deste produto usa: dá para tirar de mais um.
               const outroLocal = !i.semSaldo && !!i.origem && livres(itens, i).length > 0;
+              if (i.livre) return (
+                <li key={i.linha} data-item-livre={i.linha}
+                    className="grid items-start gap-3 p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto]">
+                  <label className="min-w-0">
+                    <span className="text-[12.5px] text-suave">Item fora do cadastro</span>
+                    <input className={`campo mt-0.5 ${i.nome.trim() ? "" : "border-alerta"}`} maxLength={160}
+                           data-livre-nome={i.linha} placeholder="o nome do item" value={i.nome} autoFocus
+                           onChange={(e) => mudar(i, { nome: e.target.value })} />
+                  </label>
+                  <p className="min-w-0 pt-5 text-[12.5px] leading-snug text-suave">
+                    Sai sem baixa no estoque daqui. Quem recebe diz qual produto é (ou recebe só o registro).
+                  </p>
+                  <div className="min-w-0">
+                    <span className="text-[12.5px] text-suave">Quantidade e unidade</span>
+                    <div className="mt-0.5 flex gap-1.5">
+                      <input className="campo mono min-w-0" inputMode="decimal" data-livre-qtd={i.linha}
+                             value={i.quantidade} onChange={(e) => mudar(i, { quantidade: e.target.value })} />
+                      <input className="campo w-16 shrink-0" maxLength={20} aria-label="unidade" value={i.um}
+                             onChange={(e) => mudar(i, { um: e.target.value })} />
+                    </div>
+                  </div>
+                  <button type="button" className="link-acao link-acao-erro justify-self-start sm:self-center sm:justify-self-auto"
+                          aria-label={`Tirar ${i.nome || "item fora do cadastro"}`}
+                          onClick={() => setItens((l) => l.filter((x) => x !== i))}>tirar</button>
+                </li>
+              );
               return (
                 <li key={i.linha} data-item={i.id_produto} data-linha={i.linha}
                     className="grid items-start gap-3 p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto]">
@@ -312,6 +363,7 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
             {enviando ? "Transferindo…"
               : !itens.length ? "Inclua os produtos"
                 : !temDestino ? "Escolha para onde vai"
+                  : faltaNome ? "Falta o nome do item fora do cadastro"
                   : faltaOrigem ? "Falta dizer de onde sai"
                     : faltaQtd ? "Falta a quantidade"
                       : `Transferir ${plural(itens.length, "item", "itens")}`}
@@ -326,7 +378,9 @@ export default function TransferenciaEmLote({ aoLancar }: { aoLancar: () => void
           <ul className="mt-2 flex flex-col divide-y divide-linha text-[14px]" id="transf-resumo">
             {itens.map((i) => (
               <li key={i.linha} className="flex justify-between gap-3 py-1.5">
-                <span className="min-w-0">{i.nome} <span className="text-suave">· sai de {i.opcoes.find((o) => String(o.id_local) === i.origem)?.local}</span></span>
+                <span className="min-w-0">{i.nome} <span className="text-suave">{i.livre
+                  ? "· fora do cadastro, sem baixa"
+                  : `· sai de ${i.opcoes.find((o) => String(o.id_local) === i.origem)?.local}`}</span></span>
                 <b className="mono shrink-0">{qtd(n(i))} {i.um}</b>
               </li>
             ))}

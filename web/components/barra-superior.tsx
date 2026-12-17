@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
 import Icone from "@/components/icone";
+import { BotaoOcultarValores } from "@/components/ocultar-valores";
 import { api } from "@/lib/api";
 import { gravarAtalhos, MAX_ATALHOS, nomeCompletoDaTela, useAtalhos } from "@/lib/atalhos-inicio";
 import { abrirBuscaDeTelas } from "@/lib/eventos";
@@ -153,6 +154,8 @@ export default function BarraSuperior({
         </span>
       )}
 
+      {/* 🔑 Melhoria #7 (17/12/2026): esconder os valores, como no app do banco — em qualquer tamanho de tela. */}
+      <BotaoOcultarValores className="flex" />
       {/* Ajuda e alertas à mão, como no protótipo (continuam também no menu do usuário). */}
       <Link href="/ajuda" aria-label="Ajuda" title="Ajuda"
             className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-suave hover:bg-superficie2 hover:text-tinta sm:flex">

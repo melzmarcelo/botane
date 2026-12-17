@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 import auditoria
 from database import get_cursor
-from models.estoque import RecebimentoRequest, RemessaCreate, RemessaInclusao, RemessasJuntar
+from models.estoque import ApontarProduto, RecebimentoRequest, RemessaCreate, RemessaInclusao, RemessasJuntar
 from models.solicitacoes_loja import Apelido, ListaInterpretar
 from paginacao import pagina
 from seguranca import Contexto, requer_permissao, unidade_atual
@@ -136,7 +136,8 @@ def remessa_pdf(id_transferencia: int, ctx: Contexto = Depends(_ver)) -> Respons
                             id_unidade=r["id_unidade_origem"])
     situacao = {"EM_TRANSITO": "em trânsito", "RECEBIDA": "recebida", "CANCELADA": "cancelada",
                 "PROGRAMADA": "programada"}.get(r["status"], r["status"])
-    linhas = [{"produto": i["nome"], "codigo": i["codigo"] or "", "origem": i["local_origem_item"],
+    linhas = [{"produto": i["nome"] + (" (fora do cadastro)" if i.get("fora_do_cadastro") and not i["id_produto"]
+                                       else ""), "codigo": i["codigo"] or "", "origem": i["local_origem_item"],
                "quantidade": f"{float(i['qtd_enviada']):g}".replace(".", ","), "um": i["um_estoque"] or "",
                "entra": i.get("local_destino_item") or ("—" if r["status"] == "RECEBIDA" else ""),
                "conferido": ""} for i in r["itens"]]
@@ -200,6 +201,23 @@ def incluir_itens(id_transferencia: int, body: RemessaInclusao, ctx: Contexto = 
     return feito
 
 
+@router.post("/{id_transferencia}/itens/{id_item}/produto")
+def apontar_produto(id_transferencia: int, id_item: int, body: ApontarProduto,
+                    ctx: Contexto = Depends(_ver)) -> dict:
+    """232 (melhoria #8): qual produto do cadastro é o item que foi fora do cadastro. Qualquer um dos dois lados aponta
+    — quem manda sabe o que mandou, quem recebe vê o que chegou."""
+    with get_cursor() as cur:
+        r = servico.obter(cur, id_transferencia)
+        if not (ctx.ve_unidade(r["id_unidade_origem"]) or ctx.ve_unidade(r["id_unidade_destino"])):
+            raise HTTPException(status_code=403, detail="Sem acesso a esta remessa.")
+        feito = servico.apontar_produto(cur, id_transferencia=id_transferencia, id_item=id_item,
+                                        id_produto=body.id_produto)
+        auditoria.registrar(cur, ctx.id_usuario, "transferencia", id_transferencia, "apontar_produto",
+                            depois={"id_item": id_item, "id_produto": body.id_produto},
+                            id_unidade=unidade_atual(cur, ctx))
+    return feito
+
+
 @router.post("/{id_transferencia}/receber", status_code=201)
 def receber(id_transferencia: int, body: RecebimentoRequest,
             ctx: Contexto = Depends(_receber)) -> dict:
@@ -224,11 +242,14 @@ def receber(id_transferencia: int, body: RecebimentoRequest,
             id_unidade=r["id_unidade_destino"])
     # A frase nomeia a divergência: recebimento que fecha certo não precisa de
     # explicação, o que veio a menos precisa.
+    # 232: o item fora do cadastro recebido sem produto não entra no estoque — e a frase diz.
+    sem = [i["produto"] for i in feito["itens"] if i.get("sem_estoque")]
+    extra = f" Só registrado, sem estoque: {', '.join(sem)}." if sem else ""
     if feito["faltas"]:
         falta = ", ".join(f"{f['produto']} ({f['quantidade']:g} {f['um']})"
                           for f in feito["faltas"])
-        return {**feito, "message": f"Remessa recebida. Lançado como perda o que não chegou: {falta}."}
-    return {**feito, "message": "Remessa recebida e lançada no estoque."}
+        return {**feito, "message": f"Remessa recebida. Lançado como perda o que não chegou: {falta}.{extra}"}
+    return {**feito, "message": f"Remessa recebida e lançada no estoque.{extra}"}
 
 
 @router.delete("/{id_transferencia}")

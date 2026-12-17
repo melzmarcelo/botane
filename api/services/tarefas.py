@@ -276,7 +276,11 @@ def transferir(cur, ctx, id_unidade: int, corpo: dict) -> dict:
         if not destino["ativo"]:
             raise HTTPException(status_code=400, detail=f"{destino['nome']} está desativado.")
     itens = corpo["itens"]
-    pares = [(i["id_produto"], i["id_local_origem"]) for i in itens]
+    # 232 (melhoria #8): item fora do cadastro só vai em REMESSA — dentro da loja não há o que mover no estoque.
+    if any(not i.get("id_produto") for i in itens) and destino["id_unidade"] == id_unidade:
+        raise HTTPException(status_code=400,
+                            detail="Item fora do cadastro só vai em remessa para outra loja. Aqui dentro, cadastre o produto.")
+    pares = [(i["id_produto"], i["id_local_origem"]) for i in itens if i.get("id_produto")]
     if len(set(pares)) != len(pares):
         raise HTTPException(
             status_code=400,
@@ -406,13 +410,13 @@ def itens_das_transferencias(cur, envios: list[dict], id_unidade: int | None = N
     if remessas:
         cur.execute(
             """SELECT t.id AS id_remessa, t.status, t.id_unidade_origem, uo.nome AS loja_origem,
-                      i.id_produto, p.nome AS produto,
-                      p.um_estoque AS um, i.qtd_enviada AS quantidade, lo.nome AS origem,
+                      i.id_produto, coalesce(p.nome, i.descricao_livre) AS produto,
+                      coalesce(p.um_estoque, i.um_livre) AS um, i.qtd_enviada AS quantidade, lo.nome AS origem,
                       ud.nome || ' · ' || coalesce(lid.nome, ld.nome, 'local a definir na filial') AS destino,
                       t.observacao
                  FROM transferencias t
                  JOIN transferencia_itens i ON i.id_transferencia = t.id
-                 JOIN produtos p ON p.id = i.id_produto
+                 LEFT JOIN produtos p ON p.id = i.id_produto  -- 232: item fora do cadastro
                  JOIN locais_estoque lo ON lo.id = coalesce(i.id_local_origem, t.id_local_origem)
                  LEFT JOIN locais_estoque ld ON ld.id = t.id_local_destino
                  LEFT JOIN locais_estoque lid ON lid.id = i.id_local_destino

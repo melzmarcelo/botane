@@ -2591,7 +2591,9 @@ FERRAMENTAS: list[Ferramenta] = [
     Ferramenta(
         "receber_transferencia", "Receber uma remessa de outra loja",
         "Confirma o recebimento de uma remessa: o estoque entra na loja de destino. Sem "
-        "`itens`, recebe tudo como foi enviado.",
+        "`itens`, recebe tudo como foi enviado. Item FORA DO CADASTRO (`fora_do_cadastro` em `transferencia`): sem "
+        "produto apontado, fica só registrado; com `id_produto`, entra no destino como esse produto (nada sai da "
+        "origem). Pergunte à pessoa qual produto é antes de receber.",
         "/transferencias/{id_transferencia}/receber",
         {"id_transferencia": Param("integer", "Id da remessa (de `transferencias`).",
                                    obrigatorio=True),
@@ -2603,7 +2605,11 @@ FERRAMENTAS: list[Ferramenta] = [
                                     "description": "A linha da remessa (de `transferencia`)."},
                         "qtd_recebida": {"type": "number"},
                         "id_motivo_perda": {"type": "integer"},
-                        "observacao": {"type": "string"}},
+                        "observacao": {"type": "string"},
+                        "id_produto": {"type": "integer", "description": "Item fora do cadastro: o produto que ele é "
+                                                                         "(entra no estoque como esse produto)."},
+                        "sem_estoque": {"type": "boolean", "description": "Item fora do cadastro: receber só o "
+                                                                          "registro, sem entrar no estoque."}},
                     "required": ["id_item"]}),
          "observacao": Param("string", "Recado sobre o recebimento.", no_corpo=True)},
         metodo="POST"),
@@ -2626,6 +2632,9 @@ FERRAMENTAS: list[Ferramenta] = [
                         itens={"type": "object",
                                "properties": {
                                    "id_produto": {"type": "integer", "description": "Id do produto."},
+                                   "descricao_livre": {"type": "string",
+                                                       "description": "Item FORA DO CADASTRO: o nome, sem id_produto."},
+                                   "um_livre": {"type": "string"},
                                    "quantidade": {"type": "number",
                                                   "description": "Quanto, na unidade de estoque do produto."},
                                    "id_local_origem": {"type": "integer",
@@ -2634,7 +2643,18 @@ FERRAMENTAS: list[Ferramenta] = [
                                    "id_local_destino": {"type": "integer",
                                                         "description": "Onde entra (local da outra loja)."},
                                    "observacao": {"type": "string"}},
-                               "required": ["id_produto", "quantidade"]})},
+                               "required": ["quantidade"]})},
+        metodo="POST"),
+    # 232 (17/12/2026, melhoria #8): o item que foi fora do cadastro — dizer qual produto ele é.
+    Ferramenta(
+        "apontar_produto_na_remessa", "Dizer qual produto é um item fora do cadastro",
+        "Numa remessa ainda não recebida, aponta o produto do cadastro para um item que foi FORA DO CADASTRO "
+        "(`fora_do_cadastro` em `transferencia`). Na chegada ele entra no destino como esse produto; nada sai da "
+        "origem. `id_produto` vazio desfaz. Busque o produto em `buscar_produtos` e confirme com a pessoa.",
+        "/transferencias/{id_transferencia}/itens/{id_item}/produto",
+        {"id_transferencia": Param("integer", "Número da remessa.", obrigatorio=True),
+         "id_item": Param("integer", "A linha da remessa (de `transferencia`).", obrigatorio=True),
+         "id_produto": Param("integer", "O produto do cadastro (vazio desfaz).", no_corpo=True)},
         metodo="POST"),
     Ferramenta(
         "juntar_remessas", "Juntar várias remessas numa só",
@@ -2675,6 +2695,9 @@ FERRAMENTAS: list[Ferramenta] = [
                         itens={"type": "object",
                     "properties": {
                         "id_produto": {"type": "integer", "description": "Id do produto."},
+                        "descricao_livre": {"type": "string", "description": "Item FORA DO CADASTRO: o nome, no lugar de "
+                                           "`id_produto`. Vai sem baixa na origem; quem recebe aponta o produto."},
+                        "um_livre": {"type": "string", "description": "Unidade do item fora do cadastro (ex.: UN)."},
                         "quantidade": {"type": "number",
                                        "description": "Quanto, na unidade de estoque do produto."},
                         "id_local_origem": {"type": "integer",
@@ -2682,7 +2705,7 @@ FERRAMENTAS: list[Ferramenta] = [
                         "id_local_destino": {"type": "integer",
                                              "description": "Onde ESTE item entra (local da outra loja)."},
                         "observacao": {"type": "string"}},
-                    "required": ["id_produto", "quantidade"]}),
+                    "required": ["quantidade"]}),
          "observacao": Param("string", "Recado para quem recebe.", no_corpo=True)},
         metodo="POST"),
     # 🔑 (209, 11/12/2026) Solicitação entre lojas POR ITEM — a mesma tela única: a loja pede produtos, a que atende

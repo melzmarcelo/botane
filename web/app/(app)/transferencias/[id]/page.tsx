@@ -6,11 +6,12 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
+import VincularCadastro from "@/components/vincular-cadastro";
 import ExcluirDoProgramador from "@/components/excluir-do-programador";
 import { Aviso, Campo, Carregando, Cartao, Confirmacao, Etiqueta, Vazio } from "@/components/ui";
 import { api, definirUnidade } from "@/lib/api";
 import { useSessao } from "@/lib/sessao";
-import { excluirRemessa } from "@/lib/transferencias-estoque";
+import { apontarProdutoNaRemessa, excluirRemessa } from "@/lib/transferencias-estoque";
 import { qtd } from "@/lib/numeros";
 import { imprimirRemessa } from "@/lib/transferencias-estoque";
 import type { ItemSolicitado } from "@/lib/solicitados";
@@ -32,7 +33,12 @@ import RemessaProgramada from "./programada";
 
 type Item = {
   id: number;
-  id_produto: number;
+  /** 232: nulo no item fora do cadastro ainda sem produto apontado. */
+  id_produto: number | null;
+  /** 232 (melhoria #8): foi pelo nome, sem baixa na origem. */
+  fora_do_cadastro?: boolean;
+  descricao_livre?: string | null;
+  recebido_sem_estoque?: boolean;
   nome: string;
   codigo: string;
   um_estoque: string | null;
@@ -107,6 +113,8 @@ export default function PaginaRemessa() {
   // 🔑 182: onde cada item entra na loja que recebe — vem com a sugestão do servidor (o padrão do produto lá).
   const [localItem, setLocalItem] = useState<Record<number, string>>({});
   const [locaisDestino, setLocaisDestino] = useState<LocalLoja[]>([]);
+  // 232: o item fora do cadastro cujo produto está sendo apontado.
+  const [apontando, setApontando] = useState<Item | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -147,6 +155,10 @@ export default function PaginaRemessa() {
     && minhaLoja !== r.id_unidade_destino
     && !!eu?.unidades.some((u) => u.id === r.id_unidade_destino);
   const programada = r.status === "PROGRAMADA";
+  // 232: qualquer um dos dois lados aponta o produto do item fora do cadastro, enquanto ninguém recebeu.
+  const podeApontar = (aberta || programada)
+    && (pode("estoque.transferencias") || pode("estoque.transferencia_receber"));
+  const livreSemProduto = r.itens.filter((i) => i.fora_do_cadastro && !i.id_produto);
   const podeCancelar = (aberta || programada) && pode("estoque.transferencias")
     && minhaLoja === r.id_unidade_origem;
 
@@ -156,12 +168,13 @@ export default function PaginaRemessa() {
     return Number(digitado.replace(",", ".")) || 0;
   };
   const faltaDe = (item: Item) => item.qtd_enviada - recebidaDe(item);
-  const temFalta = r.itens.some((i) => faltaDe(i) > 0);
+  // 232: o item fora do cadastro não lança perda (nada saiu da origem por ele).
+  const temFalta = r.itens.some((i) => !i.fora_do_cadastro && faltaDe(i) > 0);
   // ⚠️ **A baixa acontece AGORA, no recebimento** — e a origem pode ter vendido
   // ou consumido o item enquanto a mercadoria viajava. O razão aceita saldo
   // negativo (com custo provisório), mas quem confirma tem de ver antes: o
   // aviso é a prévia que toda ação irreversível da casa mostra.
-  const negativarao = r.itens.filter((i) => i.qtd_enviada > i.saldo_origem);
+  const negativarao = r.itens.filter((i) => !i.fora_do_cadastro && i.qtd_enviada > i.saldo_origem);
 
   async function receber() {
     if (!r) return;
@@ -174,6 +187,8 @@ export default function PaginaRemessa() {
           id_motivo_perda: motivoPerda ? Number(motivoPerda) : null,
           // 182: onde entra (a escolha, ou a sugestão que já veio marcada).
           id_local_destino: localItem[i.id] ? Number(localItem[i.id]) : null,
+          // 232: fora do cadastro sem produto apontado entra só como registro.
+          ...(i.fora_do_cadastro && !i.id_produto ? { sem_estoque: true } : {}),
         })),
         observacao: observacao || null,
       });
@@ -319,12 +334,33 @@ export default function PaginaRemessa() {
                   return (
                     <tr key={item.id}>
                       <td>
-                        <Link href={`/produtos/${item.id_produto}`} className="link-registro">
-                          {item.nome}
-                        </Link>
-                        <div className="text-suave text-[12px]">
-                          <span className="mono">{item.codigo}</span> · sai de {item.local_origem_item}
-                        </div>
+                        {item.id_produto ? (
+                          <Link href={`/produtos/${item.id_produto}`} className="link-registro">
+                            {item.nome}
+                          </Link>
+                        ) : <span className="font-semibold">{item.nome}</span>}
+                        {item.fora_do_cadastro ? (
+                          // 232 (melhoria #8): foi pelo nome, sem baixa na origem.
+                          <div className="text-[12px] text-suave" data-fora-do-cadastro={item.id}>
+                            <Etiqueta cor="alerta">fora do cadastro</Etiqueta>
+                            {item.id_produto && item.descricao_livre && <> · foi como “{item.descricao_livre}”</>}
+                            {" · "}sem baixa em {r.loja_origem}
+                            {podeApontar && (
+                              <button type="button" className="link-acao ml-2 text-[12.5px]" data-acao="apontar"
+                                      onClick={() => setApontando(item)}>
+                                {item.id_produto ? "trocar o produto" : "apontar produto"}
+                              </button>
+                            )}
+                            {!item.id_produto && aberta && (
+                              <span className="block text-alerta">sem produto: entra só o registro, fora do estoque</span>
+                            )}
+                            {item.recebido_sem_estoque && <span className="block">recebido só como registro</span>}
+                          </div>
+                        ) : (
+                          <div className="text-suave text-[12px]">
+                            <span className="mono">{item.codigo}</span> · sai de {item.local_origem_item}
+                          </div>
+                        )}
                       </td>
                       <td className="mono text-right">
                         {qtd(item.qtd_enviada)} {item.um_estoque}
@@ -363,7 +399,7 @@ export default function PaginaRemessa() {
                             : "—"}
                       </td>
                       <td className="print:hidden">
-                        {podeReceber && locaisDestino.length ? (
+                        {podeReceber && locaisDestino.length && !(item.fora_do_cadastro && !item.id_produto) ? (
                           <select className="campo" data-local-entrada={item.id_produto}
                                   aria-label={`Onde ${item.nome} entra`}
                                   value={localItem[item.id] ?? ""}
@@ -507,7 +543,24 @@ export default function PaginaRemessa() {
               em que dois razões se mexem, e depois só se conserta por estorno. */}
           Sai do estoque de {r.loja_origem} e entra em {r.loja_destino}, pelo mesmo custo.
           {temFalta && ` O que não chegou é lançado como perda em ${r.loja_origem}.`}
+          {r.itens.some((i) => i.fora_do_cadastro && i.id_produto)
+            && " O que foi fora do cadastro e tem produto apontado só entra (não sai de lá)."}
+          {!!livreSemProduto.length && (
+            <span className="mt-2 block text-alerta">
+              Sem produto apontado, fica só o registro, fora do estoque: {livreSemProduto.map((i) => i.nome).join(", ")}.
+            </span>
+          )}
         </Confirmacao>
+      )}
+      {apontando && (
+        <VincularCadastro descricao={apontando.descricao_livre ?? apontando.nome} filtro="controla_estoque=true"
+                          aoFechar={() => setApontando(null)}
+                          aoVincular={async (idProduto) => {
+                            const x = await apontarProdutoNaRemessa(r.id, apontando.id, idProduto);
+                            aviso.sucesso(x.message);
+                            setApontando(null);
+                            await carregar();
+                          }} />
       )}
       {confirmar === "cancelar" && (
         <Confirmacao

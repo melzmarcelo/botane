@@ -180,7 +180,7 @@ export function ListaSemCadastro<T>({ idInventario, itens, aberto, podeMexer, mo
             {podeMexer && !i.id_produto && (
               <div className="mt-2 flex flex-wrap gap-3 text-[13.5px]">
                 <button type="button" className="link-acao" data-acao="vincular" onClick={() => setVinculando(i)}>
-                  vincular ao cadastro
+                  apontar produto
                 </button>
                 {aberto && (
                   <>

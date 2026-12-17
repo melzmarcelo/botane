@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAviso } from "@/components/aviso-flutuante";
@@ -76,14 +77,17 @@ export default function PaginaReceber() {
       faltou ? textoParaNumero(chegou[i.id] ?? "") : enviada(i);
     const incompleto = aberta.itens.some((i) => recebida(i) === null);
     const aMais = aberta.itens.some((i) => (recebida(i) ?? 0) > enviada(i));
-    const temFalta = aberta.itens.some((i) => (recebida(i) ?? enviada(i)) < enviada(i));
+    // 232: o item fora do cadastro não vira perda (nada saiu da origem por ele).
+    const temFalta = aberta.itens.some((i) => !i.fora_do_cadastro && (recebida(i) ?? enviada(i)) < enviada(i));
+    const semProduto = aberta.itens.filter((i) => i.fora_do_cadastro && !i.id_produto);
 
     const receber = async () => {
       setOcupado(true);
       try {
         const r = await receberRemessa(aberta.id, {
           itens: aberta.itens.map((i) => ({ id_item: i.id, qtd_recebida: recebida(i),
-            id_motivo_perda: motivo ? Number(motivo) : null })),
+            id_motivo_perda: motivo ? Number(motivo) : null,
+            ...(i.fora_do_cadastro && !i.id_produto ? { sem_estoque: true } : {}) })),
           observacao: obs.trim() || null,
         });
         setFeito(r.message);
@@ -123,6 +127,14 @@ export default function PaginaReceber() {
         )
       }>
         <p className="text-[15px] text-suave">Vai para <b className="text-tinta">{aberta.local_destino}</b>.</p>
+        {/* 232 (melhoria #8): o produto se aponta na tela da remessa, antes de receber. */}
+        {!!semProduto.length && (
+          <Aviso tipo="info">
+            {plural(semProduto.length, "item veio", "itens vieram")} fora do cadastro. Para entrar no estoque,{" "}
+            <Link className="link-acao" href={`/transferencias/${aberta.id}`}>aponte o produto na remessa</Link>{" "}
+            antes de receber; senão fica só o registro.
+          </Aviso>
+        )}
         <ul className="cartao divide-y divide-linha px-4">
           {aberta.itens.map((i) => (
             <li key={i.id} data-remessa-item={i.id} className="flex flex-col gap-2 py-3">
@@ -130,6 +142,11 @@ export default function PaginaReceber() {
                 <span className="font-semibold">{i.nome}</span>
                 <b className="mono shrink-0">{qtd(i.qtd_enviada)} {i.um_estoque}</b>
               </span>
+              {i.fora_do_cadastro && (
+                <span className="text-[13.5px] text-alerta" data-fora-do-cadastro={i.id}>
+                  fora do cadastro{i.id_produto ? " — entra como o produto apontado" : " — sem produto, entra só o registro"}
+                </span>
+              )}
               {faltou && (
                 <>
                   <Quantidade rotulo={`Quanto chegou de ${i.nome}`} um={i.um_estoque}
